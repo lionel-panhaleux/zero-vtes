@@ -1,14 +1,13 @@
-"""The engine served on frankfurt (docs/online-plan.md "Deploy"), the
-server-setup way: a system user, the binary from a release (release.py),
-the policy weights archived by hash and backed up daily with restic,
-Postgres by peer auth (no secret), a systemd unit, nginx + TLS for
-engine.krcg.org.
+"""The engine served on frankfurt (docs/operations.md), blue-green draining:
+two systemd slots (`zvtes-a` on :8040, `zvtes-b` on :8041), shared Postgres
+and content-addressed policy weights, nginx prefix routing on `a-`/`b-` game
+IDs so deploys never drop live games or break in-flight replays.
 
     cd deploy && uv run --group deploy pyinfra inventory.py deploy.py --diff
 
 Environment: ZVTES_WEIGHTS (the .zvp to serve; default ../target/policy.zvp;
 its measure by deck, `<name>.decks.json` beside it, served too when there;
-its run's checkpoint, `<name>.pt` beside it, kept too when there),
+its run's checkpoint, `<name>.pt` or `.safetensors` beside it, kept too),
 BUILD_DIR or ZVTES_REPO (+ RELEASE_TAG) for the binary.
 """
 
@@ -18,7 +17,9 @@ from io import StringIO
 from pathlib import Path
 
 import jinja2
+from blue_green import Slot, blue_green_locations, is_slot_busy, select_slots
 from pyinfra import host
+from pyinfra.facts.server import Command
 from pyinfra.operations import files, server, systemd
 from pyinfra.operations.util import any_changed
 from release import binary
@@ -30,8 +31,27 @@ name = d.name
 opt = f"/opt/{name}"
 env_dir = f"/etc/{name}"
 lib_dir = f"/var/lib/{name}"
+PORTS: dict[Slot, int] = {"a": d.port, "b": d.port + 1}
+
+active_now = (host.get_fact(Command, f"cat {env_dir}/active-slot 2>/dev/null || true") or "").strip()
+legacy_active = is_slot_busy(
+    host.get_fact(Command, f"systemctl is-active {name}.service 2>/dev/null || true") or ""
+)
+slot_active: dict[Slot, bool] = {
+    s: is_slot_busy(
+        host.get_fact(Command, f"systemctl is-active {name}-{s}.service 2>/dev/null || true") or ""
+    )
+    for s in ("a", "b")
+}
+
+target_slot, old_slot = select_slots(active_now, slot_active, legacy_active)
+target_port = PORTS[target_slot]
+target_unit = f"{name}-{target_slot}"
+slot_dir = f"{opt}/slot-{target_slot}"
+
 values = dict(
     name=name,
+    slot=target_slot,
     opt=opt,
     env_dir=env_dir,
     lib_dir=lib_dir,
@@ -60,35 +80,54 @@ server.user(
     system=True,
 )
 files.directory(name="App root", path=opt, user="root", group=name, mode="755")
+files.directory(name=f"Slot {target_slot} dir", path=slot_dir, user="root", group=name, mode="755")
 files.directory(name="Weights", path=f"{opt}/weights", user="root", group=name, mode="755")
 files.directory(name="Env dir", path=env_dir, user="root", group=name, mode="750")
 files.directory(name="App lib dir", path=lib_dir, user=name, group=name, mode="750")
 
-# Staged beside the running one, then renamed over it: a running binary
-# cannot be written ("Text file busy"), only replaced.
-server_binary = files.put(
-    name="Server binary",
+# Retiring legacy single-unit `zvtes.service` (:8040) before reusing slot `a`:
+# refuse if any unprefixed legacy game is still open in Postgres.
+if target_slot == "a" and legacy_active:
+    server.shell(
+        name="Ensure legacy zvtes.service has no live games before reusing slot a",
+        commands=[
+            "set -eu; "
+            f"n=$(su -s /bin/sh {name} -c \"psql -v ON_ERROR_STOP=1 -tAc \\\"select count(*) from games where ended is null and id !~ '^[ab]-'\\\" {name}\"); "
+            "n=$(printf '%s' \"$n\" | tr -d '[:space:]'); "
+            "case \"$n\" in ''|*[!0-9]*) echo \"failed to read legacy live game count: '$n'\" >&2; exit 1 ;; esac; "
+            "if [ \"$n\" -gt 0 ]; then echo \"legacy zvtes.service still has $n live games\" >&2; exit 1; fi"
+        ],
+    )
+    systemd.service(
+        name="Stop and disable legacy unit",
+        service=f"{name}.service",
+        running=False,
+        enabled=False,
+    )
+
+# Staged beside the running one, then renamed over it.
+files.put(
+    name=f"Server binary ({target_slot})",
     src=str(binary(os.environ.get("RELEASE_TAG", ""))),
-    dest=f"{opt}/zvtes-server.new",
+    dest=f"{slot_dir}/zvtes-server.new",
     user="root",
     group=name,
     mode="755",
 )
 server.shell(
-    name="Server binary in place",
+    name=f"Server binary in place ({target_slot})",
     commands=[
-        f"cmp -s {opt}/zvtes-server.new {opt}/zvtes-server"
-        f" || (cp -p {opt}/zvtes-server.new {opt}/zvtes-server.tmp"
-        f" && mv -f {opt}/zvtes-server.tmp {opt}/zvtes-server)"
+        f"cmp -s {slot_dir}/zvtes-server.new {slot_dir}/zvtes-server"
+        f" || (cp -p {slot_dir}/zvtes-server.new {slot_dir}/zvtes-server.tmp"
+        f" && mv -f {slot_dir}/zvtes-server.tmp {slot_dir}/zvtes-server)"
     ],
-    _if=server_binary.did_change,
 )
 
 # Every weights file served is kept by its hash: a record names the hash,
 # and replays on it.
 weights = Path(os.environ.get("ZVTES_WEIGHTS", HERE.parent / "target/policy.zvp"))
 digest = hashlib.sha256(weights.read_bytes()).hexdigest()
-weights_file = files.put(
+files.put(
     name="Policy weights",
     src=str(weights),
     dest=f"{opt}/weights/{digest}.zvp",
@@ -113,9 +152,6 @@ decks_file = (
     else None
 )
 
-# The run's checkpoint (`<name>.safetensors` or legacy `<name>.pt` beside the
-# weights: policy, critic, optimizer), kept by the weights' hash: the only
-# copy off the training machine a next run can resume from; unread by server.
 for ext in (".safetensors", ".pt"):
     checkpoint = weights.with_suffix(ext)
     if checkpoint.exists():
@@ -154,13 +190,14 @@ systemd.service(
 
 postgres_db(database=name, owner=name)
 
-env = files.put(
-    name="Environment",
+files.put(
+    name=f"Environment ({target_slot})",
     src=StringIO(
         "".join(
             f"{k}={v}\n"
             for k, v in {
-                "ZVTES_LISTEN": f"127.0.0.1:{d.port}",
+                "ZVTES_LISTEN": f"127.0.0.1:{target_port}",
+                "ZVTES_ID_PREFIX": f"{target_slot}-",
                 # peer authentication over the unix socket, as the OS user
                 "ZVTES_DATABASE_URL": f"postgres:///{name}?host=/var/run/postgresql",
                 "ZVTES_POLICY": f"{opt}/weights/{digest}.zvp",
@@ -170,31 +207,73 @@ env = files.put(
             }.items()
         )
     ),
-    dest=f"{env_dir}/{name}.env",
+    dest=f"{env_dir}/{target_unit}.env",
     user="root",
     group=name,
     mode="640",
 )
 
 unit = files.put(
-    name="Unit",
+    name=f"Unit ({target_slot})",
     src=render("zvtes.service.j2"),
-    dest=f"/etc/systemd/system/{name}.service",
+    dest=f"/etc/systemd/system/{target_unit}.service",
     mode="644",
 )
-systemd.daemon_reload(name="Reload units", _if=unit.did_change)
-systemd.service(name=f"{name} running", service=f"{name}.service", running=True, enabled=True)
+systemd.daemon_reload(name=f"Reload units ({target_slot})", _if=unit.did_change)
 systemd.service(
-    name=f"Restart {name}",
-    service=f"{name}.service",
-    restarted=True,
-    _if=any_changed(server_binary, weights_file, env, unit, *([decks_file] if decks_file else [])),
+    name=f"Start {target_unit}",
+    service=f"{target_unit}.service",
+    running=True,
+    enabled=True,
+)
+server.shell(
+    name=f"Wait for {target_unit} health",
+    commands=[
+        f"for i in $(seq 1 30); do curl -sf http://127.0.0.1:{target_port}/health >/dev/null && exit 0; sleep 0.5; done; exit 1"
+    ],
 )
 
 nginx_site(
     site=name,
     domain=d.domain,
     type="proxy",
-    upstream=f"http://127.0.0.1:{d.port}",
+    upstream=f"http://127.0.0.1:{target_port}",
     client_max_body_size="256k",
+    extra_locations=blue_green_locations(
+        target_slot,
+        PORTS,
+        legacy_active=(legacy_active and target_slot == "b"),
+    ),
 )
+
+files.put(
+    name="Record active slot",
+    src=StringIO(f"{target_slot}\n"),
+    dest=f"{env_dir}/active-slot",
+    user="root",
+    group=name,
+    mode="644",
+)
+
+if old_slot is not None:
+    old_unit = f"{name}-{old_slot}.service"
+    systemd.service(
+        name=f"Disable old slot {old_unit}",
+        service=old_unit,
+        enabled=False,
+    )
+    server.shell(
+        name=f"Drain old slot {old_unit}",
+        commands=[
+            f"if systemctl is-active --quiet {old_unit}; then "
+            f"systemctl kill -s USR1 --kill-who=main {old_unit}; fi"
+        ],
+    )
+elif legacy_active:
+    # Disable legacy unit so it never boots again, while letting its ongoing
+    # games finish naturally on :8040.
+    systemd.service(
+        name="Disable legacy unit after cutover",
+        service=f"{name}.service",
+        enabled=False,
+    )

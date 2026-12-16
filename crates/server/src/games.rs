@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{
     broadcast,
     mpsc::{UnboundedReceiver, UnboundedSender},
-    oneshot, watch,
+    oneshot, watch, Notify,
 };
 use zvtes_api::message::{CreatedGame, SeatClaim, SpecError};
 use zvtes_api::record::{Entry, GameRecord};
@@ -207,30 +207,125 @@ impl Handle {
     }
 }
 
+#[derive(Default)]
+struct Registry {
+    map: HashMap<String, Arc<Handle>>,
+    draining: bool,
+    starting: usize,
+}
+
 #[derive(Clone, Default)]
-pub struct Games(Arc<Mutex<HashMap<String, Arc<Handle>>>>);
+pub struct Games {
+    inner: Arc<Mutex<Registry>>,
+    notify: Arc<Notify>,
+    id_prefix: Option<Arc<str>>,
+}
+
+/// Counts an in-flight `start()` so `drain()` cannot race with a new game
+/// being spawned before it enters the registry.
+pub struct StartGuard(Games);
+
+impl Drop for StartGuard {
+    fn drop(&mut self) {
+        let mut reg = self.0.inner.lock().unwrap();
+        reg.starting = reg.starting.saturating_sub(1);
+        drop(reg);
+        self.0.notify.notify_waiters();
+    }
+}
 
 impl Games {
+    pub fn new(id_prefix: Option<String>) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Registry::default())),
+            notify: Arc::new(Notify::new()),
+            id_prefix: id_prefix.filter(|p| !p.is_empty()).map(Arc::from),
+        }
+    }
+
+    pub fn id_prefix(&self) -> Option<&str> {
+        self.id_prefix.as_deref()
+    }
+
+    pub fn owns_game(&self, id: &str, stored_slot: Option<&str>) -> bool {
+        match stored_slot {
+            Some(owner) => self.id_prefix.as_deref() == Some(owner),
+            None => self.id_prefix.as_deref().is_none_or(|p| id.starts_with(p)),
+        }
+    }
+
     pub fn get(&self, id: &str) -> Option<Arc<Handle>> {
-        self.0.lock().unwrap().get(id).cloned()
+        self.inner.lock().unwrap().map.get(id).cloned()
     }
 
     /// Games under way (an ended game waiting out its idle time is not).
     pub fn live(&self) -> usize {
-        self.0
-            .lock()
-            .unwrap()
+        let reg = self.inner.lock().unwrap();
+        reg.map
             .values()
-            .filter(|h| !h.over.load(Ordering::Relaxed))
+            .filter(|h| !h.over.load(Ordering::SeqCst))
             .count()
+            + reg.starting
+    }
+
+    /// Reserves a start slot unless this server is draining.
+    pub fn begin_start(&self) -> Option<StartGuard> {
+        let mut reg = self.inner.lock().unwrap();
+        if reg.draining {
+            return None;
+        }
+        reg.starting += 1;
+        Some(StartGuard(self.clone()))
+    }
+
+    pub fn is_draining(&self) -> bool {
+        self.inner.lock().unwrap().draining
+    }
+
+    /// Refuses new games and returns the current live + starting count.
+    pub fn drain(&self) -> usize {
+        let live = {
+            let mut reg = self.inner.lock().unwrap();
+            reg.draining = true;
+            reg.map
+                .values()
+                .filter(|h| !h.over.load(Ordering::SeqCst))
+                .count()
+                + reg.starting
+        };
+        self.notify.notify_waiters();
+        live
+    }
+
+    pub fn is_drained(&self) -> bool {
+        let reg = self.inner.lock().unwrap();
+        reg.draining && reg.starting == 0 && reg.map.values().all(|h| h.over.load(Ordering::SeqCst))
+    }
+
+    pub async fn wait_drained(&self) {
+        loop {
+            let notified = self.notify.notified();
+            if self.is_drained() {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    fn mark_over(&self, over: &AtomicBool, is_over: bool) {
+        if over.swap(is_over, Ordering::SeqCst) != is_over && is_over {
+            self.notify.notify_waiters();
+        }
     }
 
     fn insert(&self, id: String, h: Handle) {
-        self.0.lock().unwrap().insert(id, Arc::new(h));
+        self.inner.lock().unwrap().map.insert(id, Arc::new(h));
+        self.notify.notify_waiters();
     }
 
     fn remove(&self, id: &str) {
-        self.0.lock().unwrap().remove(id);
+        self.inner.lock().unwrap().map.remove(id);
+        self.notify.notify_waiters();
     }
 }
 
@@ -244,7 +339,10 @@ pub async fn start(
     store: UnboundedSender<Put>,
     idle: Duration,
 ) -> Result<CreatedGame, SpecError> {
-    let id = random_hex::<8>();
+    let id = match games.id_prefix() {
+        Some(prefix) => format!("{prefix}{}", random_hex::<8>()),
+        None => random_hex::<8>(),
+    };
     let spectator_token = random_hex::<16>();
     let spectator_hash = crate::store::hash(&spectator_token);
     let spectator_delay = Duration::from_secs(spec.spectator_delay.unwrap_or(0) as u64);
@@ -272,6 +370,7 @@ pub async fn start(
             };
             let _ = store.send(Put::Start {
                 game: thread_id.clone(),
+                slot: registry.id_prefix().map(str::to_string),
                 token_hash: store_spectator_hash.clone(),
                 record: GameRecord {
                     entries: vec![],
@@ -289,6 +388,7 @@ pub async fn start(
                 &jobs_rx,
                 &store,
                 idle,
+                &registry,
                 &thread_over,
                 &thread_seats,
                 &thread_spectator_tx,
@@ -373,6 +473,7 @@ pub async fn resume(
             if record.result.is_some() && !game.is_over() {
                 let _ = store.send(Put::Reopen {
                     game: thread_id.clone(),
+                    slot: registry.id_prefix().map(str::to_string),
                 });
             }
             let _ = ready_tx.send(Ok(game.interactive().to_vec()));
@@ -382,6 +483,7 @@ pub async fn resume(
                 &jobs_rx,
                 &store,
                 idle,
+                &registry,
                 &thread_over,
                 &thread_seats,
                 &thread_spectator_tx,
@@ -449,7 +551,12 @@ pub async fn restore(
     // server takes connections.
     let mut tasks = tokio::task::JoinSet::new();
     let mut ending = Vec::new();
-    for (game, seats) in going {
+    for (game, seats, stored_slot) in going {
+        // Blue-green slots share Postgres: only restore or end games whose
+        // stored owning slot (or legacy ID prefix) belongs to this slot.
+        if !games.owns_game(&game, stored_slot.as_deref()) {
+            continue;
+        }
         let record = store.record(&game, None).await;
         let tokens = store.tokens(&game).await;
         let (Some(record), Some(tokens)) = (record, tokens) else {
@@ -535,6 +642,7 @@ fn run(
     jobs: &mpsc::Receiver<Job>,
     store: &UnboundedSender<Put>,
     idle: Duration,
+    registry: &Games,
     over: &AtomicBool,
     seats: &Mutex<HashMap<Seat, SeatSlot>>,
     spectator_tx: &broadcast::Sender<(Instant, Vec<Out>)>,
@@ -543,7 +651,7 @@ fn run(
     let mut ended = false;
     // A resumed game its replay ended: stored ended at once.
     flush(game, store, &mut flushed, &mut ended);
-    over.store(game.is_over(), Ordering::Relaxed);
+    registry.mark_over(over, game.is_over());
     loop {
         match jobs.recv_timeout(idle) {
             Ok(Job::Join {
@@ -616,7 +724,7 @@ fn run(
             }
         }
         flush(game, store, &mut flushed, &mut ended);
-        over.store(game.is_over(), Ordering::Relaxed);
+        registry.mark_over(over, game.is_over());
     }
 }
 
@@ -763,7 +871,12 @@ mod tests {
         let r = ended.expect("recorded ended");
         assert_eq!(r.result.map(|g| g.reason), Some(EndReason::IdleTimeout));
         assert!(r.entries.is_empty(), "nothing refused: {:?}", r.entries);
-        assert!(!store.going().await.unwrap().iter().any(|(g, _)| *g == id));
+        assert!(!store
+            .going()
+            .await
+            .unwrap()
+            .iter()
+            .any(|(g, _, _)| *g == id));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -861,6 +974,7 @@ mod tests {
         };
         put.send(Put::Start {
             game: "stale".into(),
+            slot: None,
             token_hash: crate::store::hash("other"),
             record: stale,
         })
@@ -1508,17 +1622,20 @@ mod tests {
                 Game::new(thread_id.clone(), spec, &bots, Box::new(SystemClock)).unwrap();
             let _ = thread_put.send(Put::Start {
                 game: thread_id,
+                slot: None,
                 token_hash: crate::store::hash("spec"),
                 record: GameRecord {
                     entries: vec![],
                     ..game.record().clone()
                 },
             });
+            let registry = Games::default();
             run(
                 &mut game,
                 &jobs_rx,
                 &thread_put,
                 Duration::from_secs(60),
+                &registry,
                 &over,
                 &seats,
                 &spectator_tx,
@@ -1889,6 +2006,233 @@ mod tests {
         }
         assert!(left, "Leave recorded Abandoned");
         assert!(!store.is_resumable(&id).await);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Blue-green slot isolation: `Games::new(Some("a-"))` prefixes generated
+    /// game IDs, and `restore()` only resumes or ends games matching its own
+    /// slot prefix, leaving sibling slot and unprefixed games untouched.
+    #[tokio::test]
+    async fn slot_prefix_scopes_game_ids_and_startup_restore() {
+        let dir = std::env::temp_dir().join(format!("zvtes-slot-{}", random_hex::<6>()));
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let idle = Duration::from_secs(60);
+
+        let slot_a = Games::new(Some("a-".into()));
+        let slot_b = Games::new(Some("b-".into()));
+        let legacy = Games::default();
+
+        let ga = start(&slot_a, spec(), vec![None; 4], None, put.clone(), idle)
+            .await
+            .unwrap();
+        let gb = start(&slot_b, spec(), vec![None; 4], None, put.clone(), idle)
+            .await
+            .unwrap();
+        let gl = start(&legacy, spec(), vec![None; 4], None, put.clone(), idle)
+            .await
+            .unwrap();
+        assert!(ga.game.starts_with("a-"), "slot a prefix: {}", ga.game);
+        assert!(gb.game.starts_with("b-"), "slot b prefix: {}", gb.game);
+        assert!(
+            !gl.game.starts_with("a-") && !gl.game.starts_with("b-"),
+            "legacy unprefixed: {}",
+            gl.game
+        );
+
+        let (ftx, frx) = oneshot::channel();
+        put.send(Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+
+        // Restart slot `a-` against the shared store: only `ga` is restored;
+        // `gb` and `gl` remain untouched in the store.
+        let restarted_a = Games::new(Some("a-".into()));
+        let (resumed, ended, failed) = restore(&restarted_a, &store, None, put.clone(), idle).await;
+        assert_eq!((resumed, ended, failed.len()), (1, 0, 0));
+        assert!(restarted_a.get(&ga.game).is_some());
+        assert!(restarted_a.get(&gb.game).is_none());
+        assert!(restarted_a.get(&gl.game).is_none());
+        assert!(store.record(&gb.game, None).await.unwrap().ended.is_none());
+        assert!(store.record(&gl.game, None).await.unwrap().ended.is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `Games::drain()` refuses new starts immediately and wakes
+    /// `wait_drained()` as soon as the last live game ends.
+    #[tokio::test]
+    async fn drain_refuses_new_starts_and_wakes_on_last_game_end() {
+        let dir = std::env::temp_dir().join(format!("zvtes-drain-{}", random_hex::<6>()));
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let idle = Duration::from_secs(60);
+
+        let games = Games::new(Some("b-".into()));
+        let guard = games.begin_start().expect("accepts before drain");
+        let created = start(&games, spec(), vec![None; 4], None, put.clone(), idle)
+            .await
+            .unwrap();
+        drop(guard);
+
+        let h = games.get(&created.game).unwrap();
+        let (seat, token) = h
+            .claim(&created.game, &created.seats[0].claim, &put)
+            .unwrap();
+        let conn = h.join_seat(&crate::store::hash(&token)).unwrap();
+        h.jobs
+            .send(Job::Join {
+                seat,
+                mine: conn.mine,
+                push: conn.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+
+        assert_eq!(games.drain(), 1);
+        assert!(
+            games.begin_start().is_none(),
+            "refuses new games once draining"
+        );
+        assert!(!games.is_drained());
+
+        let waiter = tokio::spawn({
+            let g = games.clone();
+            async move { g.wait_drained().await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!waiter.is_finished());
+
+        let (tx, rx) = oneshot::channel();
+        h.jobs
+            .send(Job::Command {
+                seat,
+                input: In {
+                    id: None,
+                    command: Command::Leave,
+                },
+                reply: Some(tx),
+            })
+            .unwrap();
+        let _ = rx.await;
+
+        tokio::time::timeout(Duration::from_secs(5), waiter)
+            .await
+            .expect("wait_drained resolves once last game ends")
+            .unwrap();
+        assert!(games.is_drained());
+
+        // Flush barrier ensures `Put::End` is durably written before exit.
+        let (ftx, frx) = oneshot::channel();
+        put.send(Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+        assert!(store
+            .record(&created.game, None)
+            .await
+            .unwrap()
+            .ended
+            .is_some());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A paused `a-` game lazily resumed on sibling slot `b-` updates its
+    /// stored owning slot to `b-`: `is_resumable` becomes false while live,
+    /// `live_on_other_slot` reports true to `a-` and false to `b-`, and
+    /// restarting `a-` leaves the game untouched while restarting `b-` owns it.
+    #[tokio::test]
+    async fn cross_slot_lazy_resume_transfers_slot_ownership() {
+        let dir = std::env::temp_dir().join(format!("zvtes-xslot-{}", random_hex::<6>()));
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+
+        let slot_a = Games::new(Some("a-".into()));
+        let created = start(
+            &slot_a,
+            spec(),
+            vec![None; 4],
+            None,
+            put.clone(),
+            Duration::from_millis(60),
+        )
+        .await
+        .unwrap();
+        let id = created.game.clone();
+        assert!(id.starts_with("a-"));
+
+        // Wait for idle timeout on slot `a-`.
+        let mut paused = None;
+        for _ in 0..300 {
+            if slot_a.get(&id).is_none() {
+                paused = store.record(&id, None).await.filter(|r| r.ended.is_some());
+                if paused.is_some() {
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let rec = paused.expect("idle-timed-out record");
+        assert!(store.is_resumable(&id).await);
+        let tokens = store.tokens(&id).await.expect("stored tokens");
+
+        // Sibling slot `b-` lazily resumes the paused `a-` game.
+        let slot_b = Games::new(Some("b-".into()));
+        resume(
+            &slot_b,
+            id.clone(),
+            rec,
+            tokens,
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("cross-slot resume");
+        let (ftx, frx) = oneshot::channel();
+        put.send(Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+
+        assert!(
+            !store.is_resumable(&id).await,
+            "live game must not be resumable"
+        );
+        assert!(store.live_on_other_slot(&id, Some("a-")).await);
+        assert!(!store.live_on_other_slot(&id, Some("b-")).await);
+
+        // Restarting slot `a-` must not touch the game now owned by `b-`.
+        let restarted_a = Games::new(Some("a-".into()));
+        let (ra, ea, fa) = restore(
+            &restarted_a,
+            &store,
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await;
+        assert_eq!((ra, ea, fa.len()), (0, 0, 0));
+        assert!(restarted_a.get(&id).is_none());
+
+        // Restarting slot `b-` owns and restores it despite the `a-` ID prefix.
+        let restarted_b = Games::new(Some("b-".into()));
+        let (rb, eb, fb) = restore(
+            &restarted_b,
+            &store,
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await;
+        assert_eq!((rb, eb, fb.len()), (1, 0, 0));
+        assert!(restarted_b.get(&id).is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

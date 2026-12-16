@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use sqlx::PgPool;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::oneshot;
 use zvtes_api::message::EndReason;
 use zvtes_api::record::{Entry, GameRecord, GameResult};
 use zvtes_api::Seat;
@@ -19,6 +20,7 @@ pub enum Put {
     /// rows).
     Start {
         game: String,
+        slot: Option<String>,
         token_hash: String,
         record: GameRecord,
     },
@@ -38,8 +40,10 @@ pub enum Put {
     /// The game ended: its record whole (result, end time).
     End { game: String, record: GameRecord },
     /// A paused (`idle_timeout` / `server_restart`) game was lazily resumed:
-    /// clear its `ended` and `result` so it is live again.
-    Reopen { game: String },
+    /// clear its `ended` and `result` and record the owning slot.
+    Reopen { game: String, slot: Option<String> },
+    /// Replies once every preceding write has been persisted.
+    Flush(oneshot::Sender<()>),
 }
 
 /// Token hashes persisted for a game, used to restore active seats and
@@ -113,8 +117,10 @@ create table if not exists games (
     bots jsonb not null,
     started timestamptz not null,
     ended timestamptz,
-    result jsonb
+    result jsonb,
+    slot text
 );
+alter table games add column if not exists slot text;
 create table if not exists game_entries (
     game text not null references games(id) on delete cascade,
     n integer not null,
@@ -151,6 +157,10 @@ impl Store {
     /// Writes until every game's sender is gone.
     pub async fn run(self, mut rx: UnboundedReceiver<Put>) {
         while let Some(w) = rx.recv().await {
+            if let Put::Flush(reply) = w {
+                let _ = reply.send(());
+                continue;
+            }
             if let Err(e) = self.write(w).await {
                 eprintln!("store: {e}");
             }
@@ -163,9 +173,10 @@ impl Store {
                 let (game, line) = match &w {
                     Put::Start {
                         game,
+                        slot,
                         token_hash,
                         record,
-                    } => (game, json(&("start", token_hash, record))),
+                    } => (game, json(&("start", token_hash, record, slot))),
                     Put::Token {
                         game,
                         seat,
@@ -177,7 +188,8 @@ impl Store {
                         entries,
                     } => (game, json(&("entries", from, entries))),
                     Put::End { game, record } => (game, json(&("end", record))),
-                    Put::Reopen { game } => (game, json(&("reopen",))),
+                    Put::Reopen { game, slot } => (game, json(&("reopen", slot))),
+                    Put::Flush(_) => unreachable!("handled in Store::run"),
                 };
                 let mut f = std::fs::OpenOptions::new()
                     .create(true)
@@ -189,11 +201,12 @@ impl Store {
             Store::Postgres(pool) => match w {
                 Put::Start {
                     game,
+                    slot,
                     token_hash,
                     record,
                 } => sqlx::query(
-                    "insert into games (id, token_hash, protocol, engine, client, spec, bots, started)
-                     values ($1, $8, $2, $3, $4, $5, $6, to_timestamp($7::double precision / 1000))",
+                    "insert into games (id, token_hash, protocol, engine, client, spec, bots, started, slot)
+                     values ($1, $8, $2, $3, $4, $5, $6, to_timestamp($7::double precision / 1000), $9)",
                 )
                 .bind(&game)
                 .bind(&record.protocol)
@@ -203,6 +216,7 @@ impl Store {
                 .bind(value(&record.bots))
                 .bind(record.started as f64)
                 .bind(&token_hash)
+                .bind(&slot)
                 .execute(pool)
                 .await
                 .map(|_| ())
@@ -246,14 +260,16 @@ impl Store {
                     let ended = record.ended.unwrap_or(record.started);
                     end_row(pool, &game, ended, value(&record.result)).await
                 }
-                Put::Reopen { game } => sqlx::query(
-                    "update games set ended = null, result = null where id = $1",
+                Put::Reopen { game, slot } => sqlx::query(
+                    "update games set ended = null, result = null, slot = $2 where id = $1",
                 )
                 .bind(&game)
+                .bind(&slot)
                 .execute(pool)
                 .await
                 .map(|_| ())
                 .map_err(|e| e.to_string()),
+                Put::Flush(_) => unreachable!("handled in Store::run"),
             },
         }
     }
@@ -492,32 +508,67 @@ impl Store {
         Ok(out)
     }
 
-    /// The games still going: run at startup, before any game is live,
-    /// so a going game is one a previous process lost. Each with the seats
-    /// its spec names (Postgres; 0 on files).
-    pub async fn going(&self) -> Result<Vec<(String, i32)>, String> {
+    /// The games still going: run at startup, before any game is live.
+    /// Returns `(id, seat_count, owning_slot)` for rows with `ended IS NULL`.
+    pub async fn going(&self) -> Result<Vec<(String, i32, Option<String>)>, String> {
         match self {
             Store::Postgres(pool) => sqlx::query_as(
                 "select id, case when jsonb_typeof(spec->'seats') = 'array'
-                     then jsonb_array_length(spec->'seats') else 0 end
+                     then jsonb_array_length(spec->'seats') else 0 end,
+                     slot
                  from games where ended is null",
             )
             .fetch_all(pool)
             .await
             .map_err(|e| e.to_string()),
             // A file whose record does not read is not listed either.
-            Store::Files(_) => Ok(self
-                .list(None, None, i64::MAX)
-                .await?
-                .into_iter()
-                .filter(|g| g.ended.is_none())
-                .map(|g| (g.id, 0))
-                .collect()),
+            Store::Files(dir) => {
+                let mut out = Vec::new();
+                for g in self.list(None, None, i64::MAX).await? {
+                    if g.ended.is_none() {
+                        let slot = read_file_slot(&dir.join(format!("{}.jsonl", g.id)));
+                        out.push((g.id, 0, slot));
+                    }
+                }
+                Ok(out)
+            }
+        }
+    }
+
+    /// Whether `game` is currently live (`ended IS NULL`) on a sibling slot
+    /// rather than this slot (`my_slot`).
+    pub async fn live_on_other_slot(&self, game: &str, my_slot: Option<&str>) -> bool {
+        let Some(mine) = my_slot else {
+            return false;
+        };
+        match self {
+            Store::Postgres(pool) => {
+                let row: Option<(Option<String>,)> =
+                    sqlx::query_as("select slot from games where id = $1 and ended is null")
+                        .bind(game)
+                        .fetch_optional(pool)
+                        .await
+                        .ok()
+                        .flatten();
+                row.and_then(|(s,)| s).is_some_and(|owner| owner != mine)
+            }
+            Store::Files(dir) => {
+                if self
+                    .record(game, None)
+                    .await
+                    .is_some_and(|r| r.ended.is_none())
+                {
+                    read_file_slot(&dir.join(format!("{game}.jsonl")))
+                        .is_some_and(|owner| owner != mine)
+                } else {
+                    false
+                }
+            }
         }
     }
 
     /// Whether `game` has a persisted record paused by an idle timeout or
-    /// server restart (so a seat reconnecting with its token can resume it).
+    /// server restart (never a live `result IS NULL` row owned by a sibling).
     pub async fn is_resumable(&self, game: &str) -> bool {
         match self {
             Store::Postgres(pool) => {
@@ -530,11 +581,11 @@ impl Store {
                         .flatten();
                 matches!(
                     row.as_ref().map(|(r,)| r.as_deref()),
-                    Some(None | Some("idle_timeout" | "server_restart"))
+                    Some(Some("idle_timeout" | "server_restart"))
                 )
             }
             Store::Files(_) => self.record(game, None).await.is_some_and(|r| {
-                r.result.as_ref().is_none_or(|res| {
+                r.result.as_ref().is_some_and(|res| {
                     matches!(
                         res.reason,
                         EndReason::IdleTimeout | EndReason::ServerRestart
@@ -580,13 +631,12 @@ impl Store {
             Store::Files(dir) => {
                 let text = std::fs::read_to_string(dir.join(format!("{game}.jsonl"))).ok()?;
                 let mut lines = text.lines();
-                let start: (String, String, serde_json::Value) =
-                    serde_json::from_str(lines.next()?).ok()?;
-                if start.0 != "start" {
+                let start: serde_json::Value = serde_json::from_str(lines.next()?).ok()?;
+                if start[0].as_str() != Some("start") {
                     return None;
                 }
                 let mut out = StoredTokens {
-                    legacy: start.1,
+                    legacy: start[1].as_str()?.to_string(),
                     ..Default::default()
                 };
                 for line in lines {
@@ -676,6 +726,22 @@ async fn end_row(
     .map_err(|e| e.to_string())
 }
 
+fn read_file_slot(path: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut slot = None;
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        match v[0].as_str() {
+            Some("start") => slot = v[3].as_str().map(str::to_string),
+            Some("reopen") => slot = v[1].as_str().map(str::to_string),
+            _ => {}
+        }
+    }
+    slot
+}
+
 /// A token's SHA-256: what the store keeps of it.
 pub fn hash(token: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -711,6 +777,7 @@ mod tests {
         store
             .write(Put::Start {
                 game: game.clone(),
+                slot: None,
                 token_hash: hash("token"),
                 record,
             })
@@ -735,7 +802,7 @@ mod tests {
             Err(e) => return (0, vec![e]),
         };
         let (mut ended, mut failed) = (0, Vec::new());
-        for (game, seats) in going {
+        for (game, seats, _) in going {
             match store.end_lost_game(&game, seats).await {
                 Ok(()) => ended += 1,
                 Err(e) => failed.push(format!("{game}: {e}")),

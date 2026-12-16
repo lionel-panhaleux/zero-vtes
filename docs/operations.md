@@ -12,9 +12,9 @@
   backups to Scaleway, UFW 22/80/443 only. Keeps served weights and run
   checkpoints by hash in `/opt/zvtes/weights`, backed up daily by
   `zvtes-weights-backup.timer` (restic repo `zvtes_weights`). Serves:
-  - `https://engine.krcg.org`: `crates/server` (port 8040, `MemoryMax` 3G,
-    `CPUQuota` 400%, 30 s WS ping), every game logged to Postgres and kept two
-    years;
+  - `https://engine.krcg.org`: `crates/server` in blue-green draining slots
+    (`zvtes-a` `:8040`, `zvtes-b` `:8041`, `MemoryMax` 3G, `CPUQuota` 400%,
+    30 s WS ping), every game logged to shared Postgres and kept two years;
   - `https://sc-bot.krcg.org`: the Succubus Club fork, built on the box and
     served as a static SPA (`deploy/sc_bot.py`,
     [`human-play.md`](human-play.md));
@@ -57,7 +57,7 @@ Prefer `mise run <target>` over raw shell chains:
 | `train` | Run PPO self-play training (`uv run python -m train.ppo`) |
 | `live-games` | Check `engine.krcg.org` for active 24h games (fails if any) |
 | `smoke-test` | Production smoke test against `https://engine.krcg.org` |
-| `deploy-server <tag>` | `live-games` → deploy release tag to `frankfurt` → `smoke-test` |
+| `deploy-server <tag>` | Blue-green draining deploy of release tag to `frankfurt` → `smoke-test` |
 | `deploy` | Interactive `zvtes-server` deploy (`pyinfra ... --diff`) |
 | `deploy-web` | `web-build` → deploy `zvtes-web` (`-y`) to `zero.krcg.org` |
 
@@ -139,13 +139,30 @@ Pushes, tags, and deploys happen on the owner's word:
   mise run deploy-server v<x.y.z> [runs/served-p<N>.zvp]
   ```
 
-- `deploy-server` runs `mise run live-games` first (checking
-  `GET /admin/games?since=<24h_ms>` for zero live games and aborting if any
-  game lacks `ended`), deploys `ZVTES_REPO=lionel-panhaleux/zero-vtes` at
+- `deploy-server` deploys `ZVTES_REPO=lionel-panhaleux/zero-vtes` at
   `RELEASE_TAG=v<x.y.z>` (and sets `ZVTES_WEIGHTS` when the optional weights
   path is passed, resolving it from the repo root) via `deploy/deploy.py -y`,
-  and finishes with `mise run smoke-test` (`node crates/server/tests/client.mjs
+  then runs `mise run smoke-test` (`node crates/server/tests/client.mjs
   https://engine.krcg.org`).
+- **Blue-green (`a`/`b`) zero-downtime draining (`deploy/deploy.py`,
+  `deploy/blue_green.py`)**: two systemd units (`zvtes-a` on `127.0.0.1:8040`
+  with `ZVTES_ID_PREFIX=a-`, `zvtes-b` on `127.0.0.1:8041` with
+  `ZVTES_ID_PREFIX=b-`, `Restart=on-failure`) share Postgres and
+  `/opt/zvtes/weights/`. Each deploy targets the inactive slot (refusing only
+  if that slot is still draining from a prior deploy), verifies `/health`,
+  reloads nginx so new games and `/record` hit the new slot while
+  `(/v[0-9]+)?/games/{a,b}-.../(ws|claim)` stay pinned to their owning slot
+  (failing over to `@zvtes_active` on `502`/`503` for lazy Postgres resumes,
+  and to `@zvtes_other` on `503` when a paused game was resumed on the sibling
+  slot), updates `/etc/zvtes/active-slot`, disables the old unit, and sends
+  `SIGUSR1` (also triggerable remotely via authenticated `POST /admin/drain`)
+  so the old slot refuses new games and exits cleanly with code `0` once its
+  last live game finishes. `games::restore()` scopes startup recovery to each
+  slot's persisted `slot` column (falling back to `ZVTES_ID_PREFIX` for legacy
+  rows), and `SIGTERM`/`SIGINT` trigger graceful shutdown + store flush. On
+  first cutover off legacy single-unit `zvtes.service` (`:8040`), `deploy.py`
+  deploys onto slot `b` (`:8041`) while keeping legacy unprefixed hex games
+  routed to `:8040` until retired.
 - Served weights (`ZVTES_WEIGHTS`, passed as `deploy-server`'s optional second
   arg) ship automatically alongside `<name>.decks.json` (`ZVTES_DECKS`, served
   at `GET /catalog/taught`) and archive `<sha>.safetensors` in

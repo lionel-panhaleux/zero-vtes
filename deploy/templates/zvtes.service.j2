@@ -1,5 +1,5 @@
 [Unit]
-Description={{ name }} (the zero-vtes engine served: docs/protocol.md)
+Description={{ name }}-{{ slot }} (the zero-vtes engine served: docs/protocol.md)
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -8,10 +8,10 @@ Type=simple
 User={{ name }}
 Group={{ name }}
 WorkingDirectory={{ lib_dir }}
-EnvironmentFile={{ env_dir }}/{{ name }}.env
-ExecStart={{ opt }}/zvtes-server
-SyslogIdentifier={{ name }}
-Restart=always
+EnvironmentFile={{ env_dir }}/{{ name }}-{{ slot }}.env
+ExecStart={{ opt }}/slot-{{ slot }}/zvtes-server
+SyslogIdentifier={{ name }}-{{ slot }}
+Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
 KillMode=mixed

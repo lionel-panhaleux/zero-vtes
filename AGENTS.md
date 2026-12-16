@@ -153,7 +153,7 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
   tree. Never `git stash` in a shared checkout.
 - **Pushes, tags, and deploys** follow
   [`docs/operations.md`](docs/operations.md) (only when asked by the owner,
-  fast-forward `main`, deploy only with zero live games).
+  fast-forward `main`, blue-green draining deploys on `engine.krcg.org`).
 
 ## Operating the environments
 

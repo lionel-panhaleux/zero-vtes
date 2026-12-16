@@ -156,12 +156,11 @@ description = "Run the production smoke test against https://engine.krcg.org"
 run = "node crates/server/tests/client.mjs https://engine.krcg.org"
 
 [tasks.deploy-server]
-description = "Verify zero live games, deploy a GitHub release tag (and optional .zvp weights) to frankfurt, and run the smoke test"
+description = "Deploy a GitHub release tag (and optional .zvp weights) to frankfurt via blue-green draining, and run the smoke test"
 usage = '''
-arg "<tag>" help="Release tag to deploy (e.g. v3.8.3)"
+arg "<tag>" help="Release tag to deploy (e.g. v3.13.2)"
 arg "[weights]" help="Optional .zvp weights path (repo-relative or absolute; ships matching .decks.json and .safetensors beside it)"
 '''
-depends = ["live-games"]
 depends_post = ["smoke-test"]
 run = '''
 if [ -n "${usage_weights:-}" ]; then

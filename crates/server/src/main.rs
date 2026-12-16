@@ -2,6 +2,8 @@
 //! from the environment (a systemd `EnvironmentFile`):
 //!
 //! - `ZVTES_LISTEN` (`127.0.0.1:8040`)
+//! - `ZVTES_ID_PREFIX`: optional game-id prefix (`a-` / `b-` for blue-green
+//!   slots); also scopes startup `games::restore()` to this slot's own IDs
 //! - `ZVTES_DATABASE_URL`: Postgres; absent, records go to `ZVTES_RECORDS`
 //!   (`records/`) as JSON lines
 //! - `ZVTES_POLICY`: the `.zvp` weights of the `network` profile
@@ -16,8 +18,8 @@
 //!   `ZVTES_RETENTION` days (730), `ZVTES_RATE` commands per
 //!   `ZVTES_RATE_WINDOW_MS` (20 per 1000 ms)
 //! - `ZVTES_ADMIN_SHA256`: the admin token's SHA-256 (hex), never the
-//!   token: `GET /admin/games`, `/admin/games/{id}/record` and
-//!   `/admin/feedback` with `Authorization: Bearer <token>`, and a
+//!   token: `GET /admin/games`, `/admin/games/{id}/record`, `/admin/feedback`,
+//!   `POST /admin/drain` with `Authorization: Bearer <token>`, and a
 //!   `POST /games` keeping its spec's seed (a playtest's fixed deal);
 //!   absent: no admin routes, the server's seeds always
 
@@ -87,6 +89,7 @@ struct App {
 enum ResumeErr {
     Unauthorized,
     Over,
+    Draining,
 }
 
 impl App {
@@ -128,13 +131,18 @@ impl App {
         id: &str,
         token_hash: &str,
     ) -> Result<Arc<games::Handle>, ResumeErr> {
+        let Some(_start_guard) = self.games.begin_start() else {
+            return Err(ResumeErr::Draining);
+        };
         let tokens = self.records.tokens(id).await.ok_or(ResumeErr::Over)?;
         if !tokens.has_seat(token_hash) {
             return Err(ResumeErr::Unauthorized);
         }
         let record = self.records.record(id, None).await.ok_or(ResumeErr::Over)?;
-        if record.result.as_ref().is_some_and(|r| {
-            !matches!(
+        // Only paused records (`IdleTimeout` / `ServerRestart`) are lazily
+        // resumable; `result: None` means a sibling slot owns the live game.
+        if !record.result.as_ref().is_some_and(|r| {
+            matches!(
                 r.reason,
                 zvtes_api::message::EndReason::IdleTimeout
                     | zvtes_api::message::EndReason::ServerRestart
@@ -226,7 +234,7 @@ async fn main() {
             rate_window: Duration::from_millis(env_or("ZVTES_RATE_WINDOW_MS", 1000)),
             admin: env("ZVTES_ADMIN_SHA256").map(|h| h.to_lowercase()),
         },
-        games: Games::default(),
+        games: Games::new(env("ZVTES_ID_PREFIX")),
         policy,
         bot_pool: deal::pool(measure.as_ref()),
         meta_pool: deal::meta_pool(measure.as_ref()),
@@ -237,7 +245,72 @@ async fn main() {
         created: Mutex::new(HashMap::new()),
         resuming: Mutex::new(HashMap::new()),
     });
-    let router = Router::new()
+    let router = build_router(app.clone());
+    let listener = tokio::net::TcpListener::bind(&listen)
+        .await
+        .expect("the address");
+    // After the bind: a second process on the same store dies on the
+    // address before it resumes or ends the live server's games.
+    let (resumed, ended, failed) = games::restore(
+        &app.games,
+        &lost,
+        app.policy.clone(),
+        app.store.clone(),
+        app.config.idle,
+    )
+    .await;
+    if resumed + ended > 0 {
+        eprintln!("restart: {resumed} games left going resumed, {ended} ended");
+    }
+    for e in failed {
+        eprintln!("restart: {e}");
+    }
+    // Install Unix signal handlers synchronously before serving so a quick
+    // SIGUSR1/SIGTERM right after startup never hits the default exit action.
+    #[cfg(unix)]
+    let (mut usr1, terminate) = (
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::user_defined1())
+            .expect("SIGUSR1 handler"),
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("SIGTERM handler"),
+    );
+    #[cfg(unix)]
+    {
+        let games = app.games.clone();
+        tokio::spawn(async move {
+            while usr1.recv().await.is_some() {
+                let live = games.drain();
+                eprintln!("drain: SIGUSR1 ({live} live games remaining)");
+            }
+        });
+    }
+    eprintln!(
+        "zvtes-server {} (protocol {}, prefix {:?}) on {listen}",
+        zvtes_host::ENGINE,
+        zvtes_api::PROTOCOL_VERSION,
+        app.games.id_prefix()
+    );
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal(
+        app.games.clone(),
+        Duration::from_millis(200),
+        #[cfg(unix)]
+        Some(terminate),
+    ))
+    .await
+    .expect("the server");
+    let (flush_tx, flush_rx) = oneshot::channel();
+    if app.store.send(Put::Flush(flush_tx)).is_ok() {
+        let _ = tokio::time::timeout(Duration::from_secs(5), flush_rx).await;
+    }
+}
+
+fn build_router(app: Shared) -> Router {
+    let origins = app.config.origins.clone();
+    Router::new()
         .route("/", get(|| async { Redirect::to("/docs") }))
         .route("/docs", get(|| async { Html(DOCS) }))
         .route(
@@ -269,41 +342,41 @@ async fn main() {
         .route("/admin/games", get(admin_games))
         .route("/admin/games/{id}/record", get(admin_record))
         .route("/admin/feedback", get(admin_feedback))
-        .layer(cors(&app.config.origins))
-        .with_state(app.clone());
-    let listener = tokio::net::TcpListener::bind(&listen)
-        .await
-        .expect("the address");
-    // After the bind: a second process on the same store dies on the
-    // address before it resumes or ends the live server's games.
-    let (resumed, ended, failed) = games::restore(
-        &app.games,
-        &lost,
-        app.policy.clone(),
-        app.store.clone(),
-        app.config.idle,
-    )
-    .await;
-    if resumed + ended > 0 {
-        eprintln!("restart: {resumed} games left going resumed, {ended} ended");
-    }
-    for e in failed {
-        eprintln!("restart: {e}");
-    }
-    eprintln!(
-        "zvtes-server {} (protocol {}) on {listen}",
-        zvtes_host::ENGINE,
-        zvtes_api::PROTOCOL_VERSION
-    );
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(async {
+        .route("/admin/drain", post(admin_drain))
+        .layer(cors(&origins))
+        .with_state(app)
+}
+
+async fn shutdown_signal(
+    games: Games,
+    drain_grace: Duration,
+    #[cfg(unix)] mut terminate_sig: Option<tokio::signal::unix::Signal>,
+) {
+    let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
-    })
-    .await
-    .expect("the server");
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Some(sig) = terminate_sig.as_mut() {
+            sig.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    let drained = async {
+        games.wait_drained().await;
+        // Let WebSocket tasks flush the final `Over` frame before closing.
+        tokio::time::sleep(drain_grace).await;
+    };
+
+    tokio::select! {
+        _ = ctrl_c => eprintln!("shutdown: SIGINT"),
+        _ = terminate => eprintln!("shutdown: SIGTERM"),
+        _ = drained => eprintln!("shutdown: drained (0 live games)"),
+    }
 }
 
 /// The API reference (Scalar, reading `/openapi.json`) and the contract
@@ -500,7 +573,10 @@ async fn create(
     if interactive == 0 {
         return refuse(StatusCode::BAD_REQUEST, SpecError::Humans { n: 0 });
     }
-    if app.games.live() >= app.config.max_games {
+    let Some(_start_guard) = app.games.begin_start() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "the server is draining").into_response();
+    };
+    if app.games.live() > app.config.max_games {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             "the server is full: try again later",
@@ -658,7 +734,18 @@ async fn admin_feedback(
     }
 }
 
-/// Any game's record, as far as it went (the admin's).
+/// Stops accepting new games and triggers clean process exit once all live
+/// games finish.
+async fn admin_drain(State(app): State<Shared>, headers: HeaderMap) -> Response {
+    if !admin(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let live = app.games.drain();
+    eprintln!("drain: requested ({live} live games remaining)");
+    Json(json!({ "draining": true, "live": live })).into_response()
+}
+
+/// One game's record, as far as it went (the admin's).
 async fn admin_record(
     State(app): State<Shared>,
     Path(id): Path<String>,
@@ -690,8 +777,20 @@ async fn socket(
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    if app.games.get(&id).is_none() && !app.records.is_resumable(&id).await {
-        return StatusCode::NOT_FOUND.into_response();
+    if app.games.get(&id).is_none() {
+        if app.games.is_draining() {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        if app
+            .records
+            .live_on_other_slot(&id, app.games.id_prefix())
+            .await
+        {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        if !app.records.is_resumable(&id).await {
+            return StatusCode::NOT_FOUND.into_response();
+        }
     }
     match ws {
         Ok(ws) => ws.on_upgrade(move |s| serve(app, id, s)),
@@ -915,6 +1014,10 @@ async fn serve(app: Shared, id: String, mut ws: WebSocket) {
                         }
                         Err(ResumeErr::Over) => {
                             let _ = ws.send(unnumbered(Error::Over)).await;
+                            return;
+                        }
+                        Err(ResumeErr::Draining) => {
+                            let _ = ws.send(Ws::Close(None)).await;
                             return;
                         }
                     }
@@ -1302,5 +1405,282 @@ mod tests {
         assert!(!delay_spectator_join(d, true, &[dummy(0)]));
         assert!(delay_spectator_join(d, true, &[dummy(3)]));
         assert!(!delay_spectator_join(d, false, &[dummy(3)]));
+    }
+
+    /// `POST /admin/drain` requires admin auth, rejects `POST /games` with 503,
+    /// and lets `shutdown_signal` complete once the last live game ends.
+    #[tokio::test]
+    async fn admin_drain_auth_refuses_new_games_and_exits_when_last_game_ends() {
+        let dir = std::env::temp_dir().join(format!("zvtes-admin-drain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+
+        let admin_secret = "test-admin-secret";
+        let app = Arc::new(App {
+            config: Config {
+                origins: None,
+                max_games: 8,
+                per_hour: 30,
+                idle: Duration::from_secs(60),
+                time_limit: 200,
+                rate: 20,
+                rate_window: Duration::from_secs(1),
+                admin: Some(store::hash(admin_secret)),
+            },
+            games: Games::new(Some("a-".into())),
+            policy: None,
+            taught: None,
+            bot_pool: deal::pool(None),
+            meta_pool: deal::meta_pool(None),
+            two_player_pool: deal::two_player_pool(),
+            store: tx.clone(),
+            records: store.clone(),
+            created: Mutex::new(HashMap::new()),
+            resuming: Mutex::new(HashMap::new()),
+        });
+
+        // Unauthorized drain rejected.
+        let r = admin_drain(State(app.clone()), HeaderMap::new()).await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+        // Create a live game before draining: ID carries `a-` prefix.
+        let deck = zvtes_host::catalog()[0].1.clone();
+        let make_spec = || GameSpec {
+            seats: (0..4)
+                .map(|i| zvtes_api::SeatSpec {
+                    name: format!("S{i}"),
+                    deck: deck.clone(),
+                    player: if i == 0 {
+                        zvtes_api::Player::Human {
+                            settings: Default::default(),
+                        }
+                    } else {
+                        zvtes_api::Player::Bot {
+                            profile: "aggro_bleed".into(),
+                        }
+                    },
+                })
+                .collect(),
+            seed: None,
+            time_limit: Some(40),
+            spectator_delay: None,
+            client: None,
+            bot_pool: None,
+        };
+        let peer: SocketAddr = "127.0.0.1:12345".parse().unwrap();
+        let created_res = create(
+            State(app.clone()),
+            ConnectInfo(peer),
+            HeaderMap::new(),
+            Json(make_spec()),
+        )
+        .await;
+        assert_eq!(created_res.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(created_res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let created: zvtes_api::message::CreatedGame = serde_json::from_slice(&body).unwrap();
+        assert!(created.game.starts_with("a-"));
+
+        // Authenticated drain returns 200 with live count = 1.
+        let mut auth = HeaderMap::new();
+        auth.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {admin_secret}")).unwrap(),
+        );
+        let drain_res = admin_drain(State(app.clone()), auth).await;
+        assert_eq!(drain_res.status(), StatusCode::OK);
+        let dbody: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(drain_res.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(dbody, json!({ "draining": true, "live": 1 }));
+
+        // New games refused with 503 while draining.
+        let refused = create(
+            State(app.clone()),
+            ConnectInfo(peer),
+            HeaderMap::new(),
+            Json(make_spec()),
+        )
+        .await;
+        assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        // End the live game and confirm `shutdown_signal` resolves cleanly.
+        let shutdown = tokio::spawn(shutdown_signal(
+            app.games.clone(),
+            Duration::from_millis(10),
+            #[cfg(unix)]
+            None,
+        ));
+        let h = app.games.get(&created.game).unwrap();
+        let (seat, token) = h
+            .claim(&created.game, &created.seats[0].claim, &app.store)
+            .unwrap();
+        let conn = h.join_seat(&store::hash(&token)).unwrap();
+        h.jobs
+            .send(Job::Join {
+                seat,
+                mine: conn.mine,
+                push: conn.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let (rtx, rrx) = oneshot::channel();
+        h.jobs
+            .send(Job::Command {
+                seat,
+                input: In {
+                    id: None,
+                    command: Command::Leave,
+                },
+                reply: Some(rtx),
+            })
+            .unwrap();
+        let _ = rrx.await;
+
+        tokio::time::timeout(Duration::from_secs(5), shutdown)
+            .await
+            .expect("shutdown_signal finishes after last live game ends")
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `resume_if_needed` refuses when draining or when a sibling slot owns
+    /// the live game (`result: None`), and `socket()` returns 503 so nginx
+    /// fails over to the owning slot.
+    #[tokio::test]
+    async fn resume_and_socket_respect_drain_and_sibling_slot() {
+        use axum::extract::FromRequestParts;
+
+        let dir = std::env::temp_dir().join(format!("zvtes-socket-slot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+
+        let make_app = |prefix: &str| {
+            Arc::new(App {
+                config: Config {
+                    origins: None,
+                    max_games: 8,
+                    per_hour: 30,
+                    idle: Duration::from_secs(60),
+                    time_limit: 200,
+                    rate: 20,
+                    rate_window: Duration::from_secs(1),
+                    admin: None,
+                },
+                games: Games::new(Some(prefix.into())),
+                policy: None,
+                taught: None,
+                bot_pool: deal::pool(None),
+                meta_pool: deal::meta_pool(None),
+                two_player_pool: deal::two_player_pool(),
+                store: tx.clone(),
+                records: store.clone(),
+                created: Mutex::new(HashMap::new()),
+                resuming: Mutex::new(HashMap::new()),
+            })
+        };
+
+        let app_a = make_app("a-");
+        let app_b = make_app("b-");
+
+        // Start a game on slot `b-` and flush so `store` records `slot = "b-"`.
+        let deck = zvtes_host::catalog()[0].1.clone();
+        let spec = GameSpec {
+            seats: (0..4)
+                .map(|i| zvtes_api::SeatSpec {
+                    name: format!("S{i}"),
+                    deck: deck.clone(),
+                    player: if i == 0 {
+                        zvtes_api::Player::Human {
+                            settings: Default::default(),
+                        }
+                    } else {
+                        zvtes_api::Player::Bot {
+                            profile: "aggro_bleed".into(),
+                        }
+                    },
+                })
+                .collect(),
+            seed: None,
+            time_limit: Some(40),
+            spectator_delay: None,
+            client: None,
+            bot_pool: None,
+        };
+        let created = games::start(
+            &app_b.games,
+            spec,
+            vec![None; 4],
+            None,
+            tx.clone(),
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+        let h_b = app_b.games.get(&created.game).unwrap();
+        let (_, token) = h_b
+            .claim(&created.game, &created.seats[0].claim, &tx)
+            .unwrap();
+        let token_hash = store::hash(&token);
+        let (ftx, frx) = oneshot::channel();
+        tx.send(Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+
+        // Slot `a-` refuses lazy resume of `b-`'s live game (`result: None`).
+        assert!(matches!(
+            app_a.resume_if_needed(&created.game, &token_hash).await,
+            Err(ResumeErr::Over)
+        ));
+
+        let check_socket = |app: Shared, id: String| async move {
+            let req = axum::http::Request::builder()
+                .uri(format!("/games/{id}/ws"))
+                .body(())
+                .unwrap();
+            let (mut parts, ()) = req.into_parts();
+            let ws = WebSocketUpgrade::from_request_parts(&mut parts, &app).await;
+            socket(State(app), Path(id), HeaderMap::new(), ws)
+                .await
+                .status()
+        };
+
+        // `socket()` returns 503 for `b-`'s live game so nginx fails over to
+        // `@zvtes_other`, and 404 for a nonexistent game while not draining.
+        assert_eq!(
+            check_socket(app_a.clone(), created.game.clone()).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            check_socket(app_a.clone(), "a-unknown".into()).await,
+            StatusCode::NOT_FOUND
+        );
+
+        // Once draining, `resume_if_needed` returns `Draining` and unknown
+        // games on `/ws` also return 503 so nginx fails over to the new slot.
+        app_a.games.drain();
+        assert!(matches!(
+            app_a.resume_if_needed(&created.game, &token_hash).await,
+            Err(ResumeErr::Draining)
+        ));
+        assert_eq!(
+            check_socket(app_a.clone(), "a-unknown".into()).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
