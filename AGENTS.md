@@ -103,7 +103,12 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
   [`docs/protocol.md`](docs/protocol.md), `schema.json`, `openapi.json`,
   `protocol.ts`) ← `crates/host` (views per seat, events, replay) ←
   `crates/server` (HTTP/WS + Postgres); `crates/text` renders English over
-  `api` only. Platforms read the protocol only, never engine internals.
+  `api` only; `web/` (`zvtes-web`) consumes `api` via `sdk/ts`. Platforms read
+  the protocol only, never engine internals. Any engine, host, or protocol
+  change that adds or alters a `Purpose`, `Window`, `OptionKind`, `EffectKind`,
+  `EventKind`, `About.detail`, or player-visible decision flow must verify and
+  adapt `web/` (`interaction.ts`, `log.ts`, all five `i18n/locales/*.ts`
+  catalogs, and `web/tests/`) in the same change.
 
 ## Working rules
 

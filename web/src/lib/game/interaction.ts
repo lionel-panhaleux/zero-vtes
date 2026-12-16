@@ -1196,8 +1196,13 @@ function formatEffectPart(e: Effect, view: TableView | null): string | null {
       if (d === 'declines') return t('effect.block.declines')
       if (d === 'rider') return t('effect.block.rider')
       return t('effect.block.keep')
-    default:
+    case 'unknown':
       return null
+    default: {
+      const _exhaustive: never = e.kind
+      void _exhaustive
+      return null
+    }
   }
 }
 
@@ -2005,6 +2010,7 @@ function formatPurposePassOption(
     case 'may_burn_instead_of_unlock':
       return { label: t('pass.unlockAsNormal'), tone: 'default' }
     case 'may_burn_ally_for_location':
+    case 'may_save_empty_location':
       return { label: t('pass.letLocationBurn'), tone: 'to-pool' }
     case 'may_burn_weapon':
       return { label: t('pass.burnNoWeapon'), tone: 'default' }
@@ -5141,6 +5147,8 @@ function formatPurposePrompt(
       })
     case 'may_burn_ally_for_location':
       return t('purpose.mayBurnAllyForLocation', { card: cardName ?? t('purpose.theLocation') })
+    case 'may_save_empty_location':
+      return t('purpose.maySaveEmptyLocation', { card: cardName ?? t('purpose.theLocation') })
     case 'may_burn_weapon':
       return t('purpose.mayBurnWeapon', { minion: mName ?? t('card.minionLower') })
     case 'may_discard_for_block':
@@ -5536,8 +5544,12 @@ function formatPurposePrompt(
         minion: mName ?? t('card.imbued'),
         card: cardName ?? t('card.genericLower'),
       })
-    default:
-      return capitalizeFirst(p.replace(/_/g, ' '))
+    case 'unknown':
+      return null
+    default: {
+      const _exhaustive: never = p
+      return capitalizeFirst(String(_exhaustive).replace(/_/g, ' '))
+    }
   }
 }
 

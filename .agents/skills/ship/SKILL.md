@@ -60,6 +60,10 @@ engine bug, a missing event mapping, or a stale page sharing the same
 abstraction, fix it inside this task. Whenever fixing a defect in a card's
 interpretation, examine all similar cards (sharing the same mechanism,
 requirement, window, or wording) for the same defect and fix them in the same
+change. Whenever an engine or protocol change adds or alters a `Purpose`,
+`Window`, `OptionKind`, `EffectKind`, `EventKind`, `About.detail`, or
+player-visible decision flow, verify and adapt `web/` (`interaction.ts`,
+`log.ts`, all five `i18n/locales/*.ts` catalogs, and `web/tests/`) in the same
 change. Only genuinely separable discoveries go through `/intake`. Never leave
 the board longer than you found it, minus the line you completed.
 
@@ -87,8 +91,9 @@ the board longer than you found it, minus the line you completed.
 3. **Comment pass.** Inspect `git diff` for added/adjacent comments and strip
    anything the docs or code already says.
 4. **Fast targeted checks.** Run only the fast checks covering touched surfaces
-   (touched crate/test binaries, `pytest` files, or `ts-test`/`web-test`) plus
-   `mise run lint-check` and `mise run stale`. Re-read every item
+   (touched crate/test binaries, `pytest` files, or `ts-test`/`web-test` — and
+   always include `mise run web-test` whenever engine or protocol surfaces
+   changed) plus `mise run lint-check` and `mise run stale`. Re-read every item
    `harness.py stale` lists under `to re-read` (including citations of any
    modified `rules-qa` item). Defer the full `mise run test` until after
    review approval.

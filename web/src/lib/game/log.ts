@@ -2,6 +2,7 @@ import type {
   CardRef,
   DisciplineLevel,
   Event,
+  OptionKind,
   OptionView,
   TableView,
 } from '@krcg/zvtes-client'
@@ -472,7 +473,19 @@ function pushTemplateTokens(
   }
 }
 
-const SILENT_DECIDED_KINDS = new Set<string>([
+type SilentDecidedKind =
+  | 'pass'
+  | 'take_action'
+  | 'hand_strike'
+  | 'round_strike'
+  | 'committed_strike'
+  | 'burn_weapon_strike'
+  | 'strike_combat_ends'
+  | 'burn_pool'
+  | 'burn_blood_from'
+  | 'edge_pool'
+
+const SILENT_DECIDED_KINDS: ReadonlySet<string> = new Set<SilentDecidedKind>([
   'pass',
   'take_action',
   'hand_strike',
@@ -484,6 +497,10 @@ const SILENT_DECIDED_KINDS = new Set<string>([
   'burn_blood_from',
   'edge_pool',
 ])
+
+function isSilentDecidedKind(kind: OptionKind): kind is SilentDecidedKind {
+  return SILENT_DECIDED_KINDS.has(kind)
+}
 
 function cardRefTok(
   ref: CardRef | null | undefined,
@@ -504,7 +521,7 @@ function appendDecided(
   source?: CardRef | null,
   eventText?: string | null,
 ): void {
-  if (SILENT_DECIDED_KINDS.has(choice.kind)) return
+  if (isSilentDecidedKind(choice.kind)) return
 
   if (choice.kind === 'use_press') {
     pressState.continue = !pressState.continue
@@ -1018,7 +1035,18 @@ function appendDecided(
       }
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
+    case 'choose_discipline':
+    case 'unknown': {
+      const fallbackText = choice.text ?? eventText
+      if (fallbackText) {
+        tokens.push(...tokenizeTextWithDiscs(fallbackText))
+        out.push({ id: nextLogId++, kind: 'action', tokens })
+      }
+      return
+    }
     default: {
+      const _exhaustive: never = choice.kind
+      void _exhaustive
       const fallbackText = choice.text ?? eventText
       if (fallbackText) {
         tokens.push(...tokenizeTextWithDiscs(fallbackText))
@@ -1480,8 +1508,38 @@ export function appendEventsToLog(
           tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.undidLastMove') }],
         })
         break
-      default:
+      case 'auto_passed':
+      case 'turn_order':
+      case 'transfers':
+      case 'draw':
+      case 'hand':
+      case 'resolved':
+      case 'card_moves':
+      case 'moves':
+      case 'locked':
+      case 'counters':
+      case 'vandal_counters':
+      case 'controller':
+      case 'capacity':
+      case 'markers':
+      case 'traits':
+      case 'disciplines':
+      case 'victory_points':
+      case 'title':
+      case 'sect':
+      case 'withdrawal_announced':
+      case 'withdrawal_broken':
+      case 'acting_changes':
+      case 'action_state':
+      case 'referendum_state':
+      case 'combat_state':
+      case 'strike_declared':
         break
+      default: {
+        const _exhaustive: never = ev
+        void _exhaustive
+        break
+      }
     }
   }
 

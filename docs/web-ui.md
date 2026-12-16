@@ -507,7 +507,10 @@ Predator on RIGHT**.
        `document.documentElement.lang` sync, 100% key coverage, `{param}`
        placeholder parity, `log.*` whitespace parity, VTES terminology &
        English-leakage checks across all five locales, exhaustive
-       `@krcg/zvtes-client` enum coverage, `Card.svelte` `lang` forwarding and
+       `@krcg/zvtes-client` enum coverage alongside compile-time `never`
+       exhaustiveness on `Purpose`, `EffectKind`, and `Window` in
+       `web/src/lib/game/interaction.ts` and `OptionKind` and `Event` in
+       `web/src/lib/game/log.ts`, `Card.svelte` `lang` forwarding and
        untranslated-card fallback, and a Svelte template audit catching
        hardcoded English text or static user-facing attributes).
    - **Brand icons, SEO, social card, and AI discovery** (`web/index.html`,

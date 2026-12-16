@@ -67,7 +67,12 @@ each card added or modified, read its definition, its KRCG rulings, and its
    general-principle rulings across cards, then `rules-qa N.M`), 1–2 line docs
    on non-obvious variants, one-line traps; zero card-by-card lists or
    mechanism narration in core code.
-9. **Guide and host surface.** Mechanism additions/changes update
+9. **Guide, host, and web client surface.** Mechanism additions/changes update
    `docs/engine.md`; player-visible `Effect` variants map in
    `crates/host/src/effects.rs`; `Choice` order/variants stay stable or state
-   their `obs` / `host` / `text` impact.
+   their `obs` / `host` / `text` impact; any added or altered `Purpose`,
+   `Window`, `OptionKind`, `EffectKind`, `EventKind`, `About.detail`, or
+   player-visible decision flow is verified and adapted in `web/`
+   (`web/src/lib/game/interaction.ts`, `web/src/lib/game/log.ts`, all five
+   `web/src/lib/i18n/locales/*.ts` catalogs, and `web/tests/`) in the same
+   change (not left dangling).

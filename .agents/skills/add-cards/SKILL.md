@@ -51,8 +51,10 @@ Read first: `AGENTS.md`, `docs/engine.md` §2–5, and `docs/rules-digest.md`
   mechanism in `Effect::family()` / `Requirement::slots()`.
 - New interrupts, purposes, choice kinds, or window labels: update `api`,
   `host`, `text`, regenerate `schema.json` / `openapi.json` / `protocol.ts`,
-  add a `CHANGELOG.md` entry, and check `obs.rs` id tables if `Choice`,
-  `WindowLabel`, or `ActionKind` grows (`training` skill "Taking a new engine").
+  add a `CHANGELOG.md` entry, verify and adapt `web/` (`interaction.ts`,
+  `log.ts`, all five `i18n/locales/*.ts` catalogs, and `web/tests/`), and check
+  `obs.rs` id tables if `Choice`, `WindowLabel`, or `ActionKind` grows
+  (`training` skill "Taking a new engine").
 - Vampires carry all printed text; check crypt groups before setting
   `group: None`. "Put this card on …" uses `place_now` and asserts
   `!effect_only` and ash-heap absence.

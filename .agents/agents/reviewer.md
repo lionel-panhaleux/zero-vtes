@@ -50,7 +50,11 @@ snapshotted); legal no-ops remain offered (`rules-qa 17.4`, exception
 `122.215`); every ruling on touched cards (`data/rulings-v5.csv`,
 `docs/rules-qa.md`, `../vtes-advanced-rules`) holds; new `Effect` variants map
 in `crates/host/src/effects.rs`; protocol changes update `docs/protocol.md`,
-`schema.json`, `openapi.json`, `protocol.ts`, and `CHANGELOG.md`.
+`schema.json`, `openapi.json`, `protocol.ts`, and `CHANGELOG.md`; and any
+engine/protocol change touching a `Purpose`, `Window`, `OptionKind`,
+`EffectKind`, `EventKind`, `About.detail`, or player-visible decision flow
+verifies and adapts `web/` (`interaction.ts`, `log.ts`, all five
+`i18n/locales/*.ts` catalogs, and `web/tests/`) in the same change.
 
 **2. No new hazard.** Hazard is the expensive thing here: non-local
 interdependency, behavior not evident where it lives, or a trap in

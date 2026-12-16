@@ -5743,6 +5743,11 @@ describe('playtest defects and right-column order', () => {
       ],
       ['minion_of', { detail: 'siphon', n: 2 }, 'Choose a vampire in torpor to steal 2 blood from'],
       ['minion_of', { detail: 'unlock_anarch', seat: 2 }, 'Unlock a ready Anarch?'],
+      [
+        'may_save_empty_location',
+        { card: { id: FAME } },
+        `Add a counter to ${fameName} before it burns?`,
+      ],
     ]
     for (const [purpose, about, expected] of structuredPurposeCases) {
       const d: Decision = {
@@ -5762,6 +5767,7 @@ describe('playtest defects and right-column order', () => {
     const mayPassCases: Array<[Decision['purpose'], string]> = [
       ['may_skip_turn', 'Play your turn'],
       ['may_burn_ally_for_location', 'Let location burn'],
+      ['may_save_empty_location', 'Let location burn'],
       ['may_discard_to_keep', 'Let them take it'],
       ['may_take_edge', 'Leave the Edge'],
       ['steal_for_corruption', "Don't steal"],
@@ -5779,6 +5785,54 @@ describe('playtest defects and right-column order', () => {
       }
       expect(formatPassOption(d.options[0]!, view, d).label).toBe(expected)
     }
+
+    // End-to-end MaySaveEmptyLocation: highlights the saver in play,
+    // submits use_ability in 1 click, and labels the substantive burn pass.
+    const saveView = structuredClone(view)
+    const selfSeat = saveView.seats[2]!
+    const locCopy = 901
+    const saverCopy = 902
+    const locId = 101431 // Powerbase: Barranquilla
+    const saverId = 100347 // Church of the Order of St. Blaise
+    selfSeat.in_play = [
+      ...selfSeat.in_play,
+      { card: { id: locId, copy: locCopy }, controller: 2, locked: false, counters: 0 },
+      { card: { id: saverId, copy: saverCopy }, controller: 2, locked: false, counters: 0 },
+    ]
+    const saveLocDec: Decision = {
+      decision: 23,
+      seat: 2,
+      undo: true,
+      window: 'resolution_choice',
+      purpose: 'may_save_empty_location',
+      about: { card: { id: locId, copy: locCopy } },
+      view: saveView,
+      options: [
+        { index: 0, kind: 'pass', effects: [{ kind: 'burn', copy: locCopy }] },
+        {
+          index: 1,
+          kind: 'use_ability',
+          card: { id: saverId, copy: saverCopy },
+          ability: 0,
+          abilities: 1,
+          target: { kind: 'card', copy: locCopy },
+          effects: [{ kind: 'lock', copy: saverCopy }],
+        },
+      ],
+    }
+    const saveInter = computeInteraction(saveLocDec, saveView, {})
+    expect(formatDecisionPrompt(saveLocDec, saveView, saveInter, 2)).toBe(
+      `Add a counter to ${cardDisplayName(locId)} before it burns?`,
+    )
+    expect(formatPassOption(saveLocDec.options[0]!, saveView, saveLocDec)).toEqual({
+      label: `Burn ${cardDisplayName(locId)}`,
+      tone: 'to-pool',
+    })
+    expect(saveInter.usableCopies.has(saverCopy)).toBe(true)
+    expect(clickBoardCopy(saveLocDec, saverCopy, {}, saveInter)).toEqual({
+      kind: 'submit',
+      option: saveLocDec.options[1],
+    })
 
     const costRedDec: Decision = {
       decision: 22,

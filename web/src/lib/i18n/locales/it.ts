@@ -1781,6 +1781,7 @@ export const it: Messages = {
   'purpose.mayCancelCombat': 'Annullare il combattimento?',
   'purpose.mayBurnInsteadOfUnlock': '{minion}: bruciare {card} invece di disimpegnarsi?',
   'purpose.mayBurnAllyForLocation': 'Bruciare un alleato invece di {card}?',
+  'purpose.maySaveEmptyLocation': 'Aggiungere un segnalino su {card} prima che bruci?',
   'purpose.theLocation': 'il luogo',
   'purpose.mayBurnWeapon': "Bruciare un'arma posseduta da {minion}?",
   'purpose.mayDiscardForBlock': 'Scartare una carta invece di impegnare {minion}?',

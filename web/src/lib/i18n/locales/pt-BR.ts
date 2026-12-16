@@ -1721,6 +1721,7 @@ export const ptBR: Messages = {
   'purpose.mayCancelCombat': 'Cancelar o combate?',
   'purpose.mayBurnInsteadOfUnlock': '{minion}: queimar {card} em vez de destravar?',
   'purpose.mayBurnAllyForLocation': 'Queimar um aliado em vez de {card}?',
+  'purpose.maySaveEmptyLocation': 'Adicionar um contador em {card} antes que queime?',
   'purpose.theLocation': 'o local',
   'purpose.mayBurnWeapon': 'Queimar uma arma que {minion} possui?',
   'purpose.mayDiscardForBlock': 'Descartar uma carta em vez de travar {minion}?',

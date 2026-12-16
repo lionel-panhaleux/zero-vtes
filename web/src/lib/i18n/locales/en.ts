@@ -1751,6 +1751,7 @@ export const en = {
   'purpose.mayCancelCombat': 'Cancel the combat?',
   'purpose.mayBurnInsteadOfUnlock': '{minion}: burn {card} instead of unlocking?',
   'purpose.mayBurnAllyForLocation': 'Burn an ally instead of {card}?',
+  'purpose.maySaveEmptyLocation': 'Add a counter to {card} before it burns?',
   'purpose.theLocation': 'the location',
   'purpose.mayBurnWeapon': 'Burn a weapon {minion} has?',
   'purpose.mayDiscardForBlock': 'Discard a card instead of locking {minion}?',

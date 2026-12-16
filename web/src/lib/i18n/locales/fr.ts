@@ -1789,6 +1789,8 @@ export const fr: Messages = {
   'purpose.mayBurnInsteadOfUnlock':
     '{minion}\u00a0: brûler {card} au lieu de se redresser\u00a0?',
   'purpose.mayBurnAllyForLocation': 'Brûler un allié à la place de {card}\u00a0?',
+  'purpose.maySaveEmptyLocation':
+    "Ajouter un compteur sur {card} avant qu'il ne brûle\u00a0?",
   'purpose.theLocation': 'le lieu',
   'purpose.mayBurnWeapon': 'Brûler une arme portée par {minion}\u00a0?',
   'purpose.mayDiscardForBlock': "Défausser une carte au lieu d'incliner {minion}\u00a0?",
