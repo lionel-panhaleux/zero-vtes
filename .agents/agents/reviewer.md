@@ -54,7 +54,10 @@ in `crates/host/src/effects.rs`; protocol changes update `docs/protocol.md`,
 engine/protocol change touching a `Purpose`, `Window`, `OptionKind`,
 `EffectKind`, `EventKind`, `About.detail`, or player-visible decision flow
 verifies and adapts `web/` (`interaction.ts`, `log.ts`, all five
-`i18n/locales/*.ts` catalogs, and `web/tests/`) in the same change.
+`i18n/locales/*.ts` catalogs, and `web/tests/`) in the same change. For `web/`
+diffs, check `docs/web-ui.md` §2 (**Quiet optionality rule**): optional choices
+stay accessible and orderable without turning into prominent reminders or
+nagging prompts that remove the chance to miss an effect.
 
 **2. No new hazard.** Hazard is the expensive thing here: non-local
 interdependency, behavior not evident where it lives, or a trap in

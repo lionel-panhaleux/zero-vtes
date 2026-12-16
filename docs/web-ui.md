@@ -38,6 +38,13 @@ Theme: **Black Chantry V5 Print Charcoal**.
   ([`human-play.md`](human-play.md)) — clicking or dragging on the board
   narrows engine options in table order; multi-mode choices anchor directly
   above the staged card using real discipline SVGs.
+- **Quiet optionality rule** (owner, 2026-12-16): usable optional abilities
+  must stay accessible and freely orderable on the table, **not** surfaced
+  prominently as Stage reminders, banners, or nagging prompts — the display
+  should still let a player forget an optional effect they did not think to
+  use. Prefer quiet discoverability (card rim + hover-only Loupe hint of what
+  clicking does) over making choices too obvious, consistent with
+  [`protocol.md`](protocol.md) §8 (*Guidance vs. Advantage*).
 
 | Role | Value | Usage rule |
 |---|---|---|

@@ -39,6 +39,12 @@ Changing a standing decision is valid work; **silently violating one is not**.
 If it conflicts, say so explicitly and make the decision change the ask, not a
 side effect (and for a settled ruling, run the blast-radius check in
 `docs/principles.md` first). If it duplicates, fold it into the existing line.
+For player-reported UI/UX asks, check them explicitly against `docs/web-ui.md`
+§2 (**Quiet optionality rule**) and `docs/protocol.md` §8 (*Guidance vs.
+Advantage*): usable optional choices must stay accessible and orderable, not
+promoted into prominent reminders or nagging prompts — the display should still
+let a player forget an optional effect. Push back on feedback that makes
+choices too obvious; prefer quiet discoverability (rim + hover hint) instead.
 
 **Completability** — can you state "done" for it, machine-verifiably where
 possible (a test passes, a `--check` is clean, a grep is empty, a field is in
