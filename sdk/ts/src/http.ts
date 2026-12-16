@@ -1,25 +1,27 @@
 import { ClaimError, HttpError, SpecRefusedError, ZvtesError } from './errors.js'
-import type {
-    CardEntry,
-    CatalogDeck,
-    CatalogEntry,
-    ClaimRequest,
-    ClaimResponse,
-    CreatedGame,
-    DeckCheckResult,
-    DeckList,
-    GameRecord,
-    GameSpec,
-    SpecError,
-    TaughtDecks,
-    ServerVersion,
+import {
+    PROTOCOL_VERSION,
+    type CardEntry,
+    type CatalogDeck,
+    type CatalogEntry,
+    type ClaimRequest,
+    type ClaimResponse,
+    type CreatedGame,
+    type DeckCheckResult,
+    type DeckList,
+    type GameRecord,
+    type GameSpec,
+    type SpecError,
+    type TaughtDecks,
+    type ServerVersion,
 } from './protocol.js'
 import { ZvtesSession, type SessionOptions } from './session.js'
 
-export const DEFAULT_SERVER_URL = 'https://engine.krcg.org'
+export const PROTOCOL_MAJOR = PROTOCOL_VERSION.split('.')[0]!
+export const DEFAULT_SERVER_URL = `https://engine.krcg.org/v${PROTOCOL_MAJOR}`
 
 export interface ClientOptions {
-    /** Server base URL (defaults to `https://engine.krcg.org`). */
+    /** Server base URL (defaults to `https://engine.krcg.org/v3`). */
     baseUrl?: string
     /** Custom `fetch` implementation (defaults to `globalThis.fetch`). */
     fetch?: typeof globalThis.fetch

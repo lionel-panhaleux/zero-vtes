@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url'
 
 import {
     ClaimError,
+    DEFAULT_SERVER_URL,
     GameGoneError,
     HttpError,
+    PROTOCOL_MAJOR,
     PROTOCOL_VERSION,
     SeatTakenError,
     SpecRefusedError,
@@ -838,5 +840,83 @@ describe('@krcg/zvtes-client integration', () => {
             }
             await rm(dir, { recursive: true, force: true })
         }
+    })
+
+    it('supports pinned /v3 and unprefixed routes across HTTP, WebSocket, and contract endpoints', async () => {
+        assert.equal(PROTOCOL_MAJOR, '3')
+        assert.equal(DEFAULT_SERVER_URL, 'https://engine.krcg.org/v3')
+
+        const prefix = `/v${PROTOCOL_MAJOR}`
+        const v3 = new ZvtesClient({ baseUrl: `${client.baseUrl}${prefix}` })
+        assert.equal(
+            v3.wsUrl('g1'),
+            `${client.baseUrl.replace(/^http/, 'ws')}${prefix}/games/g1/ws`,
+        )
+
+        // Root redirects stay within their mount (`/docs` vs `/v3/docs`).
+        for (const [path, want] of [
+            ['/', '/docs'],
+            [prefix, `${prefix}/docs`],
+            [`${prefix}/`, `${prefix}/docs`],
+        ] as const) {
+            const res = await fetch(`${client.baseUrl}${path}`, {
+                redirect: 'manual',
+            })
+            assert.equal(res.status, 303, path)
+            assert.equal(res.headers.get('location'), want, path)
+        }
+
+        // Docs, OpenAPI, JSON Schema, and TypeScript contract endpoints match
+        // identically on both unprefixed and `/v3` mounts.
+        for (const suffix of [
+            '/docs',
+            '/openapi.json',
+            '/schema.json',
+            '/protocol.ts',
+        ]) {
+            const [r0, r1] = await Promise.all([
+                fetch(`${client.baseUrl}${suffix}`),
+                fetch(`${client.baseUrl}${prefix}${suffix}`),
+            ])
+            assert.equal(r0.status, 200, suffix)
+            assert.equal(r1.status, 200, `${prefix}${suffix}`)
+            const [t0, t1] = await Promise.all([r0.text(), r1.text()])
+            assert.equal(t0, t1, `${suffix} mismatch`)
+        }
+
+        const oa = (await (
+            await fetch(`${client.baseUrl}${prefix}/openapi.json`)
+        ).json()) as { servers: Array<{ url: string }> }
+        assert.equal(oa.servers[0]?.url, 'https://engine.krcg.org/v3')
+        assert.equal(oa.servers[1]?.url, 'https://engine.krcg.org')
+
+        // Full HTTP + WebSocket + record flow through `/v3/...`.
+        assert.equal(await v3.health(), true)
+        const ver = await v3.version()
+        assert.equal(ver.protocol, PROTOCOL_VERSION)
+        const v3Decks = await v3.catalog()
+        assert.equal(v3Decks.length, decks.length)
+        assert.deepEqual(await v3.checkDeck(v3Decks[0]![1]), { playable: true })
+
+        const { created, claim, session } = await v3.createAndJoin(
+            soloSpec(v3Decks),
+        )
+        try {
+            assert.equal(session.joined?.protocol, PROTOCOL_VERSION)
+            const dec = await session.waitForDecision(5000)
+            assert.ok(dec !== null)
+            assert.equal(await v3.isGameLive(created.game), true)
+            assert.equal(await client.isGameLive(created.game), true)
+            session.leave()
+            await session.waitFor(m => m.type === 'over', 5000)
+        } finally {
+            session.close()
+        }
+
+        const [recV3, recAlias] = await Promise.all([
+            v3.gameRecord(created.game, claim.token),
+            client.gameRecord(created.game, claim.token),
+        ])
+        assert.deepEqual(recV3, recAlias)
     })
 })

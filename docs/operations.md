@@ -163,6 +163,16 @@ Pushes, tags, and deploys happen on the owner's word:
   first cutover off legacy single-unit `zvtes.service` (`:8040`), `deploy.py`
   deploys onto slot `b` (`:8041`) while keeping legacy unprefixed hex games
   routed to `:8040` until retired.
+- **Multi-major protocol routing (`/v3/`, `/v4/`, …)**: `zvtes-server` mounts
+  every route (HTTP, WebSocket, `/docs`, `/openapi.json`, `/schema.json`,
+  `/protocol.ts`) identically under `/v<major>/...` (derived from
+  `PROTOCOL_VERSION`) and unprefixed `/...`, and `docs.html` loads
+  `openapi.json` relatively so each mount stays self-contained. When a future
+  breaking major (`4.0.0`) ships, the previous major's frozen binary can keep
+  serving `/v3/` behind nginx on its own port (e.g. `location ^~ /v3/` →
+  `127.0.0.1:8042`) during its deprecation window while `/v4/` and unprefixed
+  `/` route to the latest-major blue-green slots (`:8040` / `:8041`) — no
+  in-process wire shims required.
 - Served weights (`ZVTES_WEIGHTS`, passed as `deploy-server`'s optional second
   arg) ship automatically alongside `<name>.decks.json` (`ZVTES_DECKS`, served
   at `GET /catalog/taught`) and archive `<sha>.safetensors` in

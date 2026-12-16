@@ -75,13 +75,19 @@ def blue_green_locations(
     """Render nginx `extra_locations` pinning `a-`/`b-` game WS & claim routes.
 
     All other routes (`POST /games`, `/games/{id}/record`, `/version`,
-    `/catalog`, `/docs`, `/admin/*`) use `nginx_site`'s root `location /`
-    pointing at `active_slot`. Inactive-slot game routes fail over to
-    `@zvtes_active` on 502 (drained/exited) or 503 (draining paused game);
-    active-slot game routes fail over to `@zvtes_other` on 503 when a paused
-    game with that prefix was previously resumed on and is still live on the
-    draining sibling slot. Neither named location carries `error_page`, so
-    internal redirection is strictly single-hop.
+    `/catalog`, `/docs`, `/admin/*`) — both unprefixed and under `/v<major>/` —
+    use `nginx_site`'s root `location /` pointing at `active_slot`. Inactive-slot
+    game routes fail over to `@zvtes_active` on 502 (drained/exited) or 503
+    (draining paused game); active-slot game routes fail over to `@zvtes_other`
+    on 503 when a paused game with that prefix was previously resumed on and is
+    still live on the draining sibling slot. Neither named location carries
+    `error_page`, so internal redirection is strictly single-hop.
+
+    Multi-major routing: when a future breaking major (`v4`) ships, mount the
+    frozen previous major (`zvtes-v3` on its own port, e.g. `:8042`) with a
+    `location ^~ /v3/` block (preceding the `^(?:/v4)?/games/...` regexes) so
+    `/v3/...` hits the frozen binary while `/v4/...` and unprefixed `/...`
+    route to the active `v4` blue-green slots.
     """
     other_slot: Slot = "b" if active_slot == "a" else "a"
     active_port = ports[active_slot]

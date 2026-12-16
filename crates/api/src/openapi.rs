@@ -428,6 +428,7 @@ pub fn json() -> String {
     if let Some(map) = schemas.as_object_mut() {
         normalize_schemas(map);
     }
+    let prefix = crate::protocol_prefix();
     let doc = json!({
         "openapi": "3.1.0",
         "info": {
@@ -435,7 +436,16 @@ pub fn json() -> String {
             "version": crate::PROTOCOL_VERSION,
             "description": intro(),
         },
-        "servers": [{"url": "https://engine.krcg.org"}],
+        "servers": [
+            {
+                "url": format!("https://engine.krcg.org{prefix}"),
+                "description": format!("Pinned protocol major ({prefix}, recommended)"),
+            },
+            {
+                "url": "https://engine.krcg.org",
+                "description": "Latest major alias",
+            },
+        ],
         "tags": [
             {"name": "Games", "description": "Create a game, play it, read its record."},
             {"name": "Server", "description": "What the server offers."},

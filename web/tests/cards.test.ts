@@ -1,6 +1,6 @@
 import { artUrlForCard, cardBackUrl, createCardAssets, frameUrlForCard } from '@krcg/vtes-card/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CARD_ASSETS } from '../src/lib/config'
+import { CARD_ASSETS, ENGINE_SERVER_URL } from '../src/lib/config'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -8,6 +8,15 @@ afterEach(() => {
 })
 
 describe('zvtes-web card asset configuration', () => {
+  it('defaults ENGINE_SERVER_URL to https://engine.krcg.org/v3 and honors VITE_ENGINE_SERVER', async () => {
+    expect(ENGINE_SERVER_URL).toBe('https://engine.krcg.org/v3')
+
+    vi.stubEnv('VITE_ENGINE_SERVER', 'http://127.0.0.1:8040/v3/')
+    vi.resetModules()
+    const mod = await import('../src/lib/config')
+    expect(mod.ENGINE_SERVER_URL).toBe('http://127.0.0.1:8040/v3')
+  })
+
   it('defaults CARD_ASSETS to https://static.krcg.org', () => {
     expect(CARD_ASSETS.staticBaseUrl).toBe('https://static.krcg.org')
     expect(CARD_ASSETS.frameBaseUrl).toBe('https://static.krcg.org/frame')

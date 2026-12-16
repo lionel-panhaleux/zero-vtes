@@ -2,6 +2,7 @@ export * from './protocol.js'
 export * from './errors.js'
 export {
     DEFAULT_SERVER_URL,
+    PROTOCOL_MAJOR,
     ZvtesClient,
     type ClaimAndConnectOptions,
     type ClientOptions,

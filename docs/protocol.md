@@ -11,7 +11,8 @@ the numbers. -->
 
 How a client plays a game of *Vampire: The Eternal Struggle* on the
 zero-vtes engine: a rules-enforcing engine with bots, served at
-`https://engine.krcg.org`. The client shows
+`https://engine.krcg.org/v3` (pinned major, recommended; unprefixed
+`https://engine.krcg.org` always aliases the latest major). The client shows
 the table and turns its user's moves into answers; the engine decides
 what is legal, runs the bots and says what happened. No account: a game
 is created by one request, each interactive seat claims its own private
@@ -19,9 +20,10 @@ token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
 Version **3.13.0**. The types: the models of the [API
-reference](https://engine.krcg.org/docs), also as
-[JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
-[TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
+reference](https://engine.krcg.org/v3/docs), also as
+[JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
+[TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
+unprefixed at `/docs`, `/schema.json`, `/protocol.ts`). A zero-dependency
 reference TypeScript client (`@krcg/zvtes-client`, `sdk/ts/`) re-exports the
 generated types and wraps the HTTP routes, one-time claim handshake,
 WebSocket session (`after` catch-up, auto-reconnect, `rate_limited` retry,
@@ -933,7 +935,9 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 
 ## 10. Transports
 
-**Server** (`https://engine.krcg.org`):
+**Server** (`https://engine.krcg.org/v3`, pinned major, recommended; unprefixed
+`https://engine.krcg.org` always aliases the latest major — every route below is
+mounted at both `/v3/...` and `/...`):
 
 | | |
 |---|---|

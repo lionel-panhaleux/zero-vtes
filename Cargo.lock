@@ -2727,6 +2727,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "tokio",
+ "tower",
  "tower-http",
  "zero-vtes-engine",
  "zvtes-api",

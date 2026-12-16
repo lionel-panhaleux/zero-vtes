@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Expose versioned `/v3/` URL prefix alongside unprefixed latest-major routes on `engine.krcg.org`**: mount all `zvtes-server` HTTP, WebSocket, `/docs`, `/schema.json`, and `/protocol.ts` routes under `/v3/...` while keeping unprefixed routes (`/...`) always aliased to the latest major version, update `openapi.json`, `sdk/ts` (`@krcg/zvtes-client`), and `web/` to support and target `/v3`, and document nginx multi-major binary routing in `deploy/` and `docs/operations.md`. Done when `crates/server` tests and `sdk/ts` integration tests verify both `/v3/...` and unprefixed `/...` routes (HTTP + WS + docs/schema/protocol), `web/` targets `/v3`, and `mise run test` + `mise run lint-check` pass. Docs: `docs/protocol.md`, `docs/operations.md`.

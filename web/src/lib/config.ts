@@ -1,8 +1,9 @@
 import { createCardAssets, type CardAssetConfig } from '@krcg/vtes-card/core'
+import { DEFAULT_SERVER_URL } from '@krcg/zvtes-client'
 
 export const ENGINE_SERVER_URL =
   (import.meta.env.VITE_ENGINE_SERVER as string | undefined)?.replace(/\/+$/, '') ||
-  'https://engine.krcg.org'
+  DEFAULT_SERVER_URL
 
 export const KRCG_API_URL =
   (import.meta.env.VITE_KRCG_API as string | undefined)?.replace(/\/+$/, '') ||

@@ -46,6 +46,15 @@ pub use view::TableView;
 /// [`Joined::protocol`].
 pub const PROTOCOL_VERSION: &str = "3.13.0";
 
+/// Major URL path prefix derived from [`PROTOCOL_VERSION`] (e.g. `"/v3"`).
+pub fn protocol_prefix() -> String {
+    let major = PROTOCOL_VERSION
+        .split('.')
+        .next()
+        .expect("semver major in PROTOCOL_VERSION");
+    format!("/v{major}")
+}
+
 /// The largest 53-bit bot sampling seed, 2^53 − 1: the most a JSON number
 /// holds exactly (`BotRecord::seed`).
 pub const SEED_MAX: u64 = (1 << 53) - 1;

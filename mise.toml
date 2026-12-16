@@ -87,8 +87,8 @@ description = "Build zvtes-web static SPA into web/dist"
 run = "npm run build --prefix web"
 
 [tasks.web-serve]
-description = "Run zvtes-web dev server on 127.0.0.1:5173 pointed at local zvtes-server (127.0.0.1:8040)"
-env = { VITE_ENGINE_SERVER = "http://127.0.0.1:8040" }
+description = "Run zvtes-web dev server on 127.0.0.1:5173 pointed at local zvtes-server (127.0.0.1:8040/v3)"
+env = { VITE_ENGINE_SERVER = "http://127.0.0.1:8040/v3" }
 run = "npm run dev --prefix web -- --host 127.0.0.1 --port 5173"
 
 [tasks.ts-check]

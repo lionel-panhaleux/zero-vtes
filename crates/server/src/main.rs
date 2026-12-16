@@ -308,10 +308,9 @@ async fn main() {
     }
 }
 
-fn build_router(app: Shared) -> Router {
-    let origins = app.config.origins.clone();
+fn api_routes(docs_target: String) -> Router<Shared> {
     Router::new()
-        .route("/", get(|| async { Redirect::to("/docs") }))
+        .route("/", get(move || async move { Redirect::to(&docs_target) }))
         .route("/docs", get(|| async { Html(DOCS) }))
         .route(
             "/openapi.json",
@@ -343,6 +342,21 @@ fn build_router(app: Shared) -> Router {
         .route("/admin/games/{id}/record", get(admin_record))
         .route("/admin/feedback", get(admin_feedback))
         .route("/admin/drain", post(admin_drain))
+}
+
+fn build_router(app: Shared) -> Router {
+    let origins = app.config.origins.clone();
+    let prefix = zvtes_api::protocol_prefix();
+    let v_docs = format!("{prefix}/docs");
+    api_routes("/docs".into())
+        .route(
+            &format!("{prefix}/"),
+            get({
+                let v_docs = v_docs.clone();
+                move || async move { Redirect::to(&v_docs) }
+            }),
+        )
+        .nest(&prefix, api_routes(v_docs))
         .layer(cors(&origins))
         .with_state(app)
 }
@@ -379,8 +393,8 @@ async fn shutdown_signal(
     }
 }
 
-/// The API reference (Scalar, reading `/openapi.json`) and the contract
-/// it shows, as generated in `crates/api`.
+/// The API reference (Scalar, reading relative `openapi.json`) and the
+/// contract it shows, as generated in `crates/api`.
 const DOCS: &str = include_str!("docs.html");
 const OPENAPI: &str = include_str!("../../api/openapi.json");
 const SCHEMA: &str = include_str!("../../api/schema.json");
@@ -1680,6 +1694,198 @@ mod tests {
             check_socket(app_a.clone(), "a-unknown".into()).await,
             StatusCode::SERVICE_UNAVAILABLE
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Both unprefixed (`/...`) and version-prefixed (`/v3/...`) routes expose
+    /// the same HTTP, WebSocket, docs, schema, and TypeScript contract surface.
+    #[tokio::test]
+    async fn versioned_and_unprefixed_routes_serve_identical_surface() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let dir = std::env::temp_dir().join(format!("zvtes-v3-routes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+
+        let app = Arc::new(App {
+            config: Config {
+                origins: None,
+                max_games: 8,
+                per_hour: 30,
+                idle: Duration::from_secs(60),
+                time_limit: 200,
+                rate: 20,
+                rate_window: Duration::from_secs(1),
+                admin: Some(store::hash("secret")),
+            },
+            games: Games::default(),
+            policy: None,
+            taught: None,
+            bot_pool: deal::pool(None),
+            meta_pool: deal::meta_pool(None),
+            two_player_pool: deal::two_player_pool(),
+            store: tx,
+            records: store,
+            created: Mutex::new(HashMap::new()),
+            resuming: Mutex::new(HashMap::new()),
+        });
+        let router = build_router(app);
+        let prefix = zvtes_api::protocol_prefix();
+        assert_eq!(prefix, "/v3");
+
+        let send = |req: Request<Body>| {
+            let r = router.clone();
+            async move {
+                let res = r.oneshot(req).await.unwrap();
+                let status = res.status();
+                let loc = res
+                    .headers()
+                    .get(header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (status, loc, bytes)
+            }
+        };
+
+        // Root redirects stay within their own mount (`/docs` vs `/v3/docs`).
+        for (path, want) in [
+            ("/", "/docs"),
+            (prefix.as_str(), "/v3/docs"),
+            ("/v3/", "/v3/docs"),
+        ] {
+            let (status, loc, _) = send(Request::get(path).body(Body::empty()).unwrap()).await;
+            assert_eq!(status, StatusCode::SEE_OTHER, "{path}");
+            assert_eq!(loc.as_deref(), Some(want), "{path}");
+        }
+
+        // Docs, OpenAPI, JSON Schema, TypeScript, health, version, and catalog
+        // serve identical bodies at both `/` and `/v3`.
+        for suffix in [
+            "/docs",
+            "/openapi.json",
+            "/schema.json",
+            "/protocol.ts",
+            "/health",
+            "/version",
+            "/catalog",
+            "/catalog/decks",
+            "/cards",
+        ] {
+            let (s0, _, b0) = send(Request::get(suffix).body(Body::empty()).unwrap()).await;
+            let (s1, _, b1) = send(
+                Request::get(format!("{prefix}{suffix}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(s0, StatusCode::OK, "{suffix}");
+            assert_eq!(s1, StatusCode::OK, "{prefix}{suffix}");
+            assert_eq!(b0, b1, "{suffix} body mismatch");
+        }
+
+        let (_, _, docs_body) = send(Request::get("/v3/docs").body(Body::empty()).unwrap()).await;
+        assert!(
+            std::str::from_utf8(&docs_body)
+                .unwrap()
+                .contains(r#"url: "openapi.json""#),
+            "docs.html must load openapi.json relatively"
+        );
+
+        let (_, _, oa_body) = send(
+            Request::get("/v3/openapi.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let oa: serde_json::Value = serde_json::from_slice(&oa_body).unwrap();
+        assert_eq!(oa["servers"][0]["url"], "https://engine.krcg.org/v3");
+        assert_eq!(oa["servers"][1]["url"], "https://engine.krcg.org");
+
+        // Creating a game via `/v3/games`, claiming via `/v3/games/{id}/claim`,
+        // probing `/ws` and `/record` on both prefixed and unprefixed paths.
+        let deck = zvtes_host::catalog()[0].1.clone();
+        let spec = GameSpec {
+            seats: (0..4)
+                .map(|i| zvtes_api::SeatSpec {
+                    name: format!("S{i}"),
+                    deck: deck.clone(),
+                    player: if i == 0 {
+                        zvtes_api::Player::Human {
+                            settings: Default::default(),
+                        }
+                    } else {
+                        zvtes_api::Player::Bot {
+                            profile: "aggro_bleed".into(),
+                        }
+                    },
+                })
+                .collect(),
+            seed: None,
+            time_limit: Some(40),
+            spectator_delay: None,
+            client: None,
+            bot_pool: None,
+        };
+        let peer: SocketAddr = "127.0.0.1:12345".parse().unwrap();
+        let mut create_req = Request::post("/v3/games")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::to_vec(&spec).unwrap()))
+            .unwrap();
+        create_req.extensions_mut().insert(ConnectInfo(peer));
+        let (st, _, body) = send(create_req).await;
+        assert_eq!(st, StatusCode::OK);
+        let created: zvtes_api::message::CreatedGame = serde_json::from_slice(&body).unwrap();
+
+        let claim_req = Request::post(format!("/v3/games/{}/claim", created.game))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::to_vec(&zvtes_api::ClaimRequest {
+                    claim: created.seats[0].claim.clone(),
+                })
+                .unwrap(),
+            ))
+            .unwrap();
+        let (st, _, body) = send(claim_req).await;
+        assert_eq!(st, StatusCode::OK);
+        let claimed: zvtes_api::ClaimResponse = serde_json::from_slice(&body).unwrap();
+
+        // Both `/games/{id}/ws` and `/v3/games/{id}/ws` find the live game
+        // (returning upgrade rejection instead of 404).
+        for ws_path in [
+            format!("/games/{}/ws", created.game),
+            format!("/v3/games/{}/ws", created.game),
+        ] {
+            let (ws_st, _, _) = send(Request::get(&ws_path).body(Body::empty()).unwrap()).await;
+            assert_ne!(ws_st, StatusCode::NOT_FOUND, "{ws_path}");
+        }
+
+        // `/record` is 409 while live; `/v3/admin/drain` checks auth.
+        for rec_path in [
+            format!("/games/{}/record", created.game),
+            format!("/v3/games/{}/record", created.game),
+        ] {
+            let req = Request::get(&rec_path)
+                .header(header::AUTHORIZATION, format!("Bearer {}", claimed.token))
+                .body(Body::empty())
+                .unwrap();
+            let (rec_st, _, _) = send(req).await;
+            assert_eq!(rec_st, StatusCode::CONFLICT, "{rec_path}");
+        }
+        let (drain_st, _, _) = send(
+            Request::post("/v3/admin/drain")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(drain_st, StatusCode::UNAUTHORIZED);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
