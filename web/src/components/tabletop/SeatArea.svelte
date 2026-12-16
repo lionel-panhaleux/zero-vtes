@@ -346,7 +346,7 @@
                       numbered={m.card.numbered}
                       onclick={(e) => onMinionClick(m, e)}
                       onmouseenter={() => {
-                        controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                        controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }
                       }}
                       onmouseleave={() => {
                         controller.hovered = null
@@ -369,7 +369,7 @@
                             nth={att.card.nth ?? null}
                             onclick={(e) => onPermanentClick(att, e)}
                             onmouseenter={() => {
-                              controller.hovered = { cardId: att.card.id ?? null, inPlay: att }
+                              controller.hovered = { cardId: att.card.id ?? null, inPlay: att, hoverSource: 'board' }
                             }}
                             onmouseleave={() => {
                               controller.hovered = null
@@ -413,7 +413,7 @@
                     minionKind={m.kind}
                     onclick={(e) => onMinionClick(m, e)}
                     onmouseenter={() => {
-                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                      controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }
                     }}
                     onmouseleave={() => {
                       controller.hovered = null
@@ -433,7 +433,7 @@
                             nth={att.card.nth ?? null}
                             onclick={(e) => onPermanentClick(att, e)}
                             onmouseenter={() => {
-                              controller.hovered = { cardId: att.card.id ?? null, inPlay: att }
+                              controller.hovered = { cardId: att.card.id ?? null, inPlay: att, hoverSource: 'board' }
                             }}
                             onmouseleave={() => {
                               controller.hovered = null
@@ -496,10 +496,10 @@
                 controller.openPopover(seat.seat, 'attachments', minion.card.copy ?? undefined)
               }}
               onHoverMinion={(m) => {
-                controller.hovered = m ? { cardId: m.card.id ?? null, minion: m } : null
+                controller.hovered = m ? { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' } : null
               }}
               onHoverAttachment={(att) => {
-                controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
+                controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att, hoverSource: 'board' } : null
               }}
               ondragover={handleDragOver}
               ondrop={(e) => handleDropOnCopy(minion.card.copy, e)}
@@ -568,10 +568,10 @@
                     controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
                   }}
                   onHoverMinion={(hm) => {
-                    controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm } : null
+                    controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm, hoverSource: 'board' } : null
                   }}
                   onHoverAttachment={(att) => {
-                    controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
+                    controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att, hoverSource: 'board' } : null
                   }}
                   ondragover={handleDragOver}
                   ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
@@ -601,10 +601,10 @@
                     controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
                   }}
                   onHoverMinion={(hm) => {
-                    controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm } : null
+                    controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm, hoverSource: 'board' } : null
                   }}
                   onHoverAttachment={(att) => {
-                    controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
+                    controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att, hoverSource: 'board' } : null
                   }}
                 />
               {/each}
@@ -631,7 +631,7 @@
               nth={item.card.nth}
               onclick={(e) => onPermanentClick(item, e)}
               onmouseenter={() => {
-                controller.hovered = { cardId: item.card.id ?? null, inPlay: item }
+                controller.hovered = { cardId: item.card.id ?? null, inPlay: item, hoverSource: 'board' }
               }}
               onmouseleave={() => {
                 controller.hovered = null
@@ -647,7 +647,7 @@
             {rimForCopy}
             onCardClick={onPermanentClick}
             onCardHover={(item) => {
-              controller.hovered = item ? { cardId: item.card.id ?? null, inPlay: item } : null
+              controller.hovered = item ? { cardId: item.card.id ?? null, inPlay: item, hoverSource: 'board' } : null
             }}
           />
         {/if}

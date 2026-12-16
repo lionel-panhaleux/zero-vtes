@@ -48,6 +48,7 @@ import {
   getCardRim,
   getCombatDirectChoices,
   getHandCardRim,
+  getHoverActionHint,
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getNonCardActionChoices,
@@ -6850,5 +6851,515 @@ describe('discard_down mandatory prompt, full Window audit, and crowded out-stri
         0,
       ),
     ).toBeLessThanOrEqual(clothW1440)
+  })
+
+  it('computes concise hover action hints for glowing board and hand cards and renders the Loupe hint strip', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const view = structuredClone(fx.view)
+    const selfSeat = view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const actor2 = selfSeat.ready[1]!
+    const actorCopy = actor.card.copy!
+    const actor2Copy = actor2.card.copy!
+    const torpid = selfSeat.torpor[0]!
+    const torpidCopy = torpid.card.copy!
+    const oppMinion = view.seats[3]!.ready[0]!
+    const oppCopy = oppMinion.card.copy!
+    const permanent = selfSeat.in_play[0]!
+    const permCopy = permanent.card.copy!
+    const attCopy = 9601
+    actor.cards = [
+      {
+        card: { copy: attCopy, id: CARD_IDS.ravenSpy },
+        controller: 2,
+        counters: 0,
+        locked: false,
+      },
+    ]
+    const incapCopy = 9602
+    selfSeat.incapacitated = [
+      {
+        card: { copy: incapCopy, id: actor.card.id },
+        name: 'Incap Hunter',
+        kind: 'imbued',
+        blood: 0,
+        capacity: 3,
+        locked: false,
+        contested: false,
+        sect: null,
+        title: null,
+        traits: [],
+        markers: [],
+        cards: [],
+      },
+    ]
+    const incapMinion = selfSeat.incapacitated[0]!
+    const attView = actor.cards[0]!
+
+    // 1. Single-submit board abilities + suppression on log/ash/non-glowing.
+    const boardSubmitDec: Decision = {
+      ...fx.decision!,
+      window: 'action_block',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'use_ability',
+          card: { id: permanent.card.id!, copy: permCopy },
+          effects: [{ kind: 'blood', n: -1, detail: 'to_pool' }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.ravenSpy, copy: attCopy },
+          minion: actorCopy,
+          effects: [{ kind: 'intercept', n: 1 }],
+        },
+        {
+          index: 3,
+          kind: 'use_ability',
+          minion: incapCopy,
+          effects: [{ kind: 'move', detail: 'leaves_incapacitated' }],
+        },
+        {
+          index: 4,
+          kind: 'declare_block',
+          minion: actor2Copy,
+        },
+      ],
+    }
+    const boardSubmitInter = computeInteraction(boardSubmitDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: permanent.card.id ?? null, inPlay: permanent, hoverSource: 'board' },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toEqual({ action: 'submit', label: 'Blood → Pool', tone: 'usable' })
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.ravenSpy, inPlay: attView, hoverSource: 'board' },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toEqual({ action: 'submit', label: '+1 intercept', tone: 'usable' })
+    // Host fallback: minion with no own action previews its attachment.
+    expect(
+      getHoverActionHint(
+        { cardId: actor.card.id ?? null, minion: actor, hoverSource: 'board' },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toEqual({
+      action: 'submit',
+      label: `${cardDisplayName(CARD_IDS.ravenSpy)}: +1 intercept`,
+      tone: 'usable',
+    })
+    expect(
+      getHoverActionHint(
+        { cardId: incapMinion.card.id ?? null, minion: incapMinion, hoverSource: 'board' },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toEqual({ action: 'submit', label: 'Leave incapacitated', tone: 'usable' })
+    expect(
+      getHoverActionHint(
+        { cardId: actor2.card.id ?? null, minion: actor2, hoverSource: 'board' },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toEqual({ action: 'submit', label: 'Block', tone: 'block' })
+    // Log or ash hover (no hoverSource) never shows an action hint.
+    expect(
+      getHoverActionHint(
+        { cardId: permanent.card.id ?? null },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toBeNull()
+    expect(
+      getHoverActionHint(
+        { cardId: permanent.card.id ?? null, inPlay: permanent },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toBeNull()
+    // Non-glowing board card returns null.
+    expect(
+      getHoverActionHint(
+        { cardId: oppMinion.card.id ?? null, minion: oppMinion, hoverSource: 'board' },
+        boardSubmitDec,
+        view,
+        {},
+        boardSubmitInter,
+      ),
+    ).toBeNull()
+
+    // 2. Multi-mode board card (Blood Doll with Blood → Pool and Pool → Blood)
+    const multiBoardDec: Decision = {
+      ...fx.decision!,
+      window: 'unlock_abilities',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'use_ability',
+          card: { id: permanent.card.id!, copy: permCopy },
+          ability: 0,
+          abilities: 2,
+          effects: [{ kind: 'blood', n: -1, detail: 'to_pool' }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability',
+          card: { id: permanent.card.id!, copy: permCopy },
+          ability: 1,
+          abilities: 2,
+          effects: [{ kind: 'blood', n: 1, detail: 'from_pool' }],
+        },
+      ],
+    }
+    const multiBoardInter = computeInteraction(multiBoardDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: permanent.card.id ?? null, inPlay: permanent, hoverSource: 'board' },
+        multiBoardDec,
+        view,
+        {},
+        multiBoardInter,
+      ),
+    ).toEqual({
+      action: 'stage',
+      label: 'Blood → Pool / Pool → Blood',
+      tone: 'usable',
+    })
+
+    // 3. Hand plays (single-submit, multi-mode, multi-target) and discard.
+    const handDec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.bloodDoll },
+          target: { kind: 'card', copy: actorCopy },
+        },
+        {
+          index: 2,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: actorCopy,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+          target: { kind: 'seat', seat: 3 },
+        },
+        {
+          index: 3,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: actorCopy,
+          mode: { index: 1, line: 1, disciplines: [{ discipline: 'dom', superior: true }] },
+          target: { kind: 'card', copy: actor2Copy },
+        },
+        {
+          index: 4,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          actor: actorCopy,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+          target: { kind: 'card', copy: actorCopy },
+        },
+        {
+          index: 5,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          actor: actorCopy,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+          target: { kind: 'card', copy: oppCopy },
+        },
+      ],
+    }
+    const handInter = computeInteraction(handDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.bloodDoll, hoverSource: 'hand', handIdx: 0 },
+        handDec,
+        view,
+        {},
+        handInter,
+      ),
+    ).toEqual({
+      action: 'submit',
+      label: `Play → ${actor.name}`,
+      tone: 'usable',
+    })
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.govern, hoverSource: 'hand', handIdx: 1 },
+        handDec,
+        view,
+        {},
+        handInter,
+      ),
+    ).toEqual({
+      action: 'stage',
+      label: 'dom / DOM',
+      tone: 'usable',
+    })
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.deflection, hoverSource: 'hand', handIdx: 2 },
+        handDec,
+        view,
+        {},
+        handInter,
+      ),
+    ).toEqual({
+      action: 'stage',
+      label: 'Play (dom) → choose target',
+      tone: 'usable',
+    })
+
+    // 4. Staged hand card hovering a candidate target (single-submit).
+    const stagedTargetStage = {
+      cardId: CARD_IDS.deflection,
+      anchorHandId: CARD_IDS.deflection,
+      anchorHandIdx: 2,
+    }
+    const stagedTargetInter = computeInteraction(handDec, view, stagedTargetStage)
+    expect(
+      getHoverActionHint(
+        { cardId: oppMinion.card.id ?? null, minion: oppMinion, hoverSource: 'board' },
+        handDec,
+        view,
+        stagedTargetStage,
+        stagedTargetInter,
+      ),
+    ).toEqual({
+      action: 'submit',
+      label: `Play ${cardDisplayName(CARD_IDS.deflection)} (dom)`,
+      tone: 'candidate',
+    })
+    // Already-staged hand card returns null.
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.deflection, hoverSource: 'hand', handIdx: 2 },
+        handDec,
+        view,
+        stagedTargetStage,
+        stagedTargetInter,
+      ),
+    ).toBeNull()
+
+    // 5. Discard phase single-submit hand discard + resolve_printed card.
+    const discardDec: Decision = {
+      ...fx.decision!,
+      window: 'discard_phase',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'resolve_printed', minion: actorCopy },
+        { index: 1, kind: 'discard', card: { id: CARD_IDS.govern } },
+      ],
+    }
+    const discardInter = computeInteraction(discardDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.govern, hoverSource: 'hand', handIdx: 0 },
+        discardDec,
+        view,
+        {},
+        discardInter,
+      ),
+    ).toEqual({ action: 'submit', label: 'Discard', tone: 'usable' })
+    expect(
+      getHoverActionHint(
+        { cardId: actor.card.id ?? null, minion: actor, hoverSource: 'board' },
+        discardDec,
+        view,
+        {},
+        discardInter,
+      ),
+    ).toEqual({ action: 'submit', label: 'Resolve effect', tone: 'usable' })
+
+    // 6. Staged minion hovering a candidate torpid vampire for direct Rescue
+    const rescueDec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'take_action', actor: actorCopy, action: 'bleed' },
+        {
+          index: 2,
+          kind: 'take_action',
+          actor: actorCopy,
+          action: 'rescue',
+          target: { kind: 'card', copy: torpidCopy },
+        },
+      ],
+    }
+    const stagedMinion = { cardCopy: actorCopy, anchorCopy: actorCopy }
+    const stagedMinionInter = computeInteraction(rescueDec, view, stagedMinion)
+    expect(
+      getHoverActionHint(
+        { cardId: torpid.card.id ?? null, minion: torpid, hoverSource: 'board' },
+        rescueDec,
+        view,
+        stagedMinion,
+        stagedMinionInter,
+      ),
+    ).toEqual({ action: 'submit', label: 'Rescue from Torpor', tone: 'candidate' })
+    // Hovering unstaged minion folds direct-target Rescue into its mode hint.
+    const rescueUnstagedInter = computeInteraction(rescueDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: actor.card.id ?? null, minion: actor, hoverSource: 'board' },
+        rescueDec,
+        view,
+        {},
+        rescueUnstagedInter,
+      ),
+    ).toEqual({
+      action: 'stage',
+      label: 'Bleed / Rescue from Torpor',
+      tone: 'usable',
+    })
+
+    // Equipment on an equip_from candidate host shows the target host.
+    const equipCopy = 9603
+    actor2.cards = [
+      {
+        card: { copy: equipCopy, id: CARD_IDS.magnum },
+        controller: 2,
+        counters: 0,
+        locked: false,
+      },
+    ]
+    const equipFromDec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'take_action', actor: actorCopy, action: 'bleed' },
+        {
+          index: 2,
+          kind: 'take_action',
+          actor: actorCopy,
+          action: 'equip_from',
+          target: { kind: 'card', copy: actor2Copy },
+        },
+      ],
+    }
+    const equipInter = computeInteraction(equipFromDec, view, stagedMinion)
+    expect(
+      getHoverActionHint(
+        { cardId: CARD_IDS.magnum, inPlay: actor2.cards[0]!, hoverSource: 'board' },
+        equipFromDec,
+        view,
+        stagedMinion,
+        equipInter,
+      ),
+    ).toEqual({
+      action: 'submit',
+      label: `Equip from → ${actor2.name}`,
+      tone: 'candidate',
+    })
+
+    // 7. RightColumn SSR renders the 1-line hint strip only for board/hand.
+    const hoveredBoard = {
+      cardId: permanent.card.id ?? null,
+      inPlay: permanent,
+      hoverSource: 'board' as const,
+    }
+    const rightHtmlWithHint = render(RightColumn, {
+      props: {
+        view,
+        railWidth: 260,
+        onLeave() {},
+        controller: {
+          view,
+          decision: boardSubmitDec,
+          interaction: boardSubmitInter,
+          stage: {},
+          hovered: hoveredBoard,
+          loupeSubject: hoveredBoard,
+          loupeZoomed: null,
+          log: [],
+          pacing: false,
+          combatPressState: 'none',
+          smartPass: true,
+          feedbackOpen: false,
+          feedbackNotice: null,
+          pausePacing() {},
+          resumePacing() {},
+          openLoupeZoom() {},
+          closeLoupeZoom() {},
+          undo() {},
+          pass() {},
+          toggleSmartPass() {},
+          sendFeedback() {},
+        } as never,
+      },
+    }).body
+    expect(rightHtmlWithHint).toContain('loupe-action-hint')
+    expect(rightHtmlWithHint).toContain('CLICK')
+    expect(rightHtmlWithHint).toContain('Blood → Pool')
+
+    const rightHtmlLogHover = render(RightColumn, {
+      props: {
+        view,
+        railWidth: 260,
+        onLeave() {},
+        controller: {
+          view,
+          decision: boardSubmitDec,
+          interaction: boardSubmitInter,
+          stage: {},
+          hovered: { cardId: permanent.card.id ?? null },
+          loupeSubject: { cardId: permanent.card.id ?? null },
+          loupeZoomed: null,
+          log: [],
+          pacing: false,
+          combatPressState: 'none',
+          smartPass: true,
+          feedbackOpen: false,
+          feedbackNotice: null,
+          pausePacing() {},
+          resumePacing() {},
+          openLoupeZoom() {},
+          closeLoupeZoom() {},
+          undo() {},
+          pass() {},
+          toggleSmartPass() {},
+          sendFeedback() {},
+        } as never,
+      },
+    }).body
+    expect(rightHtmlLogHover).not.toContain('loupe-action-hint')
   })
 })

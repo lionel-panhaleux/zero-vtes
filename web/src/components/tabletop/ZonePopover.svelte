@@ -99,6 +99,13 @@
               }
             : undefined}
           onmouseenter={() => {
+            if (popover.zone === 'attachments') {
+              const att = targetMinion?.cards[i] ?? null
+              if (att) {
+                controller.hovered = { cardId: att.card.id ?? null, inPlay: att, hoverSource: 'board' }
+                return
+              }
+            }
             if (c.id != null) controller.hovered = { cardId: c.id }
           }}
           onmouseleave={() => {

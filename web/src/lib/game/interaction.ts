@@ -3514,8 +3514,454 @@ export interface LoupeSubject {
   cardId: number | null
   minion?: MinionView | null
   inPlay?: InPlayView | null
+  hoverSource?: 'board' | 'hand'
+  handIdx?: number | null
   faceDown?: boolean
   cryptBack?: boolean
+}
+
+export interface HoverActionHint {
+  action: 'submit' | 'stage'
+  label: string
+  tone: 'usable' | 'low-impact' | 'block' | 'candidate'
+}
+
+function formatHoverPlayMode(
+  opt: OptionView,
+  view: TableView | null,
+): string | null {
+  const mode = opt.mode
+  if (!mode) return null
+  const parts: string[] = []
+  if (mode.card_type) parts.push(formatCardType(mode.card_type).toLowerCase())
+  if (mode.disciplines && mode.disciplines.length > 0) {
+    parts.push(
+      mode.disciplines
+        .map((d) =>
+          d.superior ? d.discipline.toUpperCase() : d.discipline.toLowerCase(),
+        )
+        .join(' '),
+    )
+  }
+  if (parts.length === 0 && mode.apart && mode.apart.length > 0) {
+    const apart = formatEffectsSummary(mode.apart, view)
+    if (apart) parts.push(apart)
+  }
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+function formatHoverTargetLabel(
+  opt: OptionView,
+  view: TableView | null,
+): string | null {
+  if (!opt.target) return null
+  if (opt.target.kind === 'seat') {
+    return t('seat.label', { seat: seatLetter(opt.target.seat) })
+  }
+  return (
+    findCardByCopy(view, opt.target.copy)?.name ??
+    t('card.numbered', { n: opt.target.copy })
+  )
+}
+
+function formatHoverActionVerb(
+  opt: OptionView,
+  view: TableView | null,
+  decision: Decision,
+  combatPressState: CombatPressState,
+  fromHand: boolean,
+): string | null {
+  if (opt.kind === 'play') {
+    const modeStr = formatHoverPlayMode(opt, view)
+    if (fromHand) {
+      return modeStr ? t('loupe.hint.playMode', { mode: modeStr }) : t('opt.play')
+    }
+    const cardName = opt.card?.id != null ? localizedCardName(opt.card.id) : null
+    if (cardName) {
+      return modeStr
+        ? `${t('loupe.hint.playNamed', { card: cardName })} (${modeStr})`
+        : t('loupe.hint.playNamed', { card: cardName })
+    }
+    return modeStr ? t('loupe.hint.playMode', { mode: modeStr }) : t('opt.play')
+  }
+  if (opt.kind === 'take_action' && opt.action) {
+    return formatActionKind(opt.action)
+  }
+  if (opt.kind === 'use_ability') {
+    return formatCompactOption(opt, view, {
+      decision,
+      combatPressState,
+      includeCardName: false,
+    }).label
+  }
+  return null
+}
+
+function formatHoverSubmitLabel(
+  opt: OptionView,
+  view: TableView | null,
+  decision: Decision,
+  stage: StagedFilter,
+  highlights: InteractionHighlights,
+  combatPressState: CombatPressState,
+  hoveredCopy: number | null,
+  fromHand: boolean,
+  isCandidate: boolean,
+): string {
+  const targetLabel = formatHoverTargetLabel(opt, view)
+  if (opt.kind === 'play') {
+    const modeStr = formatHoverPlayMode(opt, view)
+    if (fromHand) {
+      const base = modeStr
+        ? t('loupe.hint.playMode', { mode: modeStr })
+        : t('opt.play')
+      if (targetLabel) return `${base} → ${targetLabel}`
+      const actorName =
+        opt.actor != null &&
+        stage.actorCopy == null &&
+        stage.cardCopy == null &&
+        stage.minionCopy == null
+          ? findCardByCopy(view, opt.actor)?.name ?? null
+          : null
+      return actorName ? `${base} — ${actorName}` : base
+    }
+    const cardName = opt.card?.id != null ? localizedCardName(opt.card.id) : null
+    const base = cardName
+      ? modeStr
+        ? `${t('loupe.hint.playNamed', { card: cardName })} (${modeStr})`
+        : t('loupe.hint.playNamed', { card: cardName })
+      : modeStr
+        ? t('loupe.hint.playMode', { mode: modeStr })
+        : t('opt.play')
+    if (
+      targetLabel &&
+      (opt.target?.kind !== 'card' || opt.target.copy !== hoveredCopy)
+    ) {
+      return `${base} → ${targetLabel}`
+    }
+    return base
+  }
+  if (opt.kind === 'bottom') {
+    const isTop =
+      decision.purpose === 'bottom' && decision.about?.detail === 'top'
+    return isTop ? t('opt.putOnTop') : t('opt.bottom')
+  }
+  if (opt.kind === 'burn_for_vote') {
+    return formatVoteOption(opt, false).label
+  }
+  if (opt.kind === 'declare_block') {
+    return t('opt.block')
+  }
+  if (opt.kind === 'take_action') {
+    const base = opt.action ? formatActionKind(opt.action) : t('opt.play')
+    if (targetLabel && (!isCandidate || opt.action === 'equip_from')) {
+      return `${base} → ${targetLabel}`
+    }
+    return base
+  }
+  if (opt.kind === 'use_ability') {
+    const otherSource =
+      isCandidate ||
+      (opt.card?.copy != null &&
+        hoveredCopy != null &&
+        opt.card.copy !== hoveredCopy)
+    const base = formatCompactOption(opt, view, {
+      decision,
+      combatPressState,
+      includeCardName: otherSource,
+    }).label
+    if (
+      !isCandidate &&
+      targetLabel &&
+      (opt.target?.kind !== 'card' || opt.target.copy !== hoveredCopy)
+    ) {
+      return `${base} → ${targetLabel}`
+    }
+    return base
+  }
+  if (opt.kind === 'resolve_rider' || opt.kind === 'resolve_printed') {
+    const detail =
+      formatPurposeActionLabel(decision, view) ??
+      formatEffectsSummary(opt.effects, view)
+    return detail ?? t('loupe.hint.resolveEffect')
+  }
+  if (opt.kind === 'choose_minion' || opt.kind === 'choose_card') {
+    return formatEffectsSummary(opt.effects, view) ?? t('loupe.hint.choose')
+  }
+  if (opt.kind === 'burn_in_play') return t('loupe.hint.burnCard')
+  if (opt.kind === 'take_equipment') return t('loupe.hint.takeEquipment')
+  if (opt.kind === 'burn_blood_from') return t('opt.burnBloodOne')
+  if (opt.kind === 'unlock_infernal') return t('opt.unlockInfernal')
+  if (opt.kind === 'unlock_for_blood') {
+    const bloodEff = opt.effects?.find((e) => e.kind === 'blood')
+    const hasExplicitFreeUnlock =
+      !bloodEff && Boolean(opt.effects?.some((e) => e.kind === 'unlock'))
+    if (hasExplicitFreeUnlock) return t('opt.unlock')
+    const cost =
+      bloodEff?.n != null
+        ? Math.abs(bloodEff.n)
+        : opt.amount != null
+          ? Math.abs(opt.amount)
+          : 1
+    return t('opt.burnBloodToUnlock', { n: cost, unlock: t('opt.unlock') })
+  }
+  if (opt.kind === 'pay_contest') return t('opt.contestPay')
+  if (opt.kind === 'yield_contest') return t('opt.contestYield')
+  if (opt.kind === 'diablerise') return t('opt.diablerize')
+  if (highlights.step === 'target' && isCandidate && !opt.effects?.length) {
+    return t('opt.targetFallback')
+  }
+  return formatCompactOption(opt, view, {
+    decision,
+    combatPressState,
+    includeCardName: false,
+  }).label
+}
+
+function formatHoverStageLabel(
+  nextInter: InteractionHighlights,
+  view: TableView | null,
+  decision: Decision,
+  combatPressState: CombatPressState,
+  fromHand: boolean,
+): string {
+  const firstOpt = nextInter.remaining[0]
+  const sharedVerb = (() => {
+    if (!firstOpt) return null
+    const first = formatHoverActionVerb(
+      firstOpt,
+      view,
+      decision,
+      combatPressState,
+      fromHand,
+    )
+    if (!first) return null
+    const allMatch = nextInter.remaining.every(
+      (o) =>
+        formatHoverActionVerb(o, view, decision, combatPressState, fromHand) ===
+        first,
+    )
+    return allMatch ? first : null
+  })()
+
+  if (nextInter.step === 'mode') {
+    const labels: string[] = []
+    for (const p of nextInter.modePills) {
+      if (p.label && !labels.includes(p.label)) labels.push(p.label)
+    }
+    if (nextInter.candidateCopies.size > 0) {
+      for (const o of nextInter.remaining) {
+        if (
+          o.target?.kind === 'card' &&
+          nextInter.candidateCopies.has(o.target.copy)
+        ) {
+          const lbl = formatHoverActionVerb(
+            o,
+            view,
+            decision,
+            combatPressState,
+            fromHand,
+          )
+          if (lbl && !labels.includes(lbl)) labels.push(lbl)
+        }
+      }
+    }
+    const handCount = nextInter.candidateHandIds.size
+    if (labels.length === 1) {
+      if (handCount > 0) {
+        return t('loupe.hint.modePlusHand', { mode: labels[0]!, n: handCount })
+      }
+      return labels[0]!
+    }
+    if (labels.length === 2) {
+      if (handCount > 0) {
+        return `${labels[0]!} / ${labels[1]!} · +${handCount}`
+      }
+      return `${labels[0]!} / ${labels[1]!}`
+    }
+    if (labels.length >= 3) {
+      return `${labels[0]!} / ${labels[1]!} · +${labels.length - 2 + handCount}`
+    }
+    return t('loupe.hint.chooseMode')
+  }
+  if (nextInter.step === 'target') {
+    return sharedVerb
+      ? t('loupe.hint.actionChooseTarget', { action: sharedVerb })
+      : t('loupe.hint.chooseTarget')
+  }
+  if (nextInter.step === 'actor' || nextInter.step === 'minion') {
+    return sharedVerb
+      ? t('loupe.hint.actionChooseMinion', { action: sharedVerb })
+      : t('opt.chooseMinion')
+  }
+  if (nextInter.step === 'slot') {
+    return sharedVerb
+      ? t('loupe.hint.actionChooseSlot', { action: sharedVerb })
+      : t('loupe.hint.chooseSlot')
+  }
+  if (nextInter.step === 'hand') {
+    return tp('loupe.hint.chooseHandCard', nextInter.candidateHandIds.size)
+  }
+  if (nextInter.step === 'name_card') {
+    return t('loupe.hint.nameCard')
+  }
+  const choiceLabels: string[] = []
+  for (const o of nextInter.remaining) {
+    const lbl = formatCompactOption(o, view, {
+      decision,
+      combatPressState,
+      includeCardName: false,
+    }).label
+    if (lbl && !choiceLabels.includes(lbl)) choiceLabels.push(lbl)
+  }
+  if (choiceLabels.length === 2) {
+    return `${choiceLabels[0]!} / ${choiceLabels[1]!}`
+  }
+  if (choiceLabels.length >= 3) {
+    return `${choiceLabels[0]!} / ${choiceLabels[1]!} · +${choiceLabels.length - 2}`
+  }
+  return tp('loupe.hint.chooseOption', Math.max(1, nextInter.remaining.length))
+}
+
+export function getHoverActionHint(
+  hovered: LoupeSubject | null,
+  decision: Decision | null,
+  view: TableView | null,
+  stage: StagedFilter,
+  highlights: InteractionHighlights,
+  combatPressState: CombatPressState = 'none',
+): HoverActionHint | null {
+  if (!hovered || !decision) return null
+
+  if (hovered.hoverSource === 'hand') {
+    if (hovered.cardId == null) return null
+    const handIdx = hovered.handIdx ?? 0
+    const rim = getHandCardRim(hovered.cardId, handIdx, highlights)
+    if (rim !== 'usable' && rim !== 'low-impact' && rim !== 'candidate') {
+      return null
+    }
+    const result = clickHandCard(decision, { id: hovered.cardId }, handIdx, stage)
+    if (result.kind === 'noop') return null
+    const tone: HoverActionHint['tone'] =
+      rim === 'candidate'
+        ? 'candidate'
+        : rim === 'low-impact'
+          ? 'low-impact'
+          : 'usable'
+    if (result.kind === 'submit') {
+      return {
+        action: 'submit',
+        label: formatHoverSubmitLabel(
+          result.option,
+          view,
+          decision,
+          stage,
+          highlights,
+          combatPressState,
+          null,
+          true,
+          rim === 'candidate',
+        ),
+        tone,
+      }
+    }
+    if (Object.keys(result.stage).length === 0) return null
+    const nextInter = computeInteraction(decision, view, result.stage)
+    return {
+      action: 'stage',
+      label: formatHoverStageLabel(
+        nextInter,
+        view,
+        decision,
+        combatPressState,
+        true,
+      ),
+      tone,
+    }
+  }
+
+  if (hovered.hoverSource === 'board') {
+    const copy = hovered.minion?.card.copy ?? hovered.inPlay?.card.copy ?? null
+    if (copy == null || highlights.stagedCopy === copy) return null
+    const hostCopy = highlights.attachmentHosts.get(copy)
+    const isEquipFromAttachment =
+      (highlights.step === 'target' || highlights.step === 'mode') &&
+      hostCopy != null &&
+      highlights.candidateCopies.has(hostCopy) &&
+      highlights.remaining.some(
+        (o) =>
+          isEquipFromOption(o) &&
+          o.target?.kind === 'card' &&
+          o.target.copy === hostCopy,
+      )
+    const isCandidate =
+      highlights.candidateCopies.has(copy) || isEquipFromAttachment
+    const isUsable =
+      highlights.step === 'none' && highlights.usableCopies.has(copy)
+    const attachedFallback =
+      highlights.step === 'none' && !isUsable
+        ? decision.options.filter(
+            (o) =>
+              o.kind === 'use_ability' &&
+              !isHandCardOption(o) &&
+              o.minion === copy,
+          )
+        : []
+    if (!isCandidate && !isUsable && attachedFallback.length === 0) return null
+    const result = clickBoardCopy(decision, copy, stage, highlights)
+    if (result.kind === 'noop') return null
+    const attachedCopies = attachedFallback
+      .map((o) => isBoardCardOption(o))
+      .filter((c): c is number => c != null)
+    const attachedLowImpact =
+      attachedFallback.length > 0 &&
+      (attachedCopies.length > 0
+        ? attachedCopies.every((c) => highlights.lowImpactCopies.has(c))
+        : attachedFallback.every((o) => Boolean(o.low_impact)))
+    const tone: HoverActionHint['tone'] = isCandidate
+      ? 'candidate'
+      : highlights.blockCopies.has(copy)
+        ? 'block'
+        : isUsable
+          ? highlights.lowImpactCopies.has(copy)
+            ? 'low-impact'
+            : 'usable'
+          : attachedLowImpact
+            ? 'low-impact'
+            : 'usable'
+    if (result.kind === 'submit') {
+      return {
+        action: 'submit',
+        label: formatHoverSubmitLabel(
+          result.option,
+          view,
+          decision,
+          stage,
+          highlights,
+          combatPressState,
+          copy,
+          false,
+          isCandidate,
+        ),
+        tone,
+      }
+    }
+    if (Object.keys(result.stage).length === 0) return null
+    const nextInter = computeInteraction(decision, view, result.stage)
+    return {
+      action: 'stage',
+      label: formatHoverStageLabel(
+        nextInter,
+        view,
+        decision,
+        combatPressState,
+        false,
+      ),
+      tone,
+    }
+  }
+
+  return null
 }
 
 export function refreshLoupeSubject(

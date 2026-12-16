@@ -167,7 +167,9 @@
           onmouseenter={() => {
             hoveredKey = cardKey
             hoveredCardId = card.id ?? null
-            if (card.id != null) controller.hovered = { cardId: card.id }
+            if (card.id != null) {
+              controller.hovered = { cardId: card.id, hoverSource: 'hand', handIdx: idx }
+            }
           }}
           onmouseleave={() => {
             if (hoveredKey === cardKey) {

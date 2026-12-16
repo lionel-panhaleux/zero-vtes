@@ -240,8 +240,13 @@ Predator on RIGHT**.
   top with zero padding and no accidental hover popups over the board, retaining
   the last hovered card when no resolving/action card is active, with explicit
   on-demand inspect zoom (`~400–420px`, click Loupe or press `Z`, closed by
-  click / `Esc` / `Z`); scrollable flat SVG Log directly underneath; contextual
-  Stage directly above the `Pass` footer.
+  click / `Esc` / `Z`); a compact 1-line hover action hint strip directly below
+  the Loupe whenever hovering a glowing usable or candidate board card (minion,
+  attachment, permanent, incapacitated imbued) or hand card (never log or ash
+  heap hovers), distinguishing immediate 1-click auto-submit (`CLICK`) from
+  multi-step options (`OPTIONS`) while keeping optional triggers quiet in Stage
+  (§2); scrollable flat SVG Log directly underneath; contextual Stage directly
+  above the `Pass` footer.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
   and `name_card` autocomplete live predictably below the Log, directly above

@@ -2,6 +2,7 @@
   import type { InPlayView, TableView } from '@krcg/zvtes-client'
   import {
     formatPassOption,
+    getHoverActionHint,
     refreshLoupeSubject,
     type LoupeSubject,
   } from '../../lib/game/interaction'
@@ -75,6 +76,18 @@
     return null
   })
   let inter = $derived(controller.interaction)
+  let hoverHint = $derived(
+    !controller.pacing && !activePreviewAtt
+      ? getHoverActionHint(
+          controller.hovered,
+          controller.decision,
+          view,
+          controller.stage,
+          inter,
+          controller.combatPressState,
+        )
+      : null,
+  )
   let canUndo = $derived(Boolean(controller.decision?.undo))
   let canPass = $derived(Boolean(inter.passOption))
   let hasUncastVotes = $derived(
@@ -158,6 +171,25 @@
       </div>
     {/if}
   </div>
+
+  {#if hoverHint}
+    <div
+      class="loupe-action-hint"
+      class:is-submit={hoverHint.action === 'submit'}
+      class:is-block={hoverHint.tone === 'block'}
+      class:is-candidate={hoverHint.tone === 'candidate'}
+      class:is-low-impact={hoverHint.tone === 'low-impact'}
+      role="status"
+      aria-live="polite"
+      aria-label={t('loupe.hint.aria')}
+      title={hoverHint.label}
+    >
+      <span class="loupe-hint-tag">
+        {hoverHint.action === 'submit' ? t('loupe.hint.clickTag') : t('loupe.hint.chooseTag')}
+      </span>
+      <span class="loupe-hint-text">{hoverHint.label}</span>
+    </div>
+  {/if}
 
   {#if subject?.minion && subject.minion.cards.length > 0}
     <div
@@ -432,6 +464,64 @@
     justify-content: center;
     color: var(--ink-muted);
     font-size: 12px;
+  }
+
+  .loupe-action-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: rgba(18, 16, 18, 0.94);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .loupe-hint-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 1px 4px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    color: var(--ink-secondary);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-strong);
+  }
+
+  .loupe-action-hint.is-submit .loupe-hint-tag {
+    color: #dff4fc;
+    background: rgba(108, 199, 232, 0.16);
+    border-color: rgba(108, 199, 232, 0.55);
+  }
+
+  .loupe-action-hint.is-candidate .loupe-hint-tag {
+    color: #fde8bc;
+    background: rgba(242, 185, 80, 0.16);
+    border-color: rgba(242, 185, 80, 0.55);
+  }
+
+  .loupe-action-hint.is-block .loupe-hint-tag {
+    color: #ffd8dc;
+    background: rgba(232, 69, 85, 0.2);
+    border-color: rgba(232, 69, 85, 0.65);
+  }
+
+  .loupe-action-hint.is-low-impact .loupe-hint-tag {
+    color: var(--ink-muted);
+    background: rgba(122, 138, 150, 0.14);
+    border-color: rgba(122, 138, 150, 0.45);
+  }
+
+  .loupe-hint-text {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
 
   .loupe-att-strip {
