@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Enforce `Limit::PerPhaseEach` on non-`is_phase()` windows (`Firebrand` / `ee0f42fdde2650fa`)**: `plays/abilities.rs` checks and records `phase_uses` only when `window.is_phase()`, leaving `Limit::PerPhaseEach` on `Window::AnyImpulse` (`Firebrand`, `Torvus Bloodbeard`) completely unguarded; audit all `Limit::PerPhaseEach` / `Limit::PerPhaseEachTarget` and phase-gated `Window::AnyImpulse` (`OwnMinionPhase` / `OthersMinionPhase` / `InMasterPhase`) abilities in `crates/engine/src/cards/`, verify `phase_uses` clears across every phase transition, add a lint guard in `tests/lint.rs`, and add regression tests. Done when `Firebrand` and every audited sibling are limited once per phase, the lint check enforces non-silent per-phase limits, and `mise run test` + `mise run lint-check` pass. Docs: none.

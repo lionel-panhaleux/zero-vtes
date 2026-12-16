@@ -1831,3 +1831,284 @@ fn alamut_gives_votes_to_its_controllers_vampires_only() {
         "own {own}, polled the other {polled_other}"
     );
 }
+
+/// Firebrand ("During your minion phase, this anarch can burn 1 blood to unlock
+/// a ready younger anarch"): `Limit::PerPhaseEach` on `Window::AnyImpulse` is
+/// enforced once per minion phase and resets on the next turn's minion phase
+/// (rules-digest D7, rules-qa 6.6).
+#[test]
+fn firebrand_unlock_is_once_per_minion_phase() {
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), fixture_vampire(|c| c.capacity >= 6, 0), 4, false);
+    e.state.minions[a.index()].sect_override = Some(Sect::Anarch);
+    let y1 = e.add_minion(
+        SeatId(0),
+        fixture_vampire(|c| c.sect == Some(Sect::Anarch) && c.capacity <= 4, 0),
+        3,
+        false,
+    );
+    let y2 = e.add_minion(
+        SeatId(0),
+        fixture_vampire(|c| c.sect == Some(Sect::Anarch) && c.capacity <= 4, 1),
+        3,
+        false,
+    );
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.minions[y1.index()].locked = true;
+    e.state.minions[y2.index()].locked = true;
+    let f = in_play(&mut e, 0, "Firebrand", Some(a));
+    let use_f = |t| Choice::UseAbility {
+        source: AbilitySource::Card(f),
+        ability: 0,
+        actor: None,
+        target: Target::Minion(t),
+    };
+
+    pick(&mut e, use_f(y1));
+    assert!(!e.state.minions[y1.index()].locked);
+    assert_eq!(e.state.minions[a.index()].blood, 3);
+
+    // Same minion phase: spent even with another locked younger Anarch.
+    let req = request(&mut e);
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(req.window, WindowLabel::MinionPhase);
+    assert!(
+        !req.options.iter().any(
+            |o| matches!(o, Choice::UseAbility { source, .. } if *source == AbilitySource::Card(f))
+        ),
+        "Firebrand offered twice in one minion phase: {req:?}"
+    );
+
+    // Next own minion phase: Firebrand is offered again.
+    let _ = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(
+        req.options.contains(&use_f(y2)),
+        "Firebrand not reset on next minion phase: {req:?}"
+    );
+}
+
+/// Torvus Bloodbeard ("During any Methuselah's minion phase, you may burn the
+/// Edge to unlock Torvus"): usable once in own minion phase and once in another
+/// Methuselah's minion phase (`PerPhaseEach` enforced on `AnyImpulse` and
+/// `OthersMinionPhase` not hidden by dedup against `OwnMinionPhase`;
+/// rules-digest D7, rules-qa 6.6).
+#[test]
+fn torvus_bloodbeard_unlock_once_in_own_and_others_minion_phase() {
+    let mut e = Engine::bare(2);
+    let t = e.add_minion(SeatId(0), find_card("Torvus Bloodbeard"), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let d0 = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let a1 = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let b1 = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    let is_torvus = |o: &Choice| {
+        matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(v),
+                ..
+            } if *v == t
+        )
+    };
+
+    // Own minion phase: use once, bleed to re-lock and regain Edge, then spent.
+    e.state.minions[t.index()].locked = true;
+    e.state.seats[0].has_edge = true;
+    let req = request(&mut e);
+    let own_use = req
+        .options
+        .iter()
+        .find(|o| is_torvus(o))
+        .cloned()
+        .expect("Torvus unlock in own minion phase");
+    pick(&mut e, own_use);
+    assert!(!e.state.minions[t.index()].locked);
+    assert!(!e.state.seats[0].has_edge);
+    pick(&mut e, action(t, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.minions[t.index()].locked);
+    assert!(e.state.seats[0].has_edge);
+    assert!(
+        !req.options.iter().any(is_torvus),
+        "Torvus offered twice in own minion phase: {req:?}"
+    );
+
+    // Another Methuselah's minion phase (seat 1): Torvus is locked and seat 0
+    // holds the Edge; ability #1 must be offered once, then spent.
+    let _ = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    pick(&mut e, action(a1, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    let others_use = req
+        .options
+        .iter()
+        .find(|o| is_torvus(o))
+        .cloned()
+        .expect("Torvus unlock in another Methuselah's minion phase");
+    pick(&mut e, others_use);
+    assert!(!e.state.minions[t.index()].locked);
+    assert!(!e.state.seats[0].has_edge);
+    pick(&mut e, Choice::DeclareBlock { minion: t });
+    let _ = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert!(e.state.minions[t.index()].locked);
+
+    // Restore the Edge before seat 1's second bleed opens a fresh block window.
+    e.state.seats[0].has_edge = true;
+    pick(&mut e, action(b1, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert!(req.options.contains(&Choice::DeclareBlock { minion: d0 }));
+    assert!(
+        !req.options.iter().any(is_torvus),
+        "Torvus offered twice in another Methuselah's minion phase: {req:?}"
+    );
+
+    // Next seat 1 minion phase: resets and is offered again.
+    let _ = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    pick(&mut e, action(t, ActionKind::Bleed));
+    let _ = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert!(e.state.minions[t.index()].locked);
+    assert!(e.state.seats[0].has_edge);
+    pick(&mut e, action(a1, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert!(
+        req.options.iter().any(is_torvus),
+        "Torvus not reset in next other Methuselah's minion phase: {req:?}"
+    );
+}
+
+/// The Vozhd of Szczecin ("During any other Methuselah's minion phase, a
+/// Tzimisce you control can burn 1 blood to unlock this ally"): limited to once
+/// per minion phase and resets on the next other Methuselah's minion phase
+/// (rules-digest D7, rules-qa 6.6).
+#[test]
+fn vozhd_of_szczecin_unlock_is_once_per_minion_phase() {
+    let mut e = Engine::bare(2);
+    let a0 = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let b0 = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let t = e.add_minion(SeatId(1), plain("Tzimisce", 0), 4, false);
+    let d1 = e.add_minion(SeatId(1), plain("Tzimisce", 1), 4, false);
+    let rev = in_play(&mut e, 1, "Revenant", Some(t));
+    e.state.cards[rev.index()].counters = 1;
+    let vozhd = e.add_ally(SeatId(1), find_library("Vozhd of Szczecin, The"));
+    request(&mut e); // elided entry burn onto Revenant
+    let id = e.state.minions[vozhd.index()].ally_id().unwrap();
+    e.state.minions[vozhd.index()].locked = true;
+    let unlock = Choice::UseAbility {
+        source: AbilitySource::Card(id),
+        ability: 2,
+        actor: None,
+        target: Target::Minion(t),
+    };
+
+    // Seat 0's minion phase: unlock Vozhd once, then block to re-lock it.
+    pick(&mut e, action(a0, ActionKind::Bleed));
+    until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    pick(&mut e, unlock);
+    assert!(!e.state.minions[vozhd.index()].locked);
+    assert_eq!(e.state.minions[t.index()].blood, 3);
+    pick(&mut e, Choice::DeclareBlock { minion: vozhd });
+    let _ = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.minions[vozhd.index()].locked);
+
+    // Second action in seat 0's same minion phase: unlock must NOT be offered.
+    pick(&mut e, action(b0, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(req.options.contains(&Choice::DeclareBlock { minion: d1 }));
+    assert!(
+        !req.options.contains(&unlock),
+        "Vozhd unlock offered twice in one minion phase: {req:?}"
+    );
+
+    // Seat 0's next minion phase: resets and is offered again.
+    let _ = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    let _ = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    e.state.minions[vozhd.index()].locked = true;
+    pick(&mut e, action(b0, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(
+        req.options.contains(&unlock),
+        "Vozhd unlock not reset in next minion phase: {req:?}"
+    );
+}
+
+/// `phase_uses` clears across Master -> Minion and Influence -> Discard phase
+/// transitions (not only Unlock, Master, and Minion -> Influence).
+#[test]
+fn phase_uses_clears_across_master_to_minion_and_influence_to_discard() {
+    // Master -> Minion: Blood Doll in MasterPhase clears on MinionPhase.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let doll = in_play(&mut e, 0, "Blood Doll", Some(a));
+    hand(&mut e, 0, &["Blood Doll"]);
+    // Pass to seat 0's real MasterPhase on next turn.
+    let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    let move_blood = req
+        .options
+        .iter()
+        .find(|o| {
+            matches!(
+                o,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(c),
+                    ..
+                } if *c == doll
+            )
+        })
+        .cloned()
+        .expect("Blood Doll ability in master phase");
+    pick(&mut e, move_blood);
+    let req = request(&mut e);
+    assert_eq!(req.window, WindowLabel::MasterPhase);
+    assert!(
+        !e.state.phase_uses.is_empty(),
+        "Blood Doll should record a master phase use"
+    );
+    let _ = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(
+        e.state.phase_uses.is_empty(),
+        "phase_uses must clear on Master -> Minion transition: {:?}",
+        e.state.phase_uses
+    );
+
+    // Influence -> Discard: Loner in Influence clears on DiscardPhase.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 3, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let loner = in_play(&mut e, 0, "Loner", Some(a));
+    e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+        card: plain("Brujah", 1),
+        copy: Default::default(),
+        counters: 0,
+        banished: None,
+    });
+    hand(&mut e, 0, &["Wake with Evening's Freshness"]);
+    pick(&mut e, action(a, ActionKind::Bleed));
+    let req = until(&mut e, SeatId(0), WindowLabel::InfluenceTransfers);
+    let gain = req
+        .options
+        .iter()
+        .find(|o| {
+            matches!(
+                o,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(c),
+                    ability: 0,
+                    ..
+                } if *c == loner
+            )
+        })
+        .cloned()
+        .expect("Loner blood gain in influence phase");
+    pick(&mut e, gain);
+    assert!(
+        !e.state.phase_uses.is_empty(),
+        "Loner should record an influence phase use"
+    );
+    let _ = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+    assert!(
+        e.state.phase_uses.is_empty(),
+        "phase_uses must clear on Influence -> Discard transition: {:?}",
+        e.state.phase_uses
+    );
+}

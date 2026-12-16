@@ -363,6 +363,39 @@ impl Engine {
         ai: u8,
         user: Option<MinionId>,
     ) -> Option<AbilityUser> {
+        let u = self.ability_gate_raw(seat, window, source, ai, user)?;
+        let st = &self.state;
+        let ability = self.ability_mode(source, ai);
+        // Dedup identical PerPhaseEach modes by offering earliest unused legal.
+        if ability.limit == Some(Limit::PerPhaseEach)
+            && source.abilities(st)[..ai as usize]
+                .iter()
+                .enumerate()
+                .any(|(bi, b)| {
+                    b.limit == Some(Limit::PerPhaseEach)
+                        && b.effects == ability.effects
+                        && b.windows == ability.windows
+                        && b.actor == ability.actor
+                        && b.target == ability.target
+                        && b.terms == ability.terms
+                        && self
+                            .ability_gate_raw(seat, window, source, bi as u8, user)
+                            .is_some()
+                })
+        {
+            return None;
+        }
+        Some(u)
+    }
+
+    fn ability_gate_raw(
+        &self,
+        seat: SeatId,
+        window: Window,
+        source: AbilitySource,
+        ai: u8,
+        user: Option<MinionId>,
+    ) -> Option<AbilityUser> {
         let st = &self.state;
         let ability = self.ability_mode(source, ai);
         let u = self.ability_user(source, ai, seat, user);
@@ -407,28 +440,13 @@ impl Engine {
         // Phase abilities are once per phase per copy (rules-qa 6.6),
         // except those spending master phase actions.
         let per_mpa = ability.effects.contains(&Effect::SpendMasterPhaseAction);
-        if window.is_phase()
-            && !per_mpa
+        let per_phase =
+            ability.limit == Some(Limit::PerPhaseEach) || (window.is_phase() && !per_mpa);
+        if per_phase
             && ability.limit != Some(Limit::PerPhaseEachTarget)
             && st
                 .phase_uses
                 .contains(&phase_key(source, ai, ability.limit))
-        {
-            return None;
-        }
-        // Dedup identical PerPhaseEach modes by offering earliest unused.
-        if ability.limit == Some(Limit::PerPhaseEach)
-            && source.abilities(st)[..ai as usize]
-                .iter()
-                .enumerate()
-                .any(|(bi, b)| {
-                    b.limit == Some(Limit::PerPhaseEach)
-                        && b.effects == ability.effects
-                        && b.windows == ability.windows
-                        && !st
-                            .phase_uses
-                            .contains(&phase_key(source, bi as u8, b.limit))
-                })
         {
             return None;
         }
@@ -2776,10 +2794,10 @@ impl Engine {
     ) {
         let mode = self.ability_mode(source, ability);
         self.mark_limit(mode.limit, source, ability, actor, seat);
-        if mode.windows.iter().any(|w| w.is_phase())
-            && !mode.effects.contains(&Effect::SpendMasterPhaseAction)
-            && mode.limit != Some(Limit::PerPhaseEachTarget)
-        {
+        let per_phase = mode.limit == Some(Limit::PerPhaseEach)
+            || (mode.windows.iter().any(|w| w.is_phase())
+                && !mode.effects.contains(&Effect::SpendMasterPhaseAction));
+        if per_phase && mode.limit != Some(Limit::PerPhaseEachTarget) {
             self.state
                 .phase_uses
                 .push(phase_key(source, ability, mode.limit));

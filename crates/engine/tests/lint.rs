@@ -557,6 +557,118 @@ fn during_abilities_are_once() {
     assert!(stale.is_empty(), "stale entries: {stale:?}");
 }
 
+/// Every `Limit::PerPhaseEach` / `Limit::PerPhaseEachTarget` must sit on an
+/// ability where the engine actually enforces it (never on a card play mode,
+/// `PerPhaseEachTarget` on a minion target only, and scoped to a phase), and
+/// every phase-gated `Window::AnyImpulse` ability must be `limited` so a
+/// multi-ability card cannot hide an unlimited "during" ability behind another
+/// limited one (rules-digest D7, rules-qa 6.6).
+#[test]
+fn per_phase_limits_are_enforced() {
+    use zvtes::cards::{
+        defs::DEFS,
+        vampires::{MERGED, VAMPIRES},
+        Effect, Limit, Requirement, TargetKind, Window,
+    };
+
+    let has_phase_gate = |r: &[Requirement]| {
+        r.iter().any(|req| {
+            matches!(
+                req,
+                Requirement::OwnMinionPhase
+                    | Requirement::OthersMinionPhase
+                    | Requirement::InMasterPhase
+            )
+        })
+    };
+
+    let mut bad = Vec::new();
+    for def in DEFS {
+        for (mi, m) in def.modes.iter().enumerate() {
+            if matches!(
+                m.limit,
+                Some(Limit::PerPhaseEach | Limit::PerPhaseEachTarget)
+            ) {
+                bad.push(format!(
+                    "{} mode #{mi}: {:?} is ignored on card-play modes",
+                    def.name,
+                    m.limit.unwrap()
+                ));
+            }
+        }
+    }
+
+    let sources = DEFS
+        .iter()
+        .map(|d| (d.name, d.abilities))
+        .chain(VAMPIRES.iter().map(|v| (v.name, v.abilities)))
+        .chain(MERGED.iter().map(|v| (v.name, v.abilities)));
+
+    for (name, abilities) in sources {
+        for (ai, ab) in abilities.iter().enumerate() {
+            let phase_scoped = (!ab.windows.is_empty() && ab.windows.iter().all(|w| w.is_phase()))
+                || has_phase_gate(ab.requires);
+            let early_return = ab.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::DeclareAction(_) | Effect::TakeAnyAction | Effect::ActorTakesAnyAction
+                )
+            });
+            match ab.limit {
+                Some(Limit::PerPhaseEach) => {
+                    if !phase_scoped {
+                        bad.push(format!(
+                            "{name} ability #{ai}: PerPhaseEach without a phase window or phase requirement"
+                        ));
+                    }
+                    if ab.effects.contains(&Effect::SpendMasterPhaseAction) {
+                        bad.push(format!(
+                            "{name} ability #{ai}: PerPhaseEach combined with SpendMasterPhaseAction"
+                        ));
+                    }
+                    if early_return {
+                        bad.push(format!(
+                            "{name} ability #{ai}: PerPhaseEach on action-declaring ability bypasses spend_use"
+                        ));
+                    }
+                }
+                Some(Limit::PerPhaseEachTarget) => {
+                    if !phase_scoped {
+                        bad.push(format!(
+                            "{name} ability #{ai}: PerPhaseEachTarget without a phase window or phase requirement"
+                        ));
+                    }
+                    if !ab.target.is_some_and(|t| t.kind == TargetKind::Minion) {
+                        bad.push(format!(
+                            "{name} ability #{ai}: PerPhaseEachTarget requires TargetKind::Minion"
+                        ));
+                    }
+                    if early_return {
+                        bad.push(format!(
+                            "{name} ability #{ai}: PerPhaseEachTarget on action-declaring ability bypasses phase_uses_on"
+                        ));
+                    }
+                }
+                _ => {}
+            }
+            if ab.windows.contains(&Window::AnyImpulse)
+                && has_phase_gate(ab.requires)
+                && !limited(ab)
+            {
+                bad.push(format!(
+                    "{name} ability #{ai}: phase-gated AnyImpulse ability has no limit or self-lock/burn cost"
+                ));
+            }
+        }
+    }
+
+    assert!(
+        bad.is_empty(),
+        "per-phase limit lint violations:\n{}",
+        bad.join("\n")
+    );
+}
+
 // Rulebook glossary "Steal (a card)": "You cannot steal a card from
 // yourself" (owner, spec §6.3): every steal of a card in play targets
 // another Methuselah's (`NotControlled` in its target), whatever the text

@@ -278,6 +278,10 @@ variant exhaustively.
   (a `Limit`, phase windows only, a cost spending the card or its host's
   unlock) or says in `DURING_ONCE_ELSEWHERE` how it is once, a rider of a
   played card included (rules-digest D7); a stale entry fails.
+- `per_phase_limits_are_enforced` (`tests/lint.rs`): `Limit::PerPhaseEach` and
+  `Limit::PerPhaseEachTarget` sit only on phase-scoped abilities (never card
+  modes, minion targets only for `PerPhaseEachTarget`), and every phase-gated
+  `Window::AnyImpulse` ability is `limited`.
 - `defs_shards_match_primary_card_type` and
   `vampires_shards_match_alphabetical_range` (`tests/lint.rs`): every library
   card definition sits in the `cards/defs/` shard matching `library.rs`

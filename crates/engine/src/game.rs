@@ -4099,6 +4099,8 @@ impl Engine {
         match phase {
             Flow::MasterPhase => {
                 self.master_phase_end_riders();
+                self.state.phase_uses.clear();
+                self.state.phase_uses_on.0.clear();
                 self.state.phase_actions = 0;
                 self.state.optional_action = false;
                 self.state.in_minion_phase = true;
@@ -4479,6 +4481,8 @@ impl Engine {
     pub(crate) fn end_influence(&mut self) {
         self.state.in_influence_phase = crate::state::Unhashed(false);
         self.state.influence_end_asked = crate::state::Unhashed(false);
+        self.state.phase_uses.clear();
+        self.state.phase_uses_on.0.clear();
         let s = self.state.active;
         // Settle entered-this-turn markers.
         self.state.settle_entries();

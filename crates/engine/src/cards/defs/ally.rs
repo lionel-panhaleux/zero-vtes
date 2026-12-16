@@ -487,6 +487,7 @@ pub static VOZHD_OF_SZCZECIN: CardDef = CardDef {
                     Requirement::BloodAtLeast(1),
                 ],
             ),
+            limit: Some(Limit::PerPhaseEach),
             ..mode_of(
                 &[Window::AnyImpulse],
                 Actor::Controller,
