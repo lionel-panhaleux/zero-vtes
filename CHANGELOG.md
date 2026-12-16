@@ -4,8 +4,8 @@ Every `PROTOCOL_VERSION` of [`docs/protocol.md`](docs/protocol.md), semver
 as its §14 says what a minor and a major are. `GET /version` says which the
 server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
-removes; its `--check` enforces a minor bump during alpha `3.x` and a major
-bump once published (`docs/protocol.md` §14).
+removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
+a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
 ## 3.13.0
 

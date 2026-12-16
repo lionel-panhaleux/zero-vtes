@@ -99,12 +99,14 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
   `rules-qa.md`, `rules-digest.md`, `data/rulings-v5.csv`, card definitions,
   and docs for everything resting on it, list cards sharing its mechanism and
   chained interactions, and get the owner's word before building.
-- **Online layering**: `crates/api` (serde wire contract, semver,
-  [`docs/protocol.md`](docs/protocol.md), `schema.json`, `openapi.json`,
-  `protocol.ts`) ← `crates/host` (views per seat, events, replay) ←
-  `crates/server` (HTTP/WS + Postgres); `crates/text` renders English over
-  `api` only; `web/` (`zvtes-web`) consumes `api` via `sdk/ts`. Platforms read
-  the protocol only, never engine internals. Any engine, host, or protocol
+- **Online layering**: `crates/api` (serde wire contract, **beta** `3.x` strict
+  semver enforced by `scripts/schema_compat.py --check` — breaking wire changes
+  require a major bump and new `/vN/` prefix while unprefixed routes alias the
+  latest major — [`docs/protocol.md`](docs/protocol.md), `schema.json`,
+  `openapi.json`, `protocol.ts`) ← `crates/host` (views per seat, events,
+  replay) ← `crates/server` (HTTP/WS + Postgres); `crates/text` renders English
+  over `api` only; `web/` (`zvtes-web`) consumes `api` via `sdk/ts`. Platforms
+  read the protocol only, never engine internals. Any engine, host, or protocol
   change that adds or alters a `Purpose`, `Window`, `OptionKind`, `EffectKind`,
   `EventKind`, `About.detail`, or player-visible decision flow must verify and
   adapt `web/` (`interaction.ts`, `log.ts`, all five `i18n/locales/*.ts`

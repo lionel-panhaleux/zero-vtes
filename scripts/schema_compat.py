@@ -10,7 +10,7 @@ crates/api/schema.json as a path (`Decision.due`, `Window=master_phase`,
                                            main, HEAD on main): a path
                                            removed (a field renamed is one)
                                            fails unless PROTOCOL_VERSION's
-                                           major moved (or minor during alpha 3.x)
+                                           major moved
 """
 
 import json
@@ -101,23 +101,12 @@ def main(argv):
         print(f"+ {p}")
     if new_ver is None:
         return 0
-    if removed:
-        # Alpha 3.x allows breaking changes on a minor bump while no external
-        # platforms integrate yet (docs/protocol.md §14; WATCH.md).
-        alpha_ok = new_ver[0] == 3 and (new_ver[0] > old_ver[0] or new_ver[1] > old_ver[1])
-        major_moved = new_ver[0] > old_ver[0]
-        if not major_moved and not alpha_ok:
-            need = "minor" if new_ver[0] == 3 else "major"
-            print(
-                f"{len(removed)} removed without a {need} version bump (docs/protocol.md §14)",
-                file=sys.stderr,
-            )
-            return 1
-        if alpha_ok and not major_moved:
-            print(
-                f"# alpha 3.x: {len(removed)} removed with minor bump (docs/protocol.md §14)",
-                file=sys.stderr,
-            )
+    if removed and new_ver[0] <= old_ver[0]:
+        print(
+            f"{len(removed)} removed without a major version bump (docs/protocol.md §14)",
+            file=sys.stderr,
+        )
+        return 1
     print(f"# {len(added)} added, {len(removed)} removed", file=sys.stderr)
     return 0
 

@@ -1067,25 +1067,26 @@ the protocol: the engine's internal state, card images, layout.
 
 ## 14. Versioning
 
-`protocol` is semver: a new field or a new id in a set is a minor version
-(readers ignore what they do not know), and so is a route's new refusal by a
-status its clients already handle, or a request field the server now decides
-itself (`POST /games`'s seed); a removed or renamed field or a changed meaning,
-a major one (2.0.0: the seeds' range widened past 32 bits; 3.0.0:
-multi-human claim handshake, 128-bit hex seeds, 2–5 seats, spectators,
-redaction audit, per-window stops, and removal of deprecated
-`TaughtDeck.recent` and `SpecError.seed.max`). While `3.x` remains in alpha
-before external platforms integrate (`WATCH.md`), breaking schema refinements
-(such as `3.4.0` replacing `Settings.opportunities` with `Settings.prompt_mode`)
-land on minor `3.x` bumps with first-party clients updated in lockstep while
-preserving historical record replay. An option kind a client cannot answer is
-the exception to ignoring: its decision waits on that client (2.33.0's
-`name_card` needs `card`), so the host serves one only once its known clients
-answer it. The api crate's own readers, 1.3.0 on, read past a record entry type
-they do not know, and read an end reason, an error or a value of a §12 closed
-set (a decision's `by` among them) they do not know as `unknown` (never sent);
-any other new value still fails the read, and a reader built before 1.3.0 needs
-records no newer than its engine. `engine` is the commit: rules fixes ship
-without a protocol change. `CHANGELOG.md` lists every version;
-`scripts/schema_compat.py --check` enforces a minor bump during alpha `3.x`
-and a major bump once published (`4.0.0+`).
+`protocol` is **beta** (`3.x`, exited alpha after `3.13.0`) under strict semver:
+a new field or a new id in a set is a minor version (readers ignore what they do
+not know), and so is a route's new refusal by a status its clients already
+handle, or a request field the server now decides itself (`POST /games`'s seed);
+a removed or renamed field or a changed meaning is a major version (2.0.0: the
+seeds' range widened past 32 bits; 3.0.0: multi-human claim handshake, 128-bit
+hex seeds, 2–5 seats, spectators, redaction audit, per-window stops, and removal
+of deprecated `TaughtDeck.recent` and `SpecError.seed.max`; `4.0.0+` for any
+future breaking wire change). Clients pin their major protocol version in the
+URL path prefix (`/v3/...`, `/v4/...` across HTTP, WebSocket, `/docs`,
+`/schema.json`, and `/protocol.ts`), while unprefixed routes (`/...`) always
+alias the latest major version; older majors can stay served behind nginx as
+separate frozen binaries during deprecation windows without in-process wire
+shims. An option kind a client cannot answer is the exception to ignoring: its
+decision waits on that client (2.33.0's `name_card` needs `card`), so the host
+serves one only once its known clients answer it. The api crate's own readers,
+1.3.0 on, read past a record entry type they do not know, and read an end
+reason, an error or a value of a §12 closed set (a decision's `by` among them)
+they do not know as `unknown` (never sent); any other new value still fails the
+read, and a reader built before 1.3.0 needs records no newer than its engine.
+`engine` is the commit: rules fixes ship without a protocol change.
+`CHANGELOG.md` lists every version; `scripts/schema_compat.py --check` enforces
+a major bump for every removed or renamed schema path.
