@@ -626,6 +626,12 @@ impl Engine {
                     .discard_resolved
                     .push(CardId(card));
             }
+            (WindowLabel::DiscardPhase, Choice::ResolvePrinted { minion }) => {
+                before.seats[req.seat.index()]
+                    .discard_resolved_minions
+                    .0
+                    .push(minion);
+            }
             (WindowLabel::MasterPhase, Choice::ResolveRider { card }) => {
                 before.seats[req.seat.index()]
                     .master_resolved

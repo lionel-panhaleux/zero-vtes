@@ -1987,6 +1987,7 @@ pub struct Seat {
     /// Cards whose mandatory discard-phase effect resolved this phase (newly
     /// played ones still due, spec §1.1.2).
     pub discard_resolved: Vec<CardId>,
+    pub discard_resolved_minions: SparseVec<MinionId>,
     /// Cards discarded so far in own discard phase (cleared after phase).
     pub phase_discards: Option<Vec<u16>>,
     /// Cards whose mandatory master-phase effect resolved this phase (newly

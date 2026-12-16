@@ -4497,6 +4497,10 @@ impl Engine {
         }
         self.release_held(Release::TurnDiscardPhase);
         self.state.seats[s.index()].discard_resolved.clear();
+        self.state.seats[s.index()]
+            .discard_resolved_minions
+            .0
+            .clear();
         self.state.seats[s.index()].phase_discards = Some(Vec::new());
         let printed = self.state.printed_discard_actions(s);
         self.state.seats[s.index()].dpa = (1 + printed).max(0) as u8;

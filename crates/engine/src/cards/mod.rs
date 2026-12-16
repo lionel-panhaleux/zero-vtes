@@ -93,7 +93,8 @@ pub enum Hook {
     HostRecruitsOrEmploys,
     /// Action ends during which controller's corruption counters burned.
     CorruptionBurnedInAction,
-    /// Active seat's discard phase as the impulse leaves at phase end.
+    /// Active seat's discard phase (orderable mandatory dues; phase-end
+    /// riders on pass).
     DiscardPhase,
     /// Any ready minion burned or torpored (excludes ousted, torpid, or
     /// contested; spec §1.10).

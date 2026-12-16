@@ -18646,7 +18646,7 @@
           "const": "CorruptionBurnedInAction"
         },
         {
-          "description": "Active seat's discard phase as the impulse leaves at phase end.",
+          "description": "Active seat's discard phase (orderable mandatory dues; phase-end\nriders on pass).",
           "type": "string",
           "const": "DiscardPhase"
         },

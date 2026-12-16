@@ -4080,6 +4080,102 @@ fn doyle_fincher_feeds_from_torpor_and_at_full_capacity() {
     }
 }
 
+/// Doyle Fincher: orderable mandatory discard-phase rider (spec §1.1.2).
+/// Offered as `Choice::ResolvePrinted` in `DiscardPhase`, withholding `Pass`
+/// until resolved, and orderable before or after discarding and other
+/// discard-phase dues (`Dragonbound`).
+#[test]
+fn doyle_fincher_is_orderable_in_discard_phase() {
+    for resolve_first in [true, false] {
+        let mut e = game(2);
+        let d = e.add_minion(SeatId(0), find_card("Doyle Fincher"), 3, false);
+        e.add_minion(SeatId(0), plain4(0), 4, false);
+        let torpid = e.add_minion(SeatId(0), plain4(1), 1, true);
+        let low = e.add_minion(SeatId(1), textless(|c| c.capacity == 4, 2), 2, false);
+        let dragon = in_play(&mut e, 0, "Dragonbound", None);
+        hand(&mut e, 0, &["Wake with Evening's Freshness"]);
+        e.state.seats[0].library = vec![find_library("Blood Doll")].into();
+
+        let req = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        assert!(
+            !req.options.contains(&Choice::Pass),
+            "mandatory discard dues withhold Pass"
+        );
+        assert!(req.options.contains(&Choice::ResolvePrinted { minion: d }));
+        assert!(req
+            .options
+            .contains(&Choice::ResolveRider { card: dragon.0 }));
+        assert!(req.options.contains(&Choice::Discard(0)));
+
+        if resolve_first {
+            pick(&mut e, Choice::ResolvePrinted { minion: d });
+            let req = expect(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+            assert_eq!(blood(&e, d), 4, "Doyle gains before discard");
+            assert_eq!(blood(&e, low), 3, "prey vampire gains before discard");
+            assert!(
+                !req.options.contains(&Choice::ResolvePrinted { minion: d }),
+                "resolved once per discard phase"
+            );
+            assert!(
+                !req.options.contains(&Choice::Pass),
+                "Dragonbound still due"
+            );
+            assert!(req.options.contains(&Choice::Discard(0)));
+            pick(&mut e, Choice::Discard(0));
+            // With only Dragonbound left and DPA spent, Dragonbound elides.
+            let _ = torpid;
+            until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        } else {
+            pick(&mut e, Choice::Discard(0));
+            let req = expect(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+            assert_eq!(blood(&e, d), 3, "Doyle has not resolved yet");
+            assert_eq!(blood(&e, low), 2, "prey vampire has not gained yet");
+            assert!(!req.options.contains(&Choice::Pass));
+            assert!(req.options.contains(&Choice::ResolvePrinted { minion: d }));
+            assert!(req
+                .options
+                .contains(&Choice::ResolveRider { card: dragon.0 }));
+            pick(&mut e, Choice::ResolveRider { card: dragon.0 });
+            // With only Doyle left and DPA spent, Doyle's ResolvePrinted
+            // elides.
+            let _ = torpid;
+            until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+            assert_eq!(blood(&e, d), 4);
+            assert_eq!(blood(&e, low), 3);
+        }
+        assert_eq!(e.state.seats[0].pool, 10 - 1, "Dragonbound burned 1 pool");
+    }
+}
+
+/// Phase-end vampire discard-phase riders (`Roy` and `Afifa, The Herald`)
+/// remain on `Choice::Pass`, never offered as orderable `ResolvePrinted` dues
+/// ahead of discarding.
+#[test]
+fn roy_and_afifa_stay_at_discard_phase_end() {
+    let mut e = game(2);
+    let roy = e.add_minion(SeatId(0), find_card("Roy"), 2, false);
+    let afifa = e.add_minion(SeatId(0), find_card("Afifa, The Herald"), 1, false);
+    hand(&mut e, 0, &["Wake with Evening's Freshness"]);
+    e.state.seats[0].library = vec![find_library("Blood Doll")].into();
+
+    let req = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+    assert!(req.options.contains(&Choice::Pass));
+    assert!(!req
+        .options
+        .contains(&Choice::ResolvePrinted { minion: roy }));
+    assert!(!req
+        .options
+        .contains(&Choice::ResolvePrinted { minion: afifa }));
+    assert!(!e.state.minions[roy.index()].locked, "Roy still unlocked");
+
+    pick(&mut e, Choice::Pass);
+    // Afifa's BloodOrPool asks between Roy's blood and 1 pool after Pass.
+    let req = expect(&mut e, SeatId(0), WindowLabel::RiderTerms);
+    assert!(e.state.minions[roy.index()].locked, "Roy locked on Pass");
+    assert!(req.options.contains(&Choice::BurnPool));
+    assert!(req.options.contains(&Choice::ChooseMinion(roy)));
+}
+
 // ---- Dr. Jest -----------------------------------------------------------------
 
 /// Dr. Jest: "you may make your prey discard one card at random from his or

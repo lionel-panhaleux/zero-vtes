@@ -3418,8 +3418,8 @@ pub static DON_CRUEZ: VampireDef = VampireDef {
 /// "Sabbat: During your discard phase, if any of your prey's ready vampires
 /// are not at full capacity, move 1 blood from the blood bank to one of
 /// those vampires and 1 blood from the blood bank to Doyle. +1 bleed."
-/// Read as the discard phase's impulse leaves his controller (Afifa's), in
-/// torpor too; his controller picks the prey's vampire.
+/// Orderable mandatory discard-phase rider (spec §1.1.2), in torpor too; his
+/// controller picks the prey's vampire.
 pub static DOYLE_FINCHER: VampireDef = VampireDef {
     name: "Doyle Fincher",
     printed: &[own(Stat::Bleed, 1, &[])],

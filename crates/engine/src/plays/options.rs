@@ -2643,14 +2643,56 @@ impl Engine {
         out
     }
 
+    fn prey_has_below_capacity_vampire(&self, s: SeatId) -> bool {
+        let prey = self.state.prey(s);
+        let st = &self.state;
+        prey != s
+            && st.minions_of(prey).any(|v| {
+                let x = &st.minions[v.index()];
+                x.ready() && x.is_vampire() && st.capacity_of(v).is_some_and(|c| x.blood < c)
+            })
+    }
+
+    /// Active minions with unresolved orderable printed discard-phase riders
+    /// (spec §1.1.2).
+    pub(crate) fn discard_printed_dues(&self) -> Vec<MinionId> {
+        let st = &self.state;
+        let s = st.active;
+        st.minions_of(s)
+            .filter(|&m| {
+                st.minions[m.index()].present()
+                    && !st.seats[s.index()].discard_resolved_minions.0.contains(&m)
+                    && self
+                        .printed_riders(m, Hook::DiscardPhase, Some(s))
+                        .into_iter()
+                        .any(|r| {
+                            r.effects.iter().any(|e| match *e {
+                                Effect::PreyBelowCapacityVampireAndHostGainBlood(_) => {
+                                    self.prey_has_below_capacity_vampire(s)
+                                }
+                                Effect::LockActor | Effect::OtherVampireBloodOrPool { .. } => false,
+                                other => {
+                                    unreachable!("not a discard-phase rider effect: {other:?}")
+                                }
+                            })
+                        })
+            })
+            .collect()
+    }
+
     pub(crate) fn discard_request(&self) -> DecisionRequest {
         let s = self.state.active;
         let seat = &self.state.seats[s.index()];
-        // Mandatory discard-phase burns block passing (spec §1.1.2).
+        // Mandatory discard-phase effects block passing (spec §1.1.2).
         let due: Vec<Choice> = self
             .discard_dues()
             .into_iter()
             .map(|u| Choice::ResolveRider { card: u.0 })
+            .chain(
+                self.discard_printed_dues()
+                    .into_iter()
+                    .map(|minion| Choice::ResolvePrinted { minion }),
+            )
             .collect();
         let mut options = if due.is_empty() {
             vec![Choice::Pass]
@@ -2684,7 +2726,7 @@ impl Engine {
         DecisionRequest::new(s, WindowLabel::DiscardPhase, options)
     }
 
-    /// Active-seat vampire discard-phase riders, fired on pass.
+    /// Active-seat phase-end vampire discard-phase riders, fired on pass.
     fn discard_phase_vampire_riders(&mut self) {
         let s = self.state.active;
         let ms: Vec<MinionId> = self.state.minions_of(s).collect();
@@ -2707,31 +2749,7 @@ impl Engine {
                                 })
                             });
                         }
-                        Effect::PreyBelowCapacityVampireAndHostGainBlood(n) => {
-                            let prey = self.state.prey(s);
-                            let st = &self.state;
-                            let any = prey != s
-                                && st.minions_of(prey).any(|v| {
-                                    let x = &st.minions[v.index()];
-                                    x.ready()
-                                        && x.is_vampire()
-                                        && st.capacity_of(v).is_some_and(|c| x.blood < c)
-                                });
-                            if any {
-                                let doyle = Cause::Effect(Source::Minion(m));
-                                self.caused(doyle, |e| {
-                                    e.state.gain_blood(m, n);
-                                    e.interrupts.push(Interrupt::MinionOf {
-                                        seat: s,
-                                        of: prey,
-                                        purpose: crate::draws::MinionPurpose::GainBlood {
-                                            n,
-                                            below_capacity: true,
-                                        },
-                                    });
-                                });
-                            }
-                        }
+                        Effect::PreyBelowCapacityVampireAndHostGainBlood(_) => {}
                         other => unreachable!("not a discard-phase rider effect: {other:?}"),
                     }
                 }
@@ -2807,6 +2825,39 @@ impl Engine {
             } => {
                 if !self.use_ability(s, *source, *ability, *actor, *target, Flow::Discard) {
                     self.flow = Flow::Discard;
+                }
+            }
+            Choice::ResolvePrinted { minion } => {
+                let m = *minion;
+                self.state.seats[s.index()]
+                    .discard_resolved_minions
+                    .0
+                    .push(m);
+                self.flow = Flow::Discard;
+                for r in self.printed_riders(m, Hook::DiscardPhase, Some(s)) {
+                    for e in r.effects {
+                        match *e {
+                            Effect::PreyBelowCapacityVampireAndHostGainBlood(n) => {
+                                let prey = self.state.prey(s);
+                                if self.prey_has_below_capacity_vampire(s) {
+                                    let cause = Cause::Effect(Source::Minion(m));
+                                    self.caused(cause, |e| {
+                                        e.state.gain_blood(m, n);
+                                        e.interrupts.push(Interrupt::MinionOf {
+                                            seat: s,
+                                            of: prey,
+                                            purpose: crate::draws::MinionPurpose::GainBlood {
+                                                n,
+                                                below_capacity: true,
+                                            },
+                                        });
+                                    });
+                                }
+                            }
+                            Effect::LockActor | Effect::OtherVampireBloodOrPool { .. } => {}
+                            other => unreachable!("not a discard-phase rider effect: {other:?}"),
+                        }
+                    }
                 }
             }
             Choice::ResolveRider { card } => {
