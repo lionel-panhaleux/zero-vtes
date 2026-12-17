@@ -96,10 +96,16 @@ import {
   type CopyDirectory,
   formatEventsToLog,
   indexTableViewCopies,
+  loadPlaybackSpeed,
   paceDelayForEvents,
   paceForEvents,
+  PLAYBACK_SPEED_MULTIPLIERS,
+  PLAYBACK_SPEED_STORAGE_KEY,
   RELEVANT_HOLD_MS,
+  savePlaybackSpeed,
+  scalePaceDelay,
   tokenizeTextWithDiscs,
+  ZERO_DECISION_BEAT_MS,
 } from '../src/lib/game/log'
 import { computeTableSeating, seatLetter, seatRelation } from '../src/lib/game/seating'
 
@@ -7723,5 +7729,273 @@ describe('decision and search UX fixes (draw CTA, multi-zone take_from, continue
     )
     expect(src).toMatch(/\.att-card-layer\s+:global\(\.live-counters\)\s*\{[^}]*top:\s*1px;[^}]*height:\s*12px;/s)
     expect(src).toMatch(/\.att-card-layer\.att-has-counters\s+\.att-locked-badge\s*\{[^}]*right:\s*22px;/s)
+  })
+})
+
+describe('adjustable bot playback speed and 0-decision human block/combat beats', () => {
+  it('scales opponent pacing delays across Fast / Normal / Slow and persists playback speed', () => {
+    expect(scalePaceDelay(0, 'slow')).toBe(0)
+    expect(scalePaceDelay(250, 'fast')).toBe(Math.round(250 * PLAYBACK_SPEED_MULTIPLIERS.fast))
+    expect(scalePaceDelay(250, 'normal')).toBe(250)
+    expect(scalePaceDelay(250, 'slow')).toBe(Math.round(250 * PLAYBACK_SPEED_MULTIPLIERS.slow))
+    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'fast')).toBe(1000)
+    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'slow')).toBe(3500)
+
+    const mem = new Map<string, string>()
+    const storage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v)
+      },
+    }
+    expect(loadPlaybackSpeed(storage)).toBe('normal')
+    savePlaybackSpeed('slow', storage)
+    expect(mem.get(PLAYBACK_SPEED_STORAGE_KEY)).toBe('slow')
+    expect(loadPlaybackSpeed(storage)).toBe('slow')
+
+    mem.set(PLAYBACK_SPEED_STORAGE_KEY, 'invalid')
+    expect(loadPlaybackSpeed(storage)).toBe('normal')
+
+    const ctrl = new GameController('http://127.0.0.1:0', storage)
+    expect(ctrl.playbackSpeed).toBe('normal')
+    ctrl.setPlaybackSpeed('fast')
+    expect(ctrl.playbackSpeed).toBe('fast')
+    expect(mem.get(PLAYBACK_SPEED_STORAGE_KEY)).toBe('fast')
+
+    const reloaded = new GameController('http://127.0.0.1:0', storage)
+    expect(reloaded.playbackSpeed).toBe('fast')
+  })
+
+  it('applies playback speed multiplier to controller beats and keeps a readable beat on 0-decision human combat', () => {
+    vi.useFakeTimers()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const selfCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+      const botCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+      const mem = new Map<string, string>([[PLAYBACK_SPEED_STORAGE_KEY, 'slow']])
+      const storage = {
+        getItem: (k: string) => mem.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          mem.set(k, v)
+        },
+      }
+      const botView = { ...fx.view, active: 0, action: null, combat: null }
+      const ctrl = new GameController('http://127.0.0.1:0', storage)
+      const listeners = new Map<string, (msg: unknown) => void>()
+      const fakeSession = {
+        state: 'open',
+        decision: null,
+        view: botView,
+        on(event: string, fn: (msg: unknown) => void) {
+          listeners.set(event, fn)
+          return () => listeners.delete(event)
+        },
+        close() {},
+      }
+      ctrl.attachSession(fakeSession as never)
+      listeners.get('joined')?.({
+        type: 'joined',
+        seat: 2,
+        view: botView,
+        settings: { prompt_mode: 'smart', views: 'steps', hand_open: false },
+      })
+
+      // Slow multiplier scales bot-vs-bot beats (250ms * 1.75 = 438ms).
+      listeners.get('events')?.({
+        type: 'events',
+        events: [
+          {
+            kind: 'decided',
+            decision: 10,
+            window: 'master_phase',
+            seat: 0,
+            choice: { index: 1, kind: 'play', card: { id: CARD_IDS.govern } },
+          },
+        ],
+        view: botView,
+      })
+      expect(ctrl.paceBeat?.durationMs).toBe(scalePaceDelay(250, 'slow'))
+      vi.advanceTimersByTime(ctrl.paceBeat!.durationMs)
+      expect(ctrl.paceBeat).toBeNull()
+
+      // 0-decision human combat keeps a brief beat before post-combat decision.
+      ctrl.setPlaybackSpeed('fast')
+      const inCombatView = {
+        ...fx.view,
+        active: 2,
+        action: {
+          seat: 2,
+          acting: selfCopy,
+          kind: 'bleed' as const,
+          step: 'blocked' as const,
+          blocker: botCopy,
+          stealth: 0,
+          intercept: 1,
+        },
+        combat: {
+          round: 1,
+          minions: [selfCopy, botCopy],
+          range: 'close' as const,
+          sides: [
+            { minion: selfCopy, press: 0 },
+            { minion: botCopy, press: 0 },
+          ],
+        },
+      }
+      const afterCombatView = { ...fx.view, active: 2, action: null, combat: null }
+      listeners.get('events')?.({
+        type: 'events',
+        events: [
+          {
+            kind: 'strikes',
+            round: 1,
+            pair: 0,
+            range: 'close',
+            sides: [
+              { minion: selfCopy, strike: { kind: 'hand' }, damage: 1 },
+              { minion: botCopy, strike: { kind: 'hand' }, damage: 1 },
+            ],
+          },
+        ],
+        view: inCombatView,
+      })
+      listeners.get('decision')?.({
+        type: 'decision',
+        seq: 5,
+        decision: 50,
+        seat: 2,
+        window: 'minion_phase',
+        undo: false,
+        view: afterCombatView,
+        options: [
+          { index: 0, kind: 'pass' },
+          { index: 1, kind: 'take_action', actor: selfCopy, action: 'bleed' },
+        ],
+      })
+
+      // Beat stays at ZERO_DECISION_BEAT_MS * fast (600ms) instead of 0ms.
+      const fastCap = scalePaceDelay(ZERO_DECISION_BEAT_MS, 'fast')
+      expect(ctrl.pacing).toBe(true)
+      expect(ctrl.paceBeat?.relevant).toBe(true)
+      expect(ctrl.paceBeat?.durationMs).toBe(fastCap)
+      expect(ctrl.paceBeat?.remainingMs).toBe(fastCap)
+      expect(ctrl.decision).toBeNull()
+
+      vi.advanceTimersByTime(fastCap)
+      expect(ctrl.pacing).toBe(false)
+      expect(ctrl.decision?.decision).toBe(50)
+
+      // drainQueue path: queued burn + strikes frames before a decision still
+      // preserve a readable beat even when viewBefore/viewAfter lack combat.
+      const copies: CopyDirectory = new Map()
+      indexTableViewCopies(copies, fx.view)
+      const idleView = { ...fx.view, active: 0, action: null, combat: null }
+      const strikeBeat = paceForEvents(
+        [
+          {
+            kind: 'strikes',
+            round: 1,
+            pair: 0,
+            range: 'close',
+            sides: [
+              { minion: selfCopy, strike: { kind: 'hand' }, damage: 1 },
+              { minion: botCopy, strike: { kind: 'hand' }, damage: 1 },
+            ],
+          },
+        ],
+        2,
+        idleView,
+        idleView,
+        copies,
+      )
+      expect(strikeBeat.relevant).toBe(true)
+      expect(strikeBeat.preserveWhenResolved).toBe('combat')
+
+      const burnBeat = paceForEvents(
+        [
+          {
+            kind: 'leaves_play',
+            seat: 2,
+            minion: 'vampire',
+            to: 'ash_heap',
+            card: { id: fx.view.seats[2]!.ready[0]!.card.id, copy: selfCopy },
+          },
+        ],
+        2,
+        idleView,
+        idleView,
+        copies,
+      )
+      expect(burnBeat.relevant).toBe(true)
+      expect(burnBeat.preserveWhenResolved).toBe('combat')
+
+      // Queue an earlier beat, then a 0-decision block_fails frame + decision.
+      ctrl.setPlaybackSpeed('normal')
+      listeners.get('events')?.({
+        type: 'events',
+        events: [{ kind: 'turn', turn: fx.view.turn + 1, active: 0 }],
+        view: idleView,
+      })
+      vi.advanceTimersByTime(200)
+      listeners.get('events')?.({
+        type: 'events',
+        events: [
+          {
+            kind: 'decided',
+            decision: 60,
+            window: 'master_phase',
+            seat: 0,
+            choice: { index: 1, kind: 'play', card: { id: CARD_IDS.govern } },
+          },
+        ],
+        view: idleView,
+      })
+      listeners.get('events')?.({
+        type: 'events',
+        events: [{ kind: 'block_fails', minion: selfCopy }],
+        view: idleView,
+      })
+      listeners.get('decision')?.({
+        type: 'decision',
+        seq: 6,
+        decision: 61,
+        seat: 2,
+        window: 'minion_phase',
+        undo: false,
+        view: afterCombatView,
+        options: [
+          { index: 0, kind: 'pass' },
+          { index: 1, kind: 'take_action', actor: selfCopy, action: 'bleed' },
+        ],
+      })
+      vi.advanceTimersByTime(250)
+      expect(ctrl.pacing).toBe(true)
+      expect(ctrl.paceBeat?.durationMs).toBe(ZERO_DECISION_BEAT_MS)
+      expect(ctrl.decision?.decision).toBe(50)
+      vi.advanceTimersByTime(ZERO_DECISION_BEAT_MS)
+      expect(ctrl.pacing).toBe(false)
+      expect(ctrl.decision?.decision).toBe(61)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('renders the compact playback speed selector in RightColumn footer', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view: fx.view, decision: null, log: [] })
+    const html = render(RightColumn, {
+      props: {
+        view: fx.view,
+        railWidth: 244,
+        onLeave() {},
+        controller: ctrl,
+      },
+    }).body
+    expect(html).toContain('speed-select')
+    expect(html).toContain('Bot playback speed')
+    expect(html).toContain('>Fast<')
+    expect(html).toContain('>Normal<')
+    expect(html).toContain('>Slow<')
   })
 })

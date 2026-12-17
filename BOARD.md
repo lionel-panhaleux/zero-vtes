@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Adjustable bot playback speed in `zvtes-web`**: add a compact, persisted (`localStorage`) playback speed control (e.g. Fast / Normal / Slow multiplier) scaling opponent pacing delays and ensuring a brief readable beat on 0-decision blocks/combats involving the human seat, localized across all five locales. Done when unit tests cover speed scaling, persistence, and 5-locale parity, and `mise run web-check` and `mise run web-test` pass. Docs: `docs/web-ui.md`.

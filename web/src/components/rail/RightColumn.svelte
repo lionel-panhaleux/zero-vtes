@@ -7,6 +7,7 @@
     type LoupeSubject,
   } from '../../lib/game/interaction'
   import { computeLoupeZoomWidth, computeRailWidth } from '../../lib/game/layout'
+  import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../lib/game/log'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import { formatPhase, localizedCardName, t } from '../../lib/i18n'
@@ -323,6 +324,23 @@
         >
           <span class="sp-knob"></span>
         </button>
+      </label>
+      <label class="speed-row" title={t('footer.speedTitle')}>
+        <span class="sp-label">{t('footer.speed')}</span>
+        <select
+          class="speed-select"
+          aria-label={t('footer.speedAria')}
+          value={controller.playbackSpeed}
+          onchange={(e) => {
+            controller.setPlaybackSpeed(
+              (e.currentTarget as HTMLSelectElement).value as PlaybackSpeed,
+            )
+          }}
+        >
+          {#each PLAYBACK_SPEEDS as speed (speed)}
+            <option value={speed}>{t(`footer.speed.${speed}`)}</option>
+          {/each}
+        </select>
       </label>
       <div class="footer-meta-btns">
         <HelpMenu scope="tabletop" compact={true} />
@@ -732,6 +750,24 @@
     cursor: pointer;
     font-size: 11.5px;
     color: var(--ink-secondary);
+  }
+
+  .speed-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--ink-secondary);
+  }
+
+  .speed-select {
+    padding: 1px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    color: var(--ink-primary);
   }
 
   .sp-switch {

@@ -175,6 +175,66 @@ export function tokenizeTextWithDiscs(text: string): LogToken[] {
 }
 
 export const RELEVANT_HOLD_MS = 2000
+export const ZERO_DECISION_BEAT_MS = 1200
+
+export const PLAYBACK_SPEED_STORAGE_KEY = 'zvtes.web.playbackSpeed'
+export const PLAYBACK_SPEEDS = ['fast', 'normal', 'slow'] as const
+export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number]
+
+export const PLAYBACK_SPEED_MULTIPLIERS: Readonly<Record<PlaybackSpeed, number>> = {
+  fast: 0.5,
+  normal: 1,
+  slow: 1.75,
+}
+
+export interface PlaybackSpeedStorageLike {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+export function scalePaceDelay(delayMs: number, speed: PlaybackSpeed): number {
+  if (delayMs <= 0) return 0
+  return Math.max(40, Math.round(delayMs * PLAYBACK_SPEED_MULTIPLIERS[speed]))
+}
+
+export function loadPlaybackSpeed(
+  storage?: PlaybackSpeedStorageLike | null,
+): PlaybackSpeed {
+  const store =
+    storage !== undefined
+      ? storage
+      : typeof localStorage !== 'undefined'
+        ? localStorage
+        : null
+  if (!store) return 'normal'
+  try {
+    const raw = store.getItem(PLAYBACK_SPEED_STORAGE_KEY)
+    if (raw === 'fast' || raw === 'normal' || raw === 'slow') return raw
+    return 'normal'
+  } catch {
+    return 'normal'
+  }
+}
+
+export function savePlaybackSpeed(
+  speed: PlaybackSpeed,
+  storage?: PlaybackSpeedStorageLike | null,
+): void {
+  const store =
+    storage !== undefined
+      ? storage
+      : typeof localStorage !== 'undefined'
+        ? localStorage
+        : null
+  if (!store) return
+  try {
+    store.setItem(PLAYBACK_SPEED_STORAGE_KEY, speed)
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export type PacePreserveScope = 'combat' | 'action'
 
 export interface PaceFeatured {
   cardId: number | null
@@ -189,6 +249,7 @@ export interface PaceFeatured {
 export interface PaceBeat {
   delayMs: number
   relevant: boolean
+  preserveWhenResolved?: PacePreserveScope
   featured?: PaceFeatured
 }
 
@@ -256,6 +317,7 @@ export function paceForEvents(
     viewBefore?.active === selfSeat || viewAfter?.active === selfSeat
 
   let featured: PaceFeatured | undefined
+  let preserveWhenResolved: PacePreserveScope | undefined
 
   const resolveCopyName = (info: CopyInfo | undefined, fallback: string): string => {
     if (!info) return fallback
@@ -291,6 +353,25 @@ export function paceForEvents(
           ...(discs.length > 0 ? { disciplines: discs } : {}),
         }
       }
+    } else if (
+      ev.kind === 'decided' &&
+      ev.seat !== selfSeat &&
+      ev.choice.kind === 'declare_block' &&
+      (inInteraction || onSelfTurn)
+    ) {
+      const blockerCopy = ev.choice.minion ?? ev.choice.actor ?? null
+      const info = blockerCopy != null ? copies?.get(blockerCopy) : undefined
+      featured = {
+        cardId: info?.cardId ?? null,
+        seat: ev.seat,
+        tag: t('pace.tag.blockAttempt'),
+        caption: t('pace.caption.blockAttempt', {
+          seat: seatLetter(ev.seat),
+          name: resolveCopyName(info, t('card.minion')),
+        }),
+        alert: true,
+      }
+      preserveWhenResolved = 'action'
     } else if (ev.kind === 'canceled' && (ev.seat === selfSeat || inInteraction)) {
       const name = localizedCardName(ev.card.id)
       featured = {
@@ -315,7 +396,41 @@ export function paceForEvents(
         caption: t('pace.caption.blockFails', { name: resolveCopyName(info, t('card.minion')) }),
         alert: true,
       }
-    } else if (ev.kind === 'strikes' && inInteraction) {
+      preserveWhenResolved = 'action'
+    } else if (
+      ev.kind === 'combat_begins' &&
+      (inInteraction ||
+        ev.minions.some(
+          (m) =>
+            seatOwnsCopy(m, selfSeat, viewBefore, copies) ||
+            seatOwnsCopy(m, selfSeat, viewAfter, copies),
+        ))
+    ) {
+      const a = resolveCopyName(
+        ev.minions[0] != null ? copies?.get(ev.minions[0]) : undefined,
+        t('card.minion'),
+      )
+      const b = resolveCopyName(
+        ev.minions[1] != null ? copies?.get(ev.minions[1]) : undefined,
+        t('card.minion'),
+      )
+      featured = {
+        cardId: null,
+        seat: null,
+        tag: t('pace.tag.combatBegins'),
+        caption: t('pace.caption.combatBegins', { a, b }),
+        alert: true,
+      }
+      preserveWhenResolved = 'combat'
+    } else if (
+      ev.kind === 'strikes' &&
+      (inInteraction ||
+        ev.sides.some(
+          (s) =>
+            seatOwnsCopy(s.minion, selfSeat, viewBefore, copies) ||
+            seatOwnsCopy(s.minion, selfSeat, viewAfter, copies),
+        ))
+    ) {
       const aggText = ` ${t('strike.aggLower')}`
       const summary = ev.sides
         .map((s) => {
@@ -330,6 +445,7 @@ export function paceForEvents(
         tag: t('pace.tag.combatRound', { round: ev.round }),
         caption: `${formatRange(ev.range).toLowerCase()}: ${summary}`,
       }
+      preserveWhenResolved = 'combat'
     } else if (
       ev.kind === 'torpor' &&
       ev.enters &&
@@ -345,6 +461,7 @@ export function paceForEvents(
         caption: t('pace.caption.torpor', { name: resolveCopyName(info, t('card.minion')) }),
         alert: true,
       }
+      preserveWhenResolved = 'combat'
     } else if (
       ev.kind === 'leaves_play' &&
       ev.minion != null &&
@@ -364,11 +481,17 @@ export function paceForEvents(
         caption: t('pace.caption.burned', { name }),
         alert: true,
       }
+      preserveWhenResolved = 'combat'
     }
   }
 
   if (featured) {
-    return { delayMs: RELEVANT_HOLD_MS, relevant: true, featured }
+    return {
+      delayMs: RELEVANT_HOLD_MS,
+      relevant: true,
+      ...(preserveWhenResolved ? { preserveWhenResolved } : {}),
+      featured,
+    }
   }
   return { delayMs: baseDelay, relevant: false }
 }
@@ -390,6 +513,20 @@ export function paceDelayForEvents(
       case 'enters_play':
       case 'canceled':
         if (ev.seat !== selfSeat) {
+          delay = Math.max(delay, 240)
+        }
+        break
+      case 'combat_begins':
+      case 'block_fails':
+        delay = Math.max(delay, 240)
+        break
+      case 'torpor':
+        if (ev.enters) {
+          delay = Math.max(delay, 240)
+        }
+        break
+      case 'leaves_play':
+        if (ev.minion != null && ev.to === 'ash_heap' && !ev.effect) {
           delay = Math.max(delay, 240)
         }
         break

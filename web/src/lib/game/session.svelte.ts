@@ -43,13 +43,20 @@ import {
   type StagedFilter,
 } from './interaction'
 import {
+  ZERO_DECISION_BEAT_MS,
   appendEventsToLog,
   indexTableViewCopies,
+  loadPlaybackSpeed,
   paceDelayForEvents,
   paceForEvents,
+  savePlaybackSpeed,
+  scalePaceDelay,
   type CopyDirectory,
   type LogEntry,
   type PaceFeatured,
+  type PacePreserveScope,
+  type PlaybackSpeed,
+  type PlaybackSpeedStorageLike,
 } from './log'
 
 export type { LoupeSubject }
@@ -123,12 +130,15 @@ export class GameController {
     remainingMs: number
     startedAt: number
     relevant: boolean
+    preserveWhenResolved?: PacePreserveScope
     featured?: PaceFeatured
   } | null>(null)
   private nextPaceBeatId = 1
 
   // Protocol `prompt_mode: 'smart'` hides noise (Smart pass ON).
   smartPass = $state<boolean>(true)
+  private speedStorage: PlaybackSpeedStorageLike | null
+  playbackSpeed = $state<PlaybackSpeed>('normal')
 
   stage = $state<StagedFilter>({})
   anchorRect = $state<AnchorRect | null>(null)
@@ -171,8 +181,23 @@ export class GameController {
     }),
   )
 
-  constructor(baseUrl: string = ENGINE_SERVER_URL) {
+  constructor(
+    baseUrl: string = ENGINE_SERVER_URL,
+    speedStorage?: PlaybackSpeedStorageLike | null,
+  ) {
     this.client = new ZvtesClient({ baseUrl })
+    this.speedStorage =
+      speedStorage !== undefined
+        ? speedStorage
+        : typeof localStorage !== 'undefined'
+          ? localStorage
+          : null
+    this.playbackSpeed = loadPlaybackSpeed(this.speedStorage)
+  }
+
+  setPlaybackSpeed(speed: PlaybackSpeed): void {
+    this.playbackSpeed = speed
+    savePlaybackSpeed(speed, this.speedStorage)
   }
 
   async ensureServerCards(): Promise<void> {
@@ -281,36 +306,75 @@ export class GameController {
     return true
   }
 
-  private nextFrameIsPlayerDecision(selfSeat: number | null): boolean {
+  private nextPlayerDecision(selfSeat: number | null): DecisionMessage | null {
     for (const frame of this.frameQueue) {
       if (frame.kind === 'decision') {
-        return this.willPauseOnDecision(frame.msg)
+        return this.willPauseOnDecision(frame.msg) ? frame.msg : null
       }
       if (frame.kind === 'over') {
-        return false
+        return null
       }
       if (paceDelayForEvents(frame.msg.events, selfSeat) > 0) {
-        return false
+        return null
       }
     }
-    return false
+    return null
+  }
+
+  private beatResolvedInDecision(
+    scope: PacePreserveScope | undefined,
+    decision: DecisionMessage,
+  ): boolean {
+    if (!scope) return false
+    if (scope === 'combat') {
+      return decision.view.combat == null && !decision.window.startsWith('combat_')
+    }
+    return decision.view.action == null && !decision.window.startsWith('action_')
   }
 
   private enqueueFrame(frame: QueuedFrame): void {
     this.frameQueue.push(frame)
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
+    const upcoming = this.nextPlayerDecision(selfSeat)
     if (
       this.pacing &&
       !this.pacePauseReasons.has('zoom') &&
-      this.nextFrameIsPlayerDecision(selfSeat)
+      !this.paceSuspended &&
+      upcoming != null
     ) {
-      if (this.paceTimer != null) {
-        clearTimeout(this.paceTimer)
-        this.paceTimer = null
+      const keepBrief =
+        this.paceBeat?.relevant &&
+        this.beatResolvedInDecision(this.paceBeat.preserveWhenResolved, upcoming)
+      if (keepBrief && this.paceBeat) {
+        const capMs = scalePaceDelay(ZERO_DECISION_BEAT_MS, this.playbackSpeed)
+        const elapsed = Date.now() - this.paceBeat.startedAt
+        const rem = Math.max(0, this.paceBeat.remainingMs - elapsed)
+        if (rem > capMs && this.paceTimer != null && !this.pacePaused) {
+          clearTimeout(this.paceTimer)
+          this.paceBeat = {
+            ...this.paceBeat,
+            id: this.nextPaceBeatId++,
+            durationMs: capMs,
+            remainingMs: capMs,
+            startedAt: Date.now(),
+          }
+          this.paceTimer = setTimeout(() => {
+            this.paceTimer = null
+            this.paceBeat = null
+            this.pacePaused = false
+            this.pacePauseReasons.clear()
+            this.drainQueue()
+          }, capMs)
+        }
+      } else {
+        if (this.paceTimer != null) {
+          clearTimeout(this.paceTimer)
+          this.paceTimer = null
+        }
+        this.paceBeat = null
+        this.pacePaused = false
+        this.pacePauseReasons.clear()
       }
-      this.paceBeat = null
-      this.pacePaused = false
-      this.pacePauseReasons.clear()
     }
     this.drainQueue()
   }
@@ -417,21 +481,33 @@ export class GameController {
           this.view,
           selfSeat,
         )
-        const beat =
-          this.fixtureMode || this.nextFrameIsPlayerDecision(selfSeat)
-            ? { delayMs: 0, relevant: false }
-            : paceForEvents(
-                frame.msg.events,
-                selfSeat,
-                viewBefore,
-                this.view,
-                this.copyDirectory,
-              )
-        if (beat.delayMs > 0) {
-          const delay =
-            !beat.relevant && this.frameQueue.length > 16
-              ? Math.round(beat.delayMs * 0.6)
-              : beat.delayMs
+        const rawBeat = this.fixtureMode
+          ? { delayMs: 0, relevant: false }
+          : paceForEvents(
+              frame.msg.events,
+              selfSeat,
+              viewBefore,
+              this.view,
+              this.copyDirectory,
+            )
+        const upcoming = this.nextPlayerDecision(selfSeat)
+        let baseDelayMs = rawBeat.delayMs
+        if (upcoming != null) {
+          if (
+            rawBeat.relevant &&
+            this.beatResolvedInDecision(rawBeat.preserveWhenResolved, upcoming)
+          ) {
+            baseDelayMs = Math.min(rawBeat.delayMs, ZERO_DECISION_BEAT_MS)
+          } else {
+            baseDelayMs = 0
+          }
+        }
+        if (baseDelayMs > 0) {
+          const queuedDelay =
+            !rawBeat.relevant && this.frameQueue.length > 16
+              ? Math.round(baseDelayMs * 0.6)
+              : baseDelayMs
+          const delay = scalePaceDelay(queuedDelay, this.playbackSpeed)
           this.pacing = true
           this.pacePaused = false
           this.pacePauseReasons.clear()
@@ -440,8 +516,11 @@ export class GameController {
             durationMs: delay,
             remainingMs: delay,
             startedAt: Date.now(),
-            relevant: beat.relevant,
-            ...(beat.featured ? { featured: beat.featured } : {}),
+            relevant: rawBeat.relevant,
+            ...(rawBeat.preserveWhenResolved
+              ? { preserveWhenResolved: rawBeat.preserveWhenResolved }
+              : {}),
+            ...(rawBeat.featured ? { featured: rawBeat.featured } : {}),
           }
           this.paceTimer = setTimeout(() => {
             this.paceTimer = null
