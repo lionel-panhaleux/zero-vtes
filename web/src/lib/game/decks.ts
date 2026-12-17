@@ -591,3 +591,54 @@ export function resolveLoupeCardId(
   }
   return defaultPreviewCardId(summary)
 }
+
+const V5_BEGINNER_PREFERRED_NAMES: readonly string[] = [
+  'Ventrue (Fifth Edition)',
+  'Malkavian (Fifth Edition)',
+  'Toreador (Fifth Edition)',
+  'Tremere (Fifth Edition)',
+  'Nosferatu (Fifth Edition)',
+]
+
+export interface V5BeginnerPreset {
+  seatCount: 4 | 5
+  humanDeck: CatalogDeck
+  botDecks: CatalogDeck[]
+}
+
+export function buildV5BeginnerPreset(
+  catalogDecks: readonly CatalogDeck[],
+  seatCount: 4 | 5 = 4,
+): V5BeginnerPreset | null {
+  const precons = catalogDecks.filter((d) => d.kind === 'precon')
+  if (precons.length === 0) return null
+
+  const picked: CatalogDeck[] = []
+  const used = new Set<string>()
+  const addIfAvailable = (deck: CatalogDeck | undefined): void => {
+    if (!deck || used.has(deck.name)) return
+    used.add(deck.name)
+    picked.push(deck)
+  }
+
+  for (const name of V5_BEGINNER_PREFERRED_NAMES) {
+    if (picked.length >= seatCount) break
+    addIfAvailable(precons.find((d) => d.name === name))
+  }
+  for (const deck of precons) {
+    if (picked.length >= seatCount) break
+    if (deck.name.includes('Fifth Edition')) addIfAvailable(deck)
+  }
+  for (const deck of precons) {
+    if (picked.length >= seatCount) break
+    addIfAvailable(deck)
+  }
+
+  const humanDeck = picked[0]
+  if (!humanDeck) return null
+  const botDecks: CatalogDeck[] = []
+  for (let i = 1; i < seatCount; i++) {
+    botDecks.push(picked[i] ?? precons[i % precons.length]!)
+  }
+  return { seatCount, humanDeck, botDecks }
+}

@@ -27,6 +27,7 @@
   import { CARD_ASSETS } from '../../lib/config'
   import GameOverOverlay from './GameOverOverlay.svelte'
   import HandDock from './HandDock.svelte'
+  import RulesGuideCard from '../tutorial/RulesGuideCard.svelte'
   import SearchOverlay from './SearchOverlay.svelte'
   import SeatArea from './SeatArea.svelte'
   import ZonePopover from './ZonePopover.svelte'
@@ -292,7 +293,7 @@
     </div>
   {/if}
 
-  <div class="table-lane lane-top">
+  <div class="table-lane lane-top" data-tour="tt-seating">
     {#each seating.topSeats as seat (seat.seat)}
       {@const sLayout = layout.seats.get(seat.seat) ?? {
         seat: seat.seat,
@@ -635,7 +636,7 @@
     </div>
   {/if}
 
-  <div class="table-lane lane-bottom">
+  <div class="table-lane lane-bottom" data-tour="tt-lanes">
     {#each seating.bottomSeats as seat (seat.seat)}
       {@const sLayout = layout.seats.get(seat.seat) ?? {
         seat: seat.seat,
@@ -782,6 +783,10 @@
 
   {#if controller.popover}
     <ZonePopover popover={controller.popover} {view} {controller} />
+  {/if}
+
+  {#if !controller.over && inter.step !== 'search'}
+    <RulesGuideCard bottomOffset={selfSeatView ? layout.dockHeight + 10 : 12} />
   {/if}
 
   {#if inter.step === 'search' && inter.searchCandidates.length > 0}

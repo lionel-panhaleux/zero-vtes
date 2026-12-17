@@ -11,6 +11,7 @@
   } from '@krcg/zvtes-client'
   import {
     BOT_SUPERTYPES,
+    buildV5BeginnerPreset,
     createSavedLinkRefresher,
     fetchDeckFromLink,
     filterTeachBotDecks,
@@ -24,6 +25,8 @@
   import type { GameController } from '../../lib/game/session.svelte'
   import { t } from '../../lib/i18n'
   import LocaleSelector from '../common/LocaleSelector.svelte'
+  import FirstVisitPrompt from '../tutorial/FirstVisitPrompt.svelte'
+  import HelpMenu from '../tutorial/HelpMenu.svelte'
   import DeckListPreview from './DeckListPreview.svelte'
   import DeckPickerModal from './DeckPickerModal.svelte'
 
@@ -73,6 +76,28 @@
 
   let starting = $state(false)
   let startError = $state<string | null>(null)
+  let presetNotice = $state<string | null>(null)
+  let canApplyBeginnerPreset = $derived(
+    !loadingCatalog && buildV5BeginnerPreset(catalogDecks, 4) != null,
+  )
+
+  function applyBeginnerPreset(): void {
+    const preset = buildV5BeginnerPreset(catalogDecks, 4)
+    if (!preset) return
+    seatCount = preset.seatCount
+    deckTab = 'precon'
+    deckSearch = ''
+    selectedPreconName = preset.humanDeck.name
+    opponents = opponents.map((opp, idx) => {
+      const botDeck = preset.botDecks[idx]
+      if (!botDeck) return opp
+      return {
+        supertype: 'Any',
+        deck: { name: botDeck.name, title: botDeck.title, list: botDeck.list },
+      }
+    })
+    presetNotice = t('tutorial.frontdoor.presetApplied', { deck: preset.humanDeck.title })
+  }
   const BOT_POOL_PREF_KEY = 'zvtes.web.botPool'
   let botPool = $state<BotPool>(
     typeof localStorage !== 'undefined' && localStorage.getItem(BOT_POOL_PREF_KEY) === 'meta'
@@ -483,6 +508,11 @@
           </button>
         {/if}
         <LocaleSelector />
+        <HelpMenu
+          scope="frontdoor"
+          {canApplyBeginnerPreset}
+          onApplyBeginnerPreset={applyBeginnerPreset}
+        />
         <div class="seat-toggle" role="group" aria-label={t('frontdoor.tableSizeAria')}>
           <button
             type="button"
@@ -508,8 +538,27 @@
       <div class="alert-bar">{catalogError}</div>
     {/if}
 
+    <FirstVisitPrompt
+      {canApplyBeginnerPreset}
+      onApplyBeginnerPreset={applyBeginnerPreset}
+    />
+
+    {#if presetNotice}
+      <div class="preset-bar" role="status">
+        <span>{presetNotice}</span>
+        <button
+          type="button"
+          class="ghost preset-close"
+          aria-label={t('ui.dismiss')}
+          onclick={() => { presetNotice = null }}
+        >
+          ×
+        </button>
+      </div>
+    {/if}
+
     <div class="fd-grid">
-      <section class="fd-panel">
+      <section class="fd-panel" data-tour="fd-deck">
         <div class="panel-head">
           <h2 class="panel-title">{t('frontdoor.yourDeck')}</h2>
           <div class="tab-bar" role="tablist">
@@ -719,7 +768,7 @@
         </div>
       </section>
 
-      <section class="fd-panel fd-opponents">
+      <section class="fd-panel fd-opponents" data-tour="fd-opponents">
         <div class="panel-head">
           <h2 class="panel-title">{t('frontdoor.opponents')}</h2>
           <div class="seat-toggle" role="group" aria-label={t('frontdoor.botPoolAria')}>
@@ -790,7 +839,7 @@
           <div class="inline-err">{startError}</div>
         {/if}
 
-        <div class="start-wrap">
+        <div class="start-wrap" data-tour="fd-start">
           <label class="fs-pref">
             <input
               id="auto-fullscreen-pref"
@@ -931,6 +980,26 @@
     border: 1px solid var(--crimson);
     border-radius: 3px;
     color: #f4d0d4;
+  }
+
+  .preset-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--accent-border);
+    background: rgba(55, 102, 125, 0.22);
+    border-radius: 3px;
+    color: var(--ink-primary);
+    font-size: 12px;
+  }
+
+  .preset-close {
+    padding: 0 6px;
+    font-size: 14px;
+    line-height: 1.1;
+    color: var(--ink-muted);
   }
 
   .fd-grid {

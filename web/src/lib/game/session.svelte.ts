@@ -109,11 +109,14 @@ export class GameController {
     return entries
   })
   actionCards = $state<ActionPlayedCard[]>([])
+  lastEvents = $state<Event[]>([])
   combatPressState = $state<CombatPressState>('none')
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
   pacePaused = $state<boolean>(false)
+  paceSuspended = $state<boolean>(false)
   private pacePauseReasons = new Set<string>()
+  private paceSuspendReasons = new Set<string>()
   paceBeat = $state<{
     id: number
     durationMs: number
@@ -379,13 +382,14 @@ export class GameController {
   }
 
   private drainQueue(): void {
-    if (this.paceTimer != null || this.pacePaused) return
+    if (this.paceTimer != null || this.pacePaused || this.paceSuspended) return
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
 
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
         const viewBefore = this.view
+        this.lastEvents = frame.msg.events
         if (frame.msg.view) {
           const prevRound = this.view?.combat?.round ?? null
           const nextRound = frame.msg.view.combat?.round ?? null
@@ -477,11 +481,11 @@ export class GameController {
     if (this.paceTimer != null) {
       clearTimeout(this.paceTimer)
       this.paceTimer = null
-    }
-    const elapsed = Date.now() - this.paceBeat.startedAt
-    this.paceBeat = {
-      ...this.paceBeat,
-      remainingMs: Math.max(200, this.paceBeat.remainingMs - elapsed),
+      const elapsed = Date.now() - this.paceBeat.startedAt
+      this.paceBeat = {
+        ...this.paceBeat,
+        remainingMs: Math.max(200, this.paceBeat.remainingMs - elapsed),
+      }
     }
     this.pacePaused = true
   }
@@ -491,6 +495,7 @@ export class GameController {
     if (!this.paceBeat?.relevant || !this.pacePaused) return
     if (this.pacePauseReasons.size > 0) return
     this.pacePaused = false
+    if (this.paceSuspended) return
     const rem = this.paceBeat.remainingMs
     this.paceBeat = { ...this.paceBeat, startedAt: Date.now() }
     this.paceTimer = setTimeout(() => {
@@ -500,6 +505,43 @@ export class GameController {
       this.pacePauseReasons.clear()
       this.drainQueue()
     }, rem)
+  }
+
+  suspendPacing(reason: string): void {
+    this.paceSuspendReasons.add(reason)
+    if (this.paceSuspended) return
+    this.paceSuspended = true
+    if (this.paceTimer != null) {
+      clearTimeout(this.paceTimer)
+      this.paceTimer = null
+      if (this.paceBeat) {
+        const elapsed = Date.now() - this.paceBeat.startedAt
+        this.paceBeat = {
+          ...this.paceBeat,
+          remainingMs: Math.max(200, this.paceBeat.remainingMs - elapsed),
+        }
+      }
+    }
+  }
+
+  unsuspendPacing(reason: string): void {
+    this.paceSuspendReasons.delete(reason)
+    if (!this.paceSuspended || this.paceSuspendReasons.size > 0) return
+    this.paceSuspended = false
+    if (this.pacePaused) return
+    if (this.paceBeat && this.paceTimer == null) {
+      const rem = this.paceBeat.remainingMs
+      this.paceBeat = { ...this.paceBeat, startedAt: Date.now() }
+      this.paceTimer = setTimeout(() => {
+        this.paceTimer = null
+        this.paceBeat = null
+        this.pacePaused = false
+        this.pacePauseReasons.clear()
+        this.drainQueue()
+      }, rem)
+      return
+    }
+    this.drainQueue()
   }
 
   openLoupeZoom(subject?: LoupeSubject | null): void {
@@ -546,6 +588,7 @@ export class GameController {
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
+        this.lastEvents = frame.msg.events
         if (frame.msg.view) {
           const prevRound = this.view?.combat?.round ?? null
           const nextRound = frame.msg.view.combat?.round ?? null
@@ -614,6 +657,7 @@ export class GameController {
         this.pendingRiderBurnPool = null
         this.joined = msg
         this.view = msg.view
+        this.lastEvents = []
         this.copyDirectory = new Map()
         indexTableViewCopies(this.copyDirectory, msg.view)
         this.combatPressState = 'none'
@@ -678,6 +722,7 @@ export class GameController {
     indexTableViewCopies(this.copyDirectory, data.view)
     this.decision = data.decision ?? null
     this.over = data.over ?? null
+    this.lastEvents = []
     this.logFrames = []
     this.fixtureLog = data.log ?? []
     this.stage = {}

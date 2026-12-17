@@ -2074,6 +2074,127 @@ export const en = {
   'log.reveals': ' reveals ',
   'log.lookedAt': 'Looked at {seat} {zone}: ',
   'log.undidLastMove': ' undid last move',
+
+  // Tutorial, VTES rules guide & Quick Reference
+  'tutorial.help.aria': 'Help, tutorials, and quick reference',
+  'tutorial.help.title': 'Help & Tutorials',
+  'tutorial.help.menuAria': 'Help and tutorial menu',
+  'tutorial.help.heading': 'Help & Guides',
+  'tutorial.help.interfaceTour': 'Interface tour',
+  'tutorial.help.interfaceTourSub': 'Once-only UI walkthrough',
+  'tutorial.help.restartTour': 'Restart tour',
+  'tutorial.help.rulesGuide': 'VTES rules guide',
+  'tutorial.help.rulesGuideCount': '{seen}/{total} concepts seen',
+  'tutorial.help.resetRules': 'Reset seen tips',
+  'tutorial.help.quickRef': 'Quick Reference',
+  'tutorial.help.beginnerPreset': 'Beginner table (V5 Precons)',
+
+  'tutorial.firstVisit.aria': 'Welcome tutorial options',
+  'tutorial.firstVisit.title': 'New to Zero VTES?',
+  'tutorial.firstVisit.subtitle': 'Both guides are optional and can be toggled anytime from ?.',
+  'tutorial.firstVisit.tourOption': 'Interface tour',
+  'tutorial.firstVisit.rulesOption': 'VTES rules guide (general rules)',
+  'tutorial.firstVisit.beginnerPreset': 'V5 Precon table',
+  'tutorial.firstVisit.start': 'Apply',
+  'tutorial.firstVisit.dismissAria': 'Dismiss welcome prompt',
+  'tutorial.frontdoor.presetApplied':
+    '4-player V5 Precon table configured ({deck} vs. 3 V5 starters). Click Start Table when ready.',
+
+  'tutorial.tour.dialogAria': 'Interface tour',
+  'tutorial.tour.stepCount': 'Tour {current} / {total}',
+  'tutorial.tour.skip': 'Skip tour',
+  'tutorial.tour.back': 'Back',
+  'tutorial.tour.next': 'Next',
+  'tutorial.tour.done': 'Done',
+  'tutorial.tour.fdDeck.title': 'Choose your deck',
+  'tutorial.tour.fdDeck.body':
+    'Paste a deckbuilder link (VDB, Amaranth, VTESDecks), pick a Teach the Bot deck, or browse preconstructed decks. The right pane previews every card.',
+  'tutorial.tour.fdOpponents.title': 'Configure the table',
+  'tutorial.tour.fdOpponents.body':
+    'Choose 4 or 5 seats, switch the bot deck pool (Wild mix or Meta), and assign archetypes or specific decks to any opponent.',
+  'tutorial.tour.fdStart.title': 'Start playing',
+  'tutorial.tour.fdStart.body':
+    'Toggle fullscreen if you like and click Start Table. You can reopen this tour, the VTES rules guide, or Quick Reference anytime from the ? menu.',
+  'tutorial.tour.ttSeating.title': 'Clockwise seating (A–E)',
+  'tutorial.tour.ttSeating.body':
+    'Every seat keeps a fixed global letter A–E. Play flows clockwise: your Predator sits to your right, and your Prey sits directly to your left.',
+  'tutorial.tour.ttSeatStrip.title': 'Pool, zone badges & the Edge',
+  'tutorial.tour.ttSeatStrip.body':
+    'Each seat strip shows current pool, victory points, hand/library/crypt/ash counts (click Ash Heap or Removed to browse), and the Edge medallion.',
+  'tutorial.tour.ttLanes.title': 'Board lanes & resolving cards',
+  'tutorial.tour.ttLanes.body':
+    'Ready minions, shingled attachments, uncontrolled crypt cards, and torpor sit in each seat’s lane. Active actions and played cards appear in the center.',
+  'tutorial.tour.ttHandDock.title': 'Hand dock & card rim colors',
+  'tutorial.tour.ttHandDock.body':
+    'Your hand and piles stay docked below. Rim glow marks legal options: cyan = usable, muted steel = low-impact, gold = staged or target candidate, crimson = blocker.',
+  'tutorial.tour.ttLoupe.title': 'Loupe, hover hint & Z zoom',
+  'tutorial.tour.ttLoupe.body':
+    'Hover any card to inspect full text in the Loupe and see what clicking it will do in the hint strip. Press Z or click the Loupe to zoom; hovering pauses bot pacing.',
+  'tutorial.tour.ttLogStage.title': 'Engine Log & Stage',
+  'tutorial.tour.ttLogStage.body':
+    'The Log records every event in order. Below it, the Stage shows live Stealth vs. Intercept, Combat steps, Referendum votes, and explicit choices.',
+  'tutorial.tour.ttFooter.title': 'Pass, Undo & Smart pass',
+  'tutorial.tour.ttFooter.body':
+    'Use Pass/Skip (Space) to advance, Undo (Backspace) to rewind before hidden reveals, Smart pass to auto-skip low-impact noise, and ? for help anytime.',
+
+  'tutorial.rules.cardAria': 'VTES rules guide',
+  'tutorial.rules.badge': 'VTES Rules',
+  'tutorial.rules.gotIt': 'Got it',
+  'tutorial.rules.turnOff': 'Turn off guide',
+  'tutorial.rules.predatorPrey.title': 'Predator, Prey & Victory Points',
+  'tutorial.rules.predatorPrey.body':
+    'Each Methuselah starts with 30 pool. Your Prey is the player to your left and your Predator is to your right. Ousting your Prey (0 pool) awards 1 Victory Point and +6 pool; last standing wins +1 VP.',
+  'tutorial.rules.phases.title': 'Turn sequence',
+  'tutorial.rules.phases.body':
+    'Every turn follows five phases in order: Unlock (unlock your locked cards), Master (1 master phase action), Minion (ready minions act), Influence (spend transfers on your uncontrolled crypt), and Discard (optional 1 discard).',
+  'tutorial.rules.transfers.title': 'Influence & Transfers',
+  'tutorial.rules.transfers.body':
+    'During Influence you spend transfers (1 for the 1st player, 2 for the 2nd, 3 for the 3rd, and 4 on every turn thereafter) to move 1 pool per transfer onto uncontrolled vampires. Once a vampire has blood equal to its capacity, it enters ready.',
+  'tutorial.rules.bleed.title': 'Bleed actions',
+  'tutorial.rules.bleed.body':
+    'Any ready vampire can bleed its Prey for 1 pool (modified by cards and abilities). Bleeds are directed at your Prey, who may attempt to block them.',
+  'tutorial.rules.stealthIntercept.title': 'Stealth, Intercept & Blocking',
+  'tutorial.rules.stealthIntercept.body':
+    'When a minion acts, eligible opponents may declare a block with an unlocked minion. A block succeeds only if the blocker’s Intercept is at least equal to the acting minion’s Stealth.',
+  'tutorial.rules.combat.title': 'Combat rounds',
+  'tutorial.rules.combat.body':
+    'A successful block starts combat. Each round runs Before Range, Determine Range (Close or Long), Choose & Resolve Strikes (with damage prevention), and Press to continue or end combat.',
+  'tutorial.rules.torpor.title': 'Torpor & Rescuing',
+  'tutorial.rules.torpor.body':
+    'When a vampire takes damage past 0 blood, it goes to Torpor rather than burning. While in torpor, it cannot act or block until rescued by a ready vampire (or it pays 2 blood to leave torpor itself).',
+  'tutorial.rules.politics.title': 'Political actions & Referendums',
+  'tutorial.rules.politics.body':
+    'An unblocked political action opens a referendum. Titled vampires, cards, and the Edge cast votes For or Against; strictly more votes For than Against passes the referendum.',
+  'tutorial.rules.discardHand.title': 'Hand size & Replacement',
+  'tutorial.rules.discardHand.body':
+    'Library cards are normally replaced immediately when played or discarded. At the end of your turn’s Discard phase you may discard one card and draw its replacement.',
+
+  'tutorial.quickRef.dialogAria': 'Quick Reference',
+  'tutorial.quickRef.title': 'Quick Reference',
+  'tutorial.quickRef.tabRules': 'VTES Rules',
+  'tutorial.quickRef.tabRims': 'Rim Colors',
+  'tutorial.quickRef.tabKeys': 'Shortcuts',
+  'tutorial.quickRef.rimUsable.title': 'Cyan — Usable',
+  'tutorial.quickRef.rimUsable.body': 'Card, minion, or slot with a legal move right now.',
+  'tutorial.quickRef.rimLowImpact.title': 'Muted steel — Low-impact',
+  'tutorial.quickRef.rimLowImpact.body':
+    'Legal move flagged as low-impact noise (auto-skipped when Smart pass is on).',
+  'tutorial.quickRef.rimCandidate.title': 'Gold — Staged / Target',
+  'tutorial.quickRef.rimCandidate.body':
+    'Currently selected card or a legal target/actor completing your staged play.',
+  'tutorial.quickRef.rimBlock.title': 'Crimson — Blocker',
+  'tutorial.quickRef.rimBlock.body': 'Unlocked minion able to attempt a block against the active action.',
+  'tutorial.quickRef.kbdZ': 'Z',
+  'tutorial.quickRef.kbdBackspace': 'Backspace',
+  'tutorial.quickRef.kbdF': 'F',
+  'tutorial.quickRef.kbdShiftF': 'Shift+F',
+  'tutorial.quickRef.kbdEsc': 'Esc',
+  'tutorial.quickRef.keySpace': 'Pass / Skip current pacing beat',
+  'tutorial.quickRef.keyZ': 'Toggle full-size Loupe card zoom',
+  'tutorial.quickRef.keyBackspace': 'Undo last reversible move',
+  'tutorial.quickRef.keyF': 'Toggle fullscreen',
+  'tutorial.quickRef.keyShiftF': 'Open feedback dialog',
+  'tutorial.quickRef.keyEsc': 'Cancel staged choice or close overlay',
 } as const
 
 export type MessageKey = keyof typeof en

@@ -160,6 +160,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="out-strip"
+      data-tour={isSelf ? 'tt-seat-strip' : undefined}
       class:is-compact={outStripStyle.mode !== 'normal'}
       class:is-tight={outStripStyle.mode === 'tight'}
       class:strip-active={isActive && !seat.ousted}

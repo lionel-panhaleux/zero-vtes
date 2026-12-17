@@ -4,11 +4,14 @@
   import StressHarness from './components/harness/StressHarness.svelte'
   import RightColumn from './components/rail/RightColumn.svelte'
   import Tabletop from './components/tabletop/Tabletop.svelte'
+  import QuickReferenceDrawer from './components/tutorial/QuickReferenceDrawer.svelte'
+  import TourSpotlight from './components/tutorial/TourSpotlight.svelte'
   import { loadCardCatalog } from '@krcg/vtes-card/core'
   import { CARD_ASSETS } from './lib/config'
   import type { StressFixtureId } from './lib/fixtures/stress'
   import { GameController } from './lib/game/session.svelte'
   import { t } from './lib/i18n'
+  import { tutorial } from './lib/tutorial/index.svelte'
   import { createUpdateChecker } from './lib/updateCheck'
 
   const controller = new GameController()
@@ -75,7 +78,42 @@
       })
   })
 
+  $effect(() => {
+    if (mode === 'game' && controller.view) {
+      tutorial.maybeStartTour('tabletop')
+    }
+  })
+
+  $effect(() => {
+    if (mode !== 'game' || !controller.view || controller.over) return
+    tutorial.evaluateRulesGuide({
+      view: controller.view,
+      decision: controller.decision,
+      events: controller.lastEvents,
+    })
+  })
+
   function handleKeyDown(ev: KeyboardEvent): void {
+    if (tutorial.activeTourScope) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        tutorial.completeActiveTour()
+      } else if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
+        ev.preventDefault()
+        tutorial.nextTourStep()
+      } else if (ev.key === 'ArrowLeft') {
+        ev.preventDefault()
+        tutorial.prevTourStep()
+      }
+      return
+    }
+    if (tutorial.quickRefOpen) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        tutorial.closeQuickRef()
+      }
+      return
+    }
     if (mode === 'frontdoor') return
     if (controller.feedbackOpen) {
       if (ev.key === 'Escape') {
@@ -223,6 +261,16 @@
     }}
   />
 {/if}
+
+<TourSpotlight
+  onPausePacing={(reason) => controller.suspendPacing(reason)}
+  onResumePacing={(reason) => controller.unsuspendPacing(reason)}
+/>
+
+<QuickReferenceDrawer
+  onPausePacing={(reason) => controller.suspendPacing(reason)}
+  onResumePacing={(reason) => controller.unsuspendPacing(reason)}
+/>
 
 <style>
   .boot-screen {

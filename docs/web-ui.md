@@ -553,6 +553,27 @@ Predator on RIGHT**.
      `theme-color` (`#0a090a`), Open Graph / Twitter Card tags, JSON-LD
      `WebApplication` metadata, `robots.txt`, `sitemap.xml`, and `llms.txt`,
      verified against built `web/dist/` outputs by `web/tests/brand.test.ts`.
+   - **Tutorials, contextual VTES rules guide, and Quick Reference**
+     (`web/src/lib/tutorial/`, `web/src/components/tutorial/`): two
+     independent, `localStorage`-persisted (`zvtes.web.tutorial.v1`)
+     client-side guides live behind a compact `?` menu (`HelpMenu.svelte`,
+     fixed-positioned to avoid clipping) in both the Front Door header and the
+     right-rail footer, leaving zero extra chrome when off. A quiet,
+     dismissible first-visit bar on the Front Door offers the **Interface
+     tour** (pre-selected) and **VTES rules guide** (opt-in) plus a 1-click
+     **V5 Precon beginner table** preset (`buildV5BeginnerPreset` in
+     `decks.ts`). The once-only spotlight **Interface tour** suspends opponent
+     pacing (`GameController.suspendPacing`) while active and walks through
+     Front Door setup and tabletop seating, seat strips/Edge, lanes, Hand dock
+     & rim colors, Loupe/hover hint/`Z` zoom, Log/Stage, and
+     `Pass`/`Undo`/`Smart pass`. The opt-in once-per-concept **VTES rules
+     guide** (`detectRulesConcept`) triggers purely from live `TableView` /
+     `Decision` / `Event` state across nine general VTES concepts
+     (Predator/Prey/VP, turn phases, transfers, bleed,
+     stealth/intercept/block, combat, torpor, politics, hand/discard) with
+     zero move advice or trigger nudges, paired with a `?` **Quick Reference**
+     slide-over drawer (`VTES Rules`, `Rim Colors`, `Shortcuts`), localized
+     across all five locales and tested in `web/tests/tutorial.test.ts`.
 3. **Stress-Fixture Harness (`?fixture=`)**:
    - Interactive `?fixture=` routes (`5p-chaos`, `combat`, `referendum`,
      `voltron`, `card-gallery`) exercise extreme real `TableView` states

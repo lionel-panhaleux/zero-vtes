@@ -12,6 +12,7 @@
   import { formatPhase, localizedCardName, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import LocaleSelector from '../common/LocaleSelector.svelte'
+  import HelpMenu from '../tutorial/HelpMenu.svelte'
   import { SvgIcon } from '@krcg/vtes-card/svelte'
   import { CARD_ASSETS } from '../../lib/config'
   import FeedbackModal from './FeedbackModal.svelte'
@@ -127,6 +128,7 @@
 <aside class="right-column" style:--rail-width={`${railWidth}px`}>
   <div
     class="loupe-box"
+    data-tour="tt-loupe"
     style:width={`${railWidth}px`}
     style:height={`${loupeHeight}px`}
     role="region"
@@ -232,7 +234,7 @@
     </div>
   {/if}
 
-  <div class="engine-log" bind:this={logEl} aria-label={t('log.aria')}>
+  <div class="engine-log" data-tour="tt-log-stage" bind:this={logEl} aria-label={t('log.aria')}>
     {#each controller.log as entry (entry.id)}
       <div class="log-line" class:log-turn={entry.kind === 'turn'} class:log-phase={entry.kind === 'phase'} class:log-combat={entry.kind === 'combat'}>
         {#each entry.tokens as tok}
@@ -269,7 +271,7 @@
 
   <StagePanel {view} {controller} />
 
-  <footer class="rail-footer">
+  <footer class="rail-footer" data-tour="tt-footer">
     {#if controller.feedbackNotice}
       <div class="feedback-toast">{controller.feedbackNotice}</div>
     {/if}
@@ -323,6 +325,7 @@
         </button>
       </label>
       <div class="footer-meta-btns">
+        <HelpMenu scope="tabletop" compact={true} />
         <LocaleSelector compact={true} />
         <button
           type="button"

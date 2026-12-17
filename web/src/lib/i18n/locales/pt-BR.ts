@@ -2062,4 +2062,126 @@ export const ptBR: Messages = {
   'log.reveals': ' revela ',
   'log.lookedAt': 'Olhou {zone} de {seat}: ',
   'log.undidLastMove': ' desfez a última jogada',
+
+  // Tutorial, VTES rules guide & Quick Reference
+  'tutorial.help.aria': 'Ajuda, tutoriais e referência rápida',
+  'tutorial.help.title': 'Ajuda e Tutoriais',
+  'tutorial.help.menuAria': 'Menu de ajuda e tutoriais',
+  'tutorial.help.heading': 'Ajuda e Guias',
+  'tutorial.help.interfaceTour': 'Tour da interface',
+  'tutorial.help.interfaceTourSub': 'Apresentação única da tela',
+  'tutorial.help.restartTour': 'Reiniciar tour',
+  'tutorial.help.rulesGuide': 'Guia de regras VTES',
+  'tutorial.help.rulesGuideCount': '{seen}/{total} conceitos vistos',
+  'tutorial.help.resetRules': 'Redefinir dicas vistas',
+  'tutorial.help.quickRef': 'Referência Rápida',
+  'tutorial.help.beginnerPreset': 'Mesa iniciante (Pré-construídos V5)',
+
+  'tutorial.firstVisit.aria': 'Opções de boas-vindas do tutorial',
+  'tutorial.firstVisit.title': 'Novo no Zero VTES?',
+  'tutorial.firstVisit.subtitle':
+    'Ambos os guias são opcionais e podem ser alternados a qualquer momento em ?.',
+  'tutorial.firstVisit.tourOption': 'Tour da interface',
+  'tutorial.firstVisit.rulesOption': 'Guia de regras VTES (regras gerais)',
+  'tutorial.firstVisit.beginnerPreset': 'Mesa Pré-construídos V5',
+  'tutorial.firstVisit.start': 'Aplicar',
+  'tutorial.firstVisit.dismissAria': 'Dispensar aviso de boas-vindas',
+  'tutorial.frontdoor.presetApplied':
+    'Mesa de 4 jogadores com Pré-construídos V5 pronta ({deck} contra 3 baralhos V5). Clique em Iniciar Mesa.',
+
+  'tutorial.tour.dialogAria': 'Tour da interface',
+  'tutorial.tour.stepCount': 'Passo {current} / {total}',
+  'tutorial.tour.skip': 'Pular tour',
+  'tutorial.tour.back': 'Voltar',
+  'tutorial.tour.next': 'Próximo',
+  'tutorial.tour.done': 'Concluir',
+  'tutorial.tour.fdDeck.title': 'Escolha seu baralho',
+  'tutorial.tour.fdDeck.body':
+    'Cole um link de deckbuilder (VDB, Amaranth, VTESDecks), escolha um baralho de Ensinar o Bot ou explore Pré-construídos. O painel direito exibe cada carta.',
+  'tutorial.tour.fdOpponents.title': 'Configure a mesa',
+  'tutorial.tour.fdOpponents.body':
+    'Escolha 4 ou 5 lugares, alterne o conjunto de bots (Mistura livre ou Meta) e defina arquétipos ou baralhos específicos para os oponentes.',
+  'tutorial.tour.fdStart.title': 'Comece a jogar',
+  'tutorial.tour.fdStart.body':
+    'Ative tela cheia se preferir e clique em Iniciar Mesa. Reabra o tour, o guia de regras ou a Referência Rápida quando quiser no menu ?.',
+  'tutorial.tour.ttSeating.title': 'Assentos no sentido horário (A–E)',
+  'tutorial.tour.ttSeating.body':
+    'Cada assento mantém uma letra fixa A–E. O jogo segue no sentido horário: seu Predador está à direita e sua Presa logo à esquerda.',
+  'tutorial.tour.ttSeatStrip.title': 'Recursos, zonas e a Vantagem',
+  'tutorial.tour.ttSeatStrip.body':
+    'Cada faixa mostra recursos, pontos de vitória, contadores de mão/biblioteca/cripta/pilha de cinzas (clique em Pilha de Cinzas ou Removidas para ver) e o medalhão da Vantagem.',
+  'tutorial.tour.ttLanes.title': 'Faixas da mesa e cartas em resolução',
+  'tutorial.tour.ttLanes.body':
+    'Servos prontos, anexos empilhados, cripta não controlada e torpor ficam na área de cada jogador. Ações ativas e cartas jogadas aparecem no centro.',
+  'tutorial.tour.ttHandDock.title': 'Mão e cores das bordas',
+  'tutorial.tour.ttHandDock.body':
+    'Sua mão e pilhas ficam na base. O brilho da borda indica jogadas legais: ciano = utilizável, aço discreto = baixo impacto, dourado = selecionado ou alvo, carmesim = bloqueador.',
+  'tutorial.tour.ttLoupe.title': 'Lupa, dica ao passar e zoom Z',
+  'tutorial.tour.ttLoupe.body':
+    'Passe o mouse em qualquer carta para ler o texto completo na Lupa e ver o efeito do clique na dica. Pressione Z ou clique na Lupa para ampliar; passar o mouse pausa o ritmo dos bots.',
+  'tutorial.tour.ttLogStage.title': 'Registro e Palco',
+  'tutorial.tour.ttLogStage.body':
+    'O Registro lista cada evento em ordem. Abaixo, o Palco mostra Furtividade vs. Percepção, etapas de Combate, votos de Referendo e escolhas diretas.',
+  'tutorial.tour.ttFooter.title': 'Passar, Desfazer e Passe inteligente',
+  'tutorial.tour.ttFooter.body':
+    'Use Passar/Pular (Espaço) para avançar, Desfazer (Backspace) antes de revelações ocultas, Passe inteligente para pular ruído e ? para ajuda.',
+
+  'tutorial.rules.cardAria': 'Guia de regras VTES',
+  'tutorial.rules.badge': 'Regras VTES',
+  'tutorial.rules.gotIt': 'Entendi',
+  'tutorial.rules.turnOff': 'Desativar guia',
+  'tutorial.rules.predatorPrey.title': 'Predador, Presa e Pontos de Vitória',
+  'tutorial.rules.predatorPrey.body':
+    'Cada Matusalém começa com 30 recursos. Sua Presa fica à sua esquerda e seu Predador à sua direita. Eliminar sua Presa (0 recursos) concede 1 Ponto de Vitória e +6 recursos; o último sobrevivente ganha +1 PV.',
+  'tutorial.rules.phases.title': 'Sequência do turno',
+  'tutorial.rules.phases.body':
+    'Todo turno segue cinco fases: Destravar (destravar suas cartas travadas), Mestre (1 ação de fase mestre), Servo (servos prontos agem), Influência (transferências na cripta não controlada) e Descarte (1 descarte opcional).',
+  'tutorial.rules.transfers.title': 'Influência e Transferências',
+  'tutorial.rules.transfers.body':
+    'Na Influência você gasta transferências (1 para o 1º jogador, 2 para o 2º, 3 para o 3º e 4 em cada turno seguinte) para mover 1 recurso por transferência a vampiros não controlados. Ao atingir sua capacidade em sangue, ele entra pronto.',
+  'tutorial.rules.bleed.title': 'Ações de sangramento',
+  'tutorial.rules.bleed.body':
+    'Qualquer vampiro pronto pode sangrar sua Presa em 1 recurso (modificado por cartas e habilidades). Sangramentos miram sua Presa, que pode tentar bloquear.',
+  'tutorial.rules.stealthIntercept.title': 'Furtividade, Percepção e Bloqueio',
+  'tutorial.rules.stealthIntercept.body':
+    'Quando um servo age, oponentes elegíveis podem declarar bloqueio com um servo destravado. O bloqueio só funciona se a Percepção for pelo menos igual à Furtividade.',
+  'tutorial.rules.combat.title': 'Rodadas de combate',
+  'tutorial.rules.combat.body':
+    'Um bloqueio bem-sucedido inicia combate. Cada rodada passa por Antes do alcance, Determinar alcance (Curta ou Longa distância), Escolher e resolver golpes (com prevenção de dano) e Pressão para continuar ou encerrar.',
+  'tutorial.rules.torpor.title': 'Torpor e Resgate',
+  'tutorial.rules.torpor.body':
+    'Quando um vampiro sofre dano além de 0 sangue, vai para o Torpor em vez de ser queimado. Em torpor não pode agir nem bloquear até ser resgatado por um vampiro pronto (ou pagar 2 sangue para sair por conta própria).',
+  'tutorial.rules.politics.title': 'Ações políticas e Referendos',
+  'tutorial.rules.politics.body':
+    'Uma ação política não bloqueada abre um referendo. Vampiros com título, cartas e a Vantagem votam a Favor ou Contra; estritamente mais votos a Favor aprovam o referendo.',
+  'tutorial.rules.discardHand.title': 'Tamanho da mão e Reposição',
+  'tutorial.rules.discardHand.body':
+    'Cartas de biblioteca normalmente são repostas imediatamente ao serem jogadas ou descartadas. Na fase de Descarte você pode descartar uma carta e comprar sua reposição.',
+
+  'tutorial.quickRef.dialogAria': 'Referência Rápida',
+  'tutorial.quickRef.title': 'Referência Rápida',
+  'tutorial.quickRef.tabRules': 'Regras VTES',
+  'tutorial.quickRef.tabRims': 'Bordas',
+  'tutorial.quickRef.tabKeys': 'Atalhos',
+  'tutorial.quickRef.rimUsable.title': 'Ciano — Utilizável',
+  'tutorial.quickRef.rimUsable.body': 'Carta, servo ou espaço com jogada legal agora.',
+  'tutorial.quickRef.rimLowImpact.title': 'Aço discreto — Baixo impacto',
+  'tutorial.quickRef.rimLowImpact.body':
+    'Jogada legal marcada como ruído de baixo impacto (pulada com Passe inteligente).',
+  'tutorial.quickRef.rimCandidate.title': 'Dourado — Selecionado / Alvo',
+  'tutorial.quickRef.rimCandidate.body':
+    'Carta selecionada ou alvo/ator legal para concluir sua jogada.',
+  'tutorial.quickRef.rimBlock.title': 'Carmesim — Bloqueador',
+  'tutorial.quickRef.rimBlock.body': 'Servo destravado capaz de tentar bloquear a ação atual.',
+  'tutorial.quickRef.kbdZ': 'Z',
+  'tutorial.quickRef.kbdBackspace': 'Backspace',
+  'tutorial.quickRef.kbdF': 'F',
+  'tutorial.quickRef.kbdShiftF': 'Shift+F',
+  'tutorial.quickRef.kbdEsc': 'Esc',
+  'tutorial.quickRef.keySpace': 'Passar / Pular pausa atual',
+  'tutorial.quickRef.keyZ': 'Alternar zoom da carta na Lupa',
+  'tutorial.quickRef.keyBackspace': 'Desfazer última jogada reversível',
+  'tutorial.quickRef.keyF': 'Alternar tela cheia',
+  'tutorial.quickRef.keyShiftF': 'Abrir diálogo de feedback',
+  'tutorial.quickRef.keyEsc': 'Cancelar seleção ou fechar janela',
 }

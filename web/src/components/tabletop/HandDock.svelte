@@ -76,7 +76,7 @@
   }
 </script>
 
-<div class="hand-dock" style:height={`${dockHeight}px`}>
+<div class="hand-dock" data-tour="tt-hand-dock" style:height={`${dockHeight}px`}>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="dock-hud" onclick={(e) => e.stopPropagation()}>
     <button
