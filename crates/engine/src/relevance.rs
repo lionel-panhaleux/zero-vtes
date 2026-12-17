@@ -34,7 +34,8 @@ pub enum NoiseReason {
     UnneededDenial,
     /// Acting-seat option during a short block attempt (rules-qa 82.1).
     UnmatchedAttempt,
-    /// Pure bleed reduction offered before blocks are declined.
+    /// Pure non-cycling bleed-reduction ability offered before blocks are
+    /// declined.
     EarlyBleedReduction,
     /// Untimed combat aggravation or anti-aggravated option outside its moment.
     EarlyCombatEffect,
@@ -90,8 +91,8 @@ fn is_pure_bleed_reduction(mode: &ModeDef) -> bool {
                     | Effect::LockActor
                     | Effect::BurnActorBlood(_)
                     | Effect::HostBurnBlood(_)
+                    | Effect::BurnTargetConviction(_)
                     | Effect::RemoveCountersX
-                    | Effect::AddVotesAgainst(_)
             )
         })
 }
@@ -698,27 +699,22 @@ impl Engine {
     }
 
     fn bleed_reduction_noise(&self, mode: &ModeDef, is_play: bool) -> Option<NoiseReason> {
+        // Hand plays and discard-cycling abilities stay relevant for cycling.
+        if is_play
+            || matches!(
+                mode.terms,
+                Some(Terms::Discard { .. } | Terms::DiscardAny { .. } | Terms::DiscardSameName(_))
+            )
+        {
+            return None;
+        }
         let a = self.action()?;
         if !is_pure_bleed_reduction(mode) {
             return None;
         }
         match a.state {
             ActionState::Open | ActionState::Attempt(_) => Some(NoiseReason::EarlyBleedReduction),
-            // Hand plays and discard-cycling abilities stay offered at 0 bleed.
-            ActionState::Declined
-                if !is_play
-                    && !matches!(
-                        mode.terms,
-                        Some(
-                            Terms::Discard { .. }
-                                | Terms::DiscardAny { .. }
-                                | Terms::DiscardSameName(_)
-                        )
-                    )
-                    && a.bleed_amount(&self.state) == 0 =>
-            {
-                Some(NoiseReason::NoOp)
-            }
+            ActionState::Declined if a.bleed_amount(&self.state) == 0 => Some(NoiseReason::NoOp),
             _ => None,
         }
     }

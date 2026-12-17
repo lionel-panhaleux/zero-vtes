@@ -3915,6 +3915,14 @@ mod tests {
         e.add_minion(SeatId(2), find_card("Anita Wainwright"), 4, false);
         let scobax = find_library("Scobax");
         e.state.seats[1].hand.push(scobax);
+        let dummy = find_library("Dummy Corporation");
+        e.state.cards.push(zvtes::state::CardInPlay::entering(
+            dummy,
+            zvtes::copies::CopyId(100),
+            SeatId(1),
+            None,
+            0,
+        ));
         for (i, m) in e.state.minions.iter_mut().enumerate() {
             m.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(i as u16 + 1));
         }
@@ -3951,16 +3959,38 @@ mod tests {
         }
 
         let dec = g.build_decision(1, false);
+        let dummy_opt = dec
+            .options
+            .iter()
+            .find(|o| o.key.kind == OptionKind::UseAbility)
+            .expect("Dummy Corporation ability option present");
+        assert!(dummy_opt.low_impact);
+        let dummy_json = serde_json::to_value(dummy_opt).unwrap();
+        assert_eq!(dummy_json.get("low_impact"), Some(&serde_json::json!(true)));
+
         let scobax_krcg = zvtes::library::LIBRARY[scobax as usize].id;
-        let scobax_opt = dec
+        let scobax_bleed = dec
             .options
             .iter()
             .find(|o| {
-                o.key.kind == OptionKind::Play && o.key.card.and_then(|c| c.id) == Some(scobax_krcg)
+                o.key.kind == OptionKind::Play
+                    && o.key.card.and_then(|c| c.id) == Some(scobax_krcg)
+                    && o.key.mode.as_ref().map(|m| m.index) == Some(0)
+            })
+            .expect("Scobax [pre] option present");
+        assert!(!scobax_bleed.low_impact);
+
+        let scobax_stealth = dec
+            .options
+            .iter()
+            .find(|o| {
+                o.key.kind == OptionKind::Play
+                    && o.key.card.and_then(|c| c.id) == Some(scobax_krcg)
+                    && o.key.mode.as_ref().map(|m| m.index) == Some(1)
             })
             .expect("Scobax [str] option present");
-        assert!(scobax_opt.low_impact);
-        let scobax_json = serde_json::to_value(scobax_opt).unwrap();
+        assert!(scobax_stealth.low_impact);
+        let scobax_json = serde_json::to_value(scobax_stealth).unwrap();
         assert_eq!(
             scobax_json.get("low_impact"),
             Some(&serde_json::json!(true))

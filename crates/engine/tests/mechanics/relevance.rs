@@ -9,22 +9,38 @@ use zvtes::ids::SeatId;
 use zvtes::relevance::{AutoResolveReason, NoiseReason, OptionRelevance, SmartDecision};
 use zvtes::state::{find_card, find_library, CardId, CardInPlay, Expiry};
 
-/// Pure bleed reduction (`Telepathic Counter`, `Dummy Corporation`) defers from
-/// `ActionBlock` to `ActionBlocksDeclined`; at 0 bleed, hand plays stay
-/// `Relevant` for cycling while in-play abilities become `Noise(NoOp)`.
+/// Pure bleed-reduction hand plays (`Telepathic Counter`, `Protected District`)
+/// stay `Relevant` during `ActionState::Open` and `ActionState::Attempt(_)` so
+/// players can cycle or reduce before declining to block, while non-cycling
+/// in-play abilities (`Dummy Corporation`) defer as `EarlyBleedReduction` until
+/// `ActionBlocksDeclined` and become `Noise(NoOp)` at 0 bleed.
 #[test]
-fn pure_bleed_reduction_defers_to_blocks_declined_and_keeps_hand_cycling_at_zero_bleed() {
+fn pure_bleed_reduction_hand_plays_stay_relevant_while_abilities_defer() {
     let mut e = Engine::bare(3);
     let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    let victim = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    let primogen = zvtes::crypt::CRYPT
+        .iter()
+        .position(|c| c.title == zvtes::crypt::Title::Primogen)
+        .expect("a Primogen") as u16;
+    let victim = e.add_minion(SeatId(1), primogen, 4, false);
     e.state.minions[victim.index()]
         .gained_levels
         .extend(["aus", "pre"]);
+    // Second ready minion (Kaiser: discard-cycling bleed reduction) so seat 1
+    // can attempt a block while victim reacts, and test Terms::Discard cycling.
+    let blocker = e.add_minion(SeatId(1), find_card("Kaiser"), 4, false);
     e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    // Give actor +1 stealth so blocker's attempt stays in ActionState::Attempt.
+    e.state.minions[actor.index()]
+        .timed
+        .push((Lasting::Stealth(1), Expiry::EndOfTurn, SeatId(0)));
     e.state.seats[1]
         .hand
         .push(find_library("Telepathic Counter"));
+    e.state.seats[1]
+        .hand
+        .push(find_library("Protected District"));
     e.state.seats[1].hand.push(find_library("Rewind Time"));
     let dummy = CardId(e.state.cards.len() as u32);
     e.state.cards.push(CardInPlay::entering(
@@ -46,40 +62,100 @@ fn pure_bleed_reduction_defers_to_blocks_declined_and_keeps_hand_cycling_at_zero
         actor: Some(victim),
         target: Target::None,
     };
+    let pd = Choice::Play {
+        card: 1,
+        mode: 0,
+        actor: Some(victim),
+        target: Target::None,
+    };
     let use_dummy = Choice::UseAbility {
         source: AbilitySource::Card(dummy),
         ability: 0,
         actor: None,
         target: Target::None,
     };
+    let use_kaiser = Choice::UseAbility {
+        source: AbilitySource::Vampire(blocker),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    let attempt = Choice::DeclareBlock { minion: blocker };
 
-    let (mut saw_open, mut saw_declined_pos, mut saw_declined_zero) = (false, false, false);
+    let (mut saw_open, mut saw_attempt, mut saw_declined_pos, mut saw_declined_zero) =
+        (false, false, false, false);
     for _ in 0..80 {
         let Step::Decision(req) = e.run() else {
             panic!("game ended early");
         };
         if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
             if let Some(a) = e.action() {
-                if a.state == ActionState::Open {
+                if a.state == ActionState::Open && !saw_open {
                     let ti = req
                         .options
                         .iter()
                         .position(|o| *o == tc)
                         .expect("TC offered");
+                    let pi = req
+                        .options
+                        .iter()
+                        .position(|o| *o == pd)
+                        .expect("Protected District offered");
                     let di = req
                         .options
                         .iter()
                         .position(|o| *o == use_dummy)
                         .expect("Dummy offered");
-                    assert_eq!(
-                        e.classify_option(&req, ti),
-                        OptionRelevance::Noise(NoiseReason::EarlyBleedReduction)
-                    );
+                    let ki = req
+                        .options
+                        .iter()
+                        .position(|o| *o == use_kaiser)
+                        .expect("Kaiser offered");
+                    assert_eq!(e.classify_option(&req, ti), OptionRelevance::Relevant);
+                    assert_eq!(e.classify_option(&req, pi), OptionRelevance::Relevant);
+                    assert_eq!(e.classify_option(&req, ki), OptionRelevance::Relevant);
                     assert_eq!(
                         e.classify_option(&req, di),
                         OptionRelevance::Noise(NoiseReason::EarlyBleedReduction)
                     );
                     saw_open = true;
+                    let bi = req
+                        .options
+                        .iter()
+                        .position(|o| *o == attempt)
+                        .expect("block attempt offered");
+                    e.choose(bi);
+                    continue;
+                }
+                if matches!(a.state, ActionState::Attempt(_)) && !saw_attempt {
+                    let ti = req
+                        .options
+                        .iter()
+                        .position(|o| *o == tc)
+                        .expect("TC offered during attempt");
+                    let pi = req
+                        .options
+                        .iter()
+                        .position(|o| *o == pd)
+                        .expect("Protected District offered during attempt");
+                    let di = req
+                        .options
+                        .iter()
+                        .position(|o| *o == use_dummy)
+                        .expect("Dummy offered during attempt");
+                    let ki = req
+                        .options
+                        .iter()
+                        .position(|o| *o == use_kaiser)
+                        .expect("Kaiser offered during attempt");
+                    assert_eq!(e.classify_option(&req, ti), OptionRelevance::Relevant);
+                    assert_eq!(e.classify_option(&req, pi), OptionRelevance::Relevant);
+                    assert_eq!(e.classify_option(&req, ki), OptionRelevance::Relevant);
+                    assert_eq!(
+                        e.classify_option(&req, di),
+                        OptionRelevance::Noise(NoiseReason::EarlyBleedReduction)
+                    );
+                    saw_attempt = true;
                 }
             }
         }
@@ -111,11 +187,21 @@ fn pure_bleed_reduction_defers_to_blocks_declined_and_keeps_hand_cycling_at_zero
                             if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Rewind Time"))
                     })
                     .expect("Rewind Time offered");
+                let ki = req
+                    .options
+                    .iter()
+                    .position(|o| *o == use_kaiser)
+                    .expect("Kaiser offered at 0 bleed");
                 assert_eq!(e.action().unwrap().bleed_amount(&e.state), 0);
                 assert_eq!(
                     e.classify_option(&req, ri),
                     OptionRelevance::Relevant,
                     "hand card stays relevant at 0 bleed for cycling"
+                );
+                assert_eq!(
+                    e.classify_option(&req, ki),
+                    OptionRelevance::Relevant,
+                    "discard-cycling ability stays relevant at 0 bleed"
                 );
                 assert_eq!(
                     e.classify_option(&req, di),
@@ -134,7 +220,7 @@ fn pure_bleed_reduction_defers_to_blocks_declined_and_keeps_hand_cycling_at_zero
             .unwrap_or(0);
         e.choose(pick);
     }
-    assert!(saw_open && saw_declined_pos && saw_declined_zero);
+    assert!(saw_open && saw_attempt && saw_declined_pos && saw_declined_zero);
 }
 
 /// Side-effect block denials (`Siren's Lure`) stay `Relevant` even on a short

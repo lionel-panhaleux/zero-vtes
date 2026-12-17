@@ -914,9 +914,10 @@ CryptAlly}`.
   `AsAnnounced` plays such as `Car Bomb` — once blocks are declined, outside
   `block_moment` while open, or during an attempt already meeting stealth),
   `UnmatchedAttempt` (acting-seat options during a short block attempt except
-  side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction` (pure bleed
-  reduction before `ActionBlocksDeclined`, keeping hand cards relevant once at
-  `ActionBlocksDeclined` even at 0 bleed for cycling), and `EarlyCombatEffect`
+  side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction` (pure
+  non-cycling bleed-reduction abilities before `ActionBlocksDeclined`, keeping
+  hand plays and discard-cycling abilities relevant during `ActionBlock` and at
+  0 bleed in `ActionBlocksDeclined` for cycling), and `EarlyCombatEffect`
   (`CombatUntimed` / `CombatBeforeResolution` aggravation and anti-aggravated
   options before `CombatStep::BeforeResolution` — keeping anti-aggravated
   options relevant in `BeforeRange` when pre-range aggravated damage is staged
