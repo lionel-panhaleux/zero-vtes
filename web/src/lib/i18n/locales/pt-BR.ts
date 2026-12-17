@@ -72,6 +72,8 @@ export const ptBR: Messages = {
   'frontdoor.emptyLinks':
     'Cole um link de baralho do VDB, Amaranth ou VTES Decks. Links salvos são atualizados automaticamente antes de cada partida.',
   'frontdoor.savedLinkMeta': '{provider} · {crypt}C / {library}B',
+  'frontdoor.refreshLink': 'Atualizar link salvo',
+  'frontdoor.refreshingLink': 'Atualizando link salvo…',
   'frontdoor.removeLink': 'Remover link salvo',
   'frontdoor.filterTaught': 'Filtrar confrontos mais fracos do bot…',
   'frontdoor.loadingDecks': 'Carregando baralhos…',
@@ -95,7 +97,7 @@ export const ptBR: Messages = {
     'Partes dos materiais são direitos autorais e marcas registradas da Paradox Interactive AB, usadas sob o Acordo Dark Pack. As partidas são registradas anonimamente por dois anos para treinar e aprimorar o motor de regras e o bot.',
   'frontdoor.preview.emptyLink': 'Selecione ou adicione um link de baralho para visualizar suas cartas.',
   'frontdoor.preview.uncachedLink':
-    'Ainda não há lista em cache para este link salvo — será atualizada ao Iniciar Mesa.',
+    'Ainda não há lista em cache para este link salvo — clique em Atualizar ou Iniciar Mesa.',
   'frontdoor.preview.emptyTaught': 'Selecione um baralho para visualizar suas cartas.',
   'frontdoor.preview.emptyPrecon': 'Selecione um pré-construído para visualizar suas cartas.',
   'frontdoor.preview.noCards': 'O baralho não contém cartas.',

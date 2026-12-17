@@ -77,6 +77,8 @@ export const it: Messages = {
   'frontdoor.emptyLinks':
     'Incolla il link di un mazzo da VDB, Amaranth o VTES Decks. I link salvati si aggiornano automaticamente prima di ogni partita.',
   'frontdoor.savedLinkMeta': '{provider} · {crypt}C / {library}L',
+  'frontdoor.refreshLink': 'Aggiorna link salvato',
+  'frontdoor.refreshingLink': 'Aggiornamento link salvato…',
   'frontdoor.removeLink': 'Rimuovi link salvato',
   'frontdoor.filterTaught': 'Filtra gli scontri più deboli del bot…',
   'frontdoor.loadingDecks': 'Caricamento mazzi…',
@@ -100,7 +102,7 @@ export const it: Messages = {
     'Parti del materiale sono copyright e marchi registrati di Paradox Interactive AB, utilizzati ai sensi del Dark Pack Agreement. Le partite sono registrate in forma anonima per due anni per addestrare e migliorare il motore di regole e il bot.',
   'frontdoor.preview.emptyLink': "Seleziona o aggiungi un link deckbuilder per l'anteprima delle carte.",
   'frontdoor.preview.uncachedLink':
-    "Nessuna lista carte in cache per questo link — verrà aggiornato all'avvio del tavolo.",
+    'Nessuna lista carte in cache per questo link — clicca su Aggiorna o Avvia tavolo.',
   'frontdoor.preview.emptyTaught': "Seleziona un mazzo per l'anteprima delle carte.",
   'frontdoor.preview.emptyPrecon': "Seleziona un precostruito per l'anteprima delle carte.",
   'frontdoor.preview.noCards': 'Il mazzo non contiene carte.',

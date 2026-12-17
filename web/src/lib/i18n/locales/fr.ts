@@ -77,6 +77,8 @@ export const fr: Messages = {
   'frontdoor.emptyLinks':
     'Collez un lien de deck depuis VDB, Amaranth ou VTES Decks. Les liens enregistrés sont actualisés automatiquement avant chaque partie.',
   'frontdoor.savedLinkMeta': '{provider} · {crypt}C / {library}B',
+  'frontdoor.refreshLink': 'Actualiser le lien enregistré',
+  'frontdoor.refreshingLink': 'Actualisation du lien enregistré…',
   'frontdoor.removeLink': 'Supprimer le lien enregistré',
   'frontdoor.filterTaught': 'Filtrer les confrontations les plus faibles du bot…',
   'frontdoor.loadingDecks': 'Chargement des decks…',
@@ -100,7 +102,7 @@ export const fr: Messages = {
     "Une partie du contenu est protégée par les droits d'auteur et marques déposées de Paradox Interactive AB, utilisée sous licence Dark Pack. Les parties sont enregistrées anonymement pendant deux ans pour entraîner et améliorer le moteur de règles et le bot.",
   'frontdoor.preview.emptyLink': 'Sélectionnez ou ajoutez un lien de deck pour prévisualiser ses cartes.',
   'frontdoor.preview.uncachedLink':
-    'Aucune liste de cartes en cache pour ce lien — actualisation au lancement de la table.',
+    'Aucune liste de cartes en cache pour ce lien — cliquez sur Actualiser ou Lancer la table.',
   'frontdoor.preview.emptyTaught': 'Sélectionnez un deck pour prévisualiser ses cartes.',
   'frontdoor.preview.emptyPrecon': 'Sélectionnez un préconstruit pour prévisualiser ses cartes.',
   'frontdoor.preview.noCards': 'Le deck ne contient aucune carte.',

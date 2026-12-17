@@ -419,11 +419,15 @@ Predator on RIGHT**.
 - **Clean header**: `Zero VTES` plus `4 Players` / `5 Players` toggle; zero
   subtitles.
 - **Your Deck**: **Deckbuilder Link** (saved links from `vdb.im`,
-  `amaranth.vtes.co.nz`, `vtesdecks.com`, etc., **auto-refreshed from the
-  provider before each game**), **Teach the Bot** (`GET /catalog/taught`
-  filtered to decks below `0.10` VP share, weakest-first), and **Precons**. No
-  raw decklist paste box and no human TWDA tab (players pull TWDA links via
-  deckbuilders).
+  `amaranth.vtes.co.nz`, `vtesdecks.com`, etc., fetched with `cache: 'no-store'`
+  and **auto-refreshed silently on lobby mount, link selection, window focus,
+  and before each game** — deduping in-flight fetches and preserving the cached
+  list on transient error so `DeckListPreview`, deck name, and card counts
+  reflect provider edits before clicking Start Table — plus a compact per-link
+  Refresh button beside `×` that pulls and re-validates the latest list on
+  demand), **Teach the Bot** (`GET /catalog/taught` filtered to decks below
+  `0.10` VP share, weakest-first), and **Precons**. No raw decklist paste box
+  and no human TWDA tab (players pull TWDA links via deckbuilders).
 - **Opponents (no bot difficulty tiers in v1)**: **Wild mix / Meta** bot deck
   pool toggle (`GameSpec.bot_pool`: `mix` deals precons plus well-played recent
   TWDA `>= 0.15` VP share; `meta` deals only well-played recent TWDA weighted

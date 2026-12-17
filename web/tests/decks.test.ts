@@ -1,15 +1,24 @@
-import { describe, expect, it } from 'vitest'
-import type { CatalogDeck, TaughtDeck } from '@krcg/zvtes-client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render } from 'svelte/server'
+import type { CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
 import type { KrcgCard } from '@krcg/vtes-card/core'
+import FrontDoor from '../src/components/frontdoor/FrontDoor.svelte'
+import { setLocale } from '../src/lib/i18n'
 import {
+  applyRefreshedDeckLink,
   buildDeckPreview,
   compareLibraryTypeLabels,
+  createSavedLinkRefresher,
   defaultPreviewCardId,
+  fetchDeckFromLink,
   filterTeachBotDecks,
   libraryTypeLabel,
   pickDeckForSupertype,
   resolveLoupeCardId,
+  type FetchedDeckLink,
+  type SavedDeckLink,
 } from '../src/lib/game/decks'
+import type { GameController } from '../src/lib/game/session.svelte'
 
 function makeCard(overrides: Partial<KrcgCard> & Pick<KrcgCard, 'id' | 'printed_name' | 'kind'>): KrcgCard {
   return {
@@ -233,5 +242,371 @@ describe('bot deck pool and Teach-the-Bot filters', () => {
       seen.add(picked!.name)
     }
     expect([...seen].sort()).toEqual(['Strong TWDA', 'V5 Precon'])
+  })
+})
+
+function mockDeckResponse(body: unknown, ok = true, status = 200): Response {
+  return {
+    ok,
+    status,
+    json: async () => body,
+    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+  } as unknown as Response
+}
+
+function makeSavedLink(overrides: Partial<SavedDeckLink> = {}): SavedDeckLink {
+  return {
+    id: 'link-1',
+    url: 'https://vdb.im/decks/abc123',
+    provider: 'vdb',
+    name: 'Old Ventrue Lawfirm',
+    lastRefreshedAt: 1_000,
+    cryptCount: 12,
+    libraryCount: 70,
+    list: { '200001': 12, '100001': 70 },
+    ...overrides,
+  }
+}
+
+describe('fetchDeckFromLink', () => {
+  it('passes cache: no-store and parses crypt and library counts from the provider response', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      mockDeckResponse({
+        name: '  Updated Lawfirm  ',
+        cards: [
+          { id: 200001, count: 4, kind: 'Crypt' },
+          { id: 200002, count: 8 },
+          { id: 100001, count: 60, kind: 'Library' },
+        ],
+      }),
+    )
+
+    const fetched = await fetchDeckFromLink('  https://vdb.im/decks/abc123  ', fetchImpl)
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchImpl.mock.calls[0]!
+    expect(url).toMatch(/\/vdb$/)
+    expect(init).toMatchObject({
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://vdb.im/decks/abc123' }),
+    })
+    expect(fetched).toEqual({
+      provider: 'vdb',
+      name: 'Updated Lawfirm',
+      list: { '200001': 4, '200002': 8, '100001': 60 },
+      cryptCount: 12,
+      libraryCount: 60,
+    })
+  })
+
+  it('rejects unsupported deckbuilder URLs without fetching', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+    await expect(fetchDeckFromLink('https://example.com/deck/1', fetchImpl)).rejects.toThrow()
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+})
+
+describe('createSavedLinkRefresher', () => {
+  it('auto-refreshes a saved link, dedupes concurrent in-flight fetches, and skips validation', async () => {
+    let links: SavedDeckLink[] = [
+      makeSavedLink(),
+      makeSavedLink({ id: 'link-2', url: 'https://vtesdecks.com/deck/xyz', provider: 'vtesdecks', name: 'Other Deck' }),
+    ]
+    const persist = vi.fn()
+    const validateDeck = vi.fn<(list: DeckList) => Promise<void>>()
+    const refreshingSnapshots: string[][] = []
+
+    let resolveFetch!: (value: FetchedDeckLink) => void
+    const fetchLink = vi.fn<(url: string) => Promise<FetchedDeckLink>>(
+      () =>
+        new Promise<FetchedDeckLink>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+
+    const refresher = createSavedLinkRefresher({
+      getLinks: () => links,
+      setLinks: (next) => {
+        links = next
+      },
+      persist,
+      fetchLink,
+      validateDeck,
+      now: () => 5_000,
+      onRefreshingChange: (ids) => refreshingSnapshots.push([...ids]),
+    })
+
+    const first = refresher.refresh('link-1', 'auto')
+    const second = refresher.refresh('link-1', 'auto')
+    expect(refresher.isRefreshing('link-1')).toBe(true)
+    expect(fetchLink).toHaveBeenCalledTimes(1)
+
+    resolveFetch({
+      provider: 'vdb',
+      name: 'Edited Lawfirm',
+      list: { '200001': 12, '100001': 72 },
+      cryptCount: 12,
+      libraryCount: 72,
+    })
+
+    const [resA, resB] = await Promise.all([first, second])
+    expect(resA.status).toBe('updated')
+    expect(resB.status).toBe('updated')
+    expect(refresher.isRefreshing('link-1')).toBe(false)
+    expect(persist).toHaveBeenCalledTimes(1)
+    expect(validateDeck).not.toHaveBeenCalled()
+    expect(links[0]).toMatchObject({
+      id: 'link-1',
+      name: 'Edited Lawfirm',
+      cryptCount: 12,
+      libraryCount: 72,
+      lastRefreshedAt: 5_000,
+      list: { '200001': 12, '100001': 72 },
+    })
+    expect(links[1]!.name).toBe('Other Deck')
+    expect(refreshingSnapshots).toEqual([['link-1'], []])
+  })
+
+  it('preserves the cached list on transient error and allows subsequent retries', async () => {
+    const initial = makeSavedLink()
+    let links: SavedDeckLink[] = [initial]
+    const setLinks = vi.fn((next: SavedDeckLink[]) => {
+      links = next
+    })
+    const persist = vi.fn()
+    const fetchLink = vi
+      .fn<(url: string) => Promise<FetchedDeckLink>>()
+      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockResolvedValueOnce({
+        provider: 'vdb',
+        name: 'Recovered Lawfirm',
+        list: { '200001': 12, '100001': 75 },
+        cryptCount: 12,
+        libraryCount: 75,
+      })
+
+    const refresher = createSavedLinkRefresher({
+      getLinks: () => links,
+      setLinks,
+      persist,
+      fetchLink,
+      now: () => 9_000,
+    })
+
+    const failed = await refresher.refresh('link-1', 'auto')
+    expect(failed.status).toBe('error')
+    expect(refresher.isRefreshing('link-1')).toBe(false)
+    expect(links[0]).toEqual(initial)
+    expect(setLinks).not.toHaveBeenCalled()
+    expect(persist).not.toHaveBeenCalled()
+
+    const retried = await refresher.refresh('link-1', 'auto')
+    expect(retried.status).toBe('updated')
+    expect(links[0]).toMatchObject({
+      name: 'Recovered Lawfirm',
+      libraryCount: 75,
+      list: { '200001': 12, '100001': 75 },
+    })
+    expect(persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('manual refresh updates state, validates on demand, surfaces refusal errors, and joins in-flight fetches', async () => {
+    let links: SavedDeckLink[] = [makeSavedLink()]
+    const persist = vi.fn()
+    let resolveFetch!: (value: FetchedDeckLink) => void
+    let resolveValidate!: () => void
+
+    const fetchLink = vi.fn<(url: string) => Promise<FetchedDeckLink>>(
+      () =>
+        new Promise<FetchedDeckLink>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    const validateDeck = vi.fn<(list: DeckList) => Promise<void>>(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveValidate = resolve
+        }),
+    )
+
+    const refresher = createSavedLinkRefresher({
+      getLinks: () => links,
+      setLinks: (next) => {
+        links = next
+      },
+      persist,
+      fetchLink,
+      validateDeck,
+      now: () => 12_000,
+    })
+
+    const autoPending = refresher.refresh('link-1', 'auto')
+    const manualPending = refresher.refresh('link-1', 'manual')
+    expect(fetchLink).toHaveBeenCalledTimes(1)
+
+    resolveFetch({
+      provider: 'vdb',
+      name: 'Validated Lawfirm',
+      list: { '200001': 12, '100001': 66 },
+      cryptCount: 12,
+      libraryCount: 66,
+    })
+
+    await autoPending
+    expect(validateDeck).toHaveBeenCalledWith({ '200001': 12, '100001': 66 })
+    expect(refresher.isRefreshing('link-1')).toBe(true)
+
+    resolveValidate()
+    const manualRes = await manualPending
+    expect(manualRes.status).toBe('updated')
+    expect(refresher.isRefreshing('link-1')).toBe(false)
+    expect(links[0]).toMatchObject({
+      name: 'Validated Lawfirm',
+      libraryCount: 66,
+      lastRefreshedAt: 12_000,
+    })
+
+    fetchLink.mockResolvedValueOnce({
+      provider: 'vdb',
+      name: 'Too Small Deck',
+      list: { '200001': 12, '100001': 40 },
+      cryptCount: 12,
+      libraryCount: 40,
+    })
+    validateDeck.mockRejectedValueOnce(new Error('Deck refused by server (library_too_small)'))
+
+    const invalidRes = await refresher.refresh('link-1', 'manual')
+    expect(invalidRes.status).toBe('invalid')
+    if (invalidRes.status === 'invalid') {
+      expect(invalidRes.error.message).toBe('Deck refused by server (library_too_small)')
+    }
+    expect(links[0]).toMatchObject({
+      name: 'Too Small Deck',
+      libraryCount: 40,
+      list: { '200001': 12, '100001': 40 },
+    })
+  })
+
+  it('drops stale updates when a saved link is removed mid-refresh', async () => {
+    let links: SavedDeckLink[] = [makeSavedLink()]
+    const setLinks = vi.fn((next: SavedDeckLink[]) => {
+      links = next
+    })
+    const persist = vi.fn()
+    let resolveFetch!: (value: FetchedDeckLink) => void
+    const fetchLink = vi.fn<(url: string) => Promise<FetchedDeckLink>>(
+      () =>
+        new Promise<FetchedDeckLink>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+
+    const refresher = createSavedLinkRefresher({
+      getLinks: () => links,
+      setLinks,
+      persist,
+      fetchLink,
+    })
+
+    const pending = refresher.refresh('link-1', 'auto')
+    links = []
+    resolveFetch({
+      provider: 'vdb',
+      name: 'Deleted Link',
+      list: { '200001': 12, '100001': 60 },
+      cryptCount: 12,
+      libraryCount: 60,
+    })
+
+    expect(await pending).toEqual({ status: 'missing' })
+    expect(setLinks).not.toHaveBeenCalled()
+    expect(persist).not.toHaveBeenCalled()
+    expect(applyRefreshedDeckLink([], 'link-1', {
+      provider: 'vdb',
+      name: 'Deleted Link',
+      list: { '200001': 12, '100001': 60 },
+      cryptCount: 12,
+      libraryCount: 60,
+    })).toEqual([])
+  })
+
+  it('preserves the cached list reference on unchanged refreshes so DeckListPreview keeps pin and scroll', () => {
+    const cachedList: DeckList = { '200001': 12, '100001': 70 }
+    const saved = [makeSavedLink({ list: cachedList })]
+
+    const unchanged = applyRefreshedDeckLink(
+      saved,
+      'link-1',
+      {
+        provider: 'vdb',
+        name: 'Renamed Only',
+        list: { '100001': 70, '200001': 12 },
+        cryptCount: 12,
+        libraryCount: 70,
+      },
+      2_000,
+    )
+    expect(unchanged[0]!.name).toBe('Renamed Only')
+    expect(unchanged[0]!.list).toBe(cachedList)
+
+    const changedList: DeckList = { '200001': 12, '100001': 71 }
+    const changed = applyRefreshedDeckLink(
+      saved,
+      'link-1',
+      {
+        provider: 'vdb',
+        name: 'Updated Cards',
+        list: changedList,
+        cryptCount: 12,
+        libraryCount: 71,
+      },
+      3_000,
+    )
+    expect(changed[0]!.list).toBe(changedList)
+    expect(changed[0]!.list).not.toBe(cachedList)
+  })
+})
+
+describe('FrontDoor saved link Refresh button rendering', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    setLocale('en', { persist: false })
+  })
+
+  it('renders a compact per-link Refresh button beside × with localized labels', () => {
+    const saved = [makeSavedLink()]
+    const storageMap = new Map<string, string>([
+      ['zvtes_saved_deck_links_v1', JSON.stringify(saved)],
+    ])
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v)
+      },
+      removeItem: (k: string) => {
+        storageMap.delete(k)
+      },
+    })
+
+    const stubController = {} as GameController
+
+    setLocale('en', { persist: false })
+    const enHtml = render(FrontDoor, {
+      props: { controller: stubController, onGameStarted: () => {} },
+    }).body
+    expect(enHtml).toContain('tiny-refresh')
+    expect(enHtml).toContain('aria-label="Refresh saved link"')
+    expect(enHtml).toContain('title="Refresh saved link"')
+    expect(enHtml).toContain('aria-label="Remove saved link"')
+    expect(enHtml.indexOf('tiny-refresh')).toBeLessThan(enHtml.indexOf('tiny-del'))
+
+    setLocale('fr', { persist: false })
+    const frHtml = render(FrontDoor, {
+      props: { controller: stubController, onGameStarted: () => {} },
+    }).body
+    expect(frHtml).toContain('aria-label="Actualiser le lien enregistré"')
+    expect(frHtml).toContain('title="Actualiser le lien enregistré"')
   })
 })

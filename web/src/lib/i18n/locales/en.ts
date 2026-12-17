@@ -75,6 +75,8 @@ export const en = {
   'frontdoor.emptyLinks':
     'Paste a deck link from VDB, Amaranth, or VTES Decks. Saved links refresh automatically before each game.',
   'frontdoor.savedLinkMeta': '{provider} · {crypt}C / {library}L',
+  'frontdoor.refreshLink': 'Refresh saved link',
+  'frontdoor.refreshingLink': 'Refreshing saved link…',
   'frontdoor.removeLink': 'Remove saved link',
   'frontdoor.filterTaught': 'Filter weakest bot matchups…',
   'frontdoor.loadingDecks': 'Loading decks…',
@@ -98,7 +100,7 @@ export const en = {
     'Portions of the materials are the copyrights and trademarks of Paradox Interactive AB, used under the Dark Pack Agreement. Games are recorded anonymously for two years to train and improve the rules engine and bot.',
   'frontdoor.preview.emptyLink': 'Select or add a deckbuilder link to preview its cards.',
   'frontdoor.preview.uncachedLink':
-    'No cached card list for this saved link yet — refreshes on Start Table.',
+    'No cached card list for this saved link yet — click Refresh or Start Table.',
   'frontdoor.preview.emptyTaught': 'Select a deck to preview its cards.',
   'frontdoor.preview.emptyPrecon': 'Select a precon to preview its cards.',
   'frontdoor.preview.noCards': 'Deck has no cards.',

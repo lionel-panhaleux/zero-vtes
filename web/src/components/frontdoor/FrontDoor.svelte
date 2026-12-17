@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import type {
     BotPool,
     CatalogDeck,
@@ -10,6 +11,7 @@
   } from '@krcg/zvtes-client'
   import {
     BOT_SUPERTYPES,
+    createSavedLinkRefresher,
     fetchDeckFromLink,
     filterTeachBotDecks,
     formatBotSupertype,
@@ -49,6 +51,9 @@
   let selectedLinkId = $state<string | null>(initialLinks[0]?.id ?? null)
   let fetchingLink = $state(false)
   let linkError = $state<string | null>(null)
+  let refreshingLinkIds = $state<ReadonlySet<string>>(new Set())
+  let manualRefreshingLinkIds = $state<ReadonlySet<string>>(new Set())
+  let alive = true
 
   let selectedPreconName = $state<string | null>(null)
   let selectedTaughtName = $state<string | null>(null)
@@ -169,7 +174,9 @@
         title: link.name,
         subtitle: link.provider,
         list: link.list ?? null,
-        emptyMessage: t('frontdoor.preview.uncachedLink'),
+        emptyMessage: refreshingLinkIds.has(link.id)
+          ? t('frontdoor.refreshingLink')
+          : t('frontdoor.preview.uncachedLink'),
       }
     }
     if (deckTab === 'taught') {
@@ -223,6 +230,84 @@
     return idx === 1 ? t('seat.role.grandPrey') : t('seat.role.grandPredator')
   }
 
+  async function validateSavedDeck(list: DeckList): Promise<void> {
+    const check = await controller.client.checkDeck(list, seatCount)
+    if (!check.playable) {
+      if (check.refusal.error === 'unsupported') {
+        throw new Error(
+          t('frontdoor.error.unsupportedCards', {
+            cards: check.refusal.cards.slice(0, 5).join(', '),
+          }),
+        )
+      }
+      throw new Error(t('frontdoor.error.deckRefused', { reason: check.refusal.error }))
+    }
+  }
+
+  const linkRefresher = createSavedLinkRefresher({
+    getLinks: () => savedLinks,
+    setLinks: (next) => {
+      if (alive) savedLinks = next
+    },
+    validateDeck: validateSavedDeck,
+    onRefreshingChange: (ids) => {
+      if (alive) refreshingLinkIds = ids
+    },
+  })
+
+  function autoRefreshSelectedLink(): void {
+    if (deckTab !== 'link' || !selectedLinkId || starting) return
+    void linkRefresher.refresh(selectedLinkId, 'auto')
+  }
+
+  function selectSavedLink(id: string): void {
+    if (selectedLinkId !== id) {
+      selectedLinkId = id
+      linkError = null
+    }
+    void linkRefresher.refresh(id, 'auto')
+  }
+
+  async function manualRefreshLink(id: string): Promise<void> {
+    if (manualRefreshingLinkIds.has(id)) return
+    const nextBusy = new Set(manualRefreshingLinkIds)
+    nextBusy.add(id)
+    manualRefreshingLinkIds = nextBusy
+    linkError = null
+    try {
+      const result = await linkRefresher.refresh(id, 'manual')
+      if (!alive) return
+      if (result.status === 'error' || result.status === 'invalid') {
+        linkError = result.error.message || t('frontdoor.error.loadLinkFailed')
+      }
+    } finally {
+      if (alive) {
+        const after = new Set(manualRefreshingLinkIds)
+        after.delete(id)
+        manualRefreshingLinkIds = after
+      }
+    }
+  }
+
+  onMount(() => {
+    autoRefreshSelectedLink()
+    const onFocus = () => {
+      autoRefreshSelectedLink()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        autoRefreshSelectedLink()
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      alive = false
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  })
+
   async function addDeckLink(): Promise<void> {
     const raw = linkInput.trim()
     if (!raw || fetchingLink) return
@@ -230,17 +315,7 @@
     linkError = null
     try {
       const fetched = await fetchDeckFromLink(raw)
-      const check = await controller.client.checkDeck(fetched.list, seatCount)
-      if (!check.playable) {
-        if (check.refusal.error === 'unsupported') {
-          throw new Error(
-            t('frontdoor.error.unsupportedCards', {
-              cards: check.refusal.cards.slice(0, 5).join(', '),
-            }),
-          )
-        }
-        throw new Error(t('frontdoor.error.deckRefused', { reason: check.refusal.error }))
-      }
+      await validateSavedDeck(fetched.list)
       const existingIdx = savedLinks.findIndex((l) => l.url === raw)
       const entry: SavedDeckLink = {
         id: existingIdx >= 0 ? savedLinks[existingIdx]!.id : `link-${Date.now()}`,
@@ -273,6 +348,10 @@
     persistSavedLinks(next)
     if (selectedLinkId === id) {
       selectedLinkId = next[0]?.id ?? null
+      linkError = null
+      if (selectedLinkId && deckTab === 'link') {
+        void linkRefresher.refresh(selectedLinkId, 'auto')
+      }
     }
   }
 
@@ -286,25 +365,19 @@
   async function resolveHumanDeck(): Promise<DeckList> {
     if (deckTab === 'link') {
       const link = savedLinks.find((l) => l.id === selectedLinkId)
-      const targetUrl = link?.url ?? linkInput.trim()
+      if (link) {
+        const result = await linkRefresher.refresh(link.id, 'auto')
+        if (result.status === 'updated') {
+          return result.fetched.list
+        }
+        if (result.status === 'error') {
+          throw result.error
+        }
+        throw new Error(t('frontdoor.error.loadLinkFailed'))
+      }
+      const targetUrl = linkInput.trim()
       if (!targetUrl) throw new Error(t('frontdoor.error.selectLinkFirst'))
       const refreshed = await fetchDeckFromLink(targetUrl)
-      if (link) {
-        const updated = savedLinks.map((l) =>
-          l.id === link.id
-            ? {
-                ...l,
-                name: refreshed.name,
-                cryptCount: refreshed.cryptCount,
-                libraryCount: refreshed.libraryCount,
-                lastRefreshedAt: Date.now(),
-                list: refreshed.list,
-              }
-            : l,
-        )
-        savedLinks = updated
-        persistSavedLinks(updated)
-      }
       return refreshed.list
     }
     if (deckTab === 'precon') {
@@ -446,7 +519,10 @@
               aria-selected={deckTab === 'link'}
               class="tab-btn"
               class:is-active={deckTab === 'link'}
-              onclick={() => { deckTab = 'link' }}
+              onclick={() => {
+                deckTab = 'link'
+                autoRefreshSelectedLink()
+              }}
             >
               {t('frontdoor.tab.link')}
             </button>
@@ -514,11 +590,14 @@
                       class:is-selected={selectedLinkId === item.id}
                       role="button"
                       tabindex="0"
-                      onclick={() => { selectedLinkId = item.id }}
+                      onclick={() => selectSavedLink(item.id)}
                       onkeydown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
+                        if (
+                          e.target === e.currentTarget &&
+                          (e.key === 'Enter' || e.key === ' ')
+                        ) {
                           e.preventDefault()
-                          selectedLinkId = item.id
+                          selectSavedLink(item.id)
                         }
                       }}
                     >
@@ -532,17 +611,39 @@
                           })}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        class="ghost tiny-del"
-                        title={t('frontdoor.removeLink')}
-                        onclick={(e) => {
-                          e.stopPropagation()
-                          removeSavedLink(item.id)
-                        }}
-                      >
-                        ×
-                      </button>
+                      <div class="saved-actions">
+                        <button
+                          type="button"
+                          class="ghost tiny-action tiny-refresh"
+                          class:is-spinning={refreshingLinkIds.has(item.id)}
+                          title={refreshingLinkIds.has(item.id)
+                            ? t('frontdoor.refreshingLink')
+                            : t('frontdoor.refreshLink')}
+                          aria-label={refreshingLinkIds.has(item.id)
+                            ? t('frontdoor.refreshingLink')
+                            : t('frontdoor.refreshLink')}
+                          aria-busy={refreshingLinkIds.has(item.id)}
+                          disabled={manualRefreshingLinkIds.has(item.id)}
+                          onclick={(e) => {
+                            e.stopPropagation()
+                            void manualRefreshLink(item.id)
+                          }}
+                        >
+                          <span class="refresh-glyph" aria-hidden="true">↻</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="ghost tiny-action tiny-del"
+                          title={t('frontdoor.removeLink')}
+                          aria-label={t('frontdoor.removeLink')}
+                          onclick={(e) => {
+                            e.stopPropagation()
+                            removeSavedLink(item.id)
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
                     </div>
                   {/each}
                 {/if}
@@ -979,6 +1080,14 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    flex: 1;
+  }
+
+  .saved-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .saved-name,
@@ -997,10 +1106,36 @@
     flex-shrink: 0;
   }
 
-  .tiny-del {
-    padding: 1px 7px;
+  .tiny-action {
+    padding: 1px 6px;
     font-size: 14px;
     line-height: 1;
+    min-width: 24px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .refresh-glyph {
+    display: inline-block;
+  }
+
+  .tiny-refresh.is-spinning .refresh-glyph {
+    animation: zvtes-spin 700ms linear infinite;
+  }
+
+  @keyframes zvtes-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tiny-refresh.is-spinning .refresh-glyph {
+      animation: none;
+      opacity: 0.65;
+    }
   }
 
   .fd-opponents {

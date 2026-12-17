@@ -69,20 +69,18 @@ interface KrcgDeckResponse {
   cards?: KrcgDeckCard[]
 }
 
-/**
- * Fetches a live decklist from VDB, Amaranth, or VTES Decks through `api.krcg.org`
- * so saved links stay auto-refreshed before every game (`docs/web-ui.md` §6).
- */
-export async function fetchDeckFromLink(
-  rawUrl: string,
-  fetchImpl: typeof fetch = globalThis.fetch,
-): Promise<{
+export interface FetchedDeckLink {
   provider: DeckProvider
   name: string
   list: DeckList
   cryptCount: number
   libraryCount: number
-}> {
+}
+
+export async function fetchDeckFromLink(
+  rawUrl: string,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<FetchedDeckLink> {
   const url = rawUrl.trim()
   const provider = detectDeckProvider(url)
   if (!provider) {
@@ -91,6 +89,7 @@ export async function fetchDeckFromLink(
 
   const res = await fetchImpl(`${KRCG_API_URL}/${provider}`, {
     method: 'POST',
+    cache: 'no-store',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ url }),
   })
@@ -151,6 +150,168 @@ export function persistSavedLinks(links: SavedDeckLink[]): void {
   } catch {
     // Ignore storage quota errors.
   }
+}
+
+function deckListsEqual(a: DeckList | undefined, b: DeckList | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(b, key) || a[key] !== b[key]) {
+      return false
+    }
+  }
+  return true
+}
+
+export function applyRefreshedDeckLink(
+  links: readonly SavedDeckLink[],
+  id: string,
+  fetched: FetchedDeckLink,
+  now: number = Date.now(),
+): SavedDeckLink[] {
+  return links.map((l) =>
+    l.id === id
+      ? {
+          ...l,
+          provider: fetched.provider,
+          name: fetched.name,
+          lastRefreshedAt: now,
+          cryptCount: fetched.cryptCount,
+          libraryCount: fetched.libraryCount,
+          list: deckListsEqual(l.list, fetched.list) ? l.list : fetched.list,
+        }
+      : l,
+  )
+}
+
+export type SavedLinkRefreshMode = 'auto' | 'manual'
+
+export type SavedLinkRefreshResult =
+  | { status: 'updated'; link: SavedDeckLink; fetched: FetchedDeckLink }
+  | { status: 'invalid'; link: SavedDeckLink; fetched: FetchedDeckLink; error: Error }
+  | { status: 'missing' }
+  | { status: 'error'; error: Error }
+
+export interface SavedLinkRefresherOptions {
+  getLinks: () => readonly SavedDeckLink[]
+  setLinks: (next: SavedDeckLink[]) => void
+  persist?: (next: SavedDeckLink[]) => void
+  fetchLink?: (url: string) => Promise<FetchedDeckLink>
+  validateDeck?: (list: DeckList) => Promise<void>
+  now?: () => number
+  onRefreshingChange?: (refreshingIds: ReadonlySet<string>) => void
+}
+
+export interface SavedLinkRefresher {
+  refresh(id: string, mode: SavedLinkRefreshMode): Promise<SavedLinkRefreshResult>
+  isRefreshing(id: string): boolean
+}
+
+export function createSavedLinkRefresher(
+  options: SavedLinkRefresherOptions,
+): SavedLinkRefresher {
+  const persist = options.persist ?? persistSavedLinks
+  const fetchLink = options.fetchLink ?? ((url: string) => fetchDeckFromLink(url))
+  const now = options.now ?? (() => Date.now())
+
+  const inflight = new Map<string, Promise<FetchedDeckLink>>()
+  const validating = new Map<string, number>()
+
+  function notifyRefreshing(): void {
+    if (!options.onRefreshingChange) return
+    const ids = new Set<string>(inflight.keys())
+    for (const id of validating.keys()) ids.add(id)
+    options.onRefreshingChange(ids)
+  }
+
+  function runFetch(id: string, url: string): Promise<FetchedDeckLink> {
+    const existing = inflight.get(id)
+    if (existing) return existing
+
+    let settled = false
+    let promise: Promise<FetchedDeckLink> | undefined
+    promise = (async () => {
+      try {
+        const fetched = await fetchLink(url)
+        const current = options.getLinks()
+        if (current.some((l) => l.id === id)) {
+          const next = applyRefreshedDeckLink(current, id, fetched, now())
+          options.setLinks(next)
+          persist(next)
+        }
+        return fetched
+      } finally {
+        settled = true
+        if (promise && inflight.get(id) === promise) {
+          inflight.delete(id)
+          notifyRefreshing()
+        }
+      }
+    })()
+
+    if (!settled) {
+      inflight.set(id, promise)
+      notifyRefreshing()
+    }
+    return promise
+  }
+
+  async function refresh(
+    id: string,
+    mode: SavedLinkRefreshMode,
+  ): Promise<SavedLinkRefreshResult> {
+    const link = options.getLinks().find((l) => l.id === id)
+    if (!link) return { status: 'missing' }
+
+    let fetched: FetchedDeckLink
+    try {
+      fetched = await runFetch(id, link.url)
+    } catch (err) {
+      return {
+        status: 'error',
+        error: err instanceof Error ? err : new Error(String(err)),
+      }
+    }
+
+    const updated = options.getLinks().find((l) => l.id === id)
+    if (!updated) return { status: 'missing' }
+
+    if (mode === 'manual' && options.validateDeck) {
+      validating.set(id, (validating.get(id) ?? 0) + 1)
+      notifyRefreshing()
+      try {
+        await options.validateDeck(fetched.list)
+      } catch (err) {
+        const afterValidation = options.getLinks().find((l) => l.id === id)
+        if (!afterValidation) return { status: 'missing' }
+        return {
+          status: 'invalid',
+          link: afterValidation,
+          fetched,
+          error: err instanceof Error ? err : new Error(String(err)),
+        }
+      } finally {
+        const remaining = (validating.get(id) ?? 1) - 1
+        if (remaining <= 0) validating.delete(id)
+        else validating.set(id, remaining)
+        notifyRefreshing()
+      }
+      const afterValidation = options.getLinks().find((l) => l.id === id)
+      if (!afterValidation) return { status: 'missing' }
+      return { status: 'updated', link: afterValidation, fetched }
+    }
+
+    return { status: 'updated', link: updated, fetched }
+  }
+
+  function isRefreshing(id: string): boolean {
+    return inflight.has(id) || validating.has(id)
+  }
+
+  return { refresh, isRefreshing }
 }
 
 /**
