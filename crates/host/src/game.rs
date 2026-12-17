@@ -4456,4 +4456,146 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn continue_action_reports_blood_cost_and_stealth_effects() {
+        use zvtes::copies::{CopyId, Untracked};
+        use zvtes::decision::{ActionKind, Choice, WindowLabel};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::ids::OptionKind;
+        use zvtes_api::option::EffectKind;
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings, Views};
+
+        let decks = crate::deck::two_player_catalog();
+        let settings = Settings {
+            prompt_mode: PromptMode::All,
+            views: Views::Steps,
+            ..Settings::default()
+        };
+        let spec = GameSpec {
+            seed: Some(zvtes_api::format_seed(42)),
+            client: None,
+            time_limit: None,
+            spectator_delay: None,
+            bot_pool: None,
+            seats: vec![
+                SeatSpec {
+                    name: "H0".into(),
+                    deck: DeckList::from(decks[0].1.clone()),
+                    player: Player::Human {
+                        settings: settings.clone(),
+                    },
+                },
+                SeatSpec {
+                    name: "H1".into(),
+                    deck: DeckList::from(decks[1].1.clone()),
+                    player: Player::Human { settings },
+                },
+            ],
+        };
+        let mut g = Game::new(
+            "continue-action-effects".into(),
+            spec,
+            &NoBots,
+            Box::new(SystemClock),
+        )
+        .unwrap();
+        let mut e = Engine::bare(2);
+        e.notes = Some(Vec::new());
+        // Beckett has [PRO] for superior Form of Mist (1 blood, +1 stealth).
+        let a = e.add_minion(SeatId(0), find_card("Beckett"), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let form_of_mist = find_library("Form of Mist");
+        e.state.seats[0].hand.put(form_of_mist, CopyId(200));
+        e.state.seats[0].library.put(form_of_mist, CopyId(201));
+        e.state.seats[1].library.put(form_of_mist, CopyId(202));
+        *g.session.engine_mut() = e;
+        for seat in [0, 1] {
+            let _ = g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            );
+        }
+
+        // Beckett bleeds, Anita blocks, Form of Mist [PRO] offers continuation.
+        let mut continue_dec = None;
+        for _ in 0..60 {
+            let req = g.session.request().cloned().expect("decision");
+            if req.window == WindowLabel::ActionAfterResolution
+                && req.options.contains(&Choice::ContinueAction)
+            {
+                continue_dec = g.pending.clone();
+                break;
+            }
+            let dec = g.session.decision();
+            let seat = req.seat.0;
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::TakeAction { minion, action: ActionKind::Bleed, .. } if *minion == a)
+                })
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|c| matches!(c, Choice::DeclareBlock { minion } if *minion == b))
+                })
+                .or_else(|| {
+                    req.options.iter().position(|c| {
+                        matches!(
+                            c,
+                            Choice::Play {
+                                mode: 1,
+                                actor: Some(actor),
+                                ..
+                            } if *actor == a
+                        )
+                    })
+                })
+                .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                .unwrap_or(0);
+            let _ = g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+        }
+        let dec = continue_dec.expect("ContinueAction decision after Form of Mist [PRO]");
+        let cont = dec
+            .options
+            .iter()
+            .find(|o| o.key.kind == OptionKind::ContinueAction)
+            .expect("continue_action option");
+        assert!(
+            cont.effects
+                .iter()
+                .any(|ef| ef.kind == EffectKind::Blood && ef.cost && ef.n == Some(-1)),
+            "expected -1 blood cost effect on ContinueAction, got {:?}",
+            cont.effects
+        );
+        assert!(
+            cont.effects
+                .iter()
+                .any(|ef| ef.kind == EffectKind::Stealth && ef.n == Some(1)),
+            "expected +1 stealth effect on ContinueAction, got {:?}",
+            cont.effects
+        );
+    }
 }

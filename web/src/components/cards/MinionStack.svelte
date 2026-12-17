@@ -130,6 +130,7 @@
     <div
       class="att-card-layer"
       class:att-locked={att.locked}
+      class:att-has-counters={(att.counters ?? 0) > 0}
       style:left={`${cardLeftPx}px`}
       style:top={`${idx * ATTACHMENT_STEP_PX}px`}
       style:z-index={raisedAttIdx === idx ? 40 : idx + 1}
@@ -237,6 +238,21 @@
 
   .att-card-layer.att-locked > :global(.vtes-card) {
     filter: saturate(0.45) brightness(0.76);
+  }
+
+  .att-card-layer :global(.live-counters) {
+    top: 1px;
+    right: 3px;
+    z-index: 11;
+    min-width: 15px;
+    height: 12px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    border-width: 1px;
+  }
+
+  .att-card-layer.att-has-counters .att-locked-badge {
+    right: 22px;
   }
 
   .att-locked-badge {

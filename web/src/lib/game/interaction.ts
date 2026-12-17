@@ -41,6 +41,7 @@ import {
   formatPhase,
   formatStrikeKind,
   formatValue,
+  formatZone,
   formatZoneLower,
   type CombatWindow,
 } from '../i18n/enums'
@@ -129,25 +130,92 @@ export interface SearchDisplayItem {
   copy: number | null
   zone?: ZoneRef | null
   zoneLabel: string
+  shortZoneLabel: string
+  zoneKind: string | null
   label: string
   badgeCount: number | null
   modePills?: ModePill[]
+}
+
+export interface SearchDisplayGroup {
+  key: string
+  zone: string | null
+  seat: number | null
+  label: string
+  cardCount: number
+  items: SearchDisplayItem[]
 }
 
 export interface SearchDisplay {
   totalCards: number
   matchingCards: number
   showFilter: boolean
+  multiZone: boolean
+  groups: SearchDisplayGroup[]
   items: SearchDisplayItem[]
+}
+
+export interface SearchStepBadge {
+  step: string
+  destination: string
+  tone: 'hand' | 'library'
+}
+
+export function getSearchStepBadge(decision: Decision | null): SearchStepBadge | null {
+  if (!decision || decision.purpose !== 'ashur_picks') return null
+  if (decision.about?.detail === 'to_library') {
+    const n = decision.about.n
+    return {
+      step: t('search.ashur.stepLibrary'),
+      destination:
+        n != null
+          ? t('search.ashur.destLibraryN', { cards: tp('unit.card', n) })
+          : t('search.ashur.destLibrary'),
+      tone: 'library',
+    }
+  }
+  return {
+    step: t('search.ashur.stepHand'),
+    destination: t('search.ashur.destHand'),
+    tone: 'hand',
+  }
 }
 
 export const SEARCH_EXPAND_THRESHOLD = 6
 
+const SEARCH_ZONE_ORDER: Record<string, number> = {
+  hand: 0,
+  library: 1,
+  ash_heap: 2,
+  crypt: 3,
+  uncontrolled: 4,
+}
+
+function searchZoneGroupKey(zone: ZoneRef | null | undefined, fallback: string): string {
+  return zone ? `${zone.seat}:${zone.zone}` : `label:${fallback}`
+}
+
+function formatSearchZoneHeading(
+  zone: ZoneRef | null | undefined,
+  fallback: string,
+  viewerSeat: number | null,
+): string {
+  if (!zone) return fallback
+  const zName = formatZone(zone.zone)
+  if (viewerSeat != null && zone.seat === viewerSeat) return zName
+  return `${seatLetter(zone.seat)} ${zName}`
+}
+
 export function buildSearchDisplay(
   candidates: readonly SearchCandidate[],
   query = '',
+  viewerSeat: number | null = null,
 ): SearchDisplay {
   const totalCards = candidates.reduce((sum, c) => sum + Math.max(1, c.count), 0)
+  const distinctZones = new Set(
+    candidates.map((c) => searchZoneGroupKey(c.zone, c.zoneLabel)),
+  )
+  const multiZone = distinctZones.size > 1
   const showFilter = totalCards >= SEARCH_EXPAND_THRESHOLD
   const q = showFilter ? query.trim().toLowerCase() : ''
   const matching = q
@@ -157,6 +225,8 @@ export function buildSearchDisplay(
   const items: SearchDisplayItem[] = []
   for (const c of matching) {
     const count = Math.max(1, c.count)
+    const shortZoneLabel = formatSearchZoneHeading(c.zone, c.zoneLabel, viewerSeat)
+    const zoneKind = c.zone?.zone ?? null
     if (!showFilter && count > 1) {
       for (let i = 0; i < count; i++) {
         items.push({
@@ -166,6 +236,8 @@ export function buildSearchDisplay(
           copy: c.copy,
           zone: c.zone ?? null,
           zoneLabel: c.zoneLabel,
+          shortZoneLabel,
+          zoneKind,
           label: c.label,
           badgeCount: null,
           modePills: c.modePills,
@@ -179,13 +251,42 @@ export function buildSearchDisplay(
         copy: c.copy,
         zone: c.zone ?? null,
         zoneLabel: c.zoneLabel,
+        shortZoneLabel,
+        zoneKind,
         label: c.label,
         badgeCount: count > 1 ? count : null,
         modePills: c.modePills,
       })
     }
   }
-  return { totalCards, matchingCards, showFilter, items }
+  const groupMap = new Map<string, SearchDisplayGroup>()
+  for (const item of items) {
+    const gKey = searchZoneGroupKey(item.zone, item.zoneLabel)
+    let group = groupMap.get(gKey)
+    if (!group) {
+      group = {
+        key: gKey,
+        zone: item.zoneKind,
+        seat: item.zone?.seat ?? null,
+        label: item.shortZoneLabel,
+        cardCount: 0,
+        items: [],
+      }
+      groupMap.set(gKey, group)
+    }
+    group.items.push(item)
+    group.cardCount += item.badgeCount ?? 1
+  }
+  const groups = [...groupMap.values()]
+  if (multiZone) {
+    groups.sort((a, b) => {
+      const aRank = a.zone != null ? (SEARCH_ZONE_ORDER[a.zone] ?? 9) : 10
+      const bRank = b.zone != null ? (SEARCH_ZONE_ORDER[b.zone] ?? 9) : 10
+      if (aRank !== bRank) return aRank - bRank
+      return (a.seat ?? 99) - (b.seat ?? 99)
+    })
+  }
+  return { totalCards, matchingCards, showFilter, multiZone, groups, items }
 }
 
 export interface InteractionHighlights {
@@ -741,7 +842,17 @@ export function resolveLimboCard(view: TableView | null): LimboCardInfo | null {
   return findLimboCards(view)[0] ?? null
 }
 
-export function formatActionStep(step: string): string {
+export function hasContinueActionDecision(decision: Decision | null | undefined): boolean {
+  return (
+    decision?.window === 'action_after_resolution' &&
+    decision.options.some((o) => o.kind === 'continue_action')
+  )
+}
+
+export function formatActionStep(step: string, decision?: Decision | null): string {
+  if (hasContinueActionDecision(decision)) {
+    return t('actionStep.continueAvailable')
+  }
   const key = ACTION_STEP_KEYS[step as ActionStep]
   return key ? t(key) : step.replace(/_/g, ' ')
 }
@@ -763,6 +874,7 @@ export interface TabletopNonCardAction {
 export function resolveTabletopAction(
   view: TableView | null,
   viewerSeat: number | null,
+  decision?: Decision | null,
 ): TabletopNonCardAction | null {
   if (!view?.action) return null
   if (resolveActionCardId(view) != null) return null
@@ -780,7 +892,7 @@ export function resolveTabletopAction(
     bleed: a.bleed ?? null,
     stealth: a.stealth,
     intercept: a.blocker != null ? (a.intercept ?? 0) : null,
-    step: formatActionStep(a.step),
+    step: formatActionStep(a.step, decision),
   }
 }
 
@@ -1354,7 +1466,21 @@ export function formatCompactOption(
   if (opt.kind === 'torpor_after_resolution') {
     return { label: t('opt.goToTorpor'), tone: 'to-pool' }
   }
-  if (opt.kind === 'continue_action') return { label: t('opt.continueAction'), tone: 'to-blood' }
+  if (opt.kind === 'continue_action') {
+    const bloodEff = opt.effects?.find((e) => e.kind === 'blood' && e.n != null && e.n < 0)
+    const stealthEff = opt.effects?.find((e) => e.kind === 'stealth' && (e.n ?? 0) > 0)
+    const blood = bloodEff ? Math.abs(bloodEff.n!) : 0
+    const stealth = stealthEff?.n ?? 0
+    const label =
+      blood > 0 && stealth > 0
+        ? t('opt.continueActionBloodStealth', { blood, stealth })
+        : blood > 0
+          ? t('opt.continueActionBlood', { blood })
+          : stealth > 0
+            ? t('opt.continueActionStealth', { stealth })
+            : t('opt.continueAction')
+    return { label, tone: 'to-blood' }
+  }
   if (opt.kind === 'gain_strength') {
     const bonus = opt.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
     const base = bonus != null ? t('opt.gainStrengthN', { n: bonus }) : t('opt.gainStrength')
@@ -1377,7 +1503,14 @@ export function formatCompactOption(
   if (opt.kind === 'merge') return { label: t('tabletop.merge'), tone: 'default' }
   if (opt.kind === 'edge_pool') return { label: t('opt.edgePool'), tone: 'to-blood' }
   if (opt.kind === 'draw_crypt') return { label: t('opt.drawCrypt'), tone: 'default' }
-  if (opt.kind === 'draw_library') return { label: t('opt.drawLibrary'), tone: 'default' }
+  if (opt.kind === 'draw_library') return { label: t('opt.drawLibrary'), tone: 'to-blood' }
+  if (opt.kind === 'take_from') {
+    const base = cardName ?? t('opt.takeCard')
+    return {
+      label: opt.zone ? t('opt.fromZone', { card: base, zone: formatZone(opt.zone.zone) }) : base,
+      tone: 'default',
+    }
+  }
   if (opt.kind === 'skip_turn') return { label: t('opt.skipTurn'), tone: 'to-pool' }
   if (opt.kind === 'withdraw_from_game') return { label: t('opt.withdraw'), tone: 'to-pool' }
   if (opt.kind === 'burn_pool') {
@@ -2196,6 +2329,9 @@ export function formatPassOption(
   if (decision) {
     const byPurpose = formatPurposePassOption(decision, view)
     if (byPurpose) return byPurpose
+    if (hasContinueActionDecision(decision)) {
+      return { label: t('pass.endBlockedAction'), tone: 'default' }
+    }
     if (
       (decision.window === 'referendum_polling' || decision.window === 'blood_hunt_polling') &&
       decision.votes &&
@@ -2658,9 +2794,12 @@ export function describeOption(
     case 'bottom':
       return t('opt.bottomVerb', { card: cardName ?? t('card.genericLower') })
     case 'find_card':
-    case 'take_from':
     case 'ash_vampire':
       return cardName ?? t('opt.takeCard')
+    case 'take_from': {
+      const base = cardName ?? t('opt.takeCard')
+      return opt.zone ? t('opt.fromZone', { card: base, zone: formatZone(opt.zone.zone) }) : base
+    }
     case 'diablerise':
       return t('opt.diablerizeNamed', { minion: minion?.name ?? t('card.vampireLower') })
     case 'skip_turn':
@@ -2903,7 +3042,7 @@ export function computeInteraction(
       if (isMeaningful) meaningfulCopies.add(opt.target.copy)
       boundToTable = true
     }
-    if (!boundToTable && hasView && (opt.kind === 'draw_crypt' || opt.kind === 'draw_library')) {
+    if (!boundToTable && hasView && opt.kind === 'draw_crypt') {
       boundToTable = true
     }
     if (!boundToTable && hasView && opt.kind === 'edge_pool') {
@@ -4178,6 +4317,9 @@ function hasSubstantivePass(
   if (formatPurposePassOption(decision, null) != null) {
     return true
   }
+  if (hasContinueActionDecision(decision)) {
+    return true
+  }
   return decision.purpose === 'block_toll'
 }
 
@@ -4187,6 +4329,7 @@ export function getBoardCardChoices(
   inter: InteractionHighlights,
 ): OptionView[] {
   if (!decision || decision.allocation) return []
+  if (decision.window === 'draw') return []
   const resolvingCard = getResolvingCard(decision, view, inter)
   if (!resolvingCard) return []
   if (inter.step === 'search' || inter.step === 'name_card') return []
@@ -4231,7 +4374,8 @@ export function getBoardCardChoices(
     combined.length > 0 &&
     (decision.source?.id != null ||
       decision.window === 'resolution_choice' ||
-      decision.window === 'torpor_block') &&
+      decision.window === 'torpor_block' ||
+      hasContinueActionDecision(decision)) &&
     hasSubstantivePass(inter.passOption, decision) &&
     !combined.some((o) => o.index === inter.passOption!.index)
   ) {
@@ -4247,12 +4391,15 @@ export function getNonCardActionChoices(
 ): OptionView[] {
   if (!decision || decision.allocation) return []
   if (getResolvingCard(decision, view, inter) != null) return []
-  if (resolveTabletopAction(view, null) == null) return []
+  if (resolveTabletopAction(view, null, decision) == null) return []
   if (inter.step !== 'none') return []
-  if (decision.window !== 'torpor_block') return []
-  const list = decision.options.filter(
-    (o) => o.kind !== 'pass' && o.kind !== 'name_card' && !isNonHandPlayOption(o),
-  )
+  const isContinue = hasContinueActionDecision(decision)
+  if (decision.window !== 'torpor_block' && !isContinue) return []
+  const list = isContinue
+    ? inter.globalOptions.filter((o) => !isNonHandPlayOption(o))
+    : decision.options.filter(
+        (o) => o.kind !== 'pass' && o.kind !== 'name_card' && !isNonHandPlayOption(o),
+      )
   if (list.length === 0) return []
   if (inter.passOption && !list.some((o) => o.index === inter.passOption!.index)) {
     return [...list, inter.passOption]
@@ -6077,6 +6224,35 @@ export function formatDecisionPrompt(
     }
     if (inter.usableHandIds.size > 0) {
       return t('prompt.playWakeOrPass')
+    }
+  }
+  if (decision.window === 'action_after_resolution') {
+    const cont = decision.options.find((o) => o.kind === 'continue_action')
+    if (cont) {
+      const actorCopy = cont.actor ?? view?.action?.acting ?? null
+      const actor = actorCopy != null ? findCardByCopy(view, actorCopy)?.name ?? null : null
+      const bloodEff = cont.effects?.find((e) => e.kind === 'blood' && e.n != null && e.n < 0)
+      const stealthEff = cont.effects?.find((e) => e.kind === 'stealth' && (e.n ?? 0) > 0)
+      const blood = bloodEff ? Math.abs(bloodEff.n!) : 0
+      const stealth = stealthEff?.n ?? 0
+      if (blood > 0 && stealth > 0) {
+        return actor
+          ? t('prompt.continueActionBloodStealthNamed', { actor, blood, stealth })
+          : t('prompt.continueActionBloodStealth', { blood, stealth })
+      }
+      if (blood > 0) {
+        return actor
+          ? t('prompt.continueActionBloodNamed', { actor, blood })
+          : t('prompt.continueActionBlood', { blood })
+      }
+      if (stealth > 0) {
+        return actor
+          ? t('prompt.continueActionStealthNamed', { actor, stealth })
+          : t('prompt.continueActionStealth', { stealth })
+      }
+      return actor
+        ? t('prompt.continueActionFreeNamed', { actor })
+        : t('prompt.continueActionFree')
     }
   }
   if (decision.window === 'torpor_block') {

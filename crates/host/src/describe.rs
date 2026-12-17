@@ -1054,6 +1054,31 @@ fn effects_of(
                 }])
                 .collect()
         }
+        Choice::ContinueAction => e
+            .action()
+            .and_then(|a| {
+                a.continuation
+                    .map(|(blood, stealth)| (a.acting, blood, stealth))
+            })
+            .map(|(acting, blood, stealth)| {
+                let mut out = Vec::new();
+                if blood > 0 {
+                    out.push(Effect {
+                        n: Some(-(blood as i32)),
+                        copy: Some(x.minion(acting)),
+                        cost: true,
+                        ..Effect::new(EffectKind::Blood)
+                    });
+                }
+                if stealth > 0 {
+                    out.push(Effect {
+                        n: Some(stealth as i32),
+                        ..Effect::new(EffectKind::Stealth)
+                    });
+                }
+                out
+            })
+            .unwrap_or_default(),
         _ if req.window == zvtes::decision::WindowLabel::ReferendumTerms => {
             referendum_terms(&x, choice)
         }

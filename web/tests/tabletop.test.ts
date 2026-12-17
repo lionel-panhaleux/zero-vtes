@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type {
   Decision,
   DecisionMessage,
@@ -35,6 +36,7 @@ import {
   dropCardOnCopy,
   findLimboCards,
   formatActionKind,
+  formatActionStep,
   formatAllocationSummary,
   formatCombatWindow,
   formatCompactOption,
@@ -53,7 +55,9 @@ import {
   getMandatoryPromptCue,
   getNonCardActionChoices,
   getResolvingCard,
+  getSearchStepBadge,
   getStageChoices,
+  hasContinueActionDecision,
   handCardKey,
   isAllocationValid,
   isCombatPressChoice,
@@ -637,7 +641,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
     ).toBe(85)
   })
 
-  it('collects direct influence slot actions and binds draw_crypt/draw_library/edge_pool to the table', () => {
+  it('collects direct influence slot actions, binds draw_crypt/edge_pool to the table, and surfaces draw_library in globalOptions', () => {
     const fx = buildFivePlayerChaosFixture()
     const dec = {
       ...fx.decision!,
@@ -655,7 +659,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(actions?.transferBack?.index).toBe(2)
     expect(actions?.influenceOut?.index).toBe(3)
     const inter = computeInteraction(dec, fx.view, {})
-    expect(inter.globalOptions).toHaveLength(0)
+    expect(inter.globalOptions.map((o) => o.kind)).toEqual(['draw_library'])
 
     const backEntries = appendEventsToLog([], [
       { kind: 'decided', decision: 6, window: 'influence_transfers', seat: 2, choice: { index: 2, kind: 'transfer_back', slot: { seat: 2, slot: 0 } } },
@@ -7361,5 +7365,363 @@ describe('discard_down mandatory prompt, full Window audit, and crowded out-stri
       },
     }).body
     expect(rightHtmlLogHover).not.toContain('loupe-action-hint')
+  })
+})
+
+describe('decision and search UX fixes (draw CTA, multi-zone take_from, continue_action, ashur_picks, attachment counters)', () => {
+  it('surfaces draw_library in StagePanel next to Draw no more for Learjet even during an action', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const viewWithAction = {
+      ...fx.view,
+      action: {
+        seat: selfSeat.seat,
+        acting: actor.card.copy!,
+        kind: 'bleed' as const,
+        step: 'resolved' as const,
+        card: { id: CARD_IDS.govern, copy: 912, crypt: false },
+        stealth: 1,
+      },
+    }
+    const drawDec: Decision = {
+      decision: 201,
+      seat: selfSeat.seat,
+      window: 'draw',
+      purpose: 'may_draw_extra',
+      about: { n: 1 },
+      undo: false,
+      view: viewWithAction,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'draw_library' },
+      ],
+    }
+    const inter = computeInteraction(drawDec, viewWithAction, {})
+    expect(inter.globalOptions.map((o) => o.kind)).toEqual(['draw_library'])
+    expect(getBoardCardChoices(drawDec, viewWithAction, inter)).toEqual([])
+    const stageChoices = getStageChoices(drawDec, viewWithAction, inter)
+    expect(stageChoices.map((o) => o.kind)).toEqual(['draw_library', 'pass'])
+    expect(formatCompactOption(stageChoices[0]!, viewWithAction, { decision: drawDec })).toEqual({
+      label: 'Draw Library',
+      tone: 'to-blood',
+    })
+    expect(formatPassOption(stageChoices[1]!, viewWithAction, drawDec).label).toBe('Draw no more')
+
+    const stageHtml = render(StagePanel, {
+      props: {
+        view: viewWithAction,
+        controller: {
+          view: viewWithAction,
+          decision: drawDec,
+          interaction: inter,
+          joined: { seat: selfSeat.seat },
+          influenceSlot: null,
+          combatPressState: 'none',
+          hovered: null,
+          submitOption() {},
+          clearStage() {},
+          voteAll() {},
+          submitAllocation() {},
+        } as never,
+      },
+    }).body
+    expect(stageHtml).toContain('Draw Library')
+    expect(stageHtml).toContain('Draw no more')
+  })
+
+  it('groups multi-zone take_from searches by Hand vs Library in SearchOverlay and includes zone in describeOption', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const takeDec: Decision = {
+      decision: 202,
+      seat: selfSeat.seat,
+      window: 'library_search',
+      purpose: 'ally_search',
+      undo: false,
+      view: fx.view,
+      options: [
+        {
+          index: 0,
+          kind: 'take_from',
+          card: { id: CARD_IDS.govern },
+          zone: { seat: selfSeat.seat, zone: 'library' },
+          count: 2,
+        },
+        {
+          index: 1,
+          kind: 'take_from',
+          card: { id: CARD_IDS.govern },
+          zone: { seat: selfSeat.seat, zone: 'hand' },
+          count: 1,
+        },
+        {
+          index: 2,
+          kind: 'take_from',
+          card: { id: CARD_IDS.deflection },
+          zone: { seat: selfSeat.seat, zone: 'library' },
+          count: 1,
+        },
+        { index: 3, kind: 'pass' },
+      ],
+    }
+
+    const fromLibOpt = takeDec.options[0]!
+    const fromHandOpt = takeDec.options[1]!
+    expect(describeOption(fromHandOpt, fx.view, takeDec)).toContain('(Hand)')
+    expect(describeOption(fromLibOpt, fx.view, takeDec)).toContain('(Library)')
+    expect(formatCompactOption(fromHandOpt, fx.view, { decision: takeDec }).label).toContain(
+      '(Hand)',
+    )
+
+    const inter = computeInteraction(takeDec, fx.view, {})
+    const display = buildSearchDisplay(inter.searchCandidates, '', selfSeat.seat)
+    expect(display.multiZone).toBe(true)
+    expect(display.groups.map((g) => g.zone)).toEqual(['hand', 'library'])
+    expect(display.groups.map((g) => g.label)).toEqual(['Hand', 'Library'])
+    expect(display.groups.map((g) => g.cardCount)).toEqual([1, 3])
+
+    const html = render(SearchOverlay, {
+      props: {
+        controller: {
+          view: fx.view,
+          decision: takeDec,
+          interaction: inter,
+          joined: { seat: selfSeat.seat },
+          hovered: null,
+          submitOption() {},
+          onNonHandPlaySelect() {},
+        } as never,
+      },
+    }).body
+    expect(html).toContain('search-zone-section')
+    expect(html).toContain('search-zone-pill zone-hand')
+    expect(html).toContain('search-zone-pill zone-library')
+    expect(html).toContain('>Hand<')
+    expect(html).toContain('>Library<')
+  })
+
+  it('makes Form of Mist continue_action unmistakable in action_after_resolution with blood cost, stealth, prompt, and Let action end', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const baseAction = {
+      seat: selfSeat.seat,
+      acting: actor.card.copy!,
+      kind: 'bleed' as const,
+      step: 'resolved' as const,
+      stealth: 0,
+    }
+    const nonCardView = { ...fx.view, action: baseAction }
+    const cardView = {
+      ...fx.view,
+      action: {
+        ...baseAction,
+        card: { id: CARD_IDS.govern, copy: 912, crypt: false },
+      },
+    }
+    const formOfMistOpt = {
+      index: 1,
+      kind: 'continue_action' as const,
+      actor: actor.card.copy!,
+      effects: [
+        { kind: 'blood' as const, n: -1, copy: actor.card.copy!, cost: true },
+        { kind: 'stealth' as const, n: 1 },
+      ],
+    }
+    const shadowBodyOpt = {
+      index: 1,
+      kind: 'continue_action' as const,
+      actor: actor.card.copy!,
+      effects: [{ kind: 'blood' as const, n: -1, copy: actor.card.copy!, cost: true }],
+    }
+    const cryptsSonsOpt = {
+      index: 1,
+      kind: 'continue_action' as const,
+      actor: actor.card.copy!,
+    }
+    const dec: Decision = {
+      decision: 203,
+      seat: selfSeat.seat,
+      window: 'action_after_resolution',
+      undo: false,
+      view: nonCardView,
+      options: [{ index: 0, kind: 'pass' }, formOfMistOpt],
+    }
+
+    expect(hasContinueActionDecision(dec)).toBe(true)
+    expect(formatActionStep('resolved', dec)).toBe('Continue?')
+    expect(formatCompactOption(formOfMistOpt, nonCardView, { decision: dec })).toEqual({
+      label: 'Burn 1 blood → Continue (+1 stealth)',
+      tone: 'to-blood',
+    })
+    expect(formatCompactOption(shadowBodyOpt, nonCardView, { decision: dec }).label).toBe(
+      'Burn 1 blood → Continue action',
+    )
+    expect(formatCompactOption(cryptsSonsOpt, nonCardView, { decision: dec }).label).toBe(
+      'Continue action',
+    )
+    expect(formatPassOption(dec.options[0]!, nonCardView, dec).label).toBe('Let action end')
+
+    const nonCardInter = computeInteraction(dec, nonCardView, {})
+    const prompt = formatDecisionPrompt(dec, nonCardView, nonCardInter, selfSeat.seat)
+    expect(prompt).toContain(actor.name)
+    expect(prompt).toContain('Burn 1 blood')
+    expect(prompt).toContain('+1 stealth')
+    expect(getNonCardActionChoices(dec, nonCardView, nonCardInter).map((o) => o.kind)).toEqual([
+      'continue_action',
+      'pass',
+    ])
+
+    const cardDec: Decision = { ...dec, view: cardView }
+    const cardInter = computeInteraction(cardDec, cardView, {})
+    expect(getBoardCardChoices(cardDec, cardView, cardInter).map((o) => o.kind)).toEqual([
+      'continue_action',
+      'pass',
+    ])
+
+    const stageHtml = render(StagePanel, {
+      props: {
+        view: nonCardView,
+        controller: {
+          view: nonCardView,
+          decision: dec,
+          interaction: nonCardInter,
+          joined: { seat: selfSeat.seat },
+          influenceSlot: null,
+          combatPressState: 'none',
+          hovered: null,
+          submitOption() {},
+          clearStage() {},
+          voteAll() {},
+          submitAllocation() {},
+        } as never,
+      },
+    }).body
+    expect(stageHtml).toContain('Continue?')
+    expect(stageHtml).not.toContain('After resolution')
+  })
+
+  it('displays distinct Pick 1 (To Hand) and Shuffle (To Library) badges for ashur_picks in SearchOverlay', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const pickHandDec: Decision = {
+      decision: 204,
+      seat: selfSeat.seat,
+      window: 'library_search',
+      purpose: 'ashur_picks',
+      about: { n: 1 },
+      undo: false,
+      view: fx.view,
+      options: [
+        {
+          index: 0,
+          kind: 'find_card',
+          card: { id: CARD_IDS.deflection },
+          zone: { seat: selfSeat.seat, zone: 'ash_heap' },
+        },
+      ],
+    }
+    const pickLibDec: Decision = {
+      ...pickHandDec,
+      decision: 205,
+      about: { n: 12, detail: 'to_library' },
+      options: [...pickHandDec.options, { index: 1, kind: 'pass' }],
+    }
+
+    expect(getSearchStepBadge(pickHandDec)).toEqual({
+      step: 'Pick 1',
+      destination: 'To Hand',
+      tone: 'hand',
+    })
+    expect(getSearchStepBadge(pickLibDec)).toEqual({
+      step: 'Shuffle',
+      destination: 'To Library (up to 12 cards)',
+      tone: 'library',
+    })
+
+    const handHtml = render(SearchOverlay, {
+      props: {
+        controller: {
+          view: fx.view,
+          decision: pickHandDec,
+          interaction: computeInteraction(pickHandDec, fx.view, {}),
+          joined: { seat: selfSeat.seat },
+          hovered: null,
+          submitOption() {},
+          onNonHandPlaySelect() {},
+        } as never,
+      },
+    }).body
+    expect(handHtml).toMatch(/class="search-step-badge\b[^"]*\bstep-hand\b/)
+    expect(handHtml).toContain('Pick 1')
+    expect(handHtml).toContain('To Hand')
+
+    const libHtml = render(SearchOverlay, {
+      props: {
+        controller: {
+          view: fx.view,
+          decision: pickLibDec,
+          interaction: computeInteraction(pickLibDec, fx.view, {}),
+          joined: { seat: selfSeat.seat },
+          hovered: null,
+          submitOption() {},
+          onNonHandPlaySelect() {},
+        } as never,
+      },
+    }).body
+    expect(libHtml).toMatch(/class="search-step-badge\b[^"]*\bstep-library\b/)
+    expect(libHtml).toContain('Shuffle')
+    expect(libHtml).toContain('To Library (up to 12 cards)')
+  })
+
+  it('positions tucked MinionStack attachment counters in the exposed top strip clear of the locked badge', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseMinion = fx.view.seats[2]!.ready[0]!
+    const minionWithCounters = {
+      ...baseMinion,
+      cards: [
+        {
+          card: { id: CARD_IDS.ravenSpy, copy: 9101 },
+          controller: 2,
+          locked: true,
+          counters: 3,
+        },
+        {
+          card: { id: CARD_IDS.heart, copy: 9102 },
+          controller: 2,
+          locked: false,
+          counters: 0,
+        },
+      ],
+    }
+
+    const html = render(MinionStack, {
+      props: {
+        minion: minionWithCounters,
+        cardWidth: 100,
+        rim: 'none' as const,
+        rimForCopy: () => 'none' as const,
+        isActing: false,
+        isBlocker: false,
+        inCombat: false,
+        onMinionClick: () => {},
+        onAttachmentClick: () => {},
+        onMoreAttachmentsClick: () => {},
+        onHoverMinion: () => {},
+        onHoverAttachment: () => {},
+      },
+    }).body
+
+    expect(html).toMatch(/class="att-card-layer\b[^"]*\batt-locked\b[^"]*\batt-has-counters\b/)
+    expect(html).toMatch(/class="live-counters\b/)
+    expect(html).toContain('>3<')
+
+    const src = readFileSync(
+      new URL('../src/components/cards/MinionStack.svelte', import.meta.url).pathname,
+      'utf8',
+    )
+    expect(src).toMatch(/\.att-card-layer\s+:global\(\.live-counters\)\s*\{[^}]*top:\s*1px;[^}]*height:\s*12px;/s)
+    expect(src).toMatch(/\.att-card-layer\.att-has-counters\s+\.att-locked-badge\s*\{[^}]*right:\s*22px;/s)
   })
 })

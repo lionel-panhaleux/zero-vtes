@@ -18,6 +18,7 @@
     getInfluenceSlotActions,
     getNonCardActionChoices,
     getStageChoices,
+    hasContinueActionDecision,
     isAllocationValid,
     isNonHandPlayOption,
     maxAllocationForRecipient,
@@ -267,7 +268,14 @@
             {t('stage.intercept')} <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
           </span>
         {:else}
-          <span class="meter-chip meter-muted">{formatActionStep(view.action.step)}</span>
+          {@const continueOpen = hasContinueActionDecision(decision)}
+          <span
+            class="meter-chip"
+            class:meter-muted={!continueOpen}
+            class:meter-block={continueOpen}
+          >
+            {formatActionStep(view.action.step, decision)}
+          </span>
         {/if}
       </div>
     </div>

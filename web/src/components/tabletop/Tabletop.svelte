@@ -168,7 +168,7 @@
 
   let nonCardAction = $derived.by(() => {
     if (resolvingCard) return null
-    const act = resolveTabletopAction(view, viewerSeat)
+    const act = resolveTabletopAction(view, viewerSeat, controller.decision)
     if (!act) return null
     const seatNote = act.targetShortLabel
       ? `${seatLetter(act.seat)} → ${act.targetShortLabel}`

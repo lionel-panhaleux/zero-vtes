@@ -267,6 +267,11 @@ export const fr: Messages = {
   'search.dialogAria': 'Choisir une carte',
   'search.donePass': 'Terminer / Passer',
   'search.filterPlaceholder': 'Filtrer les cartes…',
+  'search.ashur.stepHand': 'Choix 1',
+  'search.ashur.destHand': 'En main',
+  'search.ashur.stepLibrary': 'Mélanger',
+  'search.ashur.destLibrary': 'Dans la bibliothèque',
+  'search.ashur.destLibraryN': "Dans la bibliothèque (jusqu'à {cards})",
 
   'tabletop.playedCardsAria': 'Cartes jouées',
   'tabletop.canceledBadge': 'ANNULÉE',
@@ -439,6 +444,7 @@ export const fr: Messages = {
   'actionStep.blocked': 'Bloquée',
   'actionStep.after_combat': 'Après le combat',
   'actionStep.resolved': 'Après résolution',
+  'actionStep.continueAvailable': 'Continuer\u00a0?',
   'actionStep.diablerie': 'Diablerie',
   'actionStep.unknown': 'Action',
 
@@ -1037,6 +1043,10 @@ export const fr: Messages = {
   'opt.takeDamage': 'Subir les dégâts',
   'opt.goToTorpor': 'Aller en torpeur',
   'opt.continueAction': "Continuer l'action",
+  'opt.continueActionBloodStealth': 'Brûler {blood} sang → Continuer (+{stealth} dissimulation)',
+  'opt.continueActionBlood': "Brûler {blood} sang → Continuer l'action",
+  'opt.continueActionStealth': "Continuer l'action (+{stealth} dissimulation)",
+  'opt.fromZone': '{card} ({zone})',
   'opt.gainStrengthN': 'Gagner +{n} en force',
   'opt.gainStrength': 'Gagner en force',
   'opt.withCard': '{base} ({card})',
@@ -1229,6 +1239,7 @@ export const fr: Messages = {
   'pass.burnNoWeapon': 'Ne brûler aucune arme',
   'pass.letThemTakeIt': 'La laisser prendre',
   'pass.drawNoMore': 'Ne plus piocher',
+  'pass.endBlockedAction': "Laisser l'action se terminer",
   'pass.keepSect': 'Garder sa secte',
   'pass.putNoneOnIt': 'Ne rien mettre dessus',
   'pass.preventNoDamage': 'Ne prévenir aucun dégât',
@@ -1400,6 +1411,18 @@ export const fr: Messages = {
   'prompt.clickBlocker': 'Cliquer sur un serviteur en surbrillance pour bloquer',
   'prompt.playWakeOrPass': 'Jouer une réaction de réveil pour bloquer, ou passer',
   'prompt.torporBlockNamed': 'Blocage réussi — diabler {victim} ou laisser en torpeur\u00a0?',
+  'prompt.continueActionBloodStealthNamed':
+    "Continuer l'action de {actor}\u00a0? Brûler {blood} sang (+{stealth} dissimulation)",
+  'prompt.continueActionBloodStealth':
+    "Continuer l'action\u00a0? Brûler {blood} sang (+{stealth} dissimulation)",
+  'prompt.continueActionBloodNamed': "Continuer l'action de {actor}\u00a0? Brûler {blood} sang",
+  'prompt.continueActionBlood': "Continuer l'action\u00a0? Brûler {blood} sang",
+  'prompt.continueActionStealthNamed':
+    "Continuer l'action de {actor}\u00a0? (+{stealth} dissimulation)",
+  'prompt.continueActionStealth': "Continuer l'action\u00a0? (+{stealth} dissimulation)",
+  'prompt.continueActionFreeNamed':
+    "Continuer l'action de {actor} comme si elle n'était pas bloquée\u00a0?",
+  'prompt.continueActionFree': "Continuer l'action comme si elle n'était pas bloquée\u00a0?",
   'prompt.rescueTarget': 'Sortir {target} de torpeur\u00a0: choisir la répartition du sang',
   'prompt.discardPhaseOptional':
     'Phase de défausse — cliquer sur une carte à défausser ou finir le tour',

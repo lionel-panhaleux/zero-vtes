@@ -255,7 +255,14 @@ Predator on RIGHT**.
   `SearchOverlay` expands duplicate copies into individual cards and hides its
   filter input when fewer than 6 cards are revealed (e.g. top-3 `Reorder`), and
   keeps deduplicated cards with a `×N` copy-count badge and filter input when 6
-  or more cards are revealed.
+  or more cards are revealed. Multi-zone `take_from` searches (*Antonio
+  d'Erlette* and siblings) group candidates into labeled Hand / Library / Ash
+  Heap sections with color-coded zone badges (and include the zone in option
+  labels), and `ashur_picks` displays a header destination badge distinguishing
+  `Pick 1 · To Hand` from `Shuffle · To Library`. Optional extra draws
+  (`draw_library`, e.g. *Learjet* and siblings) surface a primary `Draw Library`
+  button in `StagePanel` alongside `Draw no more` in addition to keeping the
+  Library pile clickable.
 - **Real shingled minion attachments and smart title-strip z-order**:
   cards attached to a ready minion render as real shingled `Card` layers behind
   the minion (up to 3 visible cards plus a `+N` overflow badge opening the
@@ -265,7 +272,10 @@ Predator on RIGHT**.
   own actions in the current window falls back to its usable attached abilities
   (such as locking a retainer for intercept). Locked attachments tilt out from
   the stack, desaturate, and display a high-contrast `LOCKED` badge on their
-  exposed title strip so locked retainers and equipment read at a glance.
+  exposed title strip so locked retainers and equipment read at a glance, and
+  live counter badges on tucked attachments sit inside the exposed top strip
+  (clear of the `LOCKED` badge when both are present) so counters stay readable
+  without hover.
 - **Readable Uncontrolled / Torpor regions and direct Influence controls**:
   Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
   (overlapping the empty half of Self's bottom badge strip at `~72%` of board
@@ -340,15 +350,20 @@ Predator on RIGHT**.
   KRCG discipline SVG icons and full discipline names in Stage/center buttons
   and the log, and live effective `MinionView.disciplines` render on board
   cards (including non-crypt minions and torpor lock slots) and in the Loupe,
-  highlighting gained or upgraded levels. `continue_action` (*Form of Mist*),
-  `unlock_for_blood` (*Gifts From Hereafter*, *Forced March*, etc.), and
-  `resolution_choice` `resolve_rider`/`resolve_printed` interrupts (such as
-  `may_bottom_top` on *St. Patrick's Cathedral, New York* and sibling `may_*`
-  riders) surface directly in the Stage / center resolving card alongside board
-  highlights with explicit action and substantive pass buttons (e.g. `Move to
-  bottom` / `Leave on top`, `Burn 1 blood → Unlock <minion>`, or `Unlock
-  <minion>` when free), and on-card contest options use concise `Contest: Pay`
-  / `Contest: Yield` labels.
+  highlighting gained or upgraded levels. `continue_action` (*Form of Mist* and
+  siblings) carries structured blood-cost and stealth-bonus `Effect`s from the
+  host, prompts unmistakably in `action_after_resolution` (switching the action
+  step chip from `After resolution` to `Continue?`), and pairs its explicit
+  continue button (e.g. `Burn 1 blood → Continue (+1 stealth)`) with `Let action
+  end` on both card and non-card actions. `unlock_for_blood` (*Gifts From
+  Hereafter*, *Forced March*, etc.), and `resolution_choice`
+  `resolve_rider`/`resolve_printed` interrupts (such as `may_bottom_top` on
+  *St. Patrick's Cathedral, New York* and sibling `may_*` riders) surface
+  directly in the Stage / center resolving card alongside board highlights with
+  explicit action and substantive pass buttons (e.g. `Move to bottom` / `Leave
+  on top`, `Burn 1 blood → Unlock <minion>`, or `Unlock <minion>` when free),
+  and on-card contest options use concise `Contest: Pay` / `Contest: Yield`
+  labels.
   Gained live sects (when `MinionView.sect` differs from a vampire's printed
   sect, such as `Anarch Convert`) render as compact upper-art badges on board
   cards and in the Loupe (created vampires show their live sect on their overlay
