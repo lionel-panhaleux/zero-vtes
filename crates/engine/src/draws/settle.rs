@@ -53,6 +53,14 @@ impl Engine {
                 {
                     self.taken_from_burns(diablerist, victim, diablerie);
                 }
+                if let Interrupt::StoreOwnHand {
+                    seat,
+                    earmarked: true,
+                    ..
+                } = front
+                {
+                    self.state.seats[seat.index()].earmarked.clear();
+                }
                 continue;
             }
             let empty = self.state.seats[s.index()].library.is_empty();
@@ -70,7 +78,7 @@ impl Engine {
                         true
                     } else {
                         self.interrupts.remove(0);
-                        self.replace(s, 1, except);
+                        self.with_tail_detached(0, |e| e.replace(s, 1, except));
                         continue;
                     }
                 }
@@ -95,7 +103,7 @@ impl Engine {
                     } else if choice {
                         true
                     } else {
-                        self.draw_top(s);
+                        self.draw_top_ahead(s);
                         self.interrupts[0] = Interrupt::DrawRise {
                             seat: s,
                             left: left - 1,
@@ -110,7 +118,7 @@ impl Engine {
                     } else if choice {
                         true
                     } else {
-                        self.draw_top(s);
+                        self.draw_top_ahead(s);
                         self.show_referendum_choice(s);
                         continue;
                     }
@@ -125,7 +133,7 @@ impl Engine {
                     } else if choice {
                         return;
                     } else {
-                        self.draw_top(s);
+                        self.draw_top_ahead(s);
                         self.interrupts[0] = Interrupt::Draws {
                             seat: s,
                             left: left - 1,
@@ -385,7 +393,7 @@ impl Engine {
                 Interrupt::ReplaceFromAsh { seat, except } => {
                     if self.ash_replacements(seat, except).is_empty() {
                         self.interrupts.remove(0);
-                        self.replace(seat, 1, None);
+                        self.with_tail_detached(0, |e| e.replace(seat, 1, None));
                         continue;
                     }
                     true
@@ -397,7 +405,7 @@ impl Engine {
                 // each time X cards (where X is the number of extra cards
                 // you drew)" (ANK 20180925-1).
                 Interrupt::PursuitDraw { seat, extra } => {
-                    self.draw_top(seat);
+                    self.draw_top_ahead(seat);
                     let mut drawn = 0;
                     for _ in 0..extra {
                         let st = &mut self.state.seats[seat.index()];
@@ -669,10 +677,14 @@ impl Engine {
                     payer,
                     ..
                 } => {
-                    self.state.cards[card.index()].present()
+                    let keep = self.state.cards[card.index()].present()
                         && !self
                             .paid_store_candidates(seat, of, earmarked, payer)
-                            .is_empty()
+                            .is_empty();
+                    if !keep && earmarked {
+                        self.state.seats[seat.index()].earmarked.clear();
+                    }
+                    keep
                 }
                 Interrupt::StoredToLibraryTop { card, .. } => {
                     self.state.cards[card.index()].present()

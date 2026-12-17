@@ -2060,13 +2060,14 @@ impl Engine {
 
     /// A hand over size waits for no pending choice but a draw's own.
     fn discards_first(&self) -> bool {
-        // "Instead of hand" replacement runs before discard down; "discard
-        // afterward" waits.
+        // Atomic multi-pick resolution finishes before discarding down (spec
+        // §2.1.3).
         if matches!(
             self.interrupts.first(),
             Some(
                 crate::draws::Interrupt::PutFoundOn { .. }
                     | crate::draws::Interrupt::LookedToHand { .. }
+                    | crate::draws::Interrupt::AshurPicks { .. }
             )
         ) {
             return false;

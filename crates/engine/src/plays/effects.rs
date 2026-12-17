@@ -168,6 +168,7 @@ impl Engine {
                     | Effect::CompareCryptTopsWithBlocker { .. }
             )
         });
+        let irq_start = self.interrupts.len();
         let outer = self.begin_cause(Cause::Effect(played));
         for effect in mode.effects.iter().filter(|_| !payer_burned) {
             // Ousted mid-resolution: remaining effects do not resolve.
@@ -353,6 +354,32 @@ impl Engine {
         if ctx.from.is_none() {
             self.state.seats[s.index()].resolving.0 -= 1;
         }
+        // Played card's replacement resolves before interrupts queued by its
+        // effects (PIB 20111208; spec §1.9.1), keeping the controller's
+        // hand-store terms (LSJ 20041130; PIB 20150428) and prior draws ahead.
+        let mut deferred_irqs = Vec::new();
+        let mut keep_front = Vec::new();
+        for irq in self.interrupts.drain(irq_start..) {
+            if irq.seat() == s
+                && matches!(
+                    irq,
+                    Interrupt::StoreOwnHand { replace: true, .. }
+                        | Interrupt::StoreOwnHand {
+                            earmarked: true,
+                            ..
+                        }
+                        | Interrupt::Redraw { .. }
+                        | Interrupt::DrawUp { .. }
+                        | Interrupt::Replacement { .. }
+                        | Interrupt::PursuitDraw { .. }
+                )
+            {
+                keep_front.push(irq);
+            } else {
+                deferred_irqs.push(irq);
+            }
+        }
+        self.interrupts.extend(keep_front);
         let deferred = is_reaction
             && self
                 .action
@@ -429,7 +456,6 @@ impl Engine {
         if ctx.from.is_none() {
             self.offer_extra_draws(s, extra, held_before, taken);
         }
-        self.others_master_draws(&ctx);
         // Forced attempt's library toll runs after replacement (ANK 20260317).
         let tolls = self
             .action
@@ -439,6 +465,7 @@ impl Engine {
         for (seat, n) in tolls {
             self.burn_library_top(seat, n);
         }
+        self.interrupts.extend(deferred_irqs);
         // Search queues behind replacement draw choices (spec §1.9.1).
         if let (Some((left, filter, from)), Some(card)) = (search, in_play) {
             self.interrupts.push(Interrupt::StoreSearch {
@@ -449,6 +476,9 @@ impl Engine {
                 from,
             });
         }
+        // "After another Methuselah plays a master" waits for full resolution
+        // (PIB 20130715).
+        self.others_master_draws(&ctx);
         // Effect-ousted active seat passes turn unless batch oust already did.
         let ousted_by_effects = self.state.seats[s.index()].ousted;
         if ousted_by_effects && own_turn {
@@ -2784,6 +2814,7 @@ impl Engine {
                     }
                 }
             }
+            // Card chosen from hand before replacing (LSJ 20041130).
             Effect::StoreFromOwnHand => {
                 let card = in_play.expect("a card that entered play");
                 self.interrupts.push(Interrupt::StoreOwnHand {

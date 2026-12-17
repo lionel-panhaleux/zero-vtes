@@ -412,11 +412,14 @@ def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path
     path = "data/records/5a98a36c86873c35.json"
     rec = json.loads(open(path).read())
     human = next(s for s, seat in enumerate(rec["spec"]["seats"]) if seat["player"]["type"] == "human")
+    # End at turn 10 before decision 562's Great Symposium rules stop while
+    # keeping protocol 2.10.0 window+digest entries for pass imputation.
+    rec["spec"]["time_limit"] = 10
     rec["result"] = {
         "vp_halves": [6 if s == human else 0 for s in range(len(rec["spec"]["seats"]))],
         "winner": human,
         "reason": {"type": "last_standing"},
-        "turns": rec["result"]["turns"],
+        "turns": 10,
     }
     target = next(
         i for i, e in enumerate(rec["entries"])

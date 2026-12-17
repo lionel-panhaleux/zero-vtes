@@ -106,6 +106,12 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
         "Camarilla's Iron Fist: ChooseSeat is now offered at a 3-player \
          table under Among::AnyNotChosen (ANK 20241106)",
     ),
+    (
+        "5a98a36c86873c35.json",
+        563,
+        "Great Symposium replaces before its CryptSearch interrupt \
+         (PIB 20111208)",
+    ),
 ];
 
 /// Played when after-combat and after-resolution were two windows: they are

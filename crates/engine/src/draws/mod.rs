@@ -97,6 +97,24 @@ impl Engine {
         self.state.cards[on.index()].stored_owner = Some(from);
     }
 
+    /// Run `f` with `self.interrupts[keep..]` detached so follow-up interrupts
+    /// (draws, redraws) resolve ahead of the waiting tail.
+    pub(super) fn with_tail_detached<F: FnOnce(&mut Self)>(&mut self, keep: usize, f: F) {
+        let tail = self.interrupts.split_off(keep);
+        f(self);
+        self.interrupts.extend(tail);
+    }
+
+    /// Draw top card for `s` ahead of waiting tail interrupts while keeping
+    /// consecutive `Interrupt::Redraw` entries for `s` in FIFO order.
+    pub(super) fn draw_top_ahead(&mut self, s: SeatId) {
+        let keep = 1 + self.interrupts[1..]
+            .iter()
+            .take_while(|i| matches!(i, Interrupt::Redraw { seat, .. } if *seat == s))
+            .count();
+        self.with_tail_detached(keep, |e| e.draw_top(s));
+    }
+
     /// Distinct hand cards matching `of`; if `earmarked`, only earmarked
     /// copies (PIB 20150428).
     pub(crate) fn store_candidates(

@@ -1236,15 +1236,18 @@ fn fortschritt_library_finds_a_gehenna_event_once_a_game() {
         vec![Choice::Pass, Choice::FindCard(blood_weakens)]
     );
     e.choose(1);
-    let req = request(&mut e);
+    let req = expect(&mut e, SeatId(0), WindowLabel::DiscardDown);
     assert!(e.state.seats[0].hand.contains(&blood_weakens));
+    assert_eq!(e.state.seats[0].hand.len(), 8);
     // "Show it to all players."
     let shown = noted_reveals(&mut e);
     assert_eq!(
         shown.iter().map(|r| (r.card, r.crypt)).collect::<Vec<_>>(),
         vec![(blood_weakens, false)]
     );
-    assert_eq!(e.state.seats[0].library.len(), 2);
+    assert_eq!(e.state.seats[0].library.len(), 1);
+    e.choose(index_of(&req, Choice::Discard(1)));
+    let req = request(&mut e);
     assert!(!req.options.contains(&master_play(0)), "once a game");
 }
 

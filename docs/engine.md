@@ -750,8 +750,11 @@ CryptAlly}`.
   wins, spec §1.9.2).
 - `Engine::replace` offers `Hook::WouldReplace` riders (excluding the card
   itself) before drawing; empty libraries replace nothing (spec §6.8.3).
-  Replacements inside `CARD_AS_PLAYED` wait until the outermost as-played
-  window closes (rules-qa 110.1).
+  Non-delayed card plays resolve their replacement (and any replacement draw
+  interrupts) ahead of interrupts queued by the card's own effects
+  (`resolve_play`, `PIB 20111208`, spec §1.9.1). Replacements inside
+  `CARD_AS_PLAYED` wait until the outermost as-played window closes (rules-qa
+  110.1).
 - Empty library/crypt searches are masked
   (`every_search_needs_its_zone_not_empty`, rules-qa 122.213); crypt-top draws
   stay offered (`LSJ 20060620`).

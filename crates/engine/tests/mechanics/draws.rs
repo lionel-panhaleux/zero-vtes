@@ -723,3 +723,509 @@ fn until_delayed_replacement_with_nested_as_played_does_not_draw_outer_early() {
     assert_eq!(e.state.seats[1].held[Release::AsPlayedWindow], 0);
     assert_eq!(e.state.hand_load(SeatId(1)), 7);
 }
+
+// Ashur Tablets #3 replaces before choosing ash heap cards (PIB 20111208):
+// top of library is drawn into hand before AshurPicks opens, and shuffled
+// cards stay in the library instead of being drawn as replacement.
+#[test]
+fn ashur_tablets_replaces_before_picking_from_ash_heap() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    put(&mut e, "Ashur Tablets", 0, None);
+    put(&mut e, "Ashur Tablets", 0, None);
+    let top = find_library("Wake with Evening's Freshness");
+    let (bonding, conditioning) = (find_library("Bonding"), find_library("Conditioning"));
+    e.state.seats[0].ash = vec![bonding, conditioning].into();
+    let mut h = vec!["Ashur Tablets"];
+    h.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h).into();
+    e.state.seats[0].library = vec![top].into();
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(
+        req.options,
+        vec![
+            Choice::Pass,
+            Choice::FindCard(bonding),
+            Choice::FindCard(conditioning),
+        ]
+    );
+    assert!(
+        e.state.seats[0].hand.contains(&top),
+        "replacement drawn before AshurPicks"
+    );
+    assert!(e.state.seats[0].library.is_empty());
+    assert_eq!(e.state.seats[0].hand.len(), 7);
+    e.choose(index_of(&req, Choice::FindCard(conditioning)));
+    pick(&mut e, Choice::FindCard(bonding));
+    let req = expect(&mut e, SeatId(0), WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 8);
+    assert_eq!(e.state.seats[0].library, vec![bonding]);
+    assert!(req.options.iter().any(|o| matches!(o, Choice::Discard(_))));
+}
+
+// Ashur Tablets #3 with a draw alternative (Shilmulo Tarot): the replacement
+// draw choice resolves ahead of AshurPicks (PIB 20111208).
+#[test]
+fn ashur_tablets_offers_draw_alternative_before_ash_picks() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    put(&mut e, "Ashur Tablets", 0, None);
+    put(&mut e, "Ashur Tablets", 0, None);
+    let tarot = put(&mut e, "Shilmulo Tarot", 0, None);
+    e.state.cards[tarot as usize]
+        .stored
+        .push(find_library("Dodge"));
+    let (bonding, conditioning) = (find_library("Bonding"), find_library("Conditioning"));
+    e.state.seats[0].ash = vec![bonding, conditioning].into();
+    let mut h = vec!["Ashur Tablets"];
+    h.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h).into();
+    library(&mut e, &["Leverage"]);
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    assert_eq!(
+        req.options,
+        vec![Choice::DrawLibrary, stored(tarot, "Dodge")],
+        "draw alternative resolves before AshurPicks"
+    );
+    e.choose(index_of(&req, stored(tarot, "Dodge")));
+    assert!(e.state.seats[0].hand.contains(&find_library("Dodge")));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(
+        req.options,
+        vec![
+            Choice::Pass,
+            Choice::FindCard(bonding),
+            Choice::FindCard(conditioning),
+        ]
+    );
+}
+
+// Sibling audit: Drop Point Network (RemoveFromAsh + LibraryToHand) replaces
+// ahead of its resolution interrupts, including draw alternatives.
+#[test]
+fn drop_point_network_replaces_before_ash_removal_and_search() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    e.add_minion(SeatId(0), find_card("Nails"), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let tarot = put(&mut e, "Shilmulo Tarot", 0, None);
+    e.state.cards[tarot as usize]
+        .stored
+        .push(find_library("Dodge"));
+    let vest = find_library("Kevlar Vest");
+    e.state.seats[0].ash = vec![vest; 7].into();
+    let ghoul = find_library("Saatet-ta");
+    let top = find_library("Leverage");
+    e.state.seats[0].library = vec![ghoul, top].into();
+    let mut h = vec!["Drop Point Network"];
+    h.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h).into();
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    assert_eq!(
+        req.options,
+        vec![Choice::DrawLibrary, stored(tarot, "Dodge")],
+        "replacement precedes RemoveFromAsh and LibraryToHand"
+    );
+    e.choose(index_of(&req, Choice::DrawLibrary));
+    assert!(e.state.seats[0].hand.contains(&top));
+    for _ in 0..7 {
+        pick(&mut e, Choice::FindCard(vest));
+    }
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(req.options, vec![Choice::Pass, Choice::FindCard(ghoul)]);
+    e.choose(index_of(&req, Choice::FindCard(ghoul)));
+    let req = expect(&mut e, SeatId(0), WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 8);
+    assert!(req.options.iter().any(|o| matches!(o, Choice::Discard(_))));
+}
+
+// Sibling audit: Storage Annex (StoreOwnHand) chooses the stored hand card
+// before replacing Storage Annex (LSJ 20041130), then replaces both cards.
+#[test]
+fn storage_annex_chooses_card_before_replacing() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let annex = find_library("Storage Annex");
+    let dodge = find_library("Dodge");
+    let wake = find_library("Wake with Evening's Freshness");
+    let defl = find_library("Deflection");
+    let lev = find_library("Leverage");
+    let cond = find_library("Conditioning");
+    let s = &mut e.state.seats[0];
+    s.hand.put(annex, zvtes::copies::CopyId(1));
+    s.hand.put(dodge, zvtes::copies::CopyId(2));
+    s.hand.put(wake, zvtes::copies::CopyId(3));
+    for i in 0..4u16 {
+        s.hand.put(defl, zvtes::copies::CopyId(4 + i));
+    }
+    s.library.put(lev, zvtes::copies::CopyId(8));
+    s.library.put(cond, zvtes::copies::CopyId(9));
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert!(
+        !e.state.seats[0].hand.contains(&cond),
+        "Storage Annex must not replace before choosing card to store (LSJ 20041130)"
+    );
+    assert_eq!(e.state.seats[0].library.len(), 2);
+    assert!(!req.options.contains(&Choice::FindCard(cond)));
+    assert!(req.options.contains(&Choice::FindCard(dodge)));
+    assert!(req.options.contains(&Choice::FindCard(wake)));
+    e.choose(index_of(&req, Choice::FindCard(dodge)));
+    request(&mut e);
+    assert!(e.state.seats[0].hand.contains(&cond));
+    assert!(e.state.seats[0].hand.contains(&lev));
+    assert!(e.state.seats[0].library.is_empty());
+}
+
+// Sibling audit: Static Virtue (SearchOnto) replaces before searching hand and
+// library, so a top-decked Orun is already in hand rather than the library.
+#[test]
+fn static_virtue_replaces_before_search_onto() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    let laibon = e.add_minion(SeatId(0), find_card("Abiku"), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let aye = find_library("Aye");
+    let orun = find_library("Orun");
+    let mut h = vec!["Static Virtue"];
+    h.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h).into();
+    e.state.seats[0].library = vec![aye, orun].into();
+    e.at_master_phase();
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: None,
+            target: Target::Minion(laibon),
+        },
+    );
+    let req = expect(&mut e, SeatId(0), WindowLabel::LibrarySearch);
+    assert!(
+        e.state.seats[0].hand.contains(&orun),
+        "Static Virtue replaced before SearchOnto"
+    );
+    assert!(req.options.contains(&Choice::TakeFrom {
+        zone: zvtes::decision::Zone::Hand,
+        card: orun,
+    }));
+    assert!(req.options.contains(&Choice::TakeFrom {
+        zone: zvtes::decision::Zone::Library,
+        card: aye,
+    }));
+    assert!(!req.options.contains(&Choice::TakeFrom {
+        zone: zvtes::decision::Zone::Library,
+        card: orun,
+    }));
+}
+
+// Agaitas declining prey replacement on Ashur Tablets #3 still draws the own
+// replacement ahead of AshurPicks (PIB 20111208).
+#[test]
+fn agaitas_declining_prey_replacement_draws_before_ashur_picks() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    e.add_minion(
+        SeatId(0),
+        find_card("Agaitas, The Scholar of Antiquities"),
+        6,
+        false,
+    );
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    put(&mut e, "Ashur Tablets", 0, None);
+    put(&mut e, "Ashur Tablets", 0, None);
+    let top = find_library("Wake with Evening's Freshness");
+    let (bonding, conditioning) = (find_library("Bonding"), find_library("Conditioning"));
+    e.state.seats[0].ash = vec![bonding, conditioning].into();
+    let mut h = vec!["Ashur Tablets"];
+    h.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h).into();
+    e.state.seats[0].library = vec![top].into();
+    e.state.seats[1].library = cards(&["Dodge"; 8]).into();
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    assert_eq!(
+        req.options,
+        vec![Choice::DrawLibrary, Choice::ChooseSeat(SeatId(1))]
+    );
+    e.choose(index_of(&req, Choice::DrawLibrary));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert!(
+        e.state.seats[0].hand.contains(&top),
+        "own replacement drawn ahead of AshurPicks after declining prey draw"
+    );
+    assert!(e.state.seats[0].library.is_empty());
+    assert_eq!(
+        req.options,
+        vec![
+            Choice::Pass,
+            Choice::FindCard(bonding),
+            Choice::FindCard(conditioning),
+        ]
+    );
+}
+
+// Magazine played during combat of a blocked Persistent Echo action continued
+// with Form of Mist must not clobber the action's earmarked pre-replacement
+// Melpominee copies (PIB 20150428).
+#[test]
+fn magazine_in_combat_does_not_clobber_continued_action_earmarks() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 6, false);
+    e.state.minions[a.index()].gained_levels = vec!["mel", "pro", "pro"];
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let gun = put(&mut e, ".44 Magnum", 0, Some(a));
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    put(&mut e, "Sport Bike", 1, Some(z));
+    let echo = find_library("Persistent Echo");
+    let madrigal = find_library("Madrigal");
+    let siren = find_library("Siren's Lure");
+    let mag = find_library("Magazine");
+    let ammo = find_library("Scattershot");
+    let mist = find_library("Form of Mist");
+    let defl = find_library("Deflection");
+    let s = &mut e.state.seats[0];
+    s.hand.put(echo, zvtes::copies::CopyId(1));
+    s.hand.put(madrigal, zvtes::copies::CopyId(2));
+    s.hand.put(mag, zvtes::copies::CopyId(3));
+    s.hand.put(ammo, zvtes::copies::CopyId(4));
+    s.hand.put(mist, zvtes::copies::CopyId(5));
+    s.hand.put(defl, zvtes::copies::CopyId(6));
+    s.hand.put(defl, zvtes::copies::CopyId(7));
+    s.library.put(defl, zvtes::copies::CopyId(8));
+    s.library.put(defl, zvtes::copies::CopyId(9));
+    s.library.put(defl, zvtes::copies::CopyId(10));
+    s.library.put(siren, zvtes::copies::CopyId(11));
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 1,
+            actor: Some(a),
+            target: Target::None,
+        },
+    );
+    pick_when(&mut e, block(z));
+    // Persistent Echo replaced with Siren's Lure; Madrigal is the only
+    // earmarked copy.
+    assert!(e.state.seats[0].hand.contains(&siren));
+    // In combat before range, play Magazine on .44 Magnum storing Scattershot.
+    let mag_idx = e.state.seats[0]
+        .hand
+        .iter()
+        .position(|&c| c == mag)
+        .expect("Magazine in hand") as u8;
+    pick_when(
+        &mut e,
+        Choice::Play {
+            card: mag_idx,
+            mode: 0,
+            actor: Some(a),
+            target: Target::Card(CardId(gun)),
+        },
+    );
+    // Advance through Magazine's resolution and range step so hand indices
+    // reflect the stored Scattershot before picking Form of Mist [PRO].
+    until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+    let mist_idx = e.state.seats[0]
+        .hand
+        .iter()
+        .position(|&c| c == mist)
+        .expect("Form of Mist in hand") as u8;
+    pick(
+        &mut e,
+        Choice::Play {
+            card: mist_idx,
+            mode: 1,
+            actor: Some(a),
+            target: Target::None,
+        },
+    );
+    pick_when(&mut e, Choice::ContinueAction);
+    // Persistent Echo resolves: only Madrigal was earmarked (single candidate
+    // elides), so Siren's Lure stays in hand and Persistent Echo stores
+    // Madrigal.
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let echo_card = e
+        .state
+        .cards
+        .iter()
+        .find(|c| c.in_play && c.card == echo)
+        .expect("Persistent Echo in play");
+    assert_eq!(echo_card.stored, vec![madrigal]);
+    assert!(e.state.seats[0].hand.contains(&siren));
+}
+
+// Accepting Learjet's MayDrawExtra ahead of a waiting play-effect interrupt
+// resolves a triggered Redraw (Blackhorse Tanner) before that effect interrupt.
+#[test]
+fn learjet_extra_draw_resolves_redraw_before_waiting_effect_interrupt() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 6, false);
+    e.state.minions[a.index()].gained_levels = vec!["aus", "nec"];
+    put(&mut e, "Learjet", 0, Some(a));
+    e.add_minion(SeatId(0), find_card("Blackhorse Tanner"), 7, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, true);
+    let (bonding, conditioning) = (find_library("Bonding"), find_library("Conditioning"));
+    e.state.seats[1].ash = vec![
+        bonding,
+        bonding,
+        bonding,
+        bonding,
+        bonding,
+        bonding,
+        bonding,
+        conditioning,
+    ]
+    .into();
+    let mut h0 = vec!["Trochomancy"];
+    h0.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h0).into();
+    let (dodge, wake, lev) = (
+        find_library("Dodge"),
+        find_library("Wake with Evening's Freshness"),
+        find_library("Leverage"),
+    );
+    e.state.seats[0].library = vec![dodge, wake, lev].into();
+    pick(&mut e, bleed(a));
+    // Play Trochomancy [aus][nec] (queues RemoveFromAsh for 7 cards).
+    pick_when(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 1,
+            actor: Some(a),
+            target: Target::None,
+        },
+    );
+    // Replacement drew Leverage; decline Blackhorse Tanner's Redraw so Tanner
+    // stays available for Learjet's extra draw.
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    assert_eq!(req.options, vec![Choice::Pass, Choice::DrawLibrary]);
+    e.choose(index_of(&req, Choice::Pass));
+    // Learjet offers MayDrawExtra ahead of Trochomancy's RemoveFromAsh.
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    assert_eq!(req.options, vec![Choice::Pass, Choice::DrawLibrary]);
+    e.choose(index_of(&req, Choice::DrawLibrary));
+    // Accepting Learjet draws Wake; Tanner's Redraw must resolve before
+    // Trochomancy's RemoveFromAsh.
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    assert_eq!(req.options, vec![Choice::Pass, Choice::DrawLibrary]);
+    e.choose(index_of(&req, Choice::DrawLibrary));
+    assert!(e.state.seats[0].hand.contains(&dodge));
+    assert_eq!(e.state.seats[0].library, vec![wake]);
+    // Discard down from 8 to 7 before RemoveFromAsh opens.
+    let req = expect(&mut e, SeatId(0), WindowLabel::DiscardDown);
+    e.choose(index_of(&req, Choice::Discard(0)));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(
+        req.options,
+        vec![Choice::FindCard(bonding), Choice::FindCard(conditioning)]
+    );
+}
+
+// "After another Methuselah plays a master card" (Sascha Vykos ADV) fires
+// after Ashur Tablets finishes resolving AshurPicks (PIB 20130715).
+#[test]
+fn sascha_vykos_adv_draws_after_ashur_picks() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let sascha_adv = CRYPT
+        .iter()
+        .position(|c| c.name == "Sascha Vykos, The Angel of Caine" && c.adv)
+        .expect("Sascha Vykos ADV") as u16;
+    e.add_minion(SeatId(1), sascha_adv, 8, false);
+    put(&mut e, "Ashur Tablets", 0, None);
+    put(&mut e, "Ashur Tablets", 0, None);
+    let (bonding, conditioning) = (find_library("Bonding"), find_library("Conditioning"));
+    e.state.seats[0].ash = vec![bonding, conditioning].into();
+    let mut h0 = vec!["Ashur Tablets"];
+    h0.extend(["Deflection"; 6]);
+    e.state.seats[0].hand = cards(&h0).into();
+    library(&mut e, &["Leverage"]);
+    e.state.seats[1].hand = cards(&["Deflection"; 7]).into();
+    e.state.seats[1].library = cards(&["Dodge"]).into();
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    // Seat 0 replaces Ashur Tablets and resolves AshurPicks first.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(
+        req.options,
+        vec![
+            Choice::Pass,
+            Choice::FindCard(bonding),
+            Choice::FindCard(conditioning),
+        ]
+    );
+    e.choose(index_of(&req, Choice::Pass));
+    // Only after AshurPicks completes does Sascha Vykos (ADV) offer her draw.
+    let req = expect(&mut e, SeatId(1), WindowLabel::Draw);
+    assert_eq!(req.options, vec![Choice::Pass, Choice::DrawLibrary]);
+}
+
+// Blessing of the Beast chooses its Spiritus cards before replacing
+// (LSJ 20100206-2; PIB 20150428).
+#[test]
+fn blessing_of_the_beast_chooses_spiritus_cards_before_replacing() {
+    let mut e = Engine::bare(2);
+    e.state.turn = 4;
+    let a = e.add_minion(SeatId(0), of_clan("Ahrimane", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let nose = find_library("Nose of the Hound");
+    let howl = find_library("Speak with Spirits");
+    let top = find_library("Leverage");
+    let mut h = vec![
+        "Blessing of the Beast",
+        "Nose of the Hound",
+        "Speak with Spirits",
+    ];
+    h.extend(["Deflection"; 4]);
+    e.state.seats[0].hand = cards(&h).into();
+    e.state.seats[0].library = vec![top].into();
+    e.at_master_phase();
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: None,
+            target: Target::Minion(a),
+        },
+    );
+    let req = expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
+    e.choose(index_of(&req, Choice::SetX(1)));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert!(
+        !e.state.seats[0].hand.contains(&top),
+        "Blessing of the Beast must not replace before choosing Spiritus cards"
+    );
+    assert_eq!(e.state.seats[0].library, vec![top]);
+    assert_eq!(
+        req.options,
+        vec![Choice::FindCard(nose), Choice::FindCard(howl)]
+    );
+    e.choose(index_of(&req, Choice::FindCard(nose)));
+    request(&mut e);
+    assert!(e.state.seats[0].hand.contains(&top));
+    assert!(e.state.seats[0].library.is_empty());
+}

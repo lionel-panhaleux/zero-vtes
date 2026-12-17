@@ -7,7 +7,6 @@ import copy
 import importlib.util
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 
@@ -77,11 +76,17 @@ def test_promotes_and_refuses(tmp_path):
     source.mkdir()
     corpus.mkdir()
     readme = (REPO / "data/records/README.md").read_text()
-    shutil.copyfile(REPO / f"data/records/{GAME}.json", source / f"{GAME}.json")
+    # Use a corpus game that still reads whole on this engine, normalized to
+    # server record shape (client + seat names).
+    clean = json.loads((REPO / "data/records/zero-vtes-replay-2026-10-04T19-47-18-904Z.json").read_text())
+    clean["spec"]["client"] = "succubus-club"
+    clean["engine"] = "0123456789ab"
+    for i, s in enumerate(clean["spec"]["seats"]):
+        s["name"] = "human" if s["player"]["type"] == "human" else f"Bot {i}"
+    (source / "clean.json").write_text(json.dumps(clean))
     bad = changed(lambda r: r["entries"].append({"type": "feedback", "seat": 0, "at": 1, "decision": 3, "text": "hello"}))
     (source / "bad.json").write_text(json.dumps(bad))
-    rows = [l for l in readme.split("\n") if l.startswith(f"| `{GAME}.json`")]
-    (corpus / "README.md").write_text(readme.replace(rows[0] + "\n", ""))
+    (corpus / "README.md").write_text(readme)
     (tmp_path / "catalog.json").write_text(json.dumps([[n, d] for n, d in CATALOG]))
 
     def run(*games):
@@ -91,11 +96,11 @@ def test_promotes_and_refuses(tmp_path):
             capture_output=True, text=True, cwd=REPO,
         )
 
-    out = run(GAME, "bad")
+    out = run("clean", "bad")
     assert out.returncode == 1, out.stdout + out.stderr
-    assert f"{GAME}: promoted" in out.stdout and "bad: refused — text: a feedback entry's text" in out.stdout
-    assert (corpus / f"{GAME}.json").read_text() == (source / f"{GAME}.json").read_text()
+    assert "clean: promoted" in out.stdout and "bad: refused — text: a feedback entry's text" in out.stdout
+    assert (corpus / "clean.json").read_text() == (source / "clean.json").read_text()
     assert not (corpus / "bad.json").exists()
-    assert rows[0] in (corpus / "README.md").read_text(), "its row listed"
-    again = run(GAME)
+    assert promote.row("clean", clean, CATALOG) in (corpus / "README.md").read_text(), "its row listed"
+    again = run("clean")
     assert again.returncode == 1 and "in the corpus already" in again.stdout

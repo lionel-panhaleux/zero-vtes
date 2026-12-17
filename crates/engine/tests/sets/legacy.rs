@@ -843,7 +843,7 @@ fn ashur_tablets_third_copy_recovers_the_ash_heap() {
     assert_eq!(pool(&e, 0), 33);
     assert!(e.state.seats[0].hand.contains(&conditioning));
     assert_eq!(e.state.seats[0].ash, vec![bonding]);
-    // Shuffled into the library (the Tablets' replacement may draw it).
+    // Shuffled into the library (drawn up at once here: hand < hand size).
     let seat = &e.state.seats[0];
     assert!(seat.library.contains(&bonding) || seat.hand.contains(&bonding));
     assert!(!plays(&req).iter().any(|p| matches!(p, Choice::Play { .. })));

@@ -1278,7 +1278,21 @@ impl Engine {
                 self.state.cards[on.index()].stored.put(card, copy);
                 self.state.cards[on.index()].stored_owner = Some(seat);
                 if replace {
-                    self.replace(seat, 1, None);
+                    let keep = self
+                        .interrupts
+                        .iter()
+                        .take_while(|i| {
+                            i.seat() == seat
+                                && matches!(
+                                    i,
+                                    Interrupt::PreyReplacement { .. }
+                                        | Interrupt::Replacement { .. }
+                                        | Interrupt::ReplaceFromResearch { .. }
+                                        | Interrupt::DrawUp { .. }
+                                )
+                        })
+                        .count();
+                    self.with_tail_detached(keep, |e| e.replace(seat, 1, None));
                 }
                 if earmarked && left <= 1 {
                     self.state.seats[seat.index()].earmarked.clear();
@@ -1299,8 +1313,16 @@ impl Engine {
                     );
                 }
             }
-            (Interrupt::StoreOwnHand { .. }, Choice::Pass) => {
+            (
+                Interrupt::StoreOwnHand {
+                    seat, earmarked, ..
+                },
+                Choice::Pass,
+            ) => {
                 self.interrupts.remove(0);
+                if earmarked {
+                    self.state.seats[seat.index()].earmarked.clear();
+                }
             }
             (
                 Interrupt::StoreUpTo {
@@ -1640,9 +1662,11 @@ impl Engine {
                     DrawSource::Card { n, .. } => n,
                     _ => 1,
                 };
-                for _ in 0..n {
-                    self.draw_top(seat);
-                }
+                self.with_tail_detached(0, |e| {
+                    for _ in 0..n {
+                        e.draw_top(seat);
+                    }
+                });
             }
             (Interrupt::MayDrawExtra { .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
@@ -1687,36 +1711,38 @@ impl Engine {
                     ),
                     None => {
                         let count = (rest + draws) as usize;
-                        let taken = self.replacements_taken(seat, except, count);
-                        let research = {
-                            let st_seat = &mut self.state.seats[seat.index()];
-                            let k = st_seat
-                                .research_holds
-                                .0
-                                .iter()
-                                .filter(|&&r| r == at)
-                                .count();
-                            st_seat.research_holds.0.retain(|&r| r != at);
-                            if st_seat.research.is_empty() {
-                                0
-                            } else {
-                                k.min(count)
+                        self.with_tail_detached(0, |e| {
+                            let taken = e.replacements_taken(seat, except, count);
+                            let research = {
+                                let st_seat = &mut e.state.seats[seat.index()];
+                                let k = st_seat
+                                    .research_holds
+                                    .0
+                                    .iter()
+                                    .filter(|&&r| r == at)
+                                    .count();
+                                st_seat.research_holds.0.retain(|&r| r != at);
+                                if st_seat.research.is_empty() {
+                                    0
+                                } else {
+                                    k.min(count)
+                                }
+                            };
+                            for _ in 0..research {
+                                e.interrupts
+                                    .push(Interrupt::ReplaceFromResearch { seat, except });
                             }
-                        };
-                        for _ in 0..research {
-                            self.interrupts
-                                .push(Interrupt::ReplaceFromResearch { seat, except });
-                        }
-                        self.replace(seat, count - research, except);
-                        let due = self.state.seats[seat.index()]
-                            .take_held_draws(at, jet.min(rest + draws) as usize);
-                        self.offer_held_draws(seat, due, count - taken);
+                            e.replace(seat, count - research, except);
+                            let due = e.state.seats[seat.index()]
+                                .take_held_draws(at, jet.min(rest + draws) as usize);
+                            e.offer_held_draws(seat, due, count - taken);
+                        });
                     }
                 }
             }
             (Interrupt::ReplaceFromAsh { seat, .. }, Choice::DrawLibrary) => {
                 self.interrupts.remove(0);
-                self.replace(seat, 1, None);
+                self.with_tail_detached(0, |e| e.replace(seat, 1, None));
             }
             (Interrupt::ReplaceFromAsh { seat, except }, Choice::FindCard(c)) => {
                 self.interrupts.remove(0);
@@ -1746,7 +1772,7 @@ impl Engine {
                         s.hand.put(card, copy);
                         self.show_referendum_choice(seat);
                     }
-                    _ => self.replace(seat, 1, except),
+                    _ => self.with_tail_detached(0, |e| e.replace(seat, 1, except)),
                 }
             }
             (Interrupt::BurnLocationsForPool { seat, burned }, Choice::Pass) => {
@@ -2150,7 +2176,7 @@ impl Engine {
                 self.show_referendum_choice(s);
             }
             (Interrupt::DrawUp { .. }, Choice::DrawLibrary) => {
-                self.draw_top(s);
+                self.draw_top_ahead(s);
                 self.show_referendum_choice(s);
             }
             (Interrupt::DrawUp { .. }, Choice::DrawStored { card, stored }) => {
@@ -2159,7 +2185,7 @@ impl Engine {
             }
             (Interrupt::DrawRise { left, may_top, .. }, c) => {
                 match c {
-                    Choice::DrawLibrary => self.draw_top(s),
+                    Choice::DrawLibrary => self.draw_top_ahead(s),
                     Choice::DrawStored { card, stored } => self.take_stored(s, card, stored),
                     other => unreachable!("illegal draw choice {other:?}"),
                 }
@@ -2171,7 +2197,7 @@ impl Engine {
             }
             (Interrupt::Draws { left, drawn, .. }, c) => {
                 match c {
-                    Choice::DrawLibrary => self.draw_top(s),
+                    Choice::DrawLibrary => self.draw_top_ahead(s),
                     Choice::DrawStored { card, stored } => self.take_stored(s, card, stored),
                     other => unreachable!("illegal draw choice {other:?}"),
                 }
@@ -2903,7 +2929,7 @@ impl Engine {
             }
             (Interrupt::PreyReplacement { seat, except }, Choice::DrawLibrary) => {
                 self.interrupts.remove(0);
-                self.replace(seat, 1, except);
+                self.with_tail_detached(0, |e| e.replace(seat, 1, except));
             }
             // Foreign card keeps owner (RTR 19970425; LSJ 20060921); extra
             // draws still come from own library (LSJ 20011202).
@@ -2917,7 +2943,7 @@ impl Engine {
                 st.seats[seat.index()].hand.put(card, copy);
                 st.seats[seat.index()].face_up.0.push(copy);
                 st.foreign.push((crate::copies::Untracked(copy), prey));
-                self.draw_up_after_replacing(seat, 1, true);
+                self.with_tail_detached(0, |e| e.draw_up_after_replacing(seat, 1, true));
             }
             (Interrupt::MayGainPool { seat, n, minion }, Choice::ResolvePrinted { .. }) => {
                 self.interrupts.remove(0);

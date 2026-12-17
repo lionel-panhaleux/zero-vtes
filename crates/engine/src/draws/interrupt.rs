@@ -1392,7 +1392,7 @@ pub enum MinionPurpose {
 }
 
 impl Interrupt {
-    pub(super) fn seat(self) -> SeatId {
+    pub(crate) fn seat(self) -> SeatId {
         match self {
             Interrupt::GiveBlood { seat, .. }
             | Interrupt::MaySkipTurn { seat }

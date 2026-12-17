@@ -3669,6 +3669,7 @@ impl Engine {
             self.state.seats[ctx.seat.index()].resolving.0 += 1;
         }
         self.note_play(&ctx, true, true);
+        let irq_start = self.interrupts.len();
         if LIBRARY[ctx.card as usize].labels.contains(&Label::Gehenna) {
             self.gehenna_played(ctx.seat, None);
         }
@@ -3735,6 +3736,7 @@ impl Engine {
             self.state.seats[owner.index()].ash.put(ctx.card, *ctx.copy);
             self.offer_aim_store(&ctx);
         }
+        let deferred_irqs = self.interrupts.split_off(irq_start);
         if ctx.from.is_none() {
             self.state.seats[ctx.seat.index()].resolving.0 -= 1;
             let held_before = self.state.seats[ctx.seat.index()].held;
@@ -3743,6 +3745,7 @@ impl Engine {
             let extra = self.extra_draws(&ctx, false);
             self.offer_extra_draws(ctx.seat, extra, held_before, taken);
         }
+        self.interrupts.extend(deferred_irqs);
         self.others_master_draws(&ctx);
         let pc = crate::state::PrintedCtx {
             card: Some((ctx.card, ctx.mode)),
