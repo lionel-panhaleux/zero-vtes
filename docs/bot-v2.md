@@ -559,7 +559,12 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   prey's minion also triggers policing, and let `polices_table` override small
   positive bribes against kingmaking ousts; restrict mandatory `min_seats: 2`
   splash points on `BurnAllocated` to predator or 0-vote seats while keeping
-  full-burn predator/leader options.
+  full-burn predator/leader options; make `seat_favor` table-aware across
+  `me`, `prey(me)`, and `predator(me)` (`4*my - 3*prey - pred`, leaving close
+  self-vs-prey trade-offs open to the policy while supporting cross-table
+  prey-harm votes and opposing prey bloat ahead of small self-gains, keeping
+  `polices_table` and `kingmaking_oust` first), and cover `RefKind::BloodHunt`
+  plus the audited `RefEffect` pool/removal/title variants in `stake()`.
 - **Depletion-aware `B5` determinizer (`crates/policy/src/search.rs`)**:
   replace sampling with replacement from `ash + in_play` (which over-samples
   already-spent cards) with a discipline- and observed-card-conditioned
