@@ -148,6 +148,13 @@ pub enum Fact {
     BlockFails {
         minion: MinionId,
     },
+    /// Action was successfully blocked (`Note::ActionBlocked`), before
+    /// blocker lock and combat.
+    ActionBlocked {
+        action: ActionFact,
+        blocker: MinionId,
+        joint_blocker: Option<MinionId>,
+    },
     /// A strike declared (`None`: no strike), from a card or weapon, and
     /// what it was told to inflict as declared.
     Strike {
@@ -607,7 +614,8 @@ pub(crate) fn changes(
     // Attempt ended without blocking (short stealth or declined); attempts
     // cut short by action end are emitted and cleared in `Session::observe`.
     if let Some(m) = before.attempting {
-        if after.attempting != Some(m) && after.blocker != Some(m) {
+        if after.attempting != Some(m) && after.blocker != Some(m) && after.joint_blocker != Some(m)
+        {
             tell(out, Fact::BlockFails { minion: m }, true);
         }
     }

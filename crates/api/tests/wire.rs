@@ -240,6 +240,52 @@ fn events_are_tagged_by_kind() {
     );
     assert_eq!(serde_json::from_value::<Event>(j).unwrap(), e);
     let e = Event {
+        kind: EventKind::ActionBlocked {
+            seat: 1,
+            acting: 7,
+            action: ActionRef {
+                kind: ActionKind::Bleed,
+                card: None,
+                source: None,
+                target: Some(Target::Seat { seat: 2 }),
+            },
+            blocker: 12,
+            joint_blocker: None,
+        },
+        text: Some("Belinde's bleed is blocked by Jimmy".into()),
+    };
+    let j = serde_json::to_value(&e).unwrap();
+    assert_eq!(
+        j,
+        json!({"kind": "action_blocked", "seat": 1, "acting": 7,
+               "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}},
+               "blocker": 12, "text": "Belinde's bleed is blocked by Jimmy"})
+    );
+    assert_eq!(serde_json::from_value::<Event>(j).unwrap(), e);
+    let e = Event {
+        kind: EventKind::ActionBlocked {
+            seat: 1,
+            acting: 7,
+            action: ActionRef {
+                kind: ActionKind::Bleed,
+                card: None,
+                source: None,
+                target: Some(Target::Seat { seat: 2 }),
+            },
+            blocker: 12,
+            joint_blocker: Some(13),
+        },
+        text: None,
+    };
+    let j = serde_json::to_value(&e).unwrap();
+    assert_eq!(
+        j,
+        json!({"kind": "action_blocked", "seat": 1, "acting": 7,
+               "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}},
+               "blocker": 12, "joint_blocker": 13})
+    );
+    assert_eq!(serde_json::from_value::<Event>(j).unwrap(), e);
+    let e = Event {
         kind: EventKind::ActionEnds {
             seat: 1,
             acting: 7,

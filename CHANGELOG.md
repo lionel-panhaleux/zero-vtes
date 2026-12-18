@@ -7,6 +7,23 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.14.0
+
+Additive `EventKind` variant and chronological action-lifecycle event
+ordering (no field or id removed):
+
+- Emit `action_starts` before the acting minion's `locked` (and other
+  announcement-time mutations in `declare_action`), matching
+  `docs/protocol.md` §9 and the VTES rulebook.
+- Add `EventKind::ActionBlocked` (`"action_blocked"`: `seat`, `acting`,
+  `action`, `blocker`, optional `joint_blocker`) in
+  `crates/api/src/event.rs`, emitted when a block succeeds before the
+  blocker locks and `combat_begins` (with English `text` rendered in
+  `crates/text`).
+- Suppress spurious `block_fails` for the attempting vampire when its
+  partner is chosen as the blocking vampire in a `Coterie Tactics` joint
+  block.
+
 ## 3.13.0
 
 Additive `Purpose` variant (no field or id removed):

@@ -225,6 +225,23 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
         EventKind::Edge { seat: Some(s) } => format!("{} gains the Edge", n.seat(*s)),
         EventKind::Edge { seat: None } => "The Edge is burned".into(),
         EventKind::BlockFails { minion } => format!("{} fails to block", n.minion(*minion)),
+        EventKind::ActionBlocked {
+            acting,
+            action,
+            blocker,
+            joint_blocker,
+            ..
+        } => {
+            let label = format!("{}'s {}", n.minion(*acting), thing(action, n, true));
+            match joint_blocker {
+                Some(j) => format!(
+                    "{label} is blocked by {} and {}",
+                    n.minion(*blocker),
+                    n.minion(*j)
+                ),
+                None => format!("{label} is blocked by {}", n.minion(*blocker)),
+            }
+        }
         EventKind::ActingChanges { acting, .. } => {
             let acting = n.minion(acting.copy.unwrap_or(u32::MAX));
             format!("{acting} takes over the action")

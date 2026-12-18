@@ -1,6 +1,6 @@
-/* zvtes protocol 3.13.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.14.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.13.0'
+export const PROTOCOL_VERSION = '3.14.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1463,6 +1463,21 @@ type EventBlockFails = {
 }
 
 /**
+ * The action under way was successfully blocked, told before the
+ * blocker locks (for a Coterie Tactics joint block, both vampires lock
+ * before the blocking vampire is chosen) and before combat begins.
+ * `joint_blocker`: the second vampire of a joint block.
+ */
+type EventActionBlocked = {
+    acting: number
+    action: ActionRef
+    blocker: number
+    joint_blocker?: number | null
+    kind: 'action_blocked'
+    seat: number
+}
+
+/**
  * An action announced, decided or forced (taken by the engine itself:
  * a hunt, Elen Kamjian's bleed); its `action_ends` follows. `acting`:
  * the minion's card, numbered by its name, and `minion` its kind (it
@@ -1612,6 +1627,7 @@ export type Event = {
     | EventWithdrew
     | EventEdge
     | EventBlockFails
+    | EventActionBlocked
     | EventActionStarts
     | EventActingChanges
     | EventActionState

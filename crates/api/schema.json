@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.13.0",
+  "version": "3.14.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -3281,6 +3281,50 @@
           "required": [
             "kind",
             "minion"
+          ]
+        },
+        {
+          "description": "The action under way was successfully blocked, told before the\nblocker locks (for a Coterie Tactics joint block, both vampires lock\nbefore the blocking vampire is chosen) and before combat begins.\n`joint_blocker`: the second vampire of a joint block.",
+          "type": "object",
+          "properties": {
+            "acting": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "action": {
+              "$ref": "#/$defs/ActionRef"
+            },
+            "blocker": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "joint_blocker": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "action_blocked"
+            },
+            "seat": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "seat",
+            "acting",
+            "action",
+            "blocker"
           ]
         },
         {

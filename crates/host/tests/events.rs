@@ -717,8 +717,9 @@ impl Stream {
             _ => {}
         }
         // A bleed told with the Methuselah it bleeds (docs/protocol.md §9).
-        if let EventKind::ActionStarts { action, .. } | EventKind::ActionEnds { action, .. } =
-            &e.kind
+        if let EventKind::ActionStarts { action, .. }
+        | EventKind::ActionBlocked { action, .. }
+        | EventKind::ActionEnds { action, .. } = &e.kind
         {
             if action.kind == zvtes_api::ids::ActionKind::Bleed {
                 assert!(
@@ -940,6 +941,29 @@ impl Stream {
                         "seed {seed}: a block failed after its action"
                     );
                 }
+            }
+            EventKind::ActionBlocked {
+                seat,
+                acting,
+                blocker,
+                joint_blocker,
+                ..
+            } => {
+                copy(*acting);
+                copy(*blocker);
+                joint_blocker.iter().for_each(|&j| copy(j));
+                if let Some(open) = self.open {
+                    assert_eq!(
+                        open,
+                        Some((*seat, *acting)),
+                        "seed {seed}: action_blocked outside its open action: {e:?}"
+                    );
+                }
+                assert_ne!(
+                    self.in_combat,
+                    Some(true),
+                    "seed {seed}: action_blocked during combat: {e:?}"
+                );
             }
             _ => {}
         }
@@ -2121,4 +2145,1089 @@ fn an_extra_draw_names_its_source() {
         zvtes_host::describe::about(&e, &req, &zvtes_host::describe::EngineNames).expect("told");
     assert!(about.card.is_none(), "not Learjet: {about:?}");
     assert!(about.minion.is_some(), "Ira: {about:?}");
+}
+
+/// Drive a bare engine through `Session` + `Viewer::tell` + `zvtes_text`,
+/// assigning distinct copy ids to existing minions and cards in play.
+fn drive_events(
+    mut e: zvtes::game::Engine,
+    mut pick: impl FnMut(&zvtes::game::Engine, &zvtes::decision::DecisionRequest) -> Option<usize>,
+) -> (
+    Vec<(EventKind, Option<String>)>,
+    zvtes_host::view::Viewer,
+    zvtes::game::Engine,
+) {
+    use zvtes::copies::{CopyId, Untracked};
+    use zvtes_host::numbering::Decks;
+    use zvtes_host::session::{Next, Session, Taken};
+    use zvtes_host::view::Viewer;
+
+    let mut next_copy = 1u16;
+    for m in &mut e.state.minions {
+        if *m.copy == CopyId::NONE {
+            m.copy = Untracked(CopyId(next_copy));
+            next_copy += 1;
+        }
+    }
+    for c in &mut e.state.cards {
+        if *c.copy == CopyId::NONE {
+            c.copy = Untracked(CopyId(next_copy));
+            next_copy += 1;
+        }
+    }
+    let seats = e.state.seats.len();
+    let names: Vec<String> = (0..seats).map(|i| format!("Seat {i}")).collect();
+    let decks = Decks::dealt(&e);
+    let mut viewer = Viewer::new(None);
+    let initial = viewer.view(&e, &decks, &names);
+    let mut text_names = Names::new(zvtes_host::cards::cards());
+    text_names.see(&initial);
+    let mut session = Session::from_engine(
+        1,
+        None,
+        Vec::new(),
+        (0..seats).map(|_| None).collect(),
+        e,
+        decks.clone(),
+    );
+    let mut out = Vec::new();
+    let drain = |session: &mut Session,
+                 viewer: &mut Viewer,
+                 text_names: &mut Names<'static>,
+                 out: &mut Vec<(EventKind, Option<String>)>| {
+        let told = session.take_told();
+        if told.is_empty() {
+            return;
+        }
+        let (_, named) = viewer.tell(session.engine(), &decks, &names, told);
+        for (t, kind) in named {
+            let Some(kind) = kind else { continue };
+            text_names.hear(&kind);
+            let text = t
+                .told
+                .then(|| zvtes_text::event(&kind, text_names))
+                .flatten();
+            out.push((kind, text));
+        }
+    };
+    for _ in 0..80 {
+        match session.advance() {
+            Next::Over => {
+                drain(&mut session, &mut viewer, &mut text_names, &mut out);
+                break;
+            }
+            Next::Ask { .. } => {
+                drain(&mut session, &mut viewer, &mut text_names, &mut out);
+                let req = session.request().expect("pending request").clone();
+                let Some(idx) = pick(session.engine(), &req) else {
+                    break;
+                };
+                session.take(idx, Taken::Passed);
+            }
+            Next::Take { index, taken } => {
+                drain(&mut session, &mut viewer, &mut text_names, &mut out);
+                session.take(index, taken);
+            }
+        }
+    }
+    drain(&mut session, &mut viewer, &mut text_names, &mut out);
+    (out, viewer, session.engine().clone())
+}
+
+/// Action announcement emits `action_starts` before the acting minion's
+/// `locked` (both basic actions and action cards; docs/protocol.md §9).
+#[test]
+fn action_starts_precedes_actor_locked() {
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+
+    // 1. Basic bleed action.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), find_card("Belinde"), 4, false);
+    e.add_minion(SeatId(0), find_card("Hagar Stone"), 4, false);
+    e.add_minion(SeatId(1), find_card("Topaz"), 4, false);
+    let mut bled = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if bled {
+            return None;
+        }
+        if let Some(i) = req.options.iter().position(|o| {
+            *o == Choice::TakeAction {
+                minion: a,
+                action: ActionKind::Bleed,
+                target: None,
+            }
+        }) {
+            bled = true;
+            return Some(i);
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    let a_copy = viewer.minion(&engine, a).expect("acting copy");
+    let starts = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::ActionStarts { acting, .. } if acting.copy == Some(a_copy)))
+        .expect("action_starts");
+    let locked = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::Locked { copy, locked: true } if *copy == a_copy))
+        .expect("actor locked");
+    assert!(
+        starts < locked,
+        "basic bleed: action_starts ({starts}) must precede actor locked ({locked}): {events:?}"
+    );
+
+    // 2. Action card (Govern the Unaligned).
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), find_card("Belinde"), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["dom"];
+    e.add_minion(SeatId(0), find_card("Hagar Stone"), 4, false);
+    e.add_minion(SeatId(1), find_card("Topaz"), 4, false);
+    e.state.seats[0]
+        .hand
+        .push(find_library("Govern the Unaligned"));
+    let mut played = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if played {
+            return None;
+        }
+        if let Some(i) = req
+            .options
+            .iter()
+            .position(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == a))
+        {
+            played = true;
+            return Some(i);
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(played, "Govern the Unaligned played");
+    let a_copy = viewer.minion(&engine, a).expect("acting copy");
+    let starts = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::ActionStarts { acting, .. } if acting.copy == Some(a_copy)))
+        .expect("action_starts");
+    let locked = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::Locked { copy, locked: true } if *copy == a_copy))
+        .expect("actor locked");
+    assert!(
+        starts < locked,
+        "action card: action_starts ({starts}) must precede actor locked ({locked}): {events:?}"
+    );
+}
+
+/// Normal block emits `action_starts` < actor `locked` < `action_blocked`
+/// (with English `text`) < blocker `locked` < `combat_begins` < `combat_ends`
+/// < `action_ends { outcome: Blocked }` (docs/protocol.md §9).
+#[test]
+fn action_blocked_precedes_blocker_lock_and_combat() {
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::find_card;
+
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), find_card("Belinde"), 4, false);
+    e.add_minion(SeatId(0), find_card("Hagar Stone"), 4, false);
+    let b = e.add_minion(SeatId(1), find_card("Topaz"), 4, false);
+    let mut bled = false;
+    let mut blocked = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !bled {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            }) {
+                bled = true;
+                return Some(i);
+            }
+        }
+        if !blocked {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::DeclareBlock { minion: b })
+            {
+                blocked = true;
+                return Some(i);
+            }
+        }
+        if bled && blocked && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    let a_copy = viewer.minion(&engine, a).expect("acting copy");
+    let b_copy = viewer.minion(&engine, b).expect("blocker copy");
+    let idx_starts = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::ActionStarts { acting, .. } if acting.copy == Some(a_copy)))
+        .expect("action_starts");
+    let idx_actor_lock = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::Locked { copy, locked: true } if *copy == a_copy))
+        .expect("actor locked");
+    let idx_blocked = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionBlocked {
+                    seat: 0,
+                    acting,
+                    action,
+                    blocker,
+                    joint_blocker: None,
+                } if *acting == a_copy
+                    && action.kind == zvtes_api::ids::ActionKind::Bleed
+                    && *blocker == b_copy
+            )
+        })
+        .expect("action_blocked");
+    let idx_blocker_lock = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::Locked { copy, locked: true } if *copy == b_copy))
+        .expect("blocker locked");
+    let idx_combat_begins = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::CombatBegins { .. }))
+        .expect("combat_begins");
+    let idx_combat_ends = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::CombatEnds))
+        .expect("combat_ends");
+    let idx_ends = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionEnds {
+                    outcome: zvtes_api::event::ActionOutcome::Blocked,
+                    blocker,
+                    ..
+                } if *blocker == Some(b_copy)
+            )
+        })
+        .expect("action_ends");
+    assert!(
+        idx_starts < idx_actor_lock
+            && idx_actor_lock < idx_blocked
+            && idx_blocked < idx_blocker_lock
+            && idx_blocker_lock < idx_combat_begins
+            && idx_combat_begins < idx_combat_ends
+            && idx_combat_ends < idx_ends,
+        "unexpected order: starts={idx_starts}, actor_lock={idx_actor_lock}, blocked={idx_blocked}, blocker_lock={idx_blocker_lock}, combat_begins={idx_combat_begins}, combat_ends={idx_combat_ends}, ends={idx_ends}: {events:?}"
+    );
+    assert_eq!(
+        events[idx_blocked].1.as_deref(),
+        Some("Belinde's bleed is blocked by Topaz")
+    );
+}
+
+/// Coterie Tactics joint block: choosing the second vampire emits
+/// `action_blocked { blocker: y, joint_blocker: Some(x) }` before
+/// `combat_begins`, names both in English `text`, emits no spurious
+/// `block_fails` for `x`, and does not unlock/relock `y`.
+#[test]
+fn joint_block_emits_action_blocked_without_spurious_block_fails() {
+    use zvtes::cards::Target;
+    use zvtes::crypt::{Sect, Title, CRYPT};
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::find_library;
+
+    let camarilla = |nth: usize| {
+        CRYPT
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                c.sect == Some(Sect::Camarilla)
+                    && (4..=8).contains(&c.capacity)
+                    && c.title == Title::None
+                    && !c.imbued
+                    && zvtes::cards::vampire(*i as u16).is_none()
+            })
+            .nth(nth)
+            .map(|(i, _)| i as u16)
+            .expect("textless Camarilla vampire")
+    };
+    let mut e = Engine::bare(2);
+    let a_card = camarilla(0);
+    let x_card = camarilla(2);
+    let y_card = camarilla(3);
+    let a = e.add_minion(SeatId(0), a_card, 4, false);
+    e.add_minion(SeatId(0), camarilla(1), 4, false);
+    let x = e.add_minion(SeatId(1), x_card, 4, false);
+    let y = e.add_minion(SeatId(1), y_card, 4, false);
+    e.state.minions[a.index()].next_action_stealth = 1;
+    e.state.seats[1].hand.push(find_library("Coterie Tactics"));
+    e.state.minions[x.index()].gained_levels = vec!["aus"];
+    e.state.seats[1].hand.push(find_library("Eagle's Sight"));
+    let mut bled = false;
+    let mut coterie = false;
+    let mut sight = false;
+    let mut picked_y = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !bled {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            }) {
+                bled = true;
+                return Some(i);
+            }
+        }
+        if !coterie {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::Minion(t),
+                        ..
+                    } if *m == x && *t == y
+                )
+            }) {
+                coterie = true;
+                return Some(i);
+            }
+        }
+        if coterie && !sight {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::None,
+                        ..
+                    } if *m == x
+                )
+            }) {
+                sight = true;
+                return Some(i);
+            }
+        }
+        if !picked_y {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ChooseMinion(y))
+            {
+                picked_y = true;
+                return Some(i);
+            }
+        }
+        if picked_y && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(picked_y, "Y chosen as joint blocker");
+    let a_copy = viewer.minion(&engine, a).expect("acting copy");
+    let x_copy = viewer.minion(&engine, x).expect("joint blocker copy");
+    let y_copy = viewer.minion(&engine, y).expect("chosen blocker copy");
+    let idx_blocked = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionBlocked {
+                    seat: 0,
+                    acting,
+                    blocker,
+                    joint_blocker,
+                    ..
+                } if *acting == a_copy && *blocker == y_copy && *joint_blocker == Some(x_copy)
+            )
+        })
+        .expect("joint action_blocked");
+    let idx_combat = events
+        .iter()
+        .position(|(k, _)| matches!(k, EventKind::CombatBegins { .. }))
+        .expect("combat_begins");
+    assert!(
+        idx_blocked < idx_combat,
+        "action_blocked before combat: {events:?}"
+    );
+    let expected_text = format!(
+        "{}'s bleed is blocked by {} and {}",
+        CRYPT[a_card as usize].name, CRYPT[y_card as usize].name, CRYPT[x_card as usize].name
+    );
+    assert_eq!(
+        events[idx_blocked].1.as_deref(),
+        Some(expected_text.as_str())
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::BlockFails { minion } if *minion == x_copy)),
+        "no spurious block_fails for joint partner: {events:?}"
+    );
+    assert!(
+        !events.iter().any(
+            |(k, _)| matches!(k, EventKind::Locked { copy, locked: false } if *copy == y_copy)
+        ),
+        "no unlock/relock bounce on chosen joint blocker: {events:?}"
+    );
+}
+
+/// Unleash Hell's Fury blocking emits `action_blocked` before Fury burns,
+/// deals 1 aggravated damage, and ends the action as blocked.
+#[test]
+fn fury_block_emits_action_blocked_before_burn() {
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), find_card("Belinde"), 4, false);
+    e.add_minion(SeatId(0), find_card("Hagar Stone"), 4, false);
+    e.add_minion(SeatId(1), find_card("Topaz"), 4, false);
+    let fury_lib = find_library("Unleash Hell's Fury");
+    e.state
+        .cards
+        .push(zvtes::state::CardInPlay::new(fury_lib, SeatId(1), None, 0));
+    let fury_card = zvtes::state::CardId(e.state.cards.len() as u32 - 1);
+    e.state.minions.push(zvtes::state::Minion {
+        in_play: false,
+        ..zvtes::state::Minion::new(
+            SeatId(1),
+            zvtes::state::MinionKind::Fury {
+                card: fury_lib,
+                id: fury_card,
+            },
+            0,
+        )
+    });
+    let fury = zvtes::ids::MinionId(e.state.minions.len() as u32 - 1);
+    let mut bled = false;
+    let mut blocked = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !bled {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            }) {
+                bled = true;
+                return Some(i);
+            }
+        }
+        if !blocked {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::DeclareBlock { minion: fury })
+            {
+                blocked = true;
+                return Some(i);
+            }
+        }
+        if bled && blocked && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(blocked, "Fury declared block");
+    let a_copy = viewer.minion(&engine, a).expect("acting copy");
+    let f_copy = viewer.minion(&engine, fury).expect("fury copy");
+    let idx_blocked = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionBlocked {
+                    seat: 0,
+                    acting,
+                    blocker,
+                    joint_blocker: None,
+                    ..
+                } if *acting == a_copy && *blocker == f_copy
+            )
+        })
+        .expect("Fury action_blocked");
+    let idx_leaves = events
+        .iter()
+        .position(
+            |(k, _)| matches!(k, EventKind::LeavesPlay { card, .. } if card.copy == Some(f_copy)),
+        )
+        .expect("Fury leaves_play");
+    let idx_ends = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionEnds {
+                    outcome: zvtes_api::event::ActionOutcome::Blocked,
+                    ..
+                }
+            )
+        })
+        .expect("action_ends");
+    assert!(
+        idx_blocked < idx_leaves && idx_leaves < idx_ends,
+        "Fury order: blocked={idx_blocked}, leaves={idx_leaves}, ends={idx_ends}: {events:?}"
+    );
+}
+
+/// Younger blocker failing `Those Who Endure Judge`'s blood toll emits
+/// `block_fails` and no `action_blocked`.
+#[test]
+fn failed_younger_blocker_toll_emits_no_action_blocked() {
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+
+    let mut e = Engine::bare(2);
+    // Laibon vampire of capacity >= 5 vs younger 0-blood blocker.
+    let laibon = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            let c = &zvtes::crypt::CRYPT[i as usize];
+            c.sect == Some(zvtes::crypt::Sect::Laibon) && c.capacity >= 6
+        })
+        .expect("Laibon cap >= 6");
+    let a = e.add_minion(SeatId(0), laibon, 6, false);
+    e.add_minion(SeatId(0), find_card("Hagar Stone"), 4, false);
+    let younger = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            let c = &zvtes::crypt::CRYPT[i as usize];
+            !c.imbued && c.capacity <= 4 && zvtes::cards::vampire(i).is_none()
+        })
+        .expect("younger vampire cap <= 4");
+    let b = e.add_minion(SeatId(1), younger, 0, false);
+    e.state.seats[0]
+        .hand
+        .push(find_library("Those Who Endure Judge"));
+    let mut bled = false;
+    let mut played_judge = false;
+    let mut attempted = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !bled {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            }) {
+                bled = true;
+                return Some(i);
+            }
+        }
+        if bled && !played_judge {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == a))
+            {
+                played_judge = true;
+                return Some(i);
+            }
+        }
+        if played_judge && !attempted {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::DeclareBlock { minion: b })
+            {
+                attempted = true;
+                return Some(i);
+            }
+        }
+        if attempted && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(
+        played_judge && attempted,
+        "judge played and block attempted"
+    );
+    let b_copy = viewer.minion(&engine, b).expect("blocker copy");
+    assert!(
+        events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::BlockFails { minion } if *minion == b_copy)),
+        "failed toll emits block_fails: {events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::ActionBlocked { .. })),
+        "failed toll must not emit action_blocked: {events:?}"
+    );
+}
+
+/// Coterie Tactics joint block ending immediately via `Mirror Walk` `[THA]`
+/// (`end_on_block`) emits `action_blocked` before `action_ends` and emits no
+/// spurious `block_fails` before or after `action_ends`.
+#[test]
+fn joint_block_end_on_block_emits_no_spurious_block_fails() {
+    use zvtes::cards::Target;
+    use zvtes::crypt::{Sect, Title, CRYPT};
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::find_library;
+
+    let camarilla = |nth: usize| {
+        CRYPT
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                c.sect == Some(Sect::Camarilla)
+                    && (4..=8).contains(&c.capacity)
+                    && c.title == Title::None
+                    && !c.imbued
+                    && zvtes::cards::vampire(*i as u16).is_none()
+            })
+            .nth(nth)
+            .map(|(i, _)| i as u16)
+            .expect("textless Camarilla vampire")
+    };
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), camarilla(0), 4, false);
+    e.add_minion(SeatId(0), camarilla(1), 4, false);
+    let x = e.add_minion(SeatId(1), camarilla(2), 4, false);
+    let y = e.add_minion(SeatId(1), camarilla(3), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["tha", "tha"];
+    e.state.seats[0].hand.push(find_library("Mirror Walk"));
+    e.state.seats[1].hand.push(find_library("Coterie Tactics"));
+    e.state.minions[x.index()].gained_levels = vec!["aus"];
+    e.state.seats[1].hand.push(find_library("Eagle's Sight"));
+    let mut bled = false;
+    let mut coterie = false;
+    let mut mirror_walk = false;
+    let mut sight = false;
+    let mut picked_y = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !bled {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            }) {
+                bled = true;
+                return Some(i);
+            }
+        }
+        if !coterie {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::Minion(t),
+                        ..
+                    } if *m == x && *t == y
+                )
+            }) {
+                coterie = true;
+                return Some(i);
+            }
+        }
+        if coterie && !mirror_walk {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        mode: 1,
+                        actor: Some(m),
+                        ..
+                    } if *m == a
+                )
+            }) {
+                mirror_walk = true;
+                return Some(i);
+            }
+        }
+        if mirror_walk && !sight {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::None,
+                        ..
+                    } if *m == x
+                )
+            }) {
+                sight = true;
+                return Some(i);
+            }
+        }
+        if !picked_y {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ChooseMinion(y))
+            {
+                picked_y = true;
+                return Some(i);
+            }
+        }
+        if picked_y && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(mirror_walk && picked_y, "Mirror Walk [THA] + joint block");
+    let a_copy = viewer.minion(&engine, a).expect("acting copy");
+    let x_copy = viewer.minion(&engine, x).expect("joint partner copy");
+    let y_copy = viewer.minion(&engine, y).expect("chosen blocker copy");
+    let idx_blocked = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionBlocked {
+                    seat: 0,
+                    acting,
+                    blocker,
+                    joint_blocker,
+                    ..
+                } if *acting == a_copy && *blocker == y_copy && *joint_blocker == Some(x_copy)
+            )
+        })
+        .expect("joint action_blocked");
+    let idx_ends = events
+        .iter()
+        .position(|(k, _)| {
+            matches!(
+                k,
+                EventKind::ActionEnds {
+                    outcome: zvtes_api::event::ActionOutcome::Blocked,
+                    blocker,
+                    ..
+                } if *blocker == Some(y_copy)
+            )
+        })
+        .expect("action_ends");
+    assert!(idx_blocked < idx_ends, "action_blocked before action_ends");
+    assert!(
+        !events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::CombatBegins { .. })),
+        "Mirror Walk [THA] skips combat: {events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::BlockFails { .. })),
+        "no spurious block_fails on joint end_on_block: {events:?}"
+    );
+}
+
+/// Coterie Tactics joint block whose chosen younger vampire fails `Those Who
+/// Endure Judge`'s blood toll emits `block_fails` for the attempting vampire
+/// and no `action_blocked`.
+#[test]
+fn joint_block_failed_toll_emits_block_fails_and_no_action_blocked() {
+    use zvtes::cards::Target;
+    use zvtes::crypt::{Sect, Title, CRYPT};
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::find_library;
+
+    let laibon = (0..CRYPT.len() as u16)
+        .find(|&i| {
+            let c = &CRYPT[i as usize];
+            c.sect == Some(Sect::Laibon) && c.capacity >= 6
+        })
+        .expect("Laibon cap >= 6");
+    let younger_camarilla = |nth: usize| {
+        CRYPT
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                c.sect == Some(Sect::Camarilla)
+                    && c.capacity <= 4
+                    && c.title == Title::None
+                    && !c.imbued
+                    && zvtes::cards::vampire(*i as u16).is_none()
+            })
+            .nth(nth)
+            .map(|(i, _)| i as u16)
+            .expect("younger textless Camarilla vampire")
+    };
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), laibon, 6, false);
+    e.add_minion(SeatId(0), younger_camarilla(0), 3, false);
+    let x = e.add_minion(SeatId(1), younger_camarilla(1), 3, false);
+    let y = e.add_minion(SeatId(1), younger_camarilla(2), 0, false);
+    e.state.seats[0]
+        .hand
+        .push(find_library("Those Who Endure Judge"));
+    e.state.seats[1].hand.push(find_library("Coterie Tactics"));
+    let mut bled = false;
+    let mut judge = false;
+    let mut coterie = false;
+    let mut picked_y = false;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !bled {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            }) {
+                bled = true;
+                return Some(i);
+            }
+        }
+        if bled && !judge {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == a))
+            {
+                judge = true;
+                return Some(i);
+            }
+        }
+        if judge && !coterie {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::Minion(t),
+                        ..
+                    } if *m == x && *t == y
+                )
+            }) {
+                coterie = true;
+                return Some(i);
+            }
+        }
+        if coterie && !picked_y {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ChooseMinion(y))
+            {
+                picked_y = true;
+                return Some(i);
+            }
+        }
+        if picked_y && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(judge && coterie && picked_y, "judge + joint attempt + pick");
+    let x_copy = viewer.minion(&engine, x).expect("attempter copy");
+    assert!(
+        events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::BlockFails { minion } if *minion == x_copy)),
+        "failed joint toll emits block_fails for attempter: {events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|(k, _)| matches!(k, EventKind::ActionBlocked { .. })),
+        "failed joint toll must not emit action_blocked: {events:?}"
+    );
+}
+
+/// A solo block after a continued `Coterie Tactics` joint block (`Form of
+/// Mist` `[PRO]`) emits `action_blocked` with `joint_blocker: None`.
+#[test]
+fn solo_block_after_continued_joint_block_has_no_stale_joint_blocker() {
+    use zvtes::cards::Target;
+    use zvtes::crypt::{Sect, Title, CRYPT};
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::game::Engine;
+    use zvtes::ids::SeatId;
+    use zvtes::state::find_library;
+
+    let camarilla = |nth: usize| {
+        CRYPT
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                c.sect == Some(Sect::Camarilla)
+                    && (4..=8).contains(&c.capacity)
+                    && c.title == Title::None
+                    && !c.imbued
+                    && zvtes::cards::vampire(*i as u16).is_none()
+            })
+            .nth(nth)
+            .map(|(i, _)| i as u16)
+            .expect("textless Camarilla vampire")
+    };
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), camarilla(0), 6, false);
+    e.add_minion(SeatId(0), camarilla(1), 4, false);
+    let x = e.add_minion(SeatId(1), camarilla(2), 4, false);
+    let y = e.add_minion(SeatId(1), camarilla(3), 4, false);
+    let z = e.add_minion(SeatId(2), camarilla(4), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["pro", "pro"];
+    e.state.seats[0].hand.push(find_library("Form of Mist"));
+    e.state.seats[1].hand.push(find_library("Coterie Tactics"));
+    // Undirected hunt (1 stealth) so prey (seat 1) and predator (seat 2)
+    // can block.
+    e.state.minions[x.index()].gained_levels = vec!["aus"];
+    e.state.seats[1].hand.push(find_library("Eagle's Sight"));
+    e.state.minions[z.index()].gained_levels = vec!["aus"];
+    e.state.seats[2].hand.push(find_library("Eagle's Sight"));
+    e.state.seats[2].hand.push(find_library("Enhanced Senses"));
+    let mut hunted = false;
+    let mut coterie = false;
+    let mut sight1 = false;
+    let mut picked_y = false;
+    let mut form_of_mist = false;
+    let mut continued = false;
+    let mut z_blocked = false;
+    let mut z_intercepts = 0usize;
+    let (events, viewer, engine) = drive_events(e, |_, req| {
+        if !hunted {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Hunt,
+                    target: None,
+                }
+            }) {
+                hunted = true;
+                return Some(i);
+            }
+        }
+        if !coterie {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::Minion(t),
+                        ..
+                    } if *m == x && *t == y
+                )
+            }) {
+                coterie = true;
+                return Some(i);
+            }
+        }
+        if coterie && !sight1 {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::None,
+                        ..
+                    } if *m == x
+                )
+            }) {
+                sight1 = true;
+                return Some(i);
+            }
+        }
+        if !picked_y {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ChooseMinion(y))
+            {
+                picked_y = true;
+                return Some(i);
+            }
+        }
+        if picked_y && !form_of_mist {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        mode: 1,
+                        actor: Some(m),
+                        ..
+                    } if *m == a
+                )
+            }) {
+                form_of_mist = true;
+                return Some(i);
+            }
+        }
+        if form_of_mist && !continued {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ContinueAction)
+            {
+                continued = true;
+                return Some(i);
+            }
+        }
+        if continued && !z_blocked {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::DeclareBlock { minion: z })
+            {
+                z_blocked = true;
+                return Some(i);
+            }
+        }
+        if z_blocked && z_intercepts < 2 {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        actor: Some(m),
+                        target: Target::None,
+                        ..
+                    } if *m == z
+                )
+            }) {
+                z_intercepts += 1;
+                return Some(i);
+            }
+        }
+        if z_intercepts == 2 && req.window == zvtes::decision::WindowLabel::MinionPhase {
+            return None;
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+    assert!(
+        continued && z_blocked && z_intercepts == 2,
+        "continued + solo block"
+    );
+    let x_copy = viewer.minion(&engine, x).expect("joint partner copy");
+    let y_copy = viewer.minion(&engine, y).expect("first blocker copy");
+    let z_copy = viewer.minion(&engine, z).expect("solo blocker copy");
+    let blocked: Vec<(u32, Option<u32>)> = events
+        .iter()
+        .filter_map(|(k, _)| match *k {
+            EventKind::ActionBlocked {
+                blocker,
+                joint_blocker,
+                ..
+            } => Some((blocker, joint_blocker)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        blocked,
+        vec![(y_copy, Some(x_copy)), (z_copy, None)],
+        "second solo block must not carry stale joint_blocker: {events:?}"
+    );
 }

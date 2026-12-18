@@ -1958,6 +1958,7 @@ export const ptBR: Messages = {
   'pace.tag.played': 'JOGADA',
   'pace.tag.canceled': 'CANCELADA',
   'pace.tag.blockFails': 'BLOQUEIO FALHA',
+  'pace.tag.actionBlocked': 'BLOQUEADA',
   'pace.tag.combatRound': 'COMBATE R{round}',
   'pace.tag.torpor': 'TORPOR',
   'pace.tag.burned': 'QUEIMADA',
@@ -1969,6 +1970,7 @@ export const ptBR: Messages = {
   'pace.caption.playsType': '{seat} joga {card} ({type})',
   'pace.caption.canceled': '{card} cancelada',
   'pace.caption.blockFails': 'Bloqueio de {name} falha',
+  'pace.caption.actionBlocked': '{blocker} bloqueia {acting}',
   'pace.caption.torpor': '{name} vai para o torpor',
   'pace.caption.burned': '{name} queimado',
 
@@ -2058,6 +2060,7 @@ export const ptBR: Messages = {
   'log.strikeVs': ' vs ',
   'log.strikeRound': 'R{round} ({range}): {summary}',
   'log.blockFails': ' bloqueio falha',
+  'log.actionBlocked': ' bloqueia',
   'log.entersTorpor': ' vai para o torpor',
   'log.leavesTorpor': ' sai do torpor',
   'log.entersIncapacitated': ' incapacitado',

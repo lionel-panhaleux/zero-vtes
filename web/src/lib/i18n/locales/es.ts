@@ -2056,6 +2056,7 @@ export const es: Messages = {
   'pace.tag.played': 'JUGADA',
   'pace.tag.canceled': 'CANCELADA',
   'pace.tag.blockFails': 'BLOQUEO FALLIDO',
+  'pace.tag.actionBlocked': 'BLOQUEADA',
   'pace.tag.combatRound': 'COMBATE A{round}',
   'pace.tag.torpor': 'LETARGO',
   'pace.tag.burned': 'QUEMADO',
@@ -2067,6 +2068,7 @@ export const es: Messages = {
   'pace.caption.playsType': '{seat} juega {card} ({type})',
   'pace.caption.canceled': '{card} cancelada',
   'pace.caption.blockFails': 'falla el bloqueo de {name}',
+  'pace.caption.actionBlocked': '{blocker} bloquea a {acting}',
   'pace.caption.torpor': '{name} entra en letargo',
   'pace.caption.burned': '{name} quemado',
 
@@ -2156,6 +2158,7 @@ export const es: Messages = {
   'log.strikeVs': ' vs. ',
   'log.strikeRound': 'A{round} ({range}): {summary}',
   'log.blockFails': ' bloqueo fallido',
+  'log.actionBlocked': ' bloquea',
   'log.entersTorpor': ' entra en letargo',
   'log.leavesTorpor': ' sale del letargo',
   'log.entersIncapacitated': ' incapacitado',

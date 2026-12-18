@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.13.0**. The types: the models of the [API
+Version **3.14.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -739,11 +739,13 @@ decision did, up to the next decision), or the engine's run before a
 decision or the game's end is sent (no decision event: the turn, draws,
 an action resolving through windows no one could act in). Every change
 is told, a decision's own included, in the order it happened: an
-action's events between its `action_starts` and its `action_ends` (an
-ousting bleed's `pool` and `ousted` before its end), a minion's
-`enters_play` before the actions it takes, a turn's `turn` before the
-events of that turn. `text` is set on the events the English log tells
-(it leaves out what a decision's own text says).
+action's events between its `action_starts` and its `action_ends` (the
+acting minion's `locked` after `action_starts`, `action_blocked` before
+the blocker's `locked` — after both lock on a Coterie Tactics joint block
+— and before `combat_begins`, an ousting bleed's `pool` and `ousted`
+before its end), a minion's `enters_play` before the actions it takes, a
+turn's `turn` before the events of that turn. `text` is set on the events
+the English log tells (it leaves out what a decision's own text says).
 
 Events are redacted per recipient (each interactive seat receives its own
 view; spectators receive `GameState::public_view()` where all private
@@ -820,6 +822,7 @@ Additionally:
 | `withdrew` | `seat`: out of the game by the withdrawal (in place of `ousted`: the seat's `ousted` and `withdrew` true; no `victory_points` for the predator) |
 | `edge` | `seat`? (who holds the Edge now; absent: burned) |
 | `block_fails` | `minion` (its block attempt ended without a block; the action goes on, or ends) |
+| `action_blocked` | `seat`, `acting`, `action`, `blocker`, `joint_blocker`?: the action was successfully blocked, told before the blocker locks (on a Coterie Tactics joint block both vampires lock before the blocker is chosen) and before `combat_begins` (`joint_blocker`: the second vampire of a joint block) |
 | `action_starts` | `seat`, `acting` (the minion's card, numbered by its name, as `enters_play` tells one: it may have come into play in the same run), `minion` (its kind), `action`: an action announced, by a decision or by the engine itself (a forced action: a hunt, Elen Kamjian's bleed); its `action_ends` follows, however short the action, before the next is announced |
 | `acting_changes` | `seat`, `acting`, `minion` (as `action_starts` tells them): another minion of the action's Methuselah now acting in it (Mask of a Thousand Faces); the action goes on as theirs, its `action_ends` naming them |
 | `action_state` | `action` (§6's): the action under way as it stands, told when it changed since the last view, or again after a `action_ends` (its step, stealth and intercept, the bleed, the seats that declined) |
@@ -929,9 +932,12 @@ that moved them; none against the view an `undone` drops): their values
 are computed (a stealth, an intercept, the votes), not moved by one
 change. A client animating from events resyncs on the next view. The
 host's tests also hold their order: an action told announced before a
-view shows it, and ended before the next is announced; a combat begun,
-its strikes, then ended; every card `resolved` or `canceled` told played
-(`card_moves` into limbo, the copy the play took).
+view shows it and before its acting minion's `locked`, `action_blocked`
+before the blocker's `locked` (after the pair locks on a Coterie Tactics
+joint block) and before `combat_begins`, and ended before the next is
+announced; a combat begun, its strikes, then ended; every card `resolved`
+or `canceled` told played (`card_moves` into limbo, the copy the play
+took).
 
 ## 10. Transports
 

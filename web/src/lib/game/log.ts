@@ -383,6 +383,34 @@ export function paceForEvents(
         alert: true,
       }
     } else if (
+      ev.kind === 'action_blocked' &&
+      (inInteraction ||
+        ev.seat === selfSeat ||
+        seatOwnsCopy(ev.blocker, selfSeat, viewBefore, copies) ||
+        seatOwnsCopy(ev.blocker, selfSeat, viewAfter, copies) ||
+        (ev.joint_blocker != null &&
+          (seatOwnsCopy(ev.joint_blocker, selfSeat, viewBefore, copies) ||
+            seatOwnsCopy(ev.joint_blocker, selfSeat, viewAfter, copies))))
+    ) {
+      const blockerInfo = copies?.get(ev.blocker)
+      const jointInfo = ev.joint_blocker != null ? copies?.get(ev.joint_blocker) : undefined
+      const actingInfo = copies?.get(ev.acting)
+      const blockerName =
+        jointInfo != null
+          ? `${resolveCopyName(blockerInfo, t('card.minion'))} + ${resolveCopyName(jointInfo, t('card.minion'))}`
+          : resolveCopyName(blockerInfo, t('card.minion'))
+      featured = {
+        cardId: blockerInfo?.cardId ?? null,
+        seat: blockerInfo?.seat ?? null,
+        tag: t('pace.tag.actionBlocked'),
+        caption: t('pace.caption.actionBlocked', {
+          blocker: blockerName,
+          acting: resolveCopyName(actingInfo, t('card.minion')),
+        }),
+        alert: true,
+      }
+      preserveWhenResolved = 'action'
+    } else if (
       ev.kind === 'block_fails' &&
       (inInteraction ||
         seatOwnsCopy(ev.minion, selfSeat, viewBefore, copies) ||
@@ -516,6 +544,7 @@ export function paceDelayForEvents(
           delay = Math.max(delay, 240)
         }
         break
+      case 'action_blocked':
       case 'combat_begins':
       case 'block_fails':
         delay = Math.max(delay, 240)
@@ -1507,6 +1536,19 @@ export function appendEventsToLog(
               }),
             },
           ],
+        })
+        break
+      }
+      case 'action_blocked': {
+        const tokens: LogToken[] = [copyTok(ev.blocker, copies)]
+        if (ev.joint_blocker != null) {
+          tokens.push({ kind: 'text', text: ' + ' }, copyTok(ev.joint_blocker, copies))
+        }
+        tokens.push({ kind: 'delta', text: t('log.actionBlocked'), tone: 'crimson' })
+        out.push({
+          id: nextLogId++,
+          kind: 'action',
+          tokens,
         })
         break
       }

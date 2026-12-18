@@ -1970,6 +1970,7 @@ export const en = {
   'pace.tag.played': 'PLAYED',
   'pace.tag.canceled': 'CANCELED',
   'pace.tag.blockFails': 'BLOCK FAILS',
+  'pace.tag.actionBlocked': 'BLOCKED',
   'pace.tag.combatRound': 'COMBAT R{round}',
   'pace.tag.torpor': 'TORPOR',
   'pace.tag.burned': 'BURNED',
@@ -1981,6 +1982,7 @@ export const en = {
   'pace.caption.playsType': '{seat} plays {card} ({type})',
   'pace.caption.canceled': '{card} canceled',
   'pace.caption.blockFails': '{name} block fails',
+  'pace.caption.actionBlocked': '{blocker} blocks {acting}',
   'pace.caption.torpor': '{name} goes to torpor',
   'pace.caption.burned': '{name} burned',
 
@@ -2070,6 +2072,7 @@ export const en = {
   'log.strikeVs': ' vs ',
   'log.strikeRound': 'R{round} ({range}): {summary}',
   'log.blockFails': ' block fails',
+  'log.actionBlocked': ' blocks',
   'log.entersTorpor': ' goes to torpor',
   'log.leavesTorpor': ' leaves torpor',
   'log.entersIncapacitated': ' incapacitated',

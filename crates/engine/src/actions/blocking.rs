@@ -2176,23 +2176,41 @@ impl Engine {
     }
 
     /// Joint block succeeded: `other` stays locked (unless waived), `chosen`
-    /// proceeds through `blocked`.
+    /// proceeds through `blocked_with`.
     pub(crate) fn joint_blocked(&mut self, chosen: MinionId, other: MinionId) {
         let a = self.action.as_mut().expect("action context");
         a.joint = None;
         let unlocked = std::mem::take(&mut a.joint_unlocked);
-        let was_unlocked = unlocked.contains(&other);
-        a.joint_blocked = Some((other, was_unlocked));
-        if was_unlocked && a.no_lock_blockers.contains(&other) {
-            self.state.minions[other.index()].locked = false;
-        }
-        if unlocked.contains(&chosen) {
-            self.state.minions[chosen.index()].locked = false;
-        }
-        self.blocked(chosen);
+        let other_was_unlocked = unlocked.contains(&other);
+        self.blocked_with(
+            chosen,
+            unlocked.contains(&chosen),
+            Some((other, other_was_unlocked)),
+        );
     }
 
     pub(crate) fn blocked(&mut self, blocker: MinionId) {
+        let was_unlocked = !self.state.minions[blocker.index()].locked;
+        self.blocked_with(blocker, was_unlocked, None);
+    }
+
+    fn note_action_blocked(&mut self, blocker: MinionId, joint_blocker: Option<MinionId>) {
+        if let (Some(_), Some(a)) = (self.notes.as_ref(), self.action.as_ref()) {
+            let action = Box::new(a.clone());
+            self.push_note(crate::notes::Note::ActionBlocked {
+                action,
+                blocker,
+                joint_blocker,
+            });
+        }
+    }
+
+    fn blocked_with(
+        &mut self,
+        blocker: MinionId,
+        was_unlocked: bool,
+        joint: Option<(MinionId, bool)>,
+    ) {
         if let Some(a) = self.action.as_ref().filter(|a| a.kind == ActionKind::Bleed) {
             let amt = a.bleed_amount(&self.state);
             self.profiles[a.seat.index()].record_bleed_declared(amt);
@@ -2207,8 +2225,10 @@ impl Engine {
             let (acting, kind) = {
                 let a = self.action.as_mut().expect("action context");
                 a.blocker = Some(blocker);
+                a.joint_blocked = None;
                 (a.acting, a.kind)
             };
+            self.note_action_blocked(blocker, None);
             self.mark_resolved(acting, kind);
             self.state.minions[blocker.index()].in_play = false;
             self.burn_card_in_play(id);
@@ -2221,16 +2241,28 @@ impl Engine {
             return;
         }
         if self.younger_blocker_toll_fails(blocker) {
+            if was_unlocked {
+                self.state.minions[blocker.index()].locked = false;
+            }
+            if let Some((other, true)) = joint {
+                self.state.minions[other.index()].locked = false;
+            }
             return;
         }
-        self.awakening_burns(Some(blocker));
-        let was_unlocked = !self.state.minions[blocker.index()].locked;
         let (acting, kind, no_lock) = {
             let a = self.action.as_mut().expect("action context");
             a.blocker = Some(blocker);
             a.blocker_was_unlocked = was_unlocked;
+            a.joint_blocked = joint;
+            if let Some((other, true)) = joint {
+                if a.no_lock_blockers.contains(&other) {
+                    self.state.minions[other.index()].locked = false;
+                }
+            }
             (a.acting, a.kind, a.no_lock_blockers.contains(&blocker))
         };
+        self.note_action_blocked(blocker, joint.map(|(j, _)| j));
+        self.awakening_burns(Some(blocker));
         let no_lock = no_lock
             || self.state.printed_mod(
                 acting,
@@ -2275,27 +2307,36 @@ impl Engine {
                     .turn_uses
                     .contains(&crate::state::once_block_discard_key(blocker));
             if lucas {
+                if was_unlocked {
+                    self.state.minions[blocker.index()].locked = false;
+                }
                 self.interrupts.insert(
                     0,
                     crate::draws::Interrupt::MayBurnForBlock {
-                        seat: st.minions[blocker.index()].owner,
+                        seat: owner,
                         minion: blocker,
                         n: n as u8,
                     },
                 );
             } else if lucubratio {
+                if was_unlocked {
+                    self.state.minions[blocker.index()].locked = false;
+                }
                 self.interrupts.insert(
                     0,
                     crate::draws::Interrupt::MayDiscardForBlock {
-                        seat: st.minions[blocker.index()].owner,
+                        seat: owner,
                         minion: blocker,
                     },
                 );
             } else if let Some(card) = self.lock_instead_card(acting, blocker) {
+                if was_unlocked {
+                    self.state.minions[blocker.index()].locked = false;
+                }
                 self.interrupts.insert(
                     0,
                     crate::draws::Interrupt::MayLockCardForBlock {
-                        seat: self.state.minions[blocker.index()].owner,
+                        seat: owner,
                         card,
                         minion: blocker,
                     },
@@ -2303,6 +2344,8 @@ impl Engine {
             } else {
                 self.state.minions[blocker.index()].locked = true;
             }
+        } else if was_unlocked {
+            self.state.minions[blocker.index()].locked = false;
         }
         // NRA triggers on resolution, blocked included (spec §3.5.2).
         self.mark_resolved(acting, kind);

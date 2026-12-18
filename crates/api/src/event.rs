@@ -314,6 +314,18 @@ pub enum EventKind {
     BlockFails {
         minion: CopyId,
     },
+    /// The action under way was successfully blocked, told before the
+    /// blocker locks (for a Coterie Tactics joint block, both vampires lock
+    /// before the blocking vampire is chosen) and before combat begins.
+    /// `joint_blocker`: the second vampire of a joint block.
+    ActionBlocked {
+        seat: Seat,
+        acting: CopyId,
+        action: ActionRef,
+        blocker: CopyId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        joint_blocker: Option<CopyId>,
+    },
     /// An action announced, decided or forced (taken by the engine itself:
     /// a hunt, Elen Kamjian's bleed); its `action_ends` follows. `acting`:
     /// the minion's card, numbered by its name, and `minion` its kind (it

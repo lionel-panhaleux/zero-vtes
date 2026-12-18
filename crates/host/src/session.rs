@@ -228,7 +228,7 @@ impl Session {
     }
 
     /// Session resumed at a restored Unlock-boundary [`Engine`] snapshot.
-    pub(crate) fn from_engine(
+    pub fn from_engine(
         seed: u128,
         time_limit: Option<u32>,
         decks: Vec<Resolved>,
@@ -429,8 +429,12 @@ impl Session {
                     let action = ActionFact::of(&a.action);
                     open = (!a.ended).then_some(action);
                     let attempt = table.and_then(|l| l.attempting);
-                    if let Some(m) = attempt.filter(|&m| a.ended && a.action.blocker != Some(m)) {
-                        told.push(Told::new(Fact::BlockFails { minion: m }, true));
+                    if let Some(m) = attempt.filter(|_| a.ended) {
+                        let blocked = a.action.blocker == Some(m)
+                            || a.action.joint_blocked.is_some_and(|(j, _)| j == m);
+                        if !blocked {
+                            told.push(Told::new(Fact::BlockFails { minion: m }, true));
+                        }
                         cut = Some(m);
                     }
                     match a.ended {
@@ -449,6 +453,15 @@ impl Session {
                         }
                     }
                 }
+                Note::ActionBlocked {
+                    action,
+                    blocker,
+                    joint_blocker,
+                } => Fact::ActionBlocked {
+                    action: ActionFact::of(action),
+                    blocker: *blocker,
+                    joint_blocker: *joint_blocker,
+                },
                 Note::Acting { seat, minion } => {
                     if let Some(a) = open.as_mut() {
                         a.acting = *minion;

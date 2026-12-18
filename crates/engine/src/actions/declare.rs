@@ -64,18 +64,6 @@ impl Engine {
         }
         // Consume one-shot ash-heap play permission once an action is declared.
         self.state.seats[owner.index()].next_from_ash = crate::state::SparseOption(None);
-        let unlocked_recruit = kind == ActionKind::Recruit
-            && self.state.printed_mod(
-                minion,
-                Stat::RecruitsUnlockedOncePerTurn,
-                crate::state::PrintedCtx::default(),
-            ) > 0;
-        if !unlocked_recruit {
-            self.state.minions[minion.index()].locked = true;
-        }
-        if kind == ActionKind::Recruit {
-            self.state.minions[minion.index()].recruited_ally_this_turn = true;
-        }
         self.state.action_serial += 1;
         self.state.corruption_burned.clear();
         self.state.acting = Some(minion);
@@ -83,48 +71,11 @@ impl Engine {
             self.state.minions[minion.index()].hunted = true;
         }
         self.state.action_vps = self.state.seats.iter().map(|s| s.half_vps).collect();
-        if let Some(p) = card {
-            let def = cards::lookup(p.card).expect("definition");
-            for &e in def.modes[p.mode as usize].effects {
-                if let Effect::LockActorHeldX(h) = e {
-                    self.lock_held(minion, h, p.x, None);
-                }
-            }
-        }
         self.state.phase_actions = self.state.phase_actions.saturating_add(1);
-        // Burned-to-attempt ally losing its last life still announces the
-        // action (spec §1.7).
-        if self.burn_to_attempt(minion) {
-            let v = &self.state.minions[minion.index()];
-            if v.is_ally() && v.blood == 0 {
-                self.lifeless(minion);
-            }
-        }
-        let seat = self.state.minions[minion.index()].owner;
+        let seat = owner;
         self.state.seats[seat.index()].acted_this_turn = true;
         self.state.minions[minion.index()].attempted_this_turn = true;
         let own_target = torpor_target.map(|t| self.state.minions[t.index()].owner == seat);
-        // Bleed-toll mark moves 1 blood to the marking minion.
-        if kind == ActionKind::Bleed {
-            let marks: Vec<MinionId> = self
-                .state
-                .unlock_marks
-                .iter()
-                .filter(|&&(k, c, _)| (k, c) == (crate::state::UnlockMark::BleedToll, minion))
-                .map(|&(_, _, d)| d)
-                .collect();
-            for d in marks {
-                if self.state.minions[d.index()].present()
-                    && self.state.minions[minion.index()].blood > 0
-                {
-                    let mark = Cause::Effect(crate::notes::Source::Minion(d));
-                    self.caused(mark, |e| {
-                        e.state.lose_blood(minion, 1);
-                        e.state.gain_blood(d, 1);
-                    });
-                }
-            }
-        }
         let (base_stealth, bleed_target, directed_seat) = match kind {
             ActionKind::Bleed => {
                 let t = match card.map(|p| p.target) {
@@ -372,6 +323,60 @@ impl Engine {
             ..Default::default()
         });
         self.note_action(false);
+        // Lock and announcement costs follow `note_action(false)` so their
+        // events stay between `action_starts` and `action_ends`.
+        let unlocked_recruit = kind == ActionKind::Recruit
+            && self.state.printed_mod(
+                minion,
+                Stat::RecruitsUnlockedOncePerTurn,
+                crate::state::PrintedCtx::default(),
+            ) > 0;
+        if !unlocked_recruit {
+            self.state.minions[minion.index()].locked = true;
+        }
+        if kind == ActionKind::Recruit {
+            self.state.minions[minion.index()].recruited_ally_this_turn = true;
+        }
+        if let Some(p) = card {
+            let def = cards::lookup(p.card).expect("definition");
+            for &e in def.modes[p.mode as usize].effects {
+                if let Effect::LockActorHeldX(h) = e {
+                    self.lock_held(minion, h, p.x, None);
+                }
+            }
+        }
+        // Burned-to-attempt ally losing its last life still announces the
+        // action (spec §1.7) without counting as burned by the action.
+        if self.burn_to_attempt(minion) {
+            let v = &self.state.minions[minion.index()];
+            if v.is_ally() && v.blood == 0 {
+                let burned = self.action.as_ref().map(|a| a.burned_owners.len());
+                self.lifeless(minion);
+                if let (Some(n), Some(a)) = (burned, self.action.as_mut()) {
+                    a.burned_owners.truncate(n);
+                }
+            }
+        }
+        if kind == ActionKind::Bleed {
+            let marks: Vec<MinionId> = self
+                .state
+                .unlock_marks
+                .iter()
+                .filter(|&&(k, c, _)| (k, c) == (crate::state::UnlockMark::BleedToll, minion))
+                .map(|&(_, _, d)| d)
+                .collect();
+            for d in marks {
+                if self.state.minions[d.index()].present()
+                    && self.state.minions[minion.index()].blood > 0
+                {
+                    let mark = Cause::Effect(crate::notes::Source::Minion(d));
+                    self.caused(mark, |e| {
+                        e.state.lose_blood(minion, 1);
+                        e.state.gain_blood(d, 1);
+                    });
+                }
+            }
+        }
         if let Some(def) = card.and_then(|p| cards::lookup(p.card).map(|d| (d, p.mode))) {
             for e in def.0.modes[def.1 as usize].effects {
                 if let Effect::DeclaredActionLayer(modifier) = *e {

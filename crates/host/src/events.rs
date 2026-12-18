@@ -508,6 +508,17 @@ impl Namer<'_> {
             Fact::BlockFails { minion } => EventKind::BlockFails {
                 minion: self.minion(minion),
             },
+            Fact::ActionBlocked {
+                action,
+                blocker,
+                joint_blocker,
+            } => EventKind::ActionBlocked {
+                seat: action.seat.0,
+                acting: self.minion(action.acting),
+                action: self.action(action),
+                blocker: self.minion(blocker),
+                joint_blocker: joint_blocker.map(|m| self.minion(m)),
+            },
             Fact::Strike {
                 minion,
                 strike: kind,

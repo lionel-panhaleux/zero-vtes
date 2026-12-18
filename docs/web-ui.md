@@ -409,12 +409,12 @@ Predator on RIGHT**.
   which case the hold is skipped (or canceled immediately on arrival unless
   zoomed) so the table only holds when it would otherwise fast-forward past
   the play, while 0-decision block/combat outcomes involving the viewer
-  (`declare_block`, `block_fails`, `combat_begins`, `strikes`, `torpor`, burn)
-  preserve a brief readable beat (`1.2s` at Normal speed) before moving on to a
-  post-action/post-combat decision. All opponent pacing delays scale via a
-  compact `localStorage`-persisted (`zvtes.web.playbackSpeed`) **Speed**
-  selector (`Fast` `0.5×` / `Normal` `1×` / `Slow` `1.75×`) in the right-rail
-  footer.
+  (`declare_block`, `action_blocked`, `block_fails`, `combat_begins`,
+  `strikes`, `torpor`, burn) preserve a brief readable beat (`1.2s` at
+  Normal speed) before moving on to a post-action/post-combat decision. All
+  opponent pacing delays scale via a compact `localStorage`-persisted
+  (`zvtes.web.playbackSpeed`) **Speed** selector (`Fast` `0.5×` / `Normal`
+  `1×` / `Slow` `1.75×`) in the right-rail footer.
 - **Compact flat smart-merged log**: sits directly beneath the Loupe, stays
   flat (no collapsible trees), drops empty phase headers, merges consecutive
   transfers + pool ticks into one line, collapses `influence_out` / `play` +

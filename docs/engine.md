@@ -597,10 +597,12 @@ not here; grep those directories to find card tenants of a primitive.
 
 `actions/`: `ActionCtx`, `ActionState`, `ActionKind`, `ActionId`.
 
-- Every action enters via `declare_action` and exits via `drop_action` (noting
-  `Note::Action` for host narration); `Mask of a Thousand Faces` swaps
-  `acting` via `Note::Acting`. `ActionCtx::cause_source` attributes burns and
-  effects while `self.action` is taken during resolution (`succeed`).
+- Every action enters via `declare_action` (noting `Note::Action` before
+  locking the acting minion) and exits via `drop_action`, successful blocks
+  note `Note::ActionBlocked` before blocker locking and combat, and `Mask of a
+  Thousand Faces` swaps `acting` via `Note::Acting`. `ActionCtx::cause_source`
+  attributes burns and effects while `self.action` is taken during resolution
+  (`succeed`).
 - State sequence: `AsAnnounced` → `BlockLoop` (stealth/intercept and block
   attempts) → `WouldSucceed` (bleeds ≥ 1 and political actions) → resolution
   (`succeed`, `ActionCtx::oust_held` deferring last-pool oust until resolution

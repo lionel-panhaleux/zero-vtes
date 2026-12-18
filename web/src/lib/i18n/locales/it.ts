@@ -2049,6 +2049,7 @@ export const it: Messages = {
   'pace.tag.played': 'GIOCATA',
   'pace.tag.canceled': 'ANNULLATA',
   'pace.tag.blockFails': 'BLOCCO FALLITO',
+  'pace.tag.actionBlocked': 'BLOCCATA',
   'pace.tag.combatRound': 'COMBATT. R{round}',
   'pace.tag.torpor': 'TORPORE',
   'pace.tag.burned': 'BRUCIATO',
@@ -2060,6 +2061,7 @@ export const it: Messages = {
   'pace.caption.playsType': '{seat} gioca {card} ({type})',
   'pace.caption.canceled': '{card} annullata',
   'pace.caption.blockFails': 'Il blocco di {name} fallisce',
+  'pace.caption.actionBlocked': '{blocker} blocca {acting}',
   'pace.caption.torpor': '{name} va in torpore',
   'pace.caption.burned': '{name} bruciato',
 
@@ -2149,6 +2151,7 @@ export const it: Messages = {
   'log.strikeVs': ' contro ',
   'log.strikeRound': 'R{round} ({range}): {summary}',
   'log.blockFails': ' blocco fallito',
+  'log.actionBlocked': ' blocca',
   'log.entersTorpor': ' va in torpore',
   'log.leavesTorpor': ' lascia il torpore',
   'log.entersIncapacitated': ' incapacitato',

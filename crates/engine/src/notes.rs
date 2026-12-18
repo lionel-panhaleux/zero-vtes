@@ -15,6 +15,12 @@ use crate::state::CardId;
 #[derive(Clone, Debug)]
 pub enum Note {
     Action(ActionNote),
+    /// Current action was successfully blocked, before blocker lock and combat.
+    ActionBlocked {
+        action: Box<ActionCtx>,
+        blocker: MinionId,
+        joint_blocker: Option<MinionId>,
+    },
     Combat(CombatNote),
     Reveal(Reveal),
     Play(PlayNote),
@@ -119,6 +125,8 @@ pub struct Ledger {
     pub attempting: Option<MinionId>,
     /// Current or resolved blocker.
     pub blocker: Option<MinionId>,
+    /// Second vampire of a resolved joint block.
+    pub joint_blocker: Option<MinionId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -267,6 +275,15 @@ impl Engine {
                 ActionState::Attempt(m) | ActionState::Blocked(m) => Some(m),
                 _ => a.blocker,
             }),
+            joint_blocker: self
+                .action()
+                .filter(|a| {
+                    matches!(
+                        a.state,
+                        ActionState::Blocked(_) | ActionState::AfterResolution
+                    )
+                })
+                .and_then(|a| a.joint_blocked.map(|(j, _)| j)),
         }
     }
 

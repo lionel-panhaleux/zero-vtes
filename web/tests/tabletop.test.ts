@@ -3524,6 +3524,14 @@ describe('engine log formatting and deckbuilder link detection', () => {
           minion: 'ally',
           to: 'ash_heap',
         },
+        {
+          kind: 'action_blocked',
+          seat: 0,
+          acting: fx.view.seats[0]!.ready[0]!.card.copy!,
+          action: { kind: 'bleed', target: { kind: 'seat', seat: 2 } },
+          blocker: blockerCopy,
+          joint_blocker: fx.view.seats[1]!.ready[0]!.card.copy!,
+        },
       ],
       { copies },
     )
@@ -3539,6 +3547,8 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(lines[2]).toContain('(2 agg)')
     expect(lines[3]).toContain('goes to torpor')
     expect(lines[4]).toContain('burned')
+    expect(lines[5]).toContain(' + ')
+    expect(lines[5]).toContain(' blocks')
 
     // Relevance pacing: bot-vs-bot stays snappy, viewer-relevant holds 2s.
     const botVsBotView = {
@@ -7975,6 +7985,32 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
       vi.advanceTimersByTime(ZERO_DECISION_BEAT_MS)
       expect(ctrl.pacing).toBe(false)
       expect(ctrl.decision?.decision).toBe(61)
+
+      // action_blocked emits an alert beat (with joint blocker) and delay.
+      const actingCopy = fx.view.seats[0]!.ready[0]!.card.copy!
+      const jointCopy = fx.view.seats[1]!.ready[0]!.card.copy!
+      const blockedEv = {
+        kind: 'action_blocked' as const,
+        seat: 0,
+        acting: actingCopy,
+        action: { kind: 'bleed' as const, target: { kind: 'seat' as const, seat: 2 } },
+        blocker: selfCopy,
+        joint_blocker: jointCopy,
+      }
+      const blockedBeat = paceForEvents(
+        [blockedEv],
+        2,
+        idleView,
+        idleView,
+        copies,
+      )
+      expect(blockedBeat.relevant).toBe(true)
+      expect(blockedBeat.preserveWhenResolved).toBe('action')
+      expect(blockedBeat.featured?.tag).toBe('BLOCKED')
+      expect(blockedBeat.featured?.alert).toBe(true)
+      expect(blockedBeat.featured?.caption).toContain(' + ')
+      expect(blockedBeat.delayMs).toBeGreaterThanOrEqual(240)
+      expect(paceForEvents([blockedEv], 3, idleView, idleView, copies).delayMs).toBeGreaterThanOrEqual(240)
     } finally {
       vi.useRealTimers()
     }
