@@ -90,7 +90,7 @@ handle full-pool `d=256, L=4` scaling at ~1/4th the cost of an H100.
 | Stage 0 (`B1`–`B5` ablations) | Local Apple M6 (32 GB) | Five 200-iter runs on 5-archetype `bench` (*Rush, Star, Vote, Wall, S&B*) + 0-training `B5` test | ~3.75h/run (~19h) | `€0` | Each kept lever beats `p18` beyond `2 SE` on its target metric (`decks.rs` unseen transfer, `waste` takedowns/sculpting). |
 | Stage 1 (`p21` scaling, **done**) | Local Apple M6 (32 GB) | `d21` distill (`bench-v2-precons -> d=256, L=4`) + `p21` 1,000 PPO iters full TWDA + precons (`B1+B2+B4`, `obs=5`, ~70M dec) | 24.5h | `€0` | **Served (`runs/served-p21.zvp`, `21.7 MB`)**: TWDA VP share `0.178 -> 0.217`, TWDA rush takedowns `68% / 9% own`, `humanset` `56.7%` (`DESIGN.md` §11.2). |
 | Stage 2 (`d22` + `p22` `obs=6` + `NashPG`, **done**) | Local Apple M6 (32 GB) | `d22` cross-obs distill (`p21 + nudges -> obs=6` raw) + `p22` 1,040 iters hybrid league, `NashPG` EMA-KL, distributional Critic & `T_SEAT` aux | ~35h | `€0` | **Promoted (`runs/served-p22.zvp`, `it-1120`, `21.84 MB`, nudge-free)**: beats `p21` (`1v3` `1.312 VP`, `2v2` `1.281 VP / 59.0% GW`, Rust `decks` `1.344 VP / 32.8% GW`), TWDA VP share `0.217 -> 0.239` (`88/122 >= 0.15`), Q1 Critic $R^2$ `0.09 -> 0.167`, precons vs `p18` `0.482 -> 0.855 VP`, nudge-free `waste` clean (`DESIGN.md` §11.2). |
-| Stage 3 (`p23` Reanalyze + beta hardening) | 1x RTX 5090 / L40S (or M6) | Open-beta winner harvest (`--starts` / `--bc`) + logit z-loss (`bc_coef_final ~0.005`) + counterfactual `B5` Reanalyze (`ΔV` search) + archetype PFSP | ~25–30h | `~€18–€26` | Clears the Human-Level Proof Gate below (**spent so far: `€0`**, `< €100`). |
+| Stage 3 (`d23` + `p23` `obs=7` + Reanalyze + beta hardening) | 1x RTX 5090 / L40S (or M6) | `obs=7` role/lethal/reach features (`d23` distill) + open-beta winner harvest (`--starts` / `--bc`) + logit z-loss (`bc_coef_final ~0.005`) + counterfactual `B5` Reanalyze (`ΔV` search) + archetype PFSP | ~25–30h | `~€18–€26` | Clears the Human-Level Proof Gate below (**spent so far: `€0`**, `< €100`). |
 
 ## 4. The "convincing human-level" Proof Gate
 
@@ -566,28 +566,60 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   posterior over the library pool that subtracts seen copies and samples
   opponent hands without replacement.
 
-### 7.7 Deferred to Stage 3 (`p23`) and post-`p22`
+### 7.7 Stage 3 (`d23` → `p23`) and post-`p22`
 
-Explicitly scoped out of `p22` to keep the Stage 2 diff crisp and measurable:
+Scoped out of `p22` and refined from the first `207` counted online `p22` games
+(`139` human wins, `67.1%` win rate; owner + Darby playtest feedback,
+2026-12-18):
 
+- **`obs=7` tactical & seat-role parity + `d23` cross-obs distill (`0` extra
+  tensor width)**:
+  - **Seat-role disambiguation (`T_MINION`, `T_CARD`, `T_CONTEXT`,
+    `OPT_F[20..24]`)**: in `obs=6`, `F_PREY` (`15`) and `F_PREDATOR` (`16`)
+    appear only on `T_SEAT`, so after any oust `F_REL[2]` aliases "live prey"
+    with "cross-table seat" — driving both cross-table Tupdog/minion rushes and
+    stealth played on bounced bleeds (`39 / 303` bounced `p22` bot actions,
+    `12.9%`). Populate free slots `F_PREY`/`F_PREDATOR` on `T_MINION` and
+    `T_CARD`, add `bleed_bounced` and `actor_is_prey`/`actor_is_predator` on
+    `T_CONTEXT`, and use unused `OPT_F[20..24]` for option target-role
+    (`target_is_prey`, `target_is_predator`, `target_is_cross`).
+  - **Lethal-bleed & open-window block reachability**: in `p22`, `115 / 398`
+    (`28.9%`) bot ousts passed their last `action_block` decision (`70`
+    starting the turn with `>= 2` unlocked minions). Add `bleed_is_lethal`
+    (`bleed >= target_pool`) and `bleed / max(target_pool, 1)` on `T_CONTEXT`,
+    and put `can_reach_now` + `(stealth - live_intercept) / 5` in
+    `OPT_F[20..24]` on each `DeclareBlock` option (currently `C6_BLOCK_REACHES`
+    is zero during `ActionState::Open`). No lethal-bleed chore in `chores.rs`:
+    the network should learn oust defense directly from `obs=7`, z-loss, and
+    human games (owner, 2026-12-18).
+  - Keep `SEAT_CTX`'s all-ready predator bleed sum as-is (predator unlocks
+    before viewer's next turn, so all ready predator minions are live threat
+    when weighing blocks on prey's actions; owner, 2026-12-18).
 - **Counterfactual `B5` Combat Reanalyze + `ΔV` leaf scoring (`search.rs`)**:
   replace `search.rs`'s flat combat leaf heuristic (`+2.5` regardless of
   capacity/stars/action value) with `V(s_after) - V(s_before)` from the policy
   value head, and label top-K unchosen Rush/Block candidates via determinized
   `legal_view` rollouts (zero schema change — validate offline on `p22` first).
-- **Option-set DeepSets pooling**: max/mean pooling across legal options so
-  `Pass` directly prices competing alternatives (ablate on M6 first; requires
-  coupling with BC `shown` masks).
-- **Archetype-stratified table dealing & per-archetype PFSP**: design after
-  inspecting `p21`/`p22` `decks.json` weakest-archetype splits.
-- **Logit z-loss & premature `ActionState::Open` bleed-modifier prior**
-  (surfaced in `p22` eval): add a light logit z-loss (`1e-4 * mean(logits^2)`)
-  and raise `bc_coef_final` (`~0.005` vs `0.002`) so rejected-option logits do
-  not drift to `-60…-116` under `norm_entropy` (`p22-950` `60.1%` vs `p22-1120`
-  `52.9%` / `15.6%` `<1%`); break the inherited `p21` `ActionState::Open`
-  bleed-modifier prior (*Bonding* `77%`, *Conditioning* `96%`, *Confusion*
-  `100%` played before block attempts) via open-beta human games and `B5`
-  Reanalyze.
+- **Long-combo & full-wall horizon (`λ_turn` + Option-set DeepSets pooling)**:
+  in `served-p22.decks.json`, full-wall control (*Agnieszka* `0.018`, 2nd
+  weakest of `122` decks) and long-combo decks (*Beauty and the Beast* `0.110`,
+  *Press 9 to Call the Great Beast* `0.120`) lag behind fast archetypes. Ablate
+  `λ_turn` (`0.94 -> 0.97`) and Option-set DeepSets max/mean pooling across
+  legal options (so `Pass` and `Discard(i)` price competing hand/action
+  alternatives; requires coupling with BC `shown` masks) on M6 first.
+- **Archetype-stratified table dealing & per-archetype PFSP**: oversample
+  weakest archetypes/decks from `served-p22.decks.json` (walls, long combos,
+  rushers) and pair wall decks against aggressive bleed predators (weenie DEM /
+  S&B) so tapping out on prey's undirected actions gets punished.
+- **Logit z-loss, `p22` human-winner harvest & `ActionState::Open` bleed-mod
+  prior**: add a light logit z-loss (`1e-4 * mean(logits^2)`) and raise
+  `bc_coef_final` (`~0.005` vs `0.002`) so rejected-option logits do not drift
+  to `-60…-116` under `norm_entropy` (`p22-950` `60.1%` vs `p22-1120` `52.9%` /
+  `15.6%` `<1%`); feed the open-beta `p22` winner harvest (`139` wins / `~40.8k`
+  decisions by 2026-12-18, weighted above `p10`–`p18` via
+  `--bc-opponent-weights`, holding out a fresh `p22` eval slice) to break
+  `p21`'s `ActionState::Open` bleed-modifier prior (*Bonding* `77%`,
+  *Conditioning* `96%`, *Confusion* `100%`) and teach live predator defense.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)
