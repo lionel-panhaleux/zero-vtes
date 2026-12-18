@@ -1602,13 +1602,20 @@ impl Engine {
         }
         // Placed as this effect ends combat (RTR 20020501).
         if let Some(h) = ended_taking {
+            let from = self
+                .action
+                .as_ref()
+                .and_then(|a| a.card.and_then(|p| p.from));
             let placed = self.place_now(
                 crate::state::CardInPlay::entering(h.card, *h.copy, h.seat, Some(h.minion), h.mode),
                 ModeLayers::Push,
                 true,
             );
-            if let (Some(_), Some(a)) = (placed, self.action.as_mut()) {
-                a.card_entered_play = true;
+            if let Some(id) = placed {
+                self.stamp_played_entry(h.seat, id, from);
+                if let Some(a) = self.action.as_mut() {
+                    a.card_entered_play = true;
+                }
             }
             self.end_combat_now();
         }

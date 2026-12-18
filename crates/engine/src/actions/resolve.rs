@@ -1710,8 +1710,9 @@ impl Engine {
                 a.blood_cost += blood;
                 match a.kind {
                     ActionKind::Recruit => {
-                        let ally =
-                            self.recruit_ally(seat, play.card, *play.copy, play.mode, play.x);
+                        let ally = self.recruit_ally(
+                            seat, play.card, *play.copy, play.mode, play.x, play.from,
+                        );
                         // Blocker's entrant counts as recruiter's
                         // (LSJ 20030701-2).
                         if let Some(b) = a.entrant_to {
@@ -2212,6 +2213,7 @@ impl Engine {
                 // Card enters play before any action combat starts.
                 a.card_entered_play = in_play.is_some();
                 if let Some(id) = in_play {
+                    self.stamp_played_entry(seat, id, ctx.from);
                     self.enter_library_contest(id);
                 }
                 if target_ok && mode.effects.contains(&Effect::UnlockAtEndIfReady) {
@@ -2283,6 +2285,9 @@ impl Engine {
                         crate::plays::ModeLayers::Push,
                         true,
                     );
+                    if let Some(id) = placed {
+                        self.stamp_played_entry(seat, id, ctx.from);
+                    }
                     a.card_entered_play |= placed.is_some();
                 }
                 if a.hunt_successful
@@ -4112,8 +4117,12 @@ impl Engine {
         let before = self.state.minions[acting.index()].acted.len();
         if let Some(play) = a.card {
             // Canceled before resolution, the same action may be taken
-            // again — not one blocked and continued before (ANK 20211015).
-            if !a.canceled || !a.blocked_by.is_empty() {
+            // again — not one blocked and continued before (ANK 20211015);
+            // free stored use is not a normal play (ANK 20180627-1).
+            let used = play
+                .from
+                .is_some_and(|f| crate::plays::store_used_free(&self.state, f));
+            if !used && (!a.canceled || !a.blocked_by.is_empty()) {
                 self.state.minions[acting.index()]
                     .acted
                     .push(ActionId::Card(play.card));
@@ -4312,14 +4321,18 @@ impl Engine {
                     }
                 }
             }
-            let s = &mut self.state.seats[seat.index()];
+            let owner = self.played_card_owner(seat, lobby.from);
+            let removing = self.played_from_removing_store(lobby.from);
+            let s = &mut self.state.seats[owner.index()];
             if a.card_to_hand {
                 s.hand.put(lobby.card, *lobby.copy);
             } else if a.card_to_library_top {
                 s.library.put(lobby.card, *lobby.copy);
             } else if a.card_to_library {
                 s.library.put(lobby.card, *lobby.copy);
-                self.shuffle_library(seat);
+                self.shuffle_library(owner);
+            } else if removing {
+                s.removed.put(lobby.card, *lobby.copy);
             } else {
                 s.ash.put(lobby.card, *lobby.copy);
             }
@@ -4328,15 +4341,8 @@ impl Engine {
         if let Some(play) = a.card {
             // Uses own `card_entered_play` flag, not same-named
             // cards in play.
-            if !a.card_entered_play
-                && !a.card_returned
-                && self.played_from_removing_store(play.from)
-            {
-                let owner = self.played_card_owner(seat, play.from);
-                self.state.seats[owner.index()]
-                    .removed
-                    .put(play.card, *play.copy);
-            } else if cards::removed_once_played(play.card, play.mode)
+            let owner = self.played_card_owner(seat, play.from);
+            if cards::removed_once_played(play.card, play.mode)
                 || a.outcome == Some(Outcome::Successful)
                     && cards::lookup(play.card).is_some_and(|d| {
                         d.modes[play.mode as usize]
@@ -4344,21 +4350,28 @@ impl Engine {
                             .contains(&Effect::RemoveThisCardOnResolution)
                     })
             {
-                self.state.seats[seat.index()]
+                self.state.seats[owner.index()]
                     .removed
                     .put(play.card, *play.copy);
             } else if !a.card_entered_play && !a.card_returned && a.card_to_hand {
-                self.state.seats[seat.index()]
+                self.state.seats[owner.index()]
                     .hand
                     .put(play.card, *play.copy);
             } else if !a.card_entered_play && !a.card_returned && a.card_to_library_top {
-                self.state.seats[seat.index()]
+                self.state.seats[owner.index()]
                     .library
                     .put(play.card, *play.copy);
             } else if !a.card_entered_play && !a.card_returned && a.card_to_library {
-                let lib = &mut self.state.seats[seat.index()].library;
+                let lib = &mut self.state.seats[owner.index()].library;
                 lib.put(play.card, *play.copy);
-                self.shuffle_library(seat);
+                self.shuffle_library(owner);
+            } else if !a.card_entered_play
+                && !a.card_returned
+                && self.played_from_removing_store(play.from)
+            {
+                self.state.seats[owner.index()]
+                    .removed
+                    .put(play.card, *play.copy);
             } else if !a.card_entered_play
                 && !a.card_returned
                 && a.store_card_in
@@ -4377,17 +4390,9 @@ impl Engine {
                         .stored
                         .0
                         .put(play.card, *play.copy),
-                    None => {
-                        let owner = match play.from {
-                            Some(f) if !crate::state::virtual_source(f) => {
-                                self.played_card_owner(seat, play.from)
-                            }
-                            _ => seat,
-                        };
-                        self.state.seats[owner.index()]
-                            .ash
-                            .put(play.card, *play.copy)
-                    }
+                    None => self.state.seats[owner.index()]
+                        .ash
+                        .put(play.card, *play.copy),
                 }
             }
         }
@@ -4452,7 +4457,8 @@ impl Engine {
     pub(crate) fn card_bound_for_ash(&self, a: &ActionCtx) -> Option<u16> {
         let elsewhere = a.card_to_hand || a.card_to_library || a.card_to_library_top;
         if let Some(lobby) = a.lobby {
-            return (!elsewhere).then_some(lobby.card);
+            return (!elsewhere && !self.played_from_removing_store(lobby.from))
+                .then_some(lobby.card);
         }
         a.card
             .filter(|play| {

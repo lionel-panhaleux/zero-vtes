@@ -13,5 +13,6 @@ mod in_play;
 mod relevance;
 mod scenarios;
 mod search;
+mod stored_plays;
 mod two_player;
 mod weapons;

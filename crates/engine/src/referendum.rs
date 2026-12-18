@@ -2970,7 +2970,7 @@ impl Engine {
             for &s in ctx.terms.seats.iter().chain(ctx.terms.chosen.iter()) {
                 against.0 |= crate::ids::SeatSet::single(s).0;
             }
-            self.place_now(
+            if let Some(id) = self.place_now(
                 crate::state::CardInPlay {
                     against,
                     ..crate::state::CardInPlay::entering(
@@ -2979,7 +2979,9 @@ impl Engine {
                 },
                 ModeLayers::Push,
                 false,
-            );
+            ) {
+                self.stamp_played_entry(seat, id, play.from);
+            }
             self.action
                 .as_mut()
                 .expect("political action")
@@ -3644,6 +3646,9 @@ impl Engine {
                         ModeLayers::Push,
                         false,
                     );
+                    if let Some(id) = placed {
+                        self.stamp_played_entry(seat, id, play.from);
+                    }
                     // Finding equipment is optional (LSJ 20050331-2).
                     if let RefEffect::PutOnChosen {
                         equipment,
@@ -3840,7 +3845,7 @@ impl Engine {
                         .as_mut()
                         .expect("political action")
                         .card_entered_play = true;
-                    self.place_now(
+                    if let Some(id) = self.place_now(
                         crate::state::CardInPlay {
                             title: crate::state::SparseOption(Some(title)),
                             ..crate::state::CardInPlay::entering(
@@ -3853,7 +3858,9 @@ impl Engine {
                         },
                         ModeLayers::Push,
                         false,
-                    );
+                    ) {
+                        self.stamp_played_entry(seat, id, play.from);
+                    }
                 }
             }
             RefEffect::ReverseTurnOrder => {
@@ -4847,25 +4854,27 @@ impl Engine {
                 canceled_call = ctx.calling;
                 let acting = self.action.as_ref().expect("political action").seat;
                 self.hinder(play.seat, acting);
-                let a = self.action.as_mut().expect("political action");
                 // Political card returns to owner's hand before burn (LSJ
                 // 20050324), unless removed once played or
                 // ash-named (LSJ 20100527).
-                if let Some(card) = a.card.filter(|c| {
-                    !cards::removed_once_played(c.card, c.mode)
-                        && !crate::actions::names_ash_referendum(c)
-                }) {
+                let returning = {
+                    let a = self.action.as_mut().expect("political action");
+                    a.card
+                        .filter(|c| {
+                            !cards::removed_once_played(c.card, c.mode)
+                                && !crate::actions::names_ash_referendum(c)
+                        })
+                        .map(|card| {
+                            a.card_returned = true;
+                            (a.seat, card.from, card.card, *card.copy)
+                        })
+                };
+                if let Some((seat, from, lib, copy)) = returning {
                     // Foreign card returns to its owner (LSJ 20050322).
-                    let owner = card
-                        .from
-                        .filter(|&f| !crate::state::virtual_source(f))
-                        .and_then(|f| self.state.cards[f.index()].stored_owner)
-                        .unwrap_or(a.seat);
-                    self.state.seats[owner.index()]
-                        .hand
-                        .put(card.card, *card.copy);
-                    a.card_returned = true;
+                    let owner = self.played_card_owner(seat, from);
+                    self.state.seats[owner.index()].hand.put(lib, copy);
                 }
+                let a = self.action.as_ref().expect("political action");
                 // Forbid card by name from hand, or this in-play source (LSJ
                 // 20020201); lobby cards forbid own action (LSJ 20030426).
                 let id = match (a.lobby.or(a.card), a.source) {

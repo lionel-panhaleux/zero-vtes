@@ -162,7 +162,7 @@ impl Engine {
                 .collect()
         });
         let st = &self.state;
-        let playable = |s: SeatId, card: u16| {
+        let playable = |s: SeatId, card: u16, from: Option<CardId>| {
             cards::lookup(card).is_some_and(|def| {
                 def.modes.iter().enumerate().any(|(mi, mode)| {
                     strips_stealth(mode)
@@ -173,7 +173,8 @@ impl Engine {
                                 && (!v.locked || a.woken.contains(&r))
                                 && (clans.is_empty()
                                     || v.clan().is_some_and(|c| clans.contains(&c)))
-                                && cards::has_disciplines(st, r, card, mi)
+                                && crate::plays::store_allows_minion(st, s, from, card, r)
+                                && crate::plays::meets_disciplines_from(st, from, r, card, mi)
                         })
                 })
             })
@@ -191,13 +192,19 @@ impl Engine {
         });
         in_play
             || (0..st.seats.len()).map(|i| SeatId(i as u8)).any(|s| {
-                let hand = &st.seats[s.index()].hand;
+                let vhand = self.virtual_hand(s);
                 s != a.seat
                     && !st.seats[s.index()].ousted
                     && if s == seat {
-                        hand.iter().any(|&card| playable(s, card))
+                        vhand.iter().any(|&(card, from)| playable(s, card, from))
                     } else {
-                        !hand.is_empty() && strips.iter().any(|&card| playable(s, card))
+                        let may_hold = vhand.iter().any(|&(_, f)| {
+                            f.is_none_or(|loc| {
+                                !crate::state::virtual_source(loc)
+                                    || crate::state::minion_store_of(loc).is_some()
+                            })
+                        });
+                        may_hold && strips.iter().any(|&card| playable(s, card, None))
                     }
             })
     }
@@ -740,13 +747,16 @@ impl Engine {
         if a.pool_for_intercept.contains(&(m, seat)) && st.seats[seat.index()].pool > 0 {
             total = total.saturating_add(1);
         }
-        for &card in &st.seats[seat.index()].hand {
+        for (card, from) in self.virtual_hand(seat) {
+            if !crate::plays::store_allows_minion(st, seat, from, card, m) {
+                continue;
+            }
             let Some(def) = cards::lookup(card) else {
                 continue;
             };
             let mut per_card = 0u8;
             for (mi, mode) in def.modes.iter().enumerate() {
-                if !cards::has_disciplines(st, m, card, mi) {
+                if !crate::plays::meets_disciplines_from(st, from, m, card, mi) {
                     continue;
                 }
                 if mode.requires.contains(&cards::Requirement::DirectedAtYou)
@@ -795,8 +805,9 @@ impl Engine {
             }
             total = total.saturating_add(per_card);
             // Replaced intercept card could draw more intercept
-            // (rules-qa 73.8), so non-empty library reaches any stealth.
-            if per_card > 0 && !st.seats[seat.index()].library.is_empty() {
+            // (rules-qa 73.8), so non-empty library reaches any stealth;
+            // stored cards are not replaced (LSJ 20081126).
+            if per_card > 0 && from.is_none() && !st.seats[seat.index()].library.is_empty() {
                 return i32::MAX;
             }
         }

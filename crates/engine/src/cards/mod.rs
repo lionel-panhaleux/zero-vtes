@@ -16,6 +16,7 @@ mod requirement;
 mod vocab;
 
 pub use effect::Effect;
+pub(crate) use eval::is_requirement_tag;
 pub use eval::{
     controls_ready_clan, has_disciplines, holds, holds_for_card, holds_for_card_target,
     holds_for_host, holds_for_minion, holds_for_seat, holds_for_uncontrolled, met_lending,

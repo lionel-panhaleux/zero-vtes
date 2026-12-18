@@ -410,7 +410,7 @@ fn store_markers(st: &crate::state::GameState, id: CardId) -> &'static [Effect] 
     })
 }
 
-fn store_lend(st: &crate::state::GameState, id: CardId) -> Option<(&'static str, bool)> {
+pub(crate) fn store_lend(st: &crate::state::GameState, id: CardId) -> Option<(&'static str, bool)> {
     store_markers(st, id).iter().find_map(|e| match *e {
         Effect::VampiresPlayStoredAsIf {
             discipline,
@@ -424,12 +424,136 @@ fn store_lend(st: &crate::state::GameState, id: CardId) -> Option<(&'static str,
     })
 }
 
+/// True if `from` lends a Discipline meeting mode `mi` of `card` for `m`.
+pub(crate) fn lent_by_source(
+    st: &crate::state::GameState,
+    from: Option<CardId>,
+    m: MinionId,
+    card: u16,
+    mi: usize,
+) -> bool {
+    let mirrored = from.is_some_and(|f| crate::state::mirrored_ash(f).is_some())
+        && cards::met_lending_one_basic(st, m, card, mi);
+    let echoed = from
+        .filter(|&f| !crate::state::virtual_source(f))
+        .and_then(|f| store_lend(st, f))
+        .is_some_and(|(d, superior)| cards::met_lending(st, m, card, mi, d, superior));
+    mirrored || echoed
+}
+
 /// Cards stored here are used free without counting as a play.
-fn store_used_free(st: &crate::state::GameState, id: CardId) -> bool {
+pub(crate) fn store_used_free(st: &crate::state::GameState, id: CardId) -> bool {
     !crate::state::virtual_source(id)
         && store_markers(st, id)
             .iter()
             .any(|e| matches!(e, Effect::BearerUsesStoredAsIf { .. }))
+}
+
+/// Whether `m` meets mode `mi` of `card` when played from `from`.
+pub(crate) fn meets_disciplines_from(
+    st: &crate::state::GameState,
+    from: Option<CardId>,
+    m: MinionId,
+    card: u16,
+    mi: usize,
+) -> bool {
+    let lent = lent_by_source(st, from, m, card, mi);
+    if from.is_some_and(|f| store_used_free(st, f)) {
+        lent
+    } else {
+        cards::has_disciplines(st, m, card, mi) || lent
+    }
+}
+
+/// Whether `actor` (of `seat`) may play `card` (`mode`) from non-hand `from`.
+pub(crate) fn store_allows_actor(
+    st: &crate::state::GameState,
+    seat: SeatId,
+    from: CardId,
+    card: u16,
+    mode: u8,
+    actor: Option<MinionId>,
+) -> bool {
+    if from == crate::state::ASH_NEXT_ACTION {
+        return actor.is_some()
+            && actor == st.seats[seat.index()].next_from_ash.0.map(|(m, _)| m)
+            && cards::lookup(card).is_some_and(|d| {
+                d.modes[mode as usize]
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::DeclareAction(_)))
+            });
+    }
+    if from == crate::state::ASH_GRANTED {
+        return actor.is_some_and(|m| st.plays_from_own_ash(m, card));
+    }
+    if let Some(host) = crate::state::minion_store_of(from) {
+        return actor == Some(host);
+    }
+    if crate::state::others_ash(from).is_some() {
+        return actor.is_some_and(|m| {
+            st.printed_mod(
+                m,
+                cards::Stat::PlaysPoliticalFromOthersAsh,
+                Default::default(),
+            ) > 0
+        });
+    }
+    if crate::state::virtual_source(from) {
+        return actor.is_none_or(|m| st.minions[m.index()].owner == seat);
+    }
+    let c = &st.cards[from.index()];
+    if let Some(body) = c.body {
+        if cards::stored_use_source(st, body) == Some(from) {
+            return actor == Some(body);
+        }
+    }
+    // Bearer-restricted stores precede `store_lend`: both match free-use
+    // Discipline-lending equipment (ANK 20180719-3).
+    if let Some(who) = store_markers(st, from).iter().find_map(|e| match *e {
+        Effect::BearerAimStore => Some(cards::Bearer::Any),
+        Effect::BearerStore(who) => Some(who),
+        Effect::BearerUsesStoredAsIf { .. } => Some(cards::Bearer::Vampire),
+        _ => None,
+    }) {
+        return actor.is_some() && actor == c.bearer().filter(|&b| who.is(st, b));
+    }
+    if store_lend(st, from).is_some() {
+        return actor.is_some_and(|m| {
+            st.minions[m.index()].is_vampire() && st.minions[m.index()].owner == seat
+        });
+    }
+    let clan = store_markers(st, from).iter().find_map(|e| match *e {
+        Effect::PlayableFromStore(k) => Some(k),
+        _ => None,
+    });
+    match actor {
+        None => clan == Some(""),
+        Some(m) => {
+            let v = &st.minions[m.index()];
+            v.owner == seat && (clan == Some("") || clan.is_some() && v.clan() == clan)
+        }
+    }
+}
+
+/// Whether `m` (owned by `seat`) may play a reaction `card` from `from`.
+pub(crate) fn store_allows_minion(
+    st: &crate::state::GameState,
+    seat: SeatId,
+    from: Option<CardId>,
+    card: u16,
+    m: MinionId,
+) -> bool {
+    let Some(loc) = from else {
+        return true;
+    };
+    if crate::state::virtual_source(loc)
+        && loc != crate::state::ASH_GRANTED
+        && crate::state::minion_store_of(loc).is_none()
+    {
+        return false;
+    }
+    store_allows_actor(st, seat, loc, card, 0, Some(m))
 }
 
 fn action_blood(effects: &[Effect]) -> u8 {

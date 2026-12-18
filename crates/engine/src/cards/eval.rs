@@ -92,15 +92,20 @@ fn stored_use_grant(st: &GameState, m: MinionId, card: u16, mi: usize) -> Option
     let on = &st.cards[source.index()].stored;
     let stored = on.contains(&card) || in_use == Some(card);
     let lib = &LIBRARY[card as usize];
-    let tags = lib.modes[library_mode(card, mi)].tags;
+    let raw_tags = lib.modes[library_mode(card, mi)].tags;
+    let req_tags: Vec<&str> = raw_tags
+        .iter()
+        .copied()
+        .filter(|&t| is_requirement_tag(t))
+        .collect();
     let both = lib.combo || lib.labels.contains(&crate::library::Label::MultiDiscipline);
-    let basic = (tags.len() <= 1 || !both)
-        && tags
+    let basic = (req_tags.len() <= 1 || !both)
+        && req_tags
             .iter()
             .all(|t| t.chars().all(|c| c.is_ascii_lowercase()));
     // Cards brought in by a stored card share its Discipline (LSJ 20080205-2).
-    let associated = !tags.is_empty()
-        && tags.iter().all(|t| {
+    let associated = !req_tags.is_empty()
+        && req_tags.iter().all(|t| {
             on.iter().copied().chain(in_use).any(|c| {
                 LIBRARY[c as usize]
                     .modes
@@ -109,7 +114,7 @@ fn stored_use_grant(st: &GameState, m: MinionId, card: u16, mi: usize) -> Option
             })
         });
     ((stored || associated) && basic).then_some(AsVampire {
-        disciplines: tags,
+        disciplines: raw_tags,
         capacity: 1,
         non_action: false,
         non_ally: false,
@@ -182,6 +187,10 @@ pub fn paid_discipline_blood(st: &GameState, m: MinionId, card: u16, mi: usize) 
         .min()
 }
 
+pub(crate) fn is_requirement_tag(t: &str) -> bool {
+    t == "FLIGHT" || t.len() == 3 && t.chars().all(|c| c.is_ascii_alphabetic())
+}
+
 /// True if vampire `m` meets mode `mi` by borrowing basic of one missing
 /// Discipline (never superior; combo card's other tags must be met).
 pub fn met_lending_one_basic(st: &GameState, m: MinionId, card: u16, mi: usize) -> bool {
@@ -193,7 +202,7 @@ pub fn met_lending_one_basic(st: &GameState, m: MinionId, card: u16, mi: usize) 
         .tags
         .iter()
         .copied()
-        .filter(|t| t.len() == 3 && t.chars().all(|c| c.is_ascii_alphabetic()))
+        .filter(|&t| is_requirement_tag(t))
         .collect();
     let lendable = |t: &str| t.chars().all(|c| c.is_ascii_lowercase());
     if lib.combo || lib.labels.contains(&crate::library::Label::MultiDiscipline) {
@@ -221,15 +230,29 @@ pub fn met_lending(
     if !st.minions[m.index()].is_vampire() {
         return false;
     }
-    let tags = LIBRARY[card as usize].modes[library_mode(card, mi)].tags;
-    tags.iter().any(|t| t.eq_ignore_ascii_case(discipline))
-        && tags.iter().all(|t| {
-            if t.eq_ignore_ascii_case(discipline) {
-                superior || t.chars().all(|c| c.is_ascii_lowercase())
-            } else {
-                st.has_discipline(m, t)
-            }
-        })
+    let lib = &LIBRARY[card as usize];
+    let tags: Vec<&str> = lib.modes[library_mode(card, mi)]
+        .tags
+        .iter()
+        .copied()
+        .filter(|&t| is_requirement_tag(t))
+        .collect();
+    let lent_ok = |t: &str| {
+        t.eq_ignore_ascii_case(discipline)
+            && (superior || t.chars().all(|c| c.is_ascii_lowercase()))
+    };
+    if lib.combo || lib.labels.contains(&crate::library::Label::MultiDiscipline) {
+        tags.iter().any(|&t| t.eq_ignore_ascii_case(discipline))
+            && tags.iter().all(|&t| {
+                if t.eq_ignore_ascii_case(discipline) {
+                    superior || t.chars().all(|c| c.is_ascii_lowercase())
+                } else {
+                    st.has_discipline(m, t)
+                }
+            })
+    } else {
+        tags.iter().any(|&t| lent_ok(t))
+    }
 }
 
 /// `has_disciplines`, a paid "as if" counted when `paid`.
@@ -248,7 +271,7 @@ fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool
     let tags: Vec<&&str> = LIBRARY[card as usize].modes[library_mode(card, mi)]
         .tags
         .iter()
-        .filter(|t| **t == "FLIGHT" || t.len() == 3 && t.chars().all(|c| c.is_ascii_alphabetic()))
+        .filter(|t| is_requirement_tag(t))
         .collect();
     if tags.is_empty() {
         return true;

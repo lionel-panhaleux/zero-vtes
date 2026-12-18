@@ -900,9 +900,14 @@ impl Engine {
             // applying (LSJ 20080702-4); it stays its Methuselah's card.
             (Interrupt::SwapEquipFromPrey { seat, minion, play }, Choice::FindCard(taken)) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()]
-                    .ash
-                    .put(play.card, *play.copy);
+                let owner = self.played_card_owner(seat, play.from);
+                let removing = self.played_from_removing_store(play.from);
+                let dest = &mut self.state.seats[owner.index()];
+                if removing {
+                    dest.removed.put(play.card, *play.copy);
+                } else {
+                    dest.ash.put(play.card, *play.copy);
+                }
                 let prey = self.state.prey(seat);
                 let hand = &mut self.state.seats[prey.index()].hand;
                 let i = hand.iter().position(|&c| c == taken).expect("in hand");
@@ -2929,7 +2934,10 @@ impl Engine {
             }
             (Interrupt::PreyReplacement { seat, except }, Choice::DrawLibrary) => {
                 self.interrupts.remove(0);
-                self.with_tail_detached(0, |e| e.replace(seat, 1, except));
+                self.with_tail_detached(0, |e| {
+                    e.replace(seat, 1, except);
+                    e.drain_as_played_window(seat);
+                });
             }
             // Foreign card keeps owner (RTR 19970425; LSJ 20060921); extra
             // draws still come from own library (LSJ 20011202).
@@ -2943,7 +2951,10 @@ impl Engine {
                 st.seats[seat.index()].hand.put(card, copy);
                 st.seats[seat.index()].face_up.0.push(copy);
                 st.foreign.push((crate::copies::Untracked(copy), prey));
-                self.with_tail_detached(0, |e| e.draw_up_after_replacing(seat, 1, true));
+                self.with_tail_detached(0, |e| {
+                    e.draw_up_after_replacing(seat, 1, true);
+                    e.drain_as_played_window(seat);
+                });
             }
             (Interrupt::MayGainPool { seat, n, minion }, Choice::ResolvePrinted { .. }) => {
                 self.interrupts.remove(0);
@@ -3504,6 +3515,10 @@ impl Engine {
             ) => {
                 self.interrupts.remove(0);
                 if action_card {
+                    let from = self
+                        .action
+                        .as_ref()
+                        .and_then(|a| a.card.and_then(|p| p.from));
                     let placed = self.place_now(
                         crate::state::CardInPlay {
                             by: Some(held.minion),
@@ -3518,8 +3533,11 @@ impl Engine {
                         crate::plays::ModeLayers::Push,
                         true,
                     );
-                    if let (Some(_), Some(a)) = (placed, self.action.as_mut()) {
-                        a.card_entered_play = true;
+                    if let Some(id) = placed {
+                        self.stamp_played_entry(held.seat, id, from);
+                        if let Some(a) = self.action.as_mut() {
+                            a.card_entered_play = true;
+                        }
                     }
                 } else {
                     self.place_held(held, held.minion);

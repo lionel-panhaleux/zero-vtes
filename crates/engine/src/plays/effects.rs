@@ -290,17 +290,14 @@ impl Engine {
         self.spend_turn_grant(&ctx);
         // Effect-only stand-ins do not enter play as physical cards.
         let in_play = in_play.filter(|id| !self.state.cards[id.index()].effect_only);
+        if let Some(id) = in_play {
+            self.stamp_played_entry(s, id, ctx.from);
+        }
         match in_play {
             // Search enters contest once its cards are stored.
             Some(_) if search.is_some() => {}
             // Unique copy contests once entry effects finish (spec §1.13.2).
             Some(id) => {
-                if self.played_from_removing_store(ctx.from) {
-                    let owner = self.played_card_owner(s, ctx.from);
-                    let c = &mut self.state.cards[id.index()];
-                    c.removed_when_burned = true;
-                    c.owner = owner;
-                }
                 if LIBRARY[ctx.card as usize].labels.contains(&Label::Gehenna) {
                     let player = self.state.cards[id.index()].controller;
                     self.gehenna_played(player, Some(id));
@@ -333,7 +330,10 @@ impl Engine {
             None if self.used_store(ctx.from) => self.back_to_store(&ctx),
             // Action cards handle removal in `place_action_card`.
             None if cards::removed_once_played(ctx.card, ctx.mode) => {
-                self.state.seats[s.index()].removed.put(ctx.card, *ctx.copy)
+                let owner = self.played_card_owner(s, ctx.from);
+                self.state.seats[owner.index()]
+                    .removed
+                    .put(ctx.card, *ctx.copy)
             }
             None => {
                 let owner = self.played_card_owner(s, ctx.from);
@@ -521,6 +521,20 @@ impl Engine {
             self.ousted_during_play = true;
         }
         false
+    }
+
+    /// Record owner and removal-on-burn for a card entering play from a store.
+    pub(crate) fn stamp_played_entry(&mut self, seat: SeatId, id: CardId, from: Option<CardId>) {
+        if from.is_none() {
+            return;
+        }
+        let owner = self.played_card_owner(seat, from);
+        let removed = self.played_from_removing_store(from);
+        let c = &mut self.state.cards[id.index()];
+        c.owner = owner;
+        if removed {
+            c.removed_when_burned = true;
+        }
     }
 
     /// Enter play before caller checks unique contests.

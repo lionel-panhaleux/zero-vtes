@@ -48,13 +48,11 @@ impl Engine {
         }
     }
 
-    /// Played card's replacement: from prey's library if a controlled vampire
-    /// has `Stat::ReplacesFromPrey` (LSJ 20011202, LSJ 20100304); held is
-    /// never one (LSJ 20020718).
-    pub(crate) fn replace_played(&mut self, s: SeatId, except: Option<CardId>) {
+    /// Whether `s` can currently offer `Stat::ReplacesFromPrey`.
+    pub(crate) fn prey_replacement_open(&self, s: SeatId, except: Option<CardId>) -> bool {
         let st = &self.state;
         let prey = st.prey(s);
-        let open = !self.in_as_played
+        !self.in_as_played
             && !(st.in_minion_phase && st.meddled(s))
             && prey != s
             && !st.seats[prey.index()].library.is_empty()
@@ -62,8 +60,22 @@ impl Engine {
             && st
                 .minions_of(s)
                 .any(|m| st.printed_mod(m, cards::Stat::ReplacesFromPrey, Default::default()) > 0)
-            && self.replacement_rider(s, except).is_none();
-        if open {
+            && self.replacement_rider(s, except).is_none()
+    }
+
+    pub(crate) fn drain_as_played_window(&mut self, seat: SeatId) {
+        if !self.in_as_played
+            && self.state.seats[seat.index()].held[crate::state::Release::AsPlayedWindow] > 0
+        {
+            self.replace_held(seat, crate::state::Release::AsPlayedWindow, 0, None);
+        }
+    }
+
+    /// Played card's replacement: from prey's library if a controlled vampire
+    /// has `Stat::ReplacesFromPrey` (LSJ 20011202, LSJ 20100304); held is
+    /// never one (LSJ 20020718).
+    pub(crate) fn replace_played(&mut self, s: SeatId, except: Option<CardId>) {
+        if self.prey_replacement_open(s, except) {
             self.interrupts
                 .push(Interrupt::PreyReplacement { seat: s, except });
         } else {
@@ -428,7 +440,21 @@ impl Engine {
             self.interrupts
                 .push(Interrupt::ReplaceFromResearch { seat: s, except });
         }
-        self.replace(s, count - research, except);
+        // `AsPlayedWindow` holds normal replacements only (rules-qa 110.1),
+        // not card delays (LSJ 20020718); release one at a time for prey
+        // replacement so `hand_load` keeps later slots out of `draw_up`.
+        let rem = count - research;
+        if at == Release::AsPlayedWindow && rem > 0 && self.prey_replacement_open(s, except) {
+            let room = self
+                .state
+                .hand_size(s)
+                .saturating_sub(self.state.hand_load(s));
+            self.state.seats[s.index()].held[Release::AsPlayedWindow] =
+                (rem - 1).min(room.saturating_sub(1)) as u8;
+            self.replace_played(s, except);
+        } else {
+            self.replace(s, rem, except);
+        }
         let seat = &mut self.state.seats[s.index()];
         if seat.held[Release::MinionPhaseEnd] > meddled {
             // Held again until MinionPhaseEnd: retakes wait too (LSJ 20100527).

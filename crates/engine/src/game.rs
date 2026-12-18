@@ -884,7 +884,7 @@ impl Engine {
     /// As [`Engine::add_ally`], in the version of `mode` (its superior
     /// version with 1).
     pub fn add_ally_version(&mut self, owner: SeatId, card: u16, mode: u8) -> MinionId {
-        let m = self.recruit_ally(owner, card, crate::copies::CopyId::NONE, mode, 0);
+        let m = self.recruit_ally(owner, card, crate::copies::CopyId::NONE, mode, 0, None);
         self.state.minions[m.index()].recruited = false;
         m
     }

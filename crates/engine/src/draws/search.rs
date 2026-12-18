@@ -100,7 +100,7 @@ impl Engine {
         card: u16,
         copy: crate::copies::CopyId,
     ) -> MinionId {
-        let m = self.recruit_ally(s, card, copy, 0, 0);
+        let m = self.recruit_ally(s, card, copy, 0, 0, None);
         self.state.minions[m.index()].recruited = false;
         m
     }
@@ -556,7 +556,7 @@ impl Engine {
         match mode {
             // Recruited allies cannot act this turn (RBK recruit-ally).
             Some(mode) => {
-                self.recruit_ally(s, card, *ctx.copy, mode, 0);
+                self.recruit_ally(s, card, *ctx.copy, mode, 0, ctx.from);
                 self.recruits_or_employs_riders(minion);
             }
             None => {

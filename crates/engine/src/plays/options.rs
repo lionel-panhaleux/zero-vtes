@@ -562,21 +562,6 @@ impl Engine {
         let referendum = self.referendum.as_ref();
         let mut out = Vec::new();
         let hand_len = st.seats[seat.index()].hand.len();
-        let store_clan = |i: usize| {
-            // Virtual sources bypass store clan restrictions.
-            if virtual_hand[i].1.is_some_and(crate::state::virtual_source) {
-                return Some("");
-            }
-            virtual_hand[i].1.and_then(|loc| {
-                cards::lookup(st.cards[loc.index()].card)?.modes[0]
-                    .effects
-                    .iter()
-                    .find_map(|e| match e {
-                        Effect::PlayableFromStore(c) => Some(*c),
-                        _ => None,
-                    })
-            })
-        };
         for (hi, &(card, _)) in virtual_hand.iter().enumerate() {
             // Deduplicate identical cards in the same zone.
             if virtual_hand[..hi].contains(&virtual_hand[hi]) {
@@ -1093,28 +1078,16 @@ impl Engine {
                         .and_then(|m| cards::plays_card_as_vampire(st, m, card, mi))
                         .or(lobby);
                     if let Some(m) = actor {
-                        // Virtual ash lend plays at basic (LSJ 20020426).
-                        let mirrored = virtual_hand[hi]
-                            .1
-                            .is_some_and(|f| crate::state::mirrored_ash(f).is_some());
-                        // Store-lent Discipline applies only via that
-                        // store (LSJ 20051114).
-                        let echoed = virtual_hand[hi]
-                            .1
-                            .filter(|&f| !crate::state::virtual_source(f))
-                            .and_then(|f| store_lend(st, f))
-                            .is_some_and(|(d, superior)| {
-                                cards::met_lending(st, m, card, mi, d, superior)
-                            });
-                        if !cards::has_disciplines(st, m, card, mi)
-                            && !(mirrored && cards::met_lending_one_basic(st, m, card, mi))
-                            && !echoed
-                        {
+                        // Virtual ash lend plays at basic (LSJ 20020426);
+                        // store-lent Discipline applies only via that store
+                        // (LSJ 20051114).
+                        let lent = lent_by_source(st, virtual_hand[hi].1, m, card, mi);
+                        if !cards::has_disciplines(st, m, card, mi) && !lent {
                             continue;
                         }
                         // Free-use store restricts to its lent level.
                         let inscribed = virtual_hand[hi].1.is_some_and(|f| store_used_free(st, f));
-                        if inscribed && !echoed {
+                        if inscribed && !lent {
                             continue;
                         }
                         let opponent = self
@@ -1158,11 +1131,13 @@ impl Engine {
                             continue;
                         }
                         // NRA (spec §3.5.2): one action card per name per
-                        // minion per turn unless extended.
-                        if mode
-                            .effects
-                            .iter()
-                            .any(|e| matches!(e, Effect::DeclareAction(_)))
+                        // minion per turn unless extended; free stored use
+                        // is not a normal play (ANK 20180627-1).
+                        if !inscribed
+                            && mode
+                                .effects
+                                .iter()
+                                .any(|e| matches!(e, Effect::DeclareAction(_)))
                             && st.performed_this_turn(m, card) > st.repeats_of(m, card)
                         {
                             continue;
@@ -1189,7 +1164,11 @@ impl Engine {
                                 _ => None,
                             })
                             .unwrap_or(0)
-                            + cards::paid_discipline_blood(st, m, card, mi).unwrap_or(0)
+                            + if lent {
+                                0
+                            } else {
+                                cards::paid_discipline_blood(st, m, card, mi).unwrap_or(0)
+                            }
                             // Title-grant blood cost at play (LSJ 20090722).
                             + match self.title_grant(&ctx) {
                                 Some((b, false)) => b,
@@ -1312,8 +1291,10 @@ impl Engine {
                             ) => false,
                         };
                         // Modifiers/reactions once per name per action
-                        // (rulebook; advanced rules §1.8.3; ANK 20190104).
-                        let once = combat.is_none()
+                        // (rulebook; advanced rules §1.8.3; ANK 20190104);
+                        // free stored use is no normal play (ANK 20180627-1).
+                        let once = !inscribed
+                            && combat.is_none()
                             && once_per_action(card)
                             && action.is_some_and(|a| hit(&a.played));
                         if limited || once {
@@ -1496,6 +1477,14 @@ impl Engine {
                                 }),
                                 _ => false,
                             })
+                            || matches!(
+                                r,
+                                Requirement::HandHas(f, n)
+                                    if virtual_hand[hi].1.is_some()
+                                        && f.matches(card)
+                                        && st.hand_picks(seat, f).len()
+                                            >= n.saturating_sub(1) as usize
+                            )
                             || !actor
                                 .is_some_and(|m| cards::title_dormant_as_camarilla(st, m, mode, r))
                                 && cards::holds(
@@ -1825,50 +1814,7 @@ impl Engine {
                 }
             }
         }
-        // Bearer store checks bearer live (ANK 20180719-3); Some(None)
-        // blocks plays.
-        let store_bearer = |i: usize| {
-            virtual_hand[i]
-                .1
-                .filter(|&loc| !crate::state::virtual_source(loc))
-                .and_then(|loc| {
-                    let c = &st.cards[loc.index()];
-                    let who = store_markers(st, loc).iter().find_map(|e| match *e {
-                        Effect::BearerAimStore => Some(cards::Bearer::Any),
-                        Effect::BearerStore(who) => Some(who),
-                        Effect::BearerUsesStoredAsIf { .. } => Some(cards::Bearer::Vampire),
-                        _ => None,
-                    })?;
-                    Some(c.bearer().filter(|&b| who.is(st, b)))
-                })
-        };
-        let echoed = |i: usize| {
-            virtual_hand[i]
-                .1
-                .filter(|&loc| !crate::state::virtual_source(loc))
-                .and_then(|loc| store_lend(st, loc))
-        };
-        let from_others = |i: usize| {
-            virtual_hand[i]
-                .1
-                .is_some_and(|f| crate::state::others_ash(f).is_some())
-        };
-        // Stored-use source restricts stored cards to that minion.
-        let stored_by = |i: usize| {
-            virtual_hand[i]
-                .1
-                .filter(|&loc| !crate::state::virtual_source(loc))
-                .and_then(|loc| {
-                    let body = st.cards[loc.index()].body?;
-                    (cards::stored_use_source(st, body) == Some(loc)).then_some(body)
-                })
-        };
         out.retain(|o| match *o {
-            Choice::Play { card, actor, .. }
-                if card as usize >= hand_len && stored_by(card as usize).is_some() =>
-            {
-                actor == stored_by(card as usize)
-            }
             Choice::Play {
                 card,
                 mode,
@@ -1876,78 +1822,19 @@ impl Engine {
                 ..
             } if (card as usize) < hand_len && cards::stored_use_source(st, m).is_some() => {
                 let c = virtual_hand[card as usize].0;
-                let needs_vampire = !LIBRARY[c as usize].modes
+                let needs_vampire = LIBRARY[c as usize].modes
                     [cards::library_mode(c, mode as usize)]
                 .tags
-                .is_empty()
+                .iter()
+                .any(|t| cards::is_requirement_tag(t))
                     || cards::blood_cost(st, c, 0) > 0;
                 !needs_vampire || cards::plays_hand_card_as_vampire(st, m, c, mode as usize)
             }
             Choice::Play {
                 card, mode, actor, ..
-            } if card as usize >= hand_len
-                && virtual_hand[card as usize].1 == Some(crate::state::ASH_NEXT_ACTION) =>
-            {
-                actor.is_some()
-                    && actor == st.seats[seat.index()].next_from_ash.0.map(|(m, _)| m)
-                    && cards::lookup(virtual_hand[card as usize].0).is_some_and(|d| {
-                        d.modes[mode as usize]
-                            .effects
-                            .iter()
-                            .any(|e| matches!(e, Effect::DeclareAction(_)))
-                    })
-            }
-            Choice::Play { card, actor, .. }
-                if card as usize >= hand_len
-                    && virtual_hand[card as usize].1 == Some(crate::state::ASH_GRANTED) =>
-            {
-                actor.is_some_and(|m| st.plays_from_own_ash(m, virtual_hand[card as usize].0))
-            }
-            Choice::Play { card, actor, .. }
-                if card as usize >= hand_len
-                    && virtual_hand[card as usize]
-                        .1
-                        .and_then(crate::state::minion_store_of)
-                        .is_some() =>
-            {
-                actor.is_some()
-                    && actor
-                        == virtual_hand[card as usize]
-                            .1
-                            .and_then(crate::state::minion_store_of)
-            }
-            Choice::Play { card, actor, .. }
-                if card as usize >= hand_len && from_others(card as usize) =>
-            {
-                actor.is_some_and(|m| {
-                    st.printed_mod(
-                        m,
-                        cards::Stat::PlaysPoliticalFromOthersAsh,
-                        Default::default(),
-                    ) > 0
-                })
-            }
-            Choice::Play { card, actor, .. }
-                if card as usize >= hand_len && echoed(card as usize).is_some() =>
-            {
-                actor.is_some_and(|m| {
-                    st.minions[m.index()].is_vampire() && st.minions[m.index()].owner == seat
-                })
-            }
-            Choice::Play { card, actor, .. }
-                if card as usize >= hand_len && store_bearer(card as usize).is_some() =>
-            {
-                actor.is_some() && actor == store_bearer(card as usize).flatten()
-            }
-            Choice::Play { card, actor, .. } if card as usize >= hand_len => {
-                let clan = store_clan(card as usize);
-                match actor {
-                    None => clan == Some(""),
-                    Some(m) => {
-                        let v = &st.minions[m.index()];
-                        v.owner == seat && (clan == Some("") || clan.is_some() && v.clan() == clan)
-                    }
-                }
+            } if card as usize >= hand_len => {
+                let (c, from) = virtual_hand[card as usize];
+                from.is_some_and(|loc| store_allows_actor(st, seat, loc, c, mode, actor))
             }
             _ => true,
         });

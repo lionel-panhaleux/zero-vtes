@@ -73,12 +73,14 @@ impl Engine {
             let present = |m: MinionId| self.state.minions[m.index()].present();
             let wait = match front {
                 Interrupt::PreyReplacement { except, .. } => {
-                    let prey = self.state.prey(s);
-                    if prey != s && !self.state.seats[prey.index()].library.is_empty() {
+                    if self.prey_replacement_open(s, except) {
                         true
                     } else {
                         self.interrupts.remove(0);
-                        self.with_tail_detached(0, |e| e.replace(s, 1, except));
+                        self.with_tail_detached(0, |e| {
+                            e.replace(s, 1, except);
+                            e.drain_as_played_window(s);
+                        });
                         continue;
                     }
                 }

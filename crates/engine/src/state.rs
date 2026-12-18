@@ -6231,7 +6231,12 @@ impl GameState {
     /// Playing `via` lets `m` meet Discipline requirements on `card`'s mode
     /// `mi` using `via`'s Disciplines (LSJ 20080205-2).
     pub fn stored_name_brings(&self, m: MinionId, via: u16, card: u16, mi: usize) -> bool {
-        let tags = LIBRARY[card as usize].modes[cards::library_mode(card, mi)].tags;
+        let tags: Vec<&str> = LIBRARY[card as usize].modes[cards::library_mode(card, mi)]
+            .tags
+            .iter()
+            .copied()
+            .filter(|&t| cards::is_requirement_tag(t))
+            .collect();
         self.plays_stored_name(m, via)
             && !tags.is_empty()
             && tags.iter().all(|t| {
@@ -8750,8 +8755,12 @@ impl GameState {
                         let at = i.min(self.seats[owner.index()].library.len());
                         self.seats[owner.index()].library.put_at(at, card, copy);
                     }
-                } else if seat.removed.copies().contains(&copy) {
+                } else if let Some(i) = seat.removed.copies().iter().position(|&c| c == copy) {
                     found = true;
+                    if s != owner.index() {
+                        let (card, copy) = self.seats[s].removed.take(i);
+                        self.seats[owner.index()].removed.put(card, copy);
+                    }
                 }
             }
             for c in &mut self.cards {

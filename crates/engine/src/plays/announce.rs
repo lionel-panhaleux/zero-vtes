@@ -134,7 +134,7 @@ impl Engine {
                             | Effect::VampiresPlayStoredAsIf { .. }
                             | Effect::BearerUsesStoredAsIf { .. }
                     )
-                });
+                }) && !store_markers(&self.state, loc).contains(&Effect::HandOffAction);
                 if gift && self.state.cards[loc.index()].stored.is_empty() {
                     self.burn_card_in_play(loc);
                 }
@@ -235,6 +235,9 @@ impl Engine {
     /// sources fitting with card cost are preferred.
     fn grant_payers(&self, ctx: &PlayCtx, m: MinionId) -> Vec<(GrantPayer, u8)> {
         let st = &self.state;
+        if lent_by_source(st, ctx.from, m, ctx.card, ctx.mode as usize) {
+            return Vec::new();
+        }
         let alike = |p: (GrantPayer, u8)| match p.0 {
             GrantPayer::Card(c) => {
                 let c = &st.cards[c.index()];
@@ -1539,7 +1542,7 @@ impl Engine {
         };
         // Ally recruited this way cannot act this turn (RBK recruit-ally).
         if LIBRARY[card as usize].types.contains(&CardType::Ally) {
-            self.recruit_ally(s, card, copy, mode, 0);
+            self.recruit_ally(s, card, copy, mode, 0, None);
         } else {
             self.put_retainer(s, m, play, true);
         }
@@ -3722,13 +3725,11 @@ impl Engine {
         }
         if self.used_store(ctx.from) {
             self.back_to_store(&ctx);
-        } else if self.played_from_removing_store(ctx.from) {
+        } else if self.played_from_removing_store(ctx.from)
+            || cards::removed_once_played(ctx.card, ctx.mode)
+        {
             let owner = self.played_card_owner(ctx.seat, ctx.from);
             self.state.seats[owner.index()]
-                .removed
-                .put(ctx.card, *ctx.copy);
-        } else if cards::removed_once_played(ctx.card, ctx.mode) {
-            self.state.seats[ctx.seat.index()]
                 .removed
                 .put(ctx.card, *ctx.copy);
         } else {

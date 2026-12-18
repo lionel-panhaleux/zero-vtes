@@ -266,7 +266,11 @@ impl Engine {
                 Effect::PutOnActor => {
                     let entering =
                         CardInPlay::entering(p.card, *p.copy, p.seat, Some(diablerist), p.mode);
-                    self.place_now(entering, crate::plays::ModeLayers::Push, false);
+                    if let Some(id) =
+                        self.place_now(entering, crate::plays::ModeLayers::Push, false)
+                    {
+                        self.stamp_played_entry(p.seat, id, p.from);
+                    }
                     self.action.as_mut().expect("action").card_entered_play = true;
                 }
                 _ => {}
@@ -700,6 +704,7 @@ impl Engine {
         copy: crate::copies::CopyId,
         mode: u8,
         x: u8,
+        from: Option<CardId>,
     ) -> MinionId {
         let body = cards::lookup(card)
             .and_then(|d| {
@@ -726,6 +731,7 @@ impl Engine {
             fixed_x: x,
             ..CardInPlay::entering(card, copy, seat, None, mode)
         });
+        self.stamp_played_entry(seat, id, from);
         self.state.minions.push(crate::state::Minion {
             recruited: true,
             ..crate::state::Minion::new(
@@ -860,6 +866,7 @@ impl Engine {
             extra_life: crate::state::Sparse(bonus),
             ..CardInPlay::entering(play.card, *play.copy, seat, Some(host), play.mode)
         });
+        self.stamp_played_entry(seat, id, play.from);
         let ctx = PlayCtx {
             target: Target::Minion(host),
             ..play
@@ -1056,18 +1063,18 @@ impl Engine {
             target: Target::Minion(host),
             ..play
         };
-        // Cards taken from another's ash heap keep their original owner.
-        let owner = match self.action.as_ref().and_then(|a| a.ash_pick) {
-            Some((from, _)) => from,
-            None => self.played_card_owner(seat, play.from),
-        };
         let id = self.enter_play(CardInPlay::entering(
             play.card,
             *play.copy,
-            owner,
+            seat,
             Some(host),
             play.mode,
         ));
+        self.stamp_played_entry(seat, id, play.from);
+        // Cards taken from another's ash heap keep their original owner.
+        if let Some((from, _)) = self.action.as_ref().and_then(|a| a.ash_pick) {
+            self.state.cards[id.index()].owner = from;
+        }
         self.state.cards[id.index()].fixed_x = play.x;
         if onto {
             self.state.cards[id.index()].by = Some(acting);
