@@ -31,16 +31,16 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Read the day's report; send recurring bot weaknesses or replay
   surprises through `/intake`.
 
-## Daily — Served bot (`p18`) against humans
+## Daily — Served bot (`p22`) against humans
 
 - **When**: Daily after the harvest report updates, until a newer run replaces
-  `p18` (`0535d0a0be63`).
-- **Check**: Human win rate and VP per seat against `p18` beside `p17`
-  (`f426338f6c80`) in `data/server-records/reports/total.md`.
-- **Fired**: If `p18` degrades beyond the report's small-sample mark, escalate
+  `p22` (`51de4a97ba34`).
+- **Check**: Human win rate and VP per seat against `p22` beside `p21`
+  (`c35682a65059`) in `data/server-records/reports/total.md`.
+- **Fired**: If `p22` degrades beyond the report's small-sample mark, escalate
   to the owner to consider rolling back to
-  `runs/served-prev-2026-11-12-p17.zvp`. Delete this item when a new checkpoint
-  replaces `p18`.
+  `runs/served-prev-2026-12-09-p21.zvp`. Delete this item when a new checkpoint
+  replaces `p22`.
 
 ## Daily — Player feedback and GitHub activity
 
@@ -86,22 +86,10 @@ dropped, and waiting is not exemption from that verdict.
 ## Open beta launch and online bot A/B
 
 - **When**: The owner opens the platform to players beyond the initial testers
-  ([roadmap](docs/roadmap.md)) and a Bot v2 candidate (`p21+`,
+  ([roadmap](docs/roadmap.md)) and a newer Bot v2 candidate (`p23+`,
   [bot-v2](docs/bot-v2.md)) passes offline gates.
 - **Check**: Owner's decision to open the beta and availability of a measured
   candidate `.zvp`.
 - **Fired**: Through `/intake` — add random per-game weight assignment on
   `zvtes-server` and per-arm human win-rate / VP comparison in
   `scripts/games_report.py`, then delete this item.
-
-## Bot v2 Stage 1 (`p21`) cloud GPU run
-
-- **When**: The open engine and bot fixes on [`BOARD.md`](BOARD.md) ahead of
-  training are landed on `main` and the owner is ready to activate the OVHcloud
-  €200 Public Cloud free credit (30-day window; fallback Vast.ai).
-- **Check**: `cat BOARD.md` (no remaining engine or politics defects blocking
-  training) and ask the owner whether to launch Stage 1 (`p21`).
-- **Fired**: Follow [`docs/bot-v2.md`](docs/bot-v2.md) §6 (pre-launch
-  checkpoint/`bc_stopped` check, `rsync`, `scripts/stage1_p21.sh` on OVH
-  `l40s-1-gpu`, pull back `runs/p21/best.{pt,zvp}` and evaluate against Stage 1
-  exit gates), then delete this item.

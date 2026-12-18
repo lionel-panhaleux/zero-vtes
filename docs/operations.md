@@ -188,7 +188,7 @@ Pushes, tags, and deploys happen on the owner's word:
 
 ## Watch list
 
-[`../WATCH.md`](../WATCH.md) holds recurring checks (harvest, `p18` monitoring,
+[`../WATCH.md`](../WATCH.md) holds recurring checks (harvest, `p22` monitoring,
 player feedback, weekly sweeps) and externally gated items, checked by
 `/watch-check` and `/upkeep`.
 
