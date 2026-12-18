@@ -1508,6 +1508,9 @@ impl Engine {
                 // Below 0 kept until the oust: a Life Boon must make it good
                 // (RTR 19970630).
                 let held = a.oust_held && self.state.seats[seat.index()].pool <= 0;
+                if !held {
+                    a.oust_held = false;
+                }
                 if held && payer != seat && self.state.seats[payer.index()].pool <= 0 {
                     // Its last pool paid, its prey bled out: both ousted at
                     // once, no 6 pool (PIB 20130626, vekn-50461 #m12).
@@ -1519,6 +1522,7 @@ impl Engine {
                     a = self.action.take().expect("action");
                 } else if self.state.seats[payer.index()].pool <= 0 && payer == self.state.active {
                     // Active seat bled out mid-action passes turn cleanly.
+                    a.oust_held = false;
                     self.action = Some(a);
                     if self.oust_and_pass(payer) {
                         return;
@@ -2273,10 +2277,22 @@ impl Engine {
                 {
                     self.unlock_minion(a.acting);
                 }
-                // Actor ousted by own effects ends the action.
+                // Actor or active seat ousted by effects ends the action.
                 if self.state.seats[seat.index()].ousted {
+                    a.oust_held = false;
                     self.action = Some(a);
                     self.acting_seat_ousted();
+                    return;
+                }
+                if self.state.seats[self.state.active.index()].ousted {
+                    self.action = Some(a);
+                    if !self.release_held_oust() {
+                        if self.ousting.is_some() {
+                            self.flow = Flow::Action;
+                        } else if self.state.living() > 1 {
+                            self.next_turn();
+                        }
+                    }
                     return;
                 }
                 // Sequential combats if both ready, prey first
@@ -4009,38 +4025,7 @@ impl Engine {
             let m = a.acting;
             self.state.unlock_at_end_of_turn(m);
         }
-        self.state.peeks.clear();
-        let ends = std::mem::take(&mut self.action.as_mut().expect("action context").burn_at_end);
-        for &id in &ends {
-            if self.state.cards[id.index()].present() {
-                self.burn_card_in_play(id);
-            }
-        }
-        let doomed = std::mem::take(
-            &mut self
-                .action
-                .as_mut()
-                .expect("action context")
-                .burn_minions_at_end,
-        );
-        for m in doomed {
-            if self.state.minions[m.index()].present() {
-                self.burn_minion(m);
-            }
-        }
-        // Active seat orders return vs burn at end (LSJ 20100211-2).
-        let back = std::mem::take(&mut self.action.as_mut().expect("action context").return_at_end);
-        for id in back {
-            if ends.contains(&id) && self.state.cards[id.index()].in_play {
-                self.interrupts
-                    .push(crate::draws::Interrupt::ReturnBeforeBurn {
-                        seat: self.state.active,
-                        card: id,
-                    });
-            } else {
-                self.return_out_of_play(id);
-            }
-        }
+        self.flush_action_end_cards();
         let momentum = std::mem::take(&mut self.action.as_mut().expect("action context").momentum);
         for (id, gain) in momentum {
             let c = &mut self.state.cards[id.index()];
@@ -4189,6 +4174,68 @@ impl Engine {
             }
         }
         self.release_action_scope();
+    }
+
+    /// Flush action-end state and deferred burns/returns when an action ends
+    /// normally or is cut short by an oust.
+    pub(crate) fn flush_action_end_cards(&mut self) {
+        self.state.acting = None;
+        self.state.action_capacity = None;
+        self.state.lent_disciplines.clear();
+        self.state.peeks.clear();
+        self.state.equipped_named = None;
+        let Some(a) = self.action.as_mut() else {
+            return;
+        };
+        let grants = std::mem::take(&mut a.referendum_grants);
+        let ends = std::mem::take(&mut a.burn_at_end);
+        let mut doomed = std::mem::take(&mut a.burn_minions_at_end);
+        if let Some(m) = a.statue.take() {
+            doomed.push(m);
+        }
+        let back = std::mem::take(&mut a.return_at_end);
+        let removed = std::mem::take(&mut a.remove_at_end);
+        for id in grants {
+            if self.state.cards[id.index()].in_play {
+                self.burn_card_in_play(id);
+            }
+        }
+        for &id in &ends {
+            if self.state.cards[id.index()].present() {
+                self.burn_card_in_play(id);
+            }
+        }
+        for m in doomed {
+            if self.state.minions[m.index()].present() {
+                self.burn_minion(m);
+            }
+        }
+        for m in removed {
+            if self.state.minions[m.index()].in_play {
+                self.remove_from_game(m);
+            }
+        }
+        // Active seat orders return vs burn at end (LSJ 20100211-2).
+        let chooser = if self.state.seats[self.state.active.index()].ousted {
+            self.state
+                .turn_cut
+                .0
+                .unwrap_or_else(|| self.state.next_in_turn(self.state.active))
+        } else {
+            self.state.active
+        };
+        for id in back {
+            if self.state.living() > 1 && ends.contains(&id) && self.state.cards[id.index()].in_play
+            {
+                self.interrupts
+                    .push(crate::draws::Interrupt::ReturnBeforeBurn {
+                        seat: chooser,
+                        card: id,
+                    });
+            } else {
+                self.return_out_of_play(id);
+            }
+        }
     }
 
     /// Returns out-of-play card to bearer, or burns if bearer left.

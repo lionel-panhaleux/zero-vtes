@@ -484,7 +484,7 @@ impl Engine {
         if !self.state.seats[seat.index()].ousted {
             return false;
         }
-        if seat == self.state.active && self.state.living() > 1 {
+        if self.state.seats[self.state.active.index()].ousted && self.state.living() > 1 {
             self.next_turn();
         }
         if self.action.is_some() {
@@ -505,14 +505,16 @@ impl Engine {
         !s.ousted && s.pool <= 0 && self.acting_pool_out(seat)
     }
 
-    /// End an action once its ousted acting seat settles (RTR 19960530;
-    /// rules-qa 49.6), skipping active combat (`combat_ousts` handles it) and
-    /// `GameOver`.
+    /// End an action once its ousted acting or active seat settles (RTR
+    /// 19960530; rules-qa 49.6), skipping active combat (`combat_ousts`
+    /// handles it) and `GameOver`.
     pub(crate) fn settle_acting_ousted(&mut self) {
-        let out = self
+        let acting_out = self
             .action
             .as_ref()
             .is_some_and(|a| self.state.seats[a.seat.index()].ousted);
+        let active_out =
+            self.action.is_some() && self.state.seats[self.state.active.index()].ousted;
         let settled =
             self.interrupts.is_empty() && self.ousting.is_none() && !self.answer_pending();
         let suspended = self
@@ -520,8 +522,17 @@ impl Engine {
             .as_ref()
             .is_some_and(|a| a.hunt_in_combat.is_some());
         let combat = self.combat.is_some() && !suspended;
-        if out && settled && !combat && !matches!(self.flow, Flow::GameOver) {
-            self.acting_seat_ousted();
+        if (acting_out || active_out) && settled && !combat && !matches!(self.flow, Flow::GameOver)
+        {
+            if acting_out {
+                if let Some(a) = self.action.as_mut() {
+                    a.oust_held = false;
+                }
+                self.acting_seat_ousted();
+            } else if !self.release_held_oust() && self.ousting.is_none() && self.state.living() > 1
+            {
+                self.next_turn();
+            }
         }
     }
 

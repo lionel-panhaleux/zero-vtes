@@ -1573,6 +1573,7 @@ const POCKET_OUT_OF_TIME_COMBAT: ModeDef = mode_of(
     &[Window::ActionAfterResolution],
     Actor::Host,
     &[
+        Requirement::ActorActing,
         Requirement::LastCombatantsReady,
         Requirement::NoCombatQueued,
         Requirement::HostBloodAtLeast(1),

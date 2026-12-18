@@ -469,6 +469,9 @@ fn off_turn_caller_oust_mid_referendum_aborts_and_resumes_minion_phase() {
     assert!(e.referendum().is_none(), "{req:?}");
     assert!(e.action().is_none(), "{req:?}");
     assert_eq!(e.state.active, SeatId(2));
+    assert!(e.state.seats[0]
+        .ash
+        .contains(&find_library("Kine Resources Contested")));
 }
 
 // [ANK 20251125] [ANK 20251220] [LSJ 20050221-2] "A vampire can have net
@@ -774,4 +777,273 @@ fn confiscation_cannot_take_eye_of_hazimel_off_a_ready_bearer() {
     close_polling(&mut e);
     request(&mut e);
     assert_eq!(e.state.cards[eye.index()].host, Some(z));
+}
+
+// Mid-action active-seat oust during an off-turn Enkil Cog bleed must still
+// flush action-end bookkeeping (`burn_at_end`, `acting`, `action_capacity`,
+// `lent_disciplines`), burning Into Thin Air and sibling `BurnAtActionEnd`
+// cards instead of leaving them stuck in play.
+#[test]
+fn enkil_cog_bleed_ousting_active_seat_flushes_into_thin_air_and_siblings() {
+    // Into Thin Air played for stealth on an Enkil Cog bleed that ousts the
+    // active seat: Into Thin Air burns to seat 0's ash heap, not left in play.
+    let mut e = game(3);
+    let actor = e.add_minion(SeatId(0), plain("Malkavian", 6), 6, false);
+    e.state.minions[actor.index()]
+        .gained_levels
+        .extend(["obf", "obf"]);
+    let blocker = e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    let seat2_vamp = e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(actor));
+    e.state.active = SeatId(1);
+    e.state.seats[1].pool = 1;
+    hand(&mut e, 0, &["Into Thin Air"]);
+
+    // Seat 1 ends minion phase -> Seat 0 uses Enkil Cog to bleed Seat 1.
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, use_at(cog, 0, None, Target::None));
+    pick(&mut e, bleed(actor));
+    // Seat 1 attempts to block so stealth is needed -> Into Thin Air.
+    pick_when(&mut e, Choice::DeclareBlock { minion: blocker });
+    let ita = play(0, 0, actor);
+    offering(&mut e, ita);
+    pick(&mut e, ita);
+    // Block fails, bleed ousts active Seat 1; turn passes to Seat 2.
+    let req = expect(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[1].ousted);
+    assert!(e.action().is_none(), "{req:?}");
+    assert!(e.state.acting.is_none());
+    assert!(e.state.action_capacity.is_none());
+    assert!(e.state.lent_disciplines.is_empty());
+    assert_eq!(e.state.active, SeatId(2));
+    assert!(
+        e.state
+            .cards
+            .iter()
+            .all(|c| !(c.in_play && c.card == find_library("Into Thin Air"))),
+        "Into Thin Air must not remain stuck in play after active-seat oust"
+    );
+    assert!(e.state.seats[0]
+        .ash
+        .contains(&find_library("Into Thin Air")));
+
+    // Seat 2's minion acts and is blocked: Into Thin Air is gone and unusable.
+    pick(&mut e, bleed(seat2_vamp));
+    assert_eq!(e.state.acting, Some(seat2_vamp));
+
+    // Sibling `BurnAtActionEnd` cards: Masca [str], False Resonance [CHI],
+    // Pocket Out of Time [TEM] played during an Enkil Cog bleed ousting active.
+    for (card, mode, discs, needs_block) in [
+        ("Masca", 1u8, &["str"][..], false),
+        ("False Resonance", 1u8, &["chi", "chi"][..], true),
+        ("Pocket Out of Time", 2u8, &["tem", "tem"][..], false),
+    ] {
+        let mut e = game(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 6), 6, false);
+        e.state.minions[actor.index()]
+            .gained_levels
+            .extend(discs.iter().copied());
+        let blocker = e.add_minion(SeatId(1), plain("Brujah", 1), 4, !needs_block);
+        e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+        let cog = in_play(&mut e, 0, "Enkil Cog", Some(actor));
+        e.state.active = SeatId(1);
+        e.state.seats[1].pool = 1;
+        hand(&mut e, 0, &[card]);
+
+        pick(&mut e, Choice::Pass);
+        pick(&mut e, use_at(cog, 0, None, Target::None));
+        pick(&mut e, bleed(actor));
+        if needs_block {
+            pick_when(&mut e, Choice::DeclareBlock { minion: blocker });
+        }
+        let p = play(0, mode, actor);
+        offering(&mut e, p);
+        pick(&mut e, p);
+        expect(&mut e, SeatId(2), WindowLabel::MinionPhase);
+        assert!(e.state.seats[1].ousted);
+        assert!(e.state.acting.is_none());
+        assert!(
+            e.state
+                .cards
+                .iter()
+                .all(|c| !(c.in_play && c.card == find_library(card))),
+            "{card} must not remain in play after active-seat oust"
+        );
+        assert!(
+            e.state.seats[0].ash.contains(&find_library(card)),
+            "{card} should be in seat 0 ash heap"
+        );
+    }
+}
+
+// `INTO_THIN_AIR_BURN` carries `Requirement::ActorActing`: it is not offered
+// on a non-acting vampire's card when another vampire acts.
+#[test]
+fn into_thin_air_burn_requires_actor_acting() {
+    let mut e = game(2);
+    let bystander = e.add_minion(SeatId(0), plain("Brujah", 6), 6, false);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 6), 6, false);
+    let blocker = e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    let ita = in_play(&mut e, 0, "Into Thin Air", Some(bystander));
+    pick(&mut e, bleed(actor));
+    pick_when(&mut e, Choice::DeclareBlock { minion: blocker });
+    never_offered_until(
+        &mut e,
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        use_at(ita, 0, None, Target::None),
+    );
+}
+
+// Off-turn political action (Enkil Cog + Kine Resources Contested) ousting the
+// active Methuselah must pass the turn cleanly in `after_referendum`.
+#[test]
+fn off_turn_referendum_ousting_active_seat_passes_turn() {
+    let mut e = game(3);
+    let diana = e.add_minion(SeatId(0), find_card("Diana Iadanza"), 6, false);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, true);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(diana));
+    e.state.active = SeatId(1);
+    e.state.seats[1].pool = 2;
+    hand(&mut e, 0, &["Kine Resources Contested"]);
+
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, use_at(cog, 0, None, Target::None));
+    pick(&mut e, play(0, 0, diana));
+    pick_when(
+        &mut e,
+        Choice::AllocateTo {
+            seat: SeatId(0),
+            n: 1,
+        },
+    );
+    pick_when(
+        &mut e,
+        Choice::AllocateTo {
+            seat: SeatId(1),
+            n: 2,
+        },
+    );
+    pick_when(&mut e, Choice::CastCardVote { favor: true });
+    let req = until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[1].ousted);
+    assert!(e.action().is_none(), "{req:?}");
+    assert!(e.referendum().is_none());
+    assert_eq!(e.state.active, SeatId(2));
+    assert!(e.state.seats[0]
+        .ash
+        .contains(&find_library("Kine Resources Contested")));
+}
+
+// Mid-combat active-seat oust (`cut_combat`) must burn combat-scoped cards
+// like Trap and release `Release::AfterCombat` held replacements.
+#[test]
+fn mid_combat_active_seat_oust_burns_trap() {
+    let mut e = game(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 6), 6, false);
+    e.state.minions[actor.index()].gained_levels.push("pot");
+    let blocker = e.add_minion(SeatId(1), plain("Brujah", 1), 1, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(actor));
+    in_play(&mut e, 0, "Fame", Some(blocker));
+    e.state.active = SeatId(1);
+    e.state.seats[1].pool = 3;
+    hand(&mut e, 0, &["Trap", "Lucky Blow"]);
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, use_at(cog, 0, None, Target::None));
+    pick(&mut e, bleed(actor));
+    pick_when(&mut e, Choice::DeclareBlock { minion: blocker });
+    let trap = play(0, 0, actor);
+    offering(&mut e, trap);
+    pick(&mut e, trap);
+    let blow = play(0, 0, actor);
+    pick_when(&mut e, blow);
+    // Lucky Blow sends blocker to torpor -> Fame burns 3 -> Seat 1 ousted.
+    let req = until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[1].ousted);
+    assert!(e.combat().is_none(), "{req:?}");
+    assert!(e.action().is_none(), "{req:?}");
+    assert_eq!(e.state.active, SeatId(2));
+    assert!(
+        e.state
+            .cards
+            .iter()
+            .all(|c| !(c.in_play && c.card == find_library("Trap"))),
+        "Trap must not remain in play after mid-combat active-seat oust"
+    );
+    assert!(e.state.seats[0].ash.contains(&find_library("Trap")));
+    assert_eq!(
+        e.state.seats[0].hand.len(),
+        2,
+        "Lucky Blow's AfterCombat replacement must draw when combat is cut short"
+    );
+}
+
+// Off-turn action ousting active seat: Kindred Spirits regaining its last pool
+// clears `oust_held`, and non-bleed Enticement passes the turn cleanly.
+#[test]
+fn off_turn_kindred_spirits_and_enticement_ousting_active_seat() {
+    // Kindred Spirits [DEM] at 1 pool bleeding active Seat 1 at 1 pool.
+    let mut e = game(3);
+    let actor = e.add_minion(SeatId(0), plain("Malkavian", 6), 6, false);
+    e.state.minions[actor.index()]
+        .gained_levels
+        .extend(["dem", "dem"]);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, true);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(actor));
+    e.state.active = SeatId(1);
+    e.state.seats[0].pool = 1;
+    e.state.seats[1].pool = 1;
+    hand(&mut e, 0, &["Kindred Spirits"]);
+
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, use_at(cog, 0, None, Target::None));
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 1,
+            actor: Some(actor),
+            target: Target::Seat(SeatId(1)),
+        },
+    );
+    let req = until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[1].ousted);
+    assert!(!e.state.seats[0].ousted);
+    assert!(e.action().is_none(), "{req:?}");
+    assert_eq!(e.state.active, SeatId(2));
+    assert_eq!(e.state.seats[0].pool, 8);
+
+    // Off-turn non-bleed Enticement ousting active Seat 1.
+    let mut e = game(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 6), 6, false);
+    e.state.minions[actor.index()].gained_levels.push("ser");
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, true);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(actor));
+    e.state.seats[0].has_edge = true;
+    e.state.active = SeatId(1);
+    e.state.seats[1].pool = 2;
+    hand(&mut e, 0, &["Enticement"]);
+
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, use_at(cog, 0, None, Target::None));
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(actor),
+            target: Target::Seat(SeatId(1)),
+        },
+    );
+    let req = until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[1].ousted);
+    assert!(e.action().is_none(), "{req:?}");
+    assert_eq!(e.state.active, SeatId(2));
 }

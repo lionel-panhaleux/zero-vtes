@@ -360,19 +360,20 @@ impl Engine {
         let mut deferred_irqs = Vec::new();
         let mut keep_front = Vec::new();
         for irq in self.interrupts.drain(irq_start..) {
-            if irq.seat() == s
-                && matches!(
-                    irq,
-                    Interrupt::StoreOwnHand { replace: true, .. }
-                        | Interrupt::StoreOwnHand {
-                            earmarked: true,
-                            ..
-                        }
-                        | Interrupt::Redraw { .. }
-                        | Interrupt::DrawUp { .. }
-                        | Interrupt::Replacement { .. }
-                        | Interrupt::PursuitDraw { .. }
-                )
+            if matches!(irq, Interrupt::BoonAuction { .. })
+                || irq.seat() == s
+                    && matches!(
+                        irq,
+                        Interrupt::StoreOwnHand { replace: true, .. }
+                            | Interrupt::StoreOwnHand {
+                                earmarked: true,
+                                ..
+                            }
+                            | Interrupt::Redraw { .. }
+                            | Interrupt::DrawUp { .. }
+                            | Interrupt::Replacement { .. }
+                            | Interrupt::PursuitDraw { .. }
+                    )
             {
                 keep_front.push(irq);
             } else {

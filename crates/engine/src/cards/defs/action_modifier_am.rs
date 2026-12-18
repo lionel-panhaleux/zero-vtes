@@ -1816,6 +1816,7 @@ const INTO_THIN_AIR_BURN: ModeDef = ModeDef {
         &[Window::ActionStealthIntercept],
         Actor::Host,
         &[
+            Requirement::ActorActing,
             Requirement::AttemptingAllyOrYounger,
             Requirement::HostBloodAtLeast(1),
         ],
@@ -2586,7 +2587,7 @@ const MASCA_STRIKE: ModeDef = ModeDef {
     ..mode_of(
         &[Window::CombatAdditionalStrike],
         Actor::Host,
-        &[],
+        &[Requirement::ActorActing],
         &[Effect::AdditionalStrikes {
             n: 1,
             limited: true,
@@ -2837,6 +2838,7 @@ const FALSE_RESONANCE_CANCEL: ModeDef = ModeDef {
         &[Window::CardAsPlayed],
         Actor::Host,
         &[
+            Requirement::ActorActing,
             Requirement::HostBloodAtLeast(1),
             Requirement::PlayedCardType(CardType::Reaction),
             Requirement::AnyOf(&[

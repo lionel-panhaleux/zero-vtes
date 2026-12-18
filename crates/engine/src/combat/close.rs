@@ -470,16 +470,96 @@ impl Engine {
 
     pub(crate) fn cut_combat(&mut self) {
         if let Some(c) = self.combat.take() {
+            for s in &c.sides {
+                self.state.minions[s.minion.index()].as_vampire_spent = false;
+            }
             self.note(CombatNote::Ends {
                 minions: c.sides.each_ref().map(|s| s.minion),
             });
             for &id in &c.stand_ins {
                 self.burn_card_in_play(id);
             }
+            if self.state.living() > 1 {
+                self.release_held(Release::AfterCombat);
+                self.flush_combat_early_cards(&c);
+                self.flush_combat_end_cards(&c);
+            }
             self.persisted_to_torpor(c.sides.each_ref().map(|s| s.minion));
             self.record_combat_outcome(&c);
         }
         self.state.leave_combat();
+    }
+
+    fn flush_combat_early_cards(&mut self, c: &super::CombatCtx) {
+        // End-of-combat weapon fate runs wherever it is (LSJ 20001019),
+        // before illusions leave (LSJ 20040211), even queued (LSJ 20020313).
+        for &(id, back) in &c.end_fate {
+            if self.state.cards[id.index()].in_play {
+                if back {
+                    self.shuffle_into_library(id);
+                } else {
+                    self.burn_card_in_play(id);
+                }
+            }
+        }
+        // Remove surviving temporary combatants; burned ones stay in the ash
+        // heap (PIB 20110810).
+        for &m in &c.remove_at_end {
+            if self.state.minions[m.index()].in_play {
+                self.remove_from_game(m);
+            }
+        }
+        // Grant half of stored drain counters (rounded up) even if combat
+        // queues.
+        for &(id, to) in &c.drains {
+            let n = std::mem::take(&mut self.state.cards[id.index()].counters).div_ceil(2);
+            if self.state.minions[to.index()].present() {
+                self.caused(Cause::Effect(Source::Card(id)), |e| {
+                    e.state.gain_blood(to, n)
+                });
+            }
+            if self.state.cards[id.index()].present() {
+                self.burn_card_in_play(id);
+            }
+        }
+    }
+
+    fn flush_combat_end_cards(&mut self, c: &super::CombatCtx) {
+        for &(id, from) in &c.morbidity {
+            let n = std::mem::take(&mut self.state.cards[id.index()].counters);
+            if self.state.minions[from.index()].present() {
+                self.caused(Cause::Effect(Source::Card(id)), |e| {
+                    e.state.gain_blood(from, n)
+                });
+            }
+            if self.state.cards[id.index()].present() {
+                self.burn_card_in_play(id);
+            }
+        }
+        for &id in c.burn_at_end.iter().chain(&c.burn_at_round_end) {
+            if self.state.cards[id.index()].present() {
+                self.burn_card_in_play(id);
+            }
+        }
+        for &m in &c.burn_allies_at_end {
+            if self.state.minions[m.index()].present() {
+                self.burn_minion(m);
+            }
+        }
+        for &id in &c.return_at_end {
+            self.return_out_of_play(id);
+        }
+        for &(id, _) in &c.traps {
+            if self.state.cards[id.index()].present() {
+                self.burn_card_in_play(id);
+            }
+        }
+        for s in &c.sides {
+            self.state.seats[s.seat.index()]
+                .timed
+                .expire(Expiry::Combat);
+            self.state.seats[s.seat.index()].combat_open_hand = false;
+        }
     }
 
     /// Send persisting ready combatants to torpor after combat ends (LSJ
@@ -554,23 +634,8 @@ impl Engine {
                 }
             }
         }
-        // End-of-combat weapon fate runs wherever it is (LSJ 20001019),
-        // before illusions leave (LSJ 20040211), even queued (LSJ 20020313).
-        for (id, back) in ended.iter().flat_map(|c| c.end_fate.clone()) {
-            if self.state.cards[id.index()].in_play {
-                if back {
-                    self.shuffle_into_library(id);
-                } else {
-                    self.burn_card_in_play(id);
-                }
-            }
-        }
-        // Remove surviving temporary combatants; burned ones stay in the ash
-        // heap (PIB 20110810).
-        for m in ended.iter().flat_map(|c| c.remove_at_end.clone()) {
-            if self.state.minions[m.index()].in_play {
-                self.remove_from_game(m);
-            }
+        if let Some(c) = &ended {
+            self.flush_combat_early_cards(c);
         }
         // Permanent capacity loss (min 1, LSJ 20000825), even in torpor or
         // before a queued combat (LSJ 20020915).
@@ -579,19 +644,6 @@ impl Engine {
                 self.caused(Cause::Effect(Source::Minion(by)), |e| {
                     e.state.minions[m.index()].capacity_less += 1
                 });
-            }
-        }
-        // Grant half of stored drain counters (rounded up) even if combat
-        // queues.
-        for (id, to) in ended.iter().flat_map(|c| c.drains.clone()) {
-            let n = std::mem::take(&mut self.state.cards[id.index()].counters).div_ceil(2);
-            if self.state.minions[to.index()].present() {
-                self.caused(Cause::Effect(Source::Card(id)), |e| {
-                    e.state.gain_blood(to, n)
-                });
-            }
-            if self.state.cards[id.index()].present() {
-                self.burn_card_in_play(id);
             }
         }
         // Queued follow-up combat: drops continuations/after-combat effects
@@ -915,38 +967,8 @@ impl Engine {
         if ended.as_ref().is_some_and(|c| c.at_resolution) {
             self.action.as_mut().expect("action context").resolved = true;
         }
-        for (id, from) in ended.iter().flat_map(|c| c.morbidity.clone()) {
-            let n = std::mem::take(&mut self.state.cards[id.index()].counters);
-            if self.state.minions[from.index()].present() {
-                self.caused(Cause::Effect(Source::Card(id)), |e| {
-                    e.state.gain_blood(from, n)
-                });
-            }
-            if self.state.cards[id.index()].present() {
-                self.burn_card_in_play(id);
-            }
-        }
-        for id in ended.iter().flat_map(|c| c.burn_at_end.clone()) {
-            if self.state.cards[id.index()].present() {
-                self.burn_card_in_play(id);
-            }
-        }
-        for m in ended.iter().flat_map(|c| c.burn_allies_at_end.clone()) {
-            if self.state.minions[m.index()].present() {
-                self.burn_minion(m);
-            }
-        }
-        for id in ended.iter().flat_map(|c| c.return_at_end.clone()) {
-            self.return_out_of_play(id);
-        }
-        for (id, _) in ended.iter().flat_map(|c| c.traps.clone()) {
-            if self.state.cards[id.index()].present() {
-                self.burn_card_in_play(id);
-            }
-        }
-        for s in ended.iter().flat_map(|c| c.sides.iter().map(|s| s.seat)) {
-            self.state.seats[s.index()].timed.expire(Expiry::Combat);
-            self.state.seats[s.index()].combat_open_hand = false;
+        if let Some(c) = &ended {
+            self.flush_combat_end_cards(c);
         }
         // If only one combatant is ready, the downed minion's controller burns
         // pool (owner 2026-10-08).

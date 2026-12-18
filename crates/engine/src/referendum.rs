@@ -4203,13 +4203,14 @@ impl Engine {
 
     pub(crate) fn acting_seat_ousted(&mut self) {
         self.abort_referendum();
+        // Drop any combat suspended for this blood hunt before action end.
+        self.cut_combat();
+        self.flush_action_end_cards();
         let seat = self.drop_action().expect("action").seat;
         self.release_action_scope();
-        // Drop any combat suspended for this blood hunt.
-        self.cut_combat();
         if self.state.living() <= 1 {
             self.flow = Flow::GameOver;
-        } else if seat == self.state.active {
+        } else if seat == self.state.active || self.state.seats[self.state.active.index()].ousted {
             self.next_turn();
         } else {
             self.flow = Flow::MinionPhase;
@@ -4261,6 +4262,10 @@ impl Engine {
             self.place_action_card();
             self.drop_action();
             self.flow = Flow::GameOver;
+            return;
+        }
+        if self.state.seats[self.state.active.index()].ousted {
+            self.next_turn();
             return;
         }
         let seat = self.action.as_ref().expect("action").seat;

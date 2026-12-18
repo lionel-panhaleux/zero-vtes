@@ -5085,10 +5085,23 @@ impl Engine {
         }
         // An action cannot outlive the turn; clean up scoped state.
         self.abort_referendum();
-        if self.drop_action().is_some() {
+        self.cut_combat();
+        if self.action.is_some() {
+            self.flush_action_end_cards();
+            if self
+                .action
+                .as_ref()
+                .is_some_and(|a| !self.state.seats[a.seat.index()].ousted)
+            {
+                self.place_action_card();
+            }
+            self.drop_action();
             self.release_action_scope();
         }
-        self.cut_combat();
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            return;
+        }
         // Clear blood-hunt burn wait if referendum aborted.
         self.state.hunt_burn = None;
         self.state
