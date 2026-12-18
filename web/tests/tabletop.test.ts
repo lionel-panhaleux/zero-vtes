@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type {
+  Card as WireCard,
   Decision,
   DecisionMessage,
   EventsMessage,
@@ -71,9 +72,12 @@ import {
   modeSignature,
   optionDisciplineIcons,
   reconcileHandHoverKey,
+  reconcileHandOrder,
+  reorderHandOrder,
   resolveActionDisciplines,
   resolveActionLabel,
   resolveActionTarget,
+  resolveHandRowDropTarget,
   resolveLimboCard,
   resolveLoupeSubject,
   resolveReferendumCardId,
@@ -82,6 +86,7 @@ import {
   selectNonHandPlay,
   selectStoredPlay,
   slotKey,
+  toHandOrderEntries,
   updateActionCards,
   updateCombatPressState,
 } from '../src/lib/game/interaction'
@@ -8459,5 +8464,278 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
       expect(ashInter.candidateCopies.has(imbuedCopy)).toBe(true)
       expect(ashInter.candidateCopies.has(imbuedCopyB)).toBe(true)
     }
+  })
+
+  it('reorders hand cards and reconciles client-local order across draws, plays, and discards', () => {
+    // 1. Copy-tracked cards (including duplicate card IDs) stay stable across
+    //    manual reorders, plays/discards, and new draws.
+    const hand0: WireCard[] = [
+      { id: CARD_IDS.govern, copy: 10 },
+      { id: CARD_IDS.deflection, copy: 11 },
+      { id: CARD_IDS.govern, copy: 12 },
+      { id: CARD_IDS.bloodDoll, copy: 13 },
+    ]
+    const init = reconcileHandOrder([], hand0)
+    expect(init.map((x) => [x.key, x.handIdx])).toEqual([
+      ['c-10', 0],
+      ['c-11', 1],
+      ['c-12', 2],
+      ['c-13', 3],
+    ])
+
+    // Drag c-12 (second Govern) before c-11 (Deflection).
+    let order = reorderHandOrder(toHandOrderEntries(init), 'c-12', 'c-11', false)
+    expect(order.map((e) => e.key)).toEqual(['c-10', 'c-12', 'c-11', 'c-13'])
+
+    // Drag c-10 after c-13 (move first card to end).
+    order = reorderHandOrder(order, 'c-10', 'c-13', true)
+    expect(order.map((e) => e.key)).toEqual(['c-12', 'c-11', 'c-13', 'c-10'])
+
+    // Adjacent no-ops and self-drop do not mutate order.
+    expect(reorderHandOrder(order, 'c-12', 'c-12', false).map((e) => e.key)).toEqual([
+      'c-12',
+      'c-11',
+      'c-13',
+      'c-10',
+    ])
+    expect(reorderHandOrder(order, 'c-12', 'c-11', false).map((e) => e.key)).toEqual([
+      'c-12',
+      'c-11',
+      'c-13',
+      'c-10',
+    ])
+    expect(reorderHandOrder(order, 'c-11', 'c-12', true).map((e) => e.key)).toEqual([
+      'c-12',
+      'c-11',
+      'c-13',
+      'c-10',
+    ])
+
+    // Play c-11 and discard c-10, draw c-20 (another Govern) and c-21.
+    const hand1: WireCard[] = [
+      { id: CARD_IDS.govern, copy: 12 },
+      { id: CARD_IDS.bloodDoll, copy: 13 },
+      { id: CARD_IDS.govern, copy: 20 },
+      { id: CARD_IDS.vessel, copy: 21 },
+    ]
+    const afterPlayDraw = reconcileHandOrder(order, hand1)
+    expect(afterPlayDraw.map((x) => [x.key, x.handIdx])).toEqual([
+      ['c-12', 0],
+      ['c-13', 1],
+      ['c-20', 2],
+      ['c-21', 3],
+    ])
+    // Even if server returns hand in reversed order, visual order stays stable
+    // while `handIdx` tracks each card's real server index.
+    const hand1Shuffled: WireCard[] = [hand1[3]!, hand1[1]!, hand1[2]!, hand1[0]!]
+    const afterShuffle = reconcileHandOrder(toHandOrderEntries(afterPlayDraw), hand1Shuffled)
+    expect(afterShuffle.map((x) => [x.key, x.handIdx])).toEqual([
+      ['c-12', 3],
+      ['c-13', 1],
+      ['c-20', 2],
+      ['c-21', 0],
+    ])
+
+    // 2. Uncopied fallback cards (copy == null), including duplicate IDs.
+    const noCopy0: WireCard[] = [
+      { id: CARD_IDS.govern },
+      { id: CARD_IDS.deflection },
+      { id: CARD_IDS.govern },
+    ]
+    const ncInit = reconcileHandOrder([], noCopy0)
+    expect(new Set(ncInit.map((x) => x.key)).size).toBe(3)
+    const ncMoved = reorderHandOrder(
+      toHandOrderEntries(ncInit),
+      ncInit[1]!.key,
+      ncInit[0]!.key,
+      false,
+    )
+    expect(ncMoved.map((e) => e.id)).toEqual([
+      CARD_IDS.deflection,
+      CARD_IDS.govern,
+      CARD_IDS.govern,
+    ])
+    // Play one Govern and draw Vessel -> Deflection stays first, surviving
+    // Govern stays second, new Vessel appends right.
+    const ncAfter = reconcileHandOrder(ncMoved, [
+      { id: CARD_IDS.govern },
+      { id: CARD_IDS.deflection },
+      { id: CARD_IDS.vessel },
+    ])
+    expect(ncAfter.map((x) => [x.card.id, x.handIdx])).toEqual([
+      [CARD_IDS.deflection, 1],
+      [CARD_IDS.govern, 0],
+      [CARD_IDS.vessel, 2],
+    ])
+
+    // 3. Mixed copied + uncopied cards: reserved copy match is never stolen.
+    const mixedPrev = [
+      { key: 's-1-0', copy: null, id: CARD_IDS.govern },
+      { key: 'c-99', copy: 99, id: CARD_IDS.govern },
+    ]
+    const mixedRes = reconcileHandOrder(mixedPrev, [
+      { id: CARD_IDS.govern, copy: 99 },
+      { id: CARD_IDS.govern },
+    ])
+    expect(mixedRes.map((x) => [x.key, x.handIdx])).toEqual([
+      ['s-1-0', 1],
+      ['c-99', 0],
+    ])
+
+    // 4. Horizontal drop-target geometry helper skips self and adjacent no-ops.
+    const bounds = [
+      { key: 'c-10', left: 100, right: 180 },
+      { key: 'c-11', left: 186, right: 266 },
+      { key: 'c-12', left: 272, right: 352 },
+    ]
+    // Dragging c-10: left of c-10 or left half of c-11 is a no-op; right half
+    // of c-11 lands after c-11; right of c-12 lands after c-12.
+    expect(resolveHandRowDropTarget(90, bounds, 'c-10')).toBeNull()
+    expect(resolveHandRowDropTarget(140, bounds, 'c-10')).toBeNull()
+    expect(resolveHandRowDropTarget(183, bounds, 'c-10')).toBeNull()
+    expect(resolveHandRowDropTarget(200, bounds, 'c-10')).toBeNull()
+    expect(resolveHandRowDropTarget(250, bounds, 'c-10')).toEqual({
+      key: 'c-11',
+      placeAfter: true,
+    })
+    expect(resolveHandRowDropTarget(269, bounds, 'c-10')).toEqual({
+      key: 'c-11',
+      placeAfter: true,
+    })
+    expect(resolveHandRowDropTarget(400, bounds, 'c-10')).toEqual({
+      key: 'c-12',
+      placeAfter: true,
+    })
+    // Dragging c-12 left of first card lands before c-10.
+    expect(resolveHandRowDropTarget(80, bounds, 'c-12')).toEqual({
+      key: 'c-10',
+      placeAfter: false,
+    })
+
+    // 5. GameController + HandDock render in reordered order while keeping
+    //    engine `handIdx`, staging, and draggable attributes accurate.
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    selfSeat.hand = [
+      { id: CARD_IDS.govern, copy: 501 },
+      { id: CARD_IDS.deflection, copy: 502 },
+      { id: CARD_IDS.govern, copy: 503 },
+    ]
+    const playDec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: selfSeat.ready[0]!.card.copy!,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+        },
+        {
+          index: 2,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: selfSeat.ready[0]!.card.copy!,
+          mode: { index: 1, line: 1, disciplines: [{ discipline: 'dom', superior: true }] },
+        },
+      ],
+    }
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view: fx.view, decision: playDec, log: [] })
+    // Move second Govern (c-503, handIdx 2) before first Govern (c-501).
+    ctrl.reorderHand(selfSeat.hand, 'c-503', 'c-501', false)
+    // Click the reordered card (still engine handIdx 2): stages handIdx 2.
+    ctrl.onHandCardClick(selfSeat.hand[2]!, 2)
+
+    const html = render(HandDock, {
+      props: {
+        seat: selfSeat,
+        cardWidth: 96,
+        miniWidth: 52,
+        dockHeight: 112,
+        handLiftPx: 30,
+        isFullscreen: false,
+        onToggleFullscreen() {},
+        controller: ctrl,
+      },
+    }).body
+
+    const keys = [...html.matchAll(/data-hand-key="([^"]+)"/g)].map((m) => m[1])
+    const idxs = [...html.matchAll(/data-hand-idx="(\d+)"/g)].map((m) => Number(m[1]))
+    expect(keys).toEqual(['c-503', 'c-501', 'c-502'])
+    expect(idxs).toEqual([2, 0, 1])
+    // All 3 cards (incl. unplayable Deflection) stay draggable when len > 1.
+    const dragMatches = html.match(/class="vtes-card[^"]*"[^>]*draggable="true"/g) ?? []
+    expect(dragMatches.length).toBe(3)
+    // Only the clicked copy (c-503, handIdx 2) is staged.
+    const firstSlot = html.slice(html.indexOf('data-hand-key="c-503"'), html.indexOf('data-hand-key="c-501"'))
+    const secondSlot = html.slice(html.indexOf('data-hand-key="c-501"'), html.indexOf('data-hand-key="c-502"'))
+    expect(firstSlot).toContain('rim-staged')
+    expect(secondSlot).not.toContain('rim-staged')
+
+    // Single unplayable card in hand is not draggable.
+    const singleSeat = { ...selfSeat, hand: [{ id: CARD_IDS.deflection, copy: 600 }] }
+    const singleHtml = render(HandDock, {
+      props: {
+        seat: singleSeat,
+        cardWidth: 96,
+        miniWidth: 52,
+        dockHeight: 112,
+        handLiftPx: 30,
+        isFullscreen: false,
+        onToggleFullscreen() {},
+        controller: ctrl,
+      },
+    }).body
+    const handRowHtml = singleHtml.slice(
+      singleHtml.indexOf('hand-row'),
+      singleHtml.indexOf('self-piles'),
+    )
+    expect(handRowHtml).toContain('draggable="false"')
+
+    // Disconnect resets client-local hand order cleanly for the next game.
+    ctrl.disconnect()
+    expect(ctrl.handOrder).toEqual([])
+
+    // Reconnecting to the same (game, seat) via `joined` preserves hand order,
+    // while joining a different game resets it.
+    const stub = createStubSession()
+    const liveCtrl = new GameController('http://127.0.0.1:0', null)
+    liveCtrl.attachSession(stub.session as unknown as ZvtesSession)
+    const mkJoined = (seq: number, game: string, hand: WireCard[]): JoinedMessage => {
+      const viewCopy = structuredClone(fx.view)
+      viewCopy.seats[2]!.hand = hand
+      return {
+        type: 'joined',
+        seq,
+        game,
+        engine: 'test',
+        protocol: '3.14.0',
+        seat: 2,
+        seats: [],
+        spectator: false,
+        settings: { prompt_mode: 'smart', views: 'decisions', text: true },
+        view: viewCopy,
+      } satisfies JoinedMessage
+    }
+    const baseHand: WireCard[] = [
+      { id: CARD_IDS.govern, copy: 701 },
+      { id: CARD_IDS.deflection, copy: 702 },
+      { id: CARD_IDS.bloodDoll, copy: 703 },
+    ]
+    stub.session.emit('joined', mkJoined(1, 'game-A', baseHand))
+    liveCtrl.reorderHand(baseHand, 'c-703', 'c-701', false)
+    expect(liveCtrl.handOrder.map((e) => e.key)).toEqual(['c-703', 'c-701', 'c-702'])
+    // Reconnect on same (game-A, seat 2): order survives and reconciles draws.
+    stub.session.emit(
+      'joined',
+      mkJoined(2, 'game-A', [baseHand[0]!, baseHand[2]!, { id: CARD_IDS.vessel, copy: 704 }]),
+    )
+    expect(liveCtrl.handOrder.map((e) => e.key)).toEqual(['c-703', 'c-701', 'c-704'])
+    // New game-B resets hand order to server order.
+    stub.session.emit('joined', mkJoined(3, 'game-B', baseHand))
+    expect(liveCtrl.handOrder.map((e) => e.key)).toEqual(['c-701', 'c-702', 'c-703'])
   })
 })

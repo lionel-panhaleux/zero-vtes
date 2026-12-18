@@ -756,6 +756,196 @@ export function handCardKey(card: Card, idx: number): string {
   return card.copy != null ? `c-${card.copy}` : `h-${card.id ?? 'x'}-${idx}`
 }
 
+export interface HandOrderEntry {
+  key: string
+  copy: number | null
+  id: number | null
+}
+
+export interface OrderedHandCard {
+  card: Card
+  handIdx: number
+  key: string
+}
+
+export interface HandDropTarget {
+  key: string
+  placeAfter: boolean
+}
+
+export interface HandSlotBounds {
+  key: string
+  left: number
+  right: number
+}
+
+function nextSyntheticHandKey(usedKeys: Set<string>, id: number | null): string {
+  const prefix = `s-${id ?? 'x'}-`
+  let n = 0
+  while (usedKeys.has(`${prefix}${n}`)) n++
+  const key = `${prefix}${n}`
+  usedKeys.add(key)
+  return key
+}
+
+export function toHandOrderEntries(
+  ordered: readonly OrderedHandCard[],
+): HandOrderEntry[] {
+  return ordered.map((item) => ({
+    key: item.key,
+    copy: item.card.copy ?? null,
+    id: item.card.id ?? null,
+  }))
+}
+
+export function reconcileHandOrder(
+  prevOrder: readonly HandOrderEntry[],
+  hand: readonly Card[],
+): OrderedHandCard[] {
+  const used = new Array<boolean>(hand.length).fill(false)
+  const copyBuckets = new Map<number, number[]>()
+  for (let i = 0; i < hand.length; i++) {
+    const c = hand[i]!.copy
+    if (c != null) {
+      let bucket = copyBuckets.get(c)
+      if (!bucket) {
+        bucket = []
+        copyBuckets.set(c, bucket)
+      }
+      bucket.push(i)
+    }
+  }
+
+  const preMatched = new Map<number, number>()
+  const reservedIndices = new Set<number>()
+  for (let p = 0; p < prevOrder.length; p++) {
+    const entry = prevOrder[p]!
+    if (entry.copy == null) continue
+    const bucket = copyBuckets.get(entry.copy)
+    if (!bucket) continue
+    const idx = bucket.find((i) => !reservedIndices.has(i))
+    if (idx !== undefined) {
+      preMatched.set(p, idx)
+      reservedIndices.add(idx)
+    }
+  }
+
+  const usedKeys = new Set<string>()
+  const out: OrderedHandCard[] = []
+
+  for (let p = 0; p < prevOrder.length; p++) {
+    const entry = prevOrder[p]!
+    if (entry.copy != null) {
+      const idx = preMatched.get(p)
+      if (idx === undefined || used[idx]) continue
+      used[idx] = true
+      const card = hand[idx]!
+      const key = usedKeys.has(entry.key)
+        ? nextSyntheticHandKey(usedKeys, card.id ?? null)
+        : entry.key
+      usedKeys.add(key)
+      out.push({ card, handIdx: idx, key })
+    } else {
+      let idx = -1
+      for (let i = 0; i < hand.length; i++) {
+        if (used[i] || reservedIndices.has(i)) continue
+        if ((hand[i]!.id ?? null) === entry.id) {
+          idx = i
+          break
+        }
+      }
+      if (idx === -1) continue
+      used[idx] = true
+      const card = hand[idx]!
+      const preferred = card.copy != null ? `c-${card.copy}` : entry.key
+      const key = usedKeys.has(preferred)
+        ? nextSyntheticHandKey(usedKeys, card.id ?? null)
+        : preferred
+      usedKeys.add(key)
+      out.push({ card, handIdx: idx, key })
+    }
+  }
+
+  for (let i = 0; i < hand.length; i++) {
+    if (used[i]) continue
+    const card = hand[i]!
+    const preferred = card.copy != null ? `c-${card.copy}` : null
+    const key =
+      preferred != null && !usedKeys.has(preferred)
+        ? preferred
+        : nextSyntheticHandKey(usedKeys, card.id ?? null)
+    usedKeys.add(key)
+    out.push({ card, handIdx: i, key })
+  }
+
+  return out
+}
+
+export function reorderHandOrder(
+  order: readonly HandOrderEntry[],
+  fromKey: string,
+  targetKey: string,
+  placeAfter: boolean,
+): HandOrderEntry[] {
+  if (fromKey === targetKey) return [...order]
+  const fromIdx = order.findIndex((e) => e.key === fromKey)
+  const rawTargetIdx = order.findIndex((e) => e.key === targetKey)
+  if (fromIdx === -1 || rawTargetIdx === -1) return [...order]
+  if (
+    (rawTargetIdx === fromIdx + 1 && !placeAfter) ||
+    (rawTargetIdx === fromIdx - 1 && placeAfter)
+  ) {
+    return [...order]
+  }
+  const next = [...order]
+  const [moved] = next.splice(fromIdx, 1)
+  const targetIdx = next.findIndex((e) => e.key === targetKey)
+  if (targetIdx === -1 || !moved) return [...order]
+  next.splice(placeAfter ? targetIdx + 1 : targetIdx, 0, moved)
+  return next
+}
+
+export function resolveHandRowDropTarget(
+  clientX: number,
+  slots: readonly HandSlotBounds[],
+  draggingKey: string,
+): HandDropTarget | null {
+  if (slots.length <= 1) return null
+  const fromIdx = slots.findIndex((s) => s.key === draggingKey)
+  if (fromIdx === -1) return null
+
+  const accept = (targetIdx: number, placeAfter: boolean): HandDropTarget | null => {
+    if (
+      targetIdx === fromIdx ||
+      (targetIdx === fromIdx + 1 && !placeAfter) ||
+      (targetIdx === fromIdx - 1 && placeAfter)
+    ) {
+      return null
+    }
+    return { key: slots[targetIdx]!.key, placeAfter }
+  }
+
+  if (clientX <= slots[0]!.left) {
+    return accept(0, false)
+  }
+  const lastIdx = slots.length - 1
+  if (clientX >= slots[lastIdx]!.right) {
+    return accept(lastIdx, true)
+  }
+
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i]!
+    if (clientX >= slot.left && clientX <= slot.right) {
+      const mid = (slot.left + slot.right) / 2
+      return accept(i, clientX >= mid)
+    }
+    if (i < lastIdx && clientX > slot.right && clientX < slots[i + 1]!.left) {
+      return accept(i, true)
+    }
+  }
+  return null
+}
+
 export function reconcileHandHoverKey(
   hoveredKey: string | null,
   prevHand: readonly Card[],

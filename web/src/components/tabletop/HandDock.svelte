@@ -3,9 +3,13 @@
   import {
     getAshPileRim,
     getHandCardRim,
-    handCardKey,
     reconcileHandHoverKey,
+    reconcileHandOrder,
+    resolveHandRowDropTarget,
     type CardRim,
+    type HandDropTarget,
+    type HandSlotBounds,
+    type OrderedHandCard,
   } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import { t, tp } from '../../lib/i18n'
@@ -37,13 +41,22 @@
 
   let inter = $derived(controller.interaction)
   let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
+  let orderedHand = $derived(reconcileHandOrder(controller.handOrder ?? [], seat.hand))
   let hoveredKey = $state<string | null>(null)
   let hoveredCardId = $state<number | null>(null)
+  let draggingKey = $state<string | null>(null)
+  let dropTarget = $state<HandDropTarget | null>(null)
+  let handRowEl = $state<HTMLDivElement | null>(null)
   let prevHandSnapshot: readonly WireCard[] = []
 
   $effect(() => {
     const nextHand = seat.hand
-    const nextKey = reconcileHandHoverKey(hoveredKey, prevHandSnapshot, nextHand)
+    const nextOrdered = orderedHand
+    const stillPresent =
+      hoveredKey != null && nextOrdered.some((item) => item.key === hoveredKey)
+    const nextKey = stillPresent
+      ? reconcileHandHoverKey(hoveredKey, prevHandSnapshot, nextHand)
+      : null
     prevHandSnapshot = nextHand
     if (nextKey !== hoveredKey) {
       if (hoveredCardId != null && controller.hovered?.cardId === hoveredCardId) {
@@ -51,6 +64,10 @@
       }
       hoveredKey = nextKey
       hoveredCardId = null
+    }
+    if (draggingKey != null && !nextOrdered.some((item) => item.key === draggingKey)) {
+      draggingKey = null
+      dropTarget = null
     }
   })
 
@@ -72,10 +89,84 @@
     return getHandCardRim(c.id, idx, inter)
   }
 
-  function handleDragStart(c: WireCard, ev: DragEvent): void {
-    if (c.id == null || !ev.dataTransfer) return
-    ev.dataTransfer.setData('application/x-zvtes-hand-card', String(c.id))
+  function isHandReorderDrag(ev: DragEvent): boolean {
+    return (
+      draggingKey != null ||
+      Boolean(ev.dataTransfer?.types.includes('application/x-zvtes-hand-reorder'))
+    )
+  }
+
+  function clearDragState(): void {
+    draggingKey = null
+    dropTarget = null
+  }
+
+  function slotBoundsFromRow(): HandSlotBounds[] {
+    if (!handRowEl) return []
+    const els = handRowEl.querySelectorAll<HTMLElement>('.hand-card-slot[data-hand-key]')
+    const bounds: HandSlotBounds[] = []
+    for (const el of els) {
+      const key = el.dataset.handKey
+      if (!key) continue
+      const rect = el.getBoundingClientRect()
+      bounds.push({ key, left: rect.left, right: rect.right })
+    }
+    return bounds
+  }
+
+  function handleDragStart(item: OrderedHandCard, canPlay: boolean, ev: DragEvent): void {
+    if (hoveredCardId != null && controller.hovered?.cardId === hoveredCardId) {
+      controller.hovered = null
+    }
+    hoveredKey = null
+    hoveredCardId = null
+    const canReorder = orderedHand.length > 1
+    draggingKey = canReorder ? item.key : null
+    dropTarget = null
+    if (!ev.dataTransfer) return
+    if (canReorder) {
+      ev.dataTransfer.setData('application/x-zvtes-hand-reorder', item.key)
+    }
+    if (canPlay && item.card.id != null) {
+      ev.dataTransfer.setData('application/x-zvtes-hand-card', String(item.card.id))
+    }
     ev.dataTransfer.effectAllowed = 'move'
+  }
+
+  function handleRowDragOver(ev: DragEvent): void {
+    if (!isHandReorderDrag(ev) || orderedHand.length <= 1) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
+    if (!draggingKey) return
+    const next = resolveHandRowDropTarget(ev.clientX, slotBoundsFromRow(), draggingKey)
+    if (
+      next?.key !== dropTarget?.key ||
+      next?.placeAfter !== dropTarget?.placeAfter
+    ) {
+      dropTarget = next
+    }
+  }
+
+  function handleRowDragLeave(ev: DragEvent): void {
+    if (handRowEl && !handRowEl.contains(ev.relatedTarget as Node | null)) {
+      dropTarget = null
+    }
+  }
+
+  function handleRowDrop(ev: DragEvent): void {
+    if (!isHandReorderDrag(ev)) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    const fromKey =
+      ev.dataTransfer?.getData('application/x-zvtes-hand-reorder') || draggingKey
+    if (fromKey) {
+      const target = resolveHandRowDropTarget(ev.clientX, slotBoundsFromRow(), fromKey)
+      if (target) {
+        controller.reorderHand(seat.hand, fromKey, target.key, target.placeAfter)
+      }
+    }
+    clearDragState()
   }
 </script>
 
@@ -92,20 +183,43 @@
     </button>
   </div>
 
-  <div class="hand-row">
-    {#each seat.hand as card, idx (handCardKey(card, idx))}
-      {@const cardKey = handCardKey(card, idx)}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="hand-row"
+    bind:this={handRowEl}
+    ondragover={handleRowDragOver}
+    ondragleave={handleRowDragLeave}
+    ondrop={handleRowDrop}
+    ondragend={clearDragState}
+  >
+    {#each orderedHand as item (item.key)}
+      {@const card = item.card}
+      {@const idx = item.handIdx}
+      {@const cardKey = item.key}
       {@const rim = rimForHand(card, idx)}
+      {@const canPlay =
+        rim === 'usable' ||
+        rim === 'low-impact' ||
+        rim === 'staged' ||
+        rim === 'candidate'}
       {@const isStaged =
         card.id != null &&
         inter.stagedHandId === card.id &&
         (inter.stagedHandIdx == null ? idx === seat.hand.findIndex((h) => h.id === card.id) : inter.stagedHandIdx === idx)}
-      {@const isLifted = isStaged || hoveredKey === cardKey}
+      {@const isDragging = draggingKey === cardKey}
+      {@const isDropBefore = dropTarget?.key === cardKey && !dropTarget.placeAfter}
+      {@const isDropAfter = dropTarget?.key === cardKey && dropTarget.placeAfter}
+      {@const isLifted = isStaged || (!draggingKey && hoveredKey === cardKey)}
       {@const showModePills = isStaged && inter.step === 'mode' && inter.modePills.length > 0}
       <div
         class="hand-card-slot"
         class:is-lifted={isLifted}
         class:is-staged={isStaged}
+        class:is-dragging={isDragging}
+        class:drop-before={isDropBefore}
+        class:drop-after={isDropAfter}
+        data-hand-key={cardKey}
+        data-hand-idx={idx}
         style:--lift={`${handLiftPx}px`}
         style:width={`${cardWidth}px`}
         style:height={`${cardHeight}px`}
@@ -147,17 +261,8 @@
           width={cardWidth}
           {rim}
           nth={card.nth}
-          draggable={
-            rim === 'usable' ||
-            rim === 'low-impact' ||
-            rim === 'staged' ||
-            rim === 'candidate'
-          }
-          ondragstart={(e) => {
-            hoveredKey = null
-            hoveredCardId = null
-            handleDragStart(card, e)
-          }}
+          draggable={canPlay || orderedHand.length > 1}
+          ondragstart={(e) => handleDragStart(item, canPlay, e)}
           onclick={(e) => {
             e.stopPropagation()
             hoveredKey = null
@@ -321,6 +426,32 @@
 
   .hand-card-slot.is-staged {
     z-index: 35;
+  }
+
+  .hand-card-slot.is-dragging {
+    opacity: 0.45;
+  }
+
+  .hand-card-slot.drop-before::before,
+  .hand-card-slot.drop-after::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent-border);
+    box-shadow: 0 0 8px rgba(108, 199, 232, 0.85);
+    pointer-events: none;
+    z-index: 40;
+  }
+
+  .hand-card-slot.drop-before::before {
+    left: -5px;
+  }
+
+  .hand-card-slot.drop-after::after {
+    right: -5px;
   }
 
   .anchored-modes {

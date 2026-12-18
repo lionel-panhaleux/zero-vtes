@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Allow manual hand card reordering in `zvtes-web`**: let players drag cards horizontally within `HandDock.svelte` to reorder their hand (keeping client-local copy/slot order stable across draws, plays, and discards without interfering with drag-to-play onto board targets or seats). Done when `web/tests/` cover reordering and hand-diff reconciliation, and `mise run web-check` and `mise run web-test` pass. Docs: `docs/web-ui.md`.

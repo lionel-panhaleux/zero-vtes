@@ -296,6 +296,16 @@ Predator on RIGHT**.
   uncontrolled card during Influence opens an anchored control bar directly
   beside it (`-1`, `+1`, `+needed`, `+max` batch transfers, `Influence Out`,
   `Merge`).
+- **Manual hand card reordering**: dragging any hand card horizontally within
+  `HandDock.svelte` reorders the player's hand client-locally
+  (`reconcileHandOrder` / `reorderHandOrder` / `resolveHandRowDropTarget` in
+  `web/src/lib/game/interaction.ts`, persisted on `GameController.handOrder`
+  per `(game, seat)`), keeping surviving copy/slot order stable across draws
+  (appended right), plays, and discards (removed in place). Reordering uses
+  `application/x-zvtes-hand-reorder` while drag-to-play onto board targets or
+  seats uses `application/x-zvtes-hand-card` on playable cards only, so
+  dragging unplayable cards never triggers board drops and dragging playable
+  cards upward onto board targets stays unaffected.
 - **Card-first and minion-first hand plays, resolving card stage, combat
   clarity, and concise pills**: playing a card from hand works either by
   clicking or dragging the glowing hand card (matching hand plays only, never an

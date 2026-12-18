@@ -28,14 +28,18 @@ import {
   dropCardOnSeat,
   getInfluenceSlotActions,
   matchPendingRiderBurnPool,
+  reconcileHandOrder,
+  reorderHandOrder,
   resolveLoupeSubject,
   selectModePill,
   selectNonHandPlay,
   selectStoredPlay,
+  toHandOrderEntries,
   updateActionCards,
   updateCombatPressState,
   type ActionPlayedCard,
   type CombatPressState,
+  type HandOrderEntry,
   type InteractionHighlights,
   type LoupeSubject,
   type ModePill,
@@ -153,6 +157,8 @@ export class GameController {
   feedbackNotice = $state<string | null>(null)
   serverCards = $state<Array<[number, string]>>([])
   fixtureMode = $state<boolean>(false)
+  handOrder = $state<HandOrderEntry[]>([])
+  private handOrderGameKey: string | null = null
 
   get hovered(): LoupeSubject | null {
     return this._hovered
@@ -262,7 +268,11 @@ export class GameController {
   async resumeGame(): Promise<void> {
     if (!this.lastCredentials) return
     const { game, token } = this.lastCredentials
+    const prevHandOrder = this.handOrder
+    const prevHandOrderGameKey = this.handOrderGameKey
     this.disconnect()
+    this.handOrder = prevHandOrder
+    this.handOrderGameKey = prevHandOrderGameKey
     this.over = null
     this.decision = null
     this.errorBanner = null
@@ -387,7 +397,7 @@ export class GameController {
     if (nextRound !== prevRound) {
       this.combatPressState = 'none'
     }
-    this.view = msg.view
+    this.setView(msg.view)
     indexTableViewCopies(this.copyDirectory, msg.view)
     this.errorBanner = null
 
@@ -462,7 +472,7 @@ export class GameController {
           if (nextRound !== prevRound) {
             this.combatPressState = 'none'
           }
-          this.view = frame.msg.view
+          this.setView(frame.msg.view)
           indexTableViewCopies(this.copyDirectory, frame.msg.view)
         }
         this.logFrames = [
@@ -537,7 +547,7 @@ export class GameController {
         this.applyDecisionFrame(frame.msg)
       } else {
         this.over = frame.msg
-        this.view = frame.msg.view
+        this.setView(frame.msg.view)
         this.decision = null
         this.stage = {}
         this.anchorRect = null
@@ -676,7 +686,7 @@ export class GameController {
           if (nextRound !== prevRound) {
             this.combatPressState = 'none'
           }
-          this.view = frame.msg.view
+          this.setView(frame.msg.view)
           indexTableViewCopies(this.copyDirectory, frame.msg.view)
         }
         this.logFrames = [
@@ -701,7 +711,7 @@ export class GameController {
         this.applyDecisionFrame(frame.msg)
       } else {
         this.over = frame.msg
-        this.view = frame.msg.view
+        this.setView(frame.msg.view)
         this.decision = null
         this.stage = {}
         this.anchorRect = null
@@ -736,8 +746,13 @@ export class GameController {
         this.clearPacingTimer()
         this.pendingTransfers = null
         this.pendingRiderBurnPool = null
+        const gameKey = `${msg.game}:${msg.seat ?? ''}`
+        if (this.handOrderGameKey !== gameKey) {
+          this.handOrder = []
+          this.handOrderGameKey = gameKey
+        }
         this.joined = msg
-        this.view = msg.view
+        this.setView(msg.view)
         this.lastEvents = []
         this.copyDirectory = new Map()
         indexTableViewCopies(this.copyDirectory, msg.view)
@@ -763,7 +778,7 @@ export class GameController {
           this.decision = session.decision
         }
         if (session.view) {
-          this.view = session.view
+          this.setView(session.view)
         }
         if (msg.error !== 'rate_limited') {
           this.errorBanner = t('error.commandRejected', { error: msg.error })
@@ -799,7 +814,7 @@ export class GameController {
     this.fixtureMode = true
     this.connectionState = 'open'
     this.joined = null
-    this.view = data.view
+    this.setView(data.view)
     indexTableViewCopies(this.copyDirectory, data.view)
     this.decision = data.decision ?? null
     this.over = data.over ?? null
@@ -838,6 +853,27 @@ export class GameController {
     this.actionCards = []
     this.combatPressState = 'none'
     this.copyDirectory = new Map()
+    this.handOrder = []
+    this.handOrderGameKey = null
+  }
+
+  private setView(view: TableView): void {
+    this.view = view
+    const selfSeat = this.joined?.seat ?? view.viewer
+    if (selfSeat == null) return
+    const hand = view.seats[selfSeat]?.hand
+    if (!hand) return
+    this.handOrder = toHandOrderEntries(reconcileHandOrder(this.handOrder, hand))
+  }
+
+  reorderHand(
+    hand: readonly Card[],
+    fromKey: string,
+    targetKey: string,
+    placeAfter: boolean,
+  ): void {
+    const current = toHandOrderEntries(reconcileHandOrder(this.handOrder, hand))
+    this.handOrder = reorderHandOrder(current, fromKey, targetKey, placeAfter)
   }
 
   abandonGame(): void {
