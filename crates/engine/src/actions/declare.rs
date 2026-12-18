@@ -939,11 +939,20 @@ impl Engine {
 
     pub(crate) fn apply_announced_discounts(&mut self, play: &PlayCtx) {
         let (either, blood, counters) = self.take_discounts(play);
+        let equip_named = self.action.as_ref().is_some_and(|a| {
+            a.kind != ActionKind::Equip && a.mode_effects(&self.state).contains(&Effect::EquipNamed)
+        });
         let a = self.action.as_mut().expect("action");
-        a.cost_reduction += either;
-        a.blood_reduction += blood;
-        a.counter_payments.extend(counters);
-        a.blood_payer = play.blood_payer;
+        if equip_named {
+            a.named_equip_reduction += either;
+            a.named_equip_blood_reduction += blood;
+            a.named_equip_counters.extend(counters);
+        } else {
+            a.cost_reduction += either;
+            a.blood_reduction += blood;
+            a.counter_payments.extend(counters);
+            a.blood_payer = play.blood_payer;
+        }
     }
 
     pub(crate) fn discount_kind(&self, seat: SeatId, c: CardId) -> Option<(Off, Taken)> {

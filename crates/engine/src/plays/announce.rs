@@ -919,7 +919,7 @@ impl Engine {
             .collect()
     }
 
-    fn reducer_discards(&self, ctx: &PlayCtx, b: MinionId) -> bool {
+    pub(super) fn reducer_discards(&self, ctx: &PlayCtx, b: MinionId) -> bool {
         let (card, mode) = ctx.named.unwrap_or((ctx.card, ctx.mode));
         let pctx = crate::state::PrintedCtx {
             card: Some((card, mode)),

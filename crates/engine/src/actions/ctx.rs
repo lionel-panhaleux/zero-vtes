@@ -310,6 +310,9 @@ pub struct ActionCtx {
     pub cost_reduction: u8,
     pub blood_reduction: u8,
     pub counter_payments: Vec<(CardId, u8)>,
+    pub named_equip_reduction: u8,
+    pub named_equip_blood_reduction: u8,
+    pub named_equip_counters: Vec<(CardId, u8)>,
     pub blood_payer: Option<MinionId>,
     /// Giver and announced equipment for `EquipFrom` (rulebook "Equip").
     pub giver: Option<MinionId>,
@@ -1199,6 +1202,32 @@ impl ActionCtx {
         })
     }
 
+    /// Equipment card targeted by this equip action (direct
+    /// `ActionKind::Equip`, including "as if from hand" stores per adv. §1.8.2,
+    /// or an `Effect::EquipNamed` action card's named card).
+    pub fn equip_card(&self, st: &crate::state::GameState) -> Option<u16> {
+        if self.kind == ActionKind::Equip {
+            self.card.map(|p| p.card)
+        } else if self.mode_effects(st).contains(&Effect::EquipNamed) {
+            self.card.and_then(|p| p.named).map(|(c, _)| c)
+        } else {
+            None
+        }
+    }
+
+    /// Equipment card equipped from hand (or "as if from hand", adv. §1.8.2)
+    /// by this action: direct `ActionKind::Equip`, or an `Effect::EquipNamed`
+    /// action card once resolved.
+    pub fn equipped_from_hand(&self, st: &crate::state::GameState) -> Option<u16> {
+        if self.kind == ActionKind::Equip {
+            self.card.map(|p| p.card)
+        } else if self.is_equip_action(st) {
+            st.equipped_named.map(|(c, _)| c)
+        } else {
+            None
+        }
+    }
+
     /// Equipment gained this action on actor, unpinned and not location
     /// (LSJ 20020211).
     pub fn gotten_equipment(&self, st: &crate::state::GameState) -> Vec<CardId> {
@@ -1474,12 +1503,11 @@ impl ActionCtx {
             reacting: false,
             round: 0,
             own_printed: self.source == Some(cards::AbilitySource::Vampire(self.acting)),
-            equip_weapon: self.kind == ActionKind::Equip
-                && self.card.is_some_and(|p| {
-                    crate::library::LIBRARY[p.card as usize]
-                        .labels
-                        .contains(&crate::library::Label::Weapon)
-                }),
+            equip_weapon: self.equip_card(st).is_some_and(|c| {
+                crate::library::LIBRARY[c as usize]
+                    .labels
+                    .contains(&crate::library::Label::Weapon)
+            }),
             equip_action: self.is_equip_action(st),
             employ_action: self.is_employ_action(st),
             recruit_action: self.is_search_recruit(st),

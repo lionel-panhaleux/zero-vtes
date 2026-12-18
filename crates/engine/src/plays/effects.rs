@@ -2218,86 +2218,7 @@ impl Engine {
             }
             // If still in hand and payable; not an action (LSJ 20080815).
             Effect::EquipNamed => {
-                let Some((card, mode)) = ctx.named else {
-                    unreachable!("an equip without its named card");
-                };
-                let m = equip_bearer(ctx);
-                let equip = |t: &Option<Terms>| matches!(t, Some(Terms::EquipFromHand { .. }));
-                let terms = match (ctx.card != u16::MAX).then(|| cards::lookup(ctx.card)) {
-                    Some(d) => d.and_then(|d| {
-                        d.modes
-                            .get(ctx.mode as usize)
-                            .map(|m| m.terms)
-                            .filter(equip)
-                            .or_else(|| d.abilities.iter().map(|a| a.terms).find(equip))
-                            .flatten()
-                    }),
-                    None => cards::vampire_of(&self.state.minions[m.index()])
-                        .and_then(|d| d.abilities.get(ctx.mode as usize))
-                        .and_then(|a| a.terms),
-                };
-                let Some(Terms::EquipFromHand {
-                    filter,
-                    blood_share,
-                }) = terms
-                else {
-                    unreachable!("an equip without its terms");
-                };
-                let ok = self.state.minions[m.index()].present()
-                    && self
-                        .equippable_from_hand(s, m, filter, blood_share)
-                        .contains(&(card, mode));
-                let share = ctx.x.min(self.blood_share_max(s, m, card));
-                let ok = ok && share >= self.blood_share_min(s, m, card);
-                if ok {
-                    let hand = &mut self.state.seats[s.index()].hand;
-                    let i = hand.iter().position(|&c| c == card).expect("in hand");
-                    let (_, copy) = hand.take(i);
-                    self.state.seats[s.index()].resolving.0 += 1;
-                    let (mut pool, mut blood) = (
-                        cards::pool_cost(&self.state, s, card, Target::Minion(m)),
-                        cards::blood_cost(&self.state, card, 0),
-                    );
-                    if self.reducer_off(ctx, &mut pool, &mut blood) {
-                        self.spend_reducer(ctx);
-                    }
-                    named_card_off(ctx, &mut pool, &mut blood);
-                    let (pool, blood) = self.pay_named_discounts(ctx, pool, blood);
-                    let share = share.min(pool.max(0) as u8);
-                    self.state.seats[s.index()].lose_pool(pool - share as i32);
-                    self.state.lose_blood(m, blood + share);
-                    let play = PlayCtx {
-                        copy: crate::copies::Untracked(copy),
-                        ..PlayCtx::new(s, card, mode, Some(m), Target::Minion(m), 0)
-                    };
-                    let id = self.equip_from_hand(s, m, play);
-                    self.ask_x_convictions(s, m, id);
-                    // Action equips apply equipment's own terms (ability
-                    // indices differ from mode indices).
-                    let as_action = cards::lookup(ctx.card).is_some_and(|d| {
-                        d.modes.get(ctx.mode as usize).is_some_and(|md| {
-                            md.effects.contains(&Effect::EquipNamed)
-                                && md
-                                    .effects
-                                    .iter()
-                                    .any(|e| matches!(e, Effect::DeclareAction(_)))
-                        })
-                    });
-                    let terms = cards::lookup(card).filter(|_| as_action);
-                    if as_action {
-                        self.state.equipped_named = Some((card, mode));
-                    } else {
-                        // Off-action equip tracked until phase ends
-                        // (PIB 20150105-2).
-                        self.state.equipped_off_action.0.push((m, card));
-                    }
-                    self.state.seats[s.index()].resolving.0 -= 1;
-                    if terms.is_some_and(|d| d.delayed_replacement == Some(Until::EndOfAction)) {
-                        self.state.seats[s.index()].held[Release::EndOfAction] += 1;
-                    } else {
-                        self.replace(s, 1, None);
-                    }
-                }
+                self.equip_named_from_hand(ctx, 0, 0, &[]);
             }
             // Named strike resolves without as-played cancel window
             // (rules-qa 131.5).
@@ -4604,7 +4525,70 @@ impl Engine {
             }
             Effect::FailsIntoCombatWithActor => self.fail_into_combat(ctx.actor.expect("actor")),
             Effect::ReduceActionCost(n) => {
-                self.action.as_mut().expect("action context").cost_reduction += n;
+                let for_equipped = matches!(by, By::Play(_))
+                    && cards::lookup(ctx.card).is_some_and(|d| {
+                        d.modes.get(ctx.mode as usize).is_some_and(|md| {
+                            md.effects.contains(&Effect::PutOnEquippedIfSuccessful)
+                        })
+                    });
+                let pool_only = matches!(
+                    by,
+                    By::Ability(AbilitySource::Card(c))
+                        if matches!(self.state.cost_source_of(c), Some(cards::CostSource::LockPool(_)))
+                );
+                let to_named = self.action.as_ref().is_some_and(|a| {
+                    if a.kind == ActionKind::Equip
+                        || !a.mode_effects(&self.state).contains(&Effect::EquipNamed)
+                    {
+                        return false;
+                    }
+                    if for_equipped {
+                        return true;
+                    }
+                    let action_pool = a.card.map_or(0, |p| {
+                        cards::pool_cost(&self.state, a.seat, p.card, Target::Minion(a.acting))
+                    });
+                    if pool_only && action_pool <= 0 {
+                        return true;
+                    }
+                    a.card
+                        .and_then(|p| {
+                            let (card, mode) = p.named?;
+                            let mut pool = cards::pool_cost(
+                                &self.state,
+                                a.seat,
+                                card,
+                                Target::Minion(a.acting),
+                            );
+                            let mut blood = cards::blood_cost(&self.state, card, 0);
+                            crate::plays::reduce(
+                                &mut pool,
+                                &mut blood,
+                                self.state.equip_discount(a.acting, card),
+                            );
+                            self.state
+                                .printed_cost_off(a.acting, card, mode)
+                                .apply(&mut pool, &mut blood);
+                            named_card_off(&p, &mut pool, &mut blood);
+                            let (pool, blood, _) = self.reduced(
+                                pool,
+                                blood,
+                                (
+                                    a.named_equip_reduction,
+                                    a.named_equip_blood_reduction,
+                                    &a.named_equip_counters,
+                                ),
+                            );
+                            Some(pool > 0 || blood > 0)
+                        })
+                        .unwrap_or(false)
+                });
+                let a = self.action.as_mut().expect("action context");
+                if to_named {
+                    a.named_equip_reduction += n;
+                } else {
+                    a.cost_reduction += n;
+                }
             }
             Effect::AddCounterToTargetCard(n) => {
                 if let Target::Card(c) = ctx.target {
@@ -5873,6 +5857,138 @@ impl Engine {
             }
             other => unreachable!("not a shared effect: {other:?}"),
         }
+    }
+
+    /// Equip the named hand card if still in hand, legal, and payable (with
+    /// `extra_off` / `extra_counters` from action-level effects), returning
+    /// the equipped card id.
+    pub(crate) fn equip_named_from_hand(
+        &mut self,
+        ctx: &PlayCtx,
+        extra_off: u8,
+        extra_blood: u8,
+        extra_counters: &[(CardId, u8)],
+    ) -> Option<CardId> {
+        let s = ctx.seat;
+        let Some((card, mode)) = ctx.named else {
+            unreachable!("an equip without its named card");
+        };
+        let m = equip_bearer(ctx);
+        let equip = |t: &Option<Terms>| matches!(t, Some(Terms::EquipFromHand { .. }));
+        let terms = match (ctx.card != u16::MAX).then(|| cards::lookup(ctx.card)) {
+            Some(d) => d.and_then(|d| {
+                d.modes
+                    .get(ctx.mode as usize)
+                    .map(|m| m.terms)
+                    .filter(equip)
+                    .or_else(|| d.abilities.iter().map(|a| a.terms).find(equip))
+                    .flatten()
+            }),
+            None => cards::vampire_of(&self.state.minions[m.index()])
+                .and_then(|d| d.abilities.get(ctx.mode as usize))
+                .and_then(|a| a.terms),
+        };
+        let Some(Terms::EquipFromHand {
+            filter,
+            blood_share,
+        }) = terms
+        else {
+            unreachable!("an equip without its terms");
+        };
+        let as_action = cards::lookup(ctx.card).is_some_and(|d| {
+            d.modes.get(ctx.mode as usize).is_some_and(|md| {
+                md.effects.contains(&Effect::EquipNamed)
+                    && md
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::DeclareAction(_)))
+            })
+        });
+        let raw_pool = cards::pool_cost(&self.state, s, card, Target::Minion(m));
+        let mut live_pool = raw_pool;
+        let mut live_blood = cards::blood_cost(&self.state, card, 0);
+        self.state
+            .printed_cost_off(m, card, 0)
+            .apply(&mut live_pool, &mut live_blood);
+        let cheap = filter != cards::CardFilter::ConcealableWeapon || live_pool < 3;
+        let legal = self.state.minions[m.index()].present()
+            && self.state.seats[s.index()].hand.contains(&card)
+            && filter.matches(card)
+            && cheap
+            && cards::lookup(card).is_some()
+            && self.equip_requirements_met(m, card)
+            && crate::plays::version_modes(card, self.equip_versions(m, card)).contains(&mode);
+        if !legal {
+            return None;
+        }
+        // Compute final cost once before mutating hand, reducers, or counters
+        // (ANK 20210913: printed reductions before optional reducers).
+        let (mut pool, mut blood) = (raw_pool, cards::blood_cost(&self.state, card, 0));
+        crate::plays::reduce(&mut pool, &mut blood, self.state.equip_discount(m, card));
+        self.state
+            .printed_cost_off(m, card, mode)
+            .apply(&mut pool, &mut blood);
+        named_card_off(ctx, &mut pool, &mut blood);
+        let reducer_ok = !ctx.reducer.is_some_and(|b| {
+            self.reducer_discards(ctx, b) && self.state.seats[s.index()].hand.len() <= 1
+        });
+        let has_reducer = reducer_ok && self.reducer_off(ctx, &mut pool, &mut blood);
+        let (either, blood_off, counters) = if as_action {
+            (extra_off, extra_blood, extra_counters.to_vec())
+        } else {
+            self.discount_offs(s, ctx.discounts.into_iter().flatten())
+        };
+        let (mut pool, mut blood, used) = self.reduced(pool, blood, (either, blood_off, &counters));
+        blood = self.blood_if_any(m, card, mode, blood);
+        let payer = self.blood_payment(ctx.blood_payer, &mut pool, &mut blood);
+        let share = if blood_share {
+            ctx.x.min(self.blood_share_max(s, m, card))
+        } else {
+            0
+        };
+        let share_eff = share.min(pool.max(0) as u8);
+        let extra_blood = u8::from(payer == Some(m));
+        let payable = self.state.minions[m.index()].blood >= blood + share_eff + extra_blood
+            && self.state.seats[s.index()].pool >= pool - share_eff as i32;
+        if !payable {
+            return None;
+        }
+        let hand = &mut self.state.seats[s.index()].hand;
+        let i = hand.iter().position(|&c| c == card).expect("in hand");
+        let (_, copy) = hand.take(i);
+        self.state.seats[s.index()].resolving.0 += 1;
+        if has_reducer {
+            self.spend_reducer(ctx);
+        }
+        if !as_action {
+            let _ = self.take_discounts(ctx);
+        }
+        self.spend_counters(&used);
+        if let Some(r) = payer {
+            self.state.lose_blood(r, 1);
+        }
+        self.state.seats[s.index()].lose_pool(pool - share_eff as i32);
+        self.state.lose_blood(m, blood + share_eff);
+        let play = PlayCtx {
+            copy: crate::copies::Untracked(copy),
+            ..PlayCtx::new(s, card, mode, Some(m), Target::Minion(m), 0)
+        };
+        let id = self.equip_from_hand(s, m, play);
+        self.ask_x_convictions(s, m, id);
+        let terms = cards::lookup(card).filter(|_| as_action);
+        if as_action {
+            self.state.equipped_named = Some((card, mode));
+        } else {
+            // Off-action equip tracked until phase ends (PIB 20150105-2).
+            self.state.equipped_off_action.0.push((m, card));
+        }
+        self.state.seats[s.index()].resolving.0 -= 1;
+        if terms.is_some_and(|d| d.delayed_replacement == Some(Until::EndOfAction)) {
+            self.state.seats[s.index()].held[Release::EndOfAction] += 1;
+        } else {
+            self.replace(s, 1, None);
+        }
+        id
     }
 
     /// Rescue when played as rescue action (owner, rules-qa 131.2).

@@ -206,12 +206,38 @@ impl Engine {
                 if let Some((pool, blood)) = self.action_weapon_cost(&a) {
                     let play = a.card.expect("the weapon");
                     let (seat, acting) = (a.seat, a.acting);
-                    self.paying(|e| {
-                        e.state.seats[seat.index()].lose_pool(pool);
-                        e.state.lose_blood(acting, blood);
-                    });
-                    a.card_entered_play = true;
-                    a.idle_weapon = self.equip_from_hand(seat, acting, play);
+                    if a.kind == crate::decision::ActionKind::Equip {
+                        self.paying(|e| {
+                            e.state.seats[seat.index()].lose_pool(pool);
+                            e.state.lose_blood(acting, blood);
+                        });
+                        a.card_entered_play = true;
+                        a.idle_weapon = self.equip_from_hand(seat, acting, play);
+                    } else if let Some((card, mode)) = play.named {
+                        let hand = &mut self.state.seats[seat.index()].hand;
+                        if let Some(i) = hand.iter().position(|&c| c == card) {
+                            let (_, copy) = hand.take(i);
+                            self.state.seats[seat.index()].resolving.0 += 1;
+                            self.paying(|e| {
+                                e.state.seats[seat.index()].lose_pool(pool);
+                                e.state.lose_blood(acting, blood);
+                            });
+                            let named = PlayCtx {
+                                copy: crate::copies::Untracked(copy),
+                                ..PlayCtx::new(
+                                    seat,
+                                    card,
+                                    mode,
+                                    Some(acting),
+                                    Target::Minion(acting),
+                                    0,
+                                )
+                            };
+                            a.idle_weapon = self.equip_from_hand(seat, acting, named);
+                            self.state.seats[seat.index()].resolving.0 -= 1;
+                            self.replace(seat, 1, None);
+                        }
+                    }
                 }
             }
             // Pool loss here is an effect, not a cost (`Terms::XPool`).

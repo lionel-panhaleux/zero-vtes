@@ -4547,7 +4547,7 @@ impl Engine {
                     if self
                         .action
                         .as_ref()
-                        .is_some_and(|a| a.kind == ActionKind::Equip)
+                        .is_some_and(|a| a.is_equip_action(&self.state))
                         && mode
                             .requires
                             .contains(&Requirement::PlainEquipFromHandOncePerTurn) =>
@@ -4559,13 +4559,36 @@ impl Engine {
                     self.effect_unlock(m);
                 }
                 Effect::ReduceActionBlood(n) => {
+                    let to_named = self.action.as_ref().is_some_and(|a| {
+                        a.kind != ActionKind::Equip
+                            && a.mode_effects(&self.state).contains(&Effect::EquipNamed)
+                            && a.card.is_some_and(|p| {
+                                cards::blood_cost(&self.state, p.card, p.x) <= a.blood_reduction
+                            })
+                    });
                     if let Some(a) = self.action.as_mut() {
-                        a.blood_reduction += n;
+                        if to_named {
+                            a.named_equip_blood_reduction += n;
+                        } else {
+                            a.blood_reduction += n;
+                        }
                     }
                 }
                 Effect::PayActionWithCountersX => {
+                    let equip_source = matches!(
+                        self.state.cost_source_of(source.card()),
+                        Some(
+                            cards::CostSource::Cache
+                                | cards::CostSource::Hackerspace
+                                | cards::CostSource::BearerEquip
+                        )
+                    );
                     if let Some(a) = self.action.as_mut() {
-                        a.counter_payments.push((source.card(), ctx.x));
+                        if equip_source && a.kind != ActionKind::Equip {
+                            a.named_equip_counters.push((source.card(), ctx.x));
+                        } else {
+                            a.counter_payments.push((source.card(), ctx.x));
+                        }
                     }
                 }
                 Effect::PoolToCounterPlusBank { pool, bank } => {

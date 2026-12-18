@@ -1864,17 +1864,16 @@ impl Engine {
                             n: convictions,
                         });
                 }
-                if play.from.is_none() {
-                    let weapon = self.equip_from_hand(seat, acting, play);
-                    // Attach weapon mod from ash heap only
-                    // (LSJ 20030520-2).
-                    if let (Some(w), Some(h)) = (weapon, a.put_on_equipped) {
-                        if self.state.seats[h.seat.index()].ash.contains(&h.card) {
-                            self.place_held_at(h, acting, Some(w));
-                        }
-                    }
+                let weapon = if play.from.is_none() {
+                    self.equip_from_hand(seat, acting, play)
                 } else {
-                    self.put_equipment(seat, acting, play);
+                    self.put_equipment(seat, acting, play)
+                };
+                // Attach weapon mod from ash heap only (LSJ 20030520-2).
+                if let (Some(w), Some(h)) = (weapon, a.put_on_equipped) {
+                    if self.state.seats[h.seat.index()].ash.contains(&h.card) {
+                        self.place_held_at(h, acting, Some(w));
+                    }
                 }
                 a.card_entered_play = true;
                 if pool > 0 && self.state.seats[seat.index()].pool == 0 {
@@ -2139,8 +2138,23 @@ impl Engine {
                                 | Effect::AshEquipmentToActor
                         )
                 }) {
-                    let eff = self.boost_action_burn(*e, ctx.target, a.action_burn_plus);
-                    self.apply_card_effect(eff, &ctx, &mut in_play);
+                    if *e == Effect::EquipNamed {
+                        let weapon = self.equip_named_from_hand(
+                            &ctx,
+                            a.named_equip_reduction,
+                            a.named_equip_blood_reduction,
+                            &a.named_equip_counters,
+                        );
+                        // Attach from ash heap only (LSJ 20030520-2).
+                        if let (Some(w), Some(h)) = (weapon, a.put_on_equipped) {
+                            if self.state.seats[h.seat.index()].ash.contains(&h.card) {
+                                self.place_held_at(h, a.acting, Some(w));
+                            }
+                        }
+                    } else {
+                        let eff = self.boost_action_burn(*e, ctx.target, a.action_burn_plus);
+                        self.apply_card_effect(eff, &ctx, &mut in_play);
+                    }
                 }
                 if target_ok
                     && mode
@@ -4391,21 +4405,33 @@ impl Engine {
     }
 
     /// Cost of blocked action's hand weapon equipped outside action
-    /// (printed reductions only, ANK 20230824), if payable and legal.
+    /// (printed reductions only, ANK 20230824; named equip actions too, LSJ
+    /// 20040907), if payable and legal.
     pub(crate) fn action_weapon_cost(&self, a: &ActionCtx) -> Option<(i32, u8)> {
         let play = a.card?;
         let st = &self.state;
         let acting = a.acting;
-        if !a.printed_ctx(st, None).equip_weapon
-            || a.card_entered_play
-            || self.card_bound_for_ash(a) != Some(play.card)
-            || !self.equip_requirements_met(acting, play.card)
-        {
+        if !a.printed_ctx(st, None).equip_weapon {
             return None;
         }
-        let mut pool = cards::pool_cost(st, a.seat, play.card, Target::Minion(acting));
-        let mut blood = cards::blood_cost(st, play.card, play.x);
-        st.printed_cost_off(acting, play.card, play.mode)
+        let (card, mode, x) = if a.kind == ActionKind::Equip {
+            if a.card_entered_play || self.card_bound_for_ash(a) != Some(play.card) {
+                return None;
+            }
+            (play.card, play.mode, play.x)
+        } else {
+            let (card, mode) = play.named?;
+            if a.idle_weapon.is_some() || !st.seats[a.seat.index()].hand.contains(&card) {
+                return None;
+            }
+            (card, mode, 0)
+        };
+        if !self.equip_requirements_met(acting, card) {
+            return None;
+        }
+        let mut pool = cards::pool_cost(st, a.seat, card, Target::Minion(acting));
+        let mut blood = cards::blood_cost(st, card, x);
+        st.printed_cost_off(acting, card, mode)
             .apply(&mut pool, &mut blood);
         (st.seats[a.seat.index()].pool >= pool && st.minions[acting.index()].blood >= blood)
             .then_some((pool, blood))

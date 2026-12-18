@@ -12833,6 +12833,509 @@ fn british_museum_discounts_plain_equipment_and_unlocks_once() {
     assert_eq!(pool(&e, 0), p0 - (cost - 1).max(0));
 }
 
+// British Museum + EquipNamed action cards (Children of Stone [tha], Anonymous
+// Freight, Jack of Both Sides): plain equipment gets PlainEquipDiscount and
+// the once-per-turn unlock; electronic/vehicle/weapon equipment gets neither.
+#[test]
+fn british_museum_recognizes_equip_named_actions_and_siblings() {
+    // 1. Children of Stone [tha] + Cooler (1 pool): 0 pool paid, unlocks once
+    // via British Museum, and a second plain equip that turn does not unlock.
+    let mut e = Engine::bare(3);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+    e.add_minion(SeatId(0), plain("", "", 2), 4, false);
+    e.state.minions[v.index()].gained_levels.push("tha");
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let bm = location(&mut e, 0, "British Museum, London, The");
+    hand(&mut e, 0, &["Children of Stone", "Cooler", "Blood Doll"]);
+    let p0 = pool(&e, 0);
+    pick(&mut e, play(0, 0, v));
+    pick_when(&mut e, use_on(bm, 0, None, Target::None));
+    assert!(!e.state.minions[v.index()].locked, "unlocked via BM");
+    assert_eq!(pool(&e, 0), p0, "Cooler discounted to 0");
+    // Second plain equip this turn by the same vampire: BM does not offer.
+    hand(&mut e, 0, &["Cooler"]);
+    let idx = e.state.seats[0].hand.len() - 1;
+    pick(&mut e, play(idx as u8, 0, v));
+    never_offered_until(
+        &mut e,
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        use_on(bm, 0, None, Target::None),
+    );
+    assert!(e.state.minions[v.index()].locked, "once per turn");
+
+    // 2. Excluded equipment types (electronic, vehicle, weapon) via Children
+    // of Stone [tha]: no British Museum discount and no unlock offered.
+    for (equip, base_pool) in [("Laptop Computer", 1), ("Sport Bike", 1), (".44 Magnum", 2)] {
+        let mut e = Engine::bare(3);
+        let v = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+        e.add_minion(SeatId(0), plain("", "", 2), 4, false);
+        e.state.minions[v.index()].gained_levels.push("tha");
+        e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+        let bm = location(&mut e, 0, "British Museum, London, The");
+        hand(&mut e, 0, &["Children of Stone", equip]);
+        let p0 = pool(&e, 0);
+        pick(&mut e, play(0, 0, v));
+        never_offered_until(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            use_on(bm, 0, None, Target::None),
+        );
+        assert!(e.state.minions[v.index()].locked, "{equip} is excluded");
+        // Only Children of Stone's -1 applies, not British Museum's -1.
+        assert_eq!(pool(&e, 0), p0 - (base_pool - 1).max(0), "{equip} cost");
+    }
+
+    // 3. Anonymous Freight (no own discount -> BM reduces 1-pool Cooler to 0)
+    // and Jack of Both Sides + British Museum + Cooler.
+    for (action_card, expected_cost) in [("Anonymous Freight", 0), ("Jack of Both Sides", 0)] {
+        let mut e = Engine::bare(3);
+        let v = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+        e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+        let bm = location(&mut e, 0, "British Museum, London, The");
+        hand(&mut e, 0, &[action_card, "Cooler"]);
+        let p0 = pool(&e, 0);
+        pick(&mut e, play(0, 0, v));
+        pick_when(&mut e, use_on(bm, 0, None, Target::None));
+        assert!(!e.state.minions[v.index()].locked, "{action_card} unlocks");
+        assert_eq!(pool(&e, 0), p0 - expected_cost, "{action_card} cost");
+    }
+
+    // 4. Sibling checks: Synner-G (electronic), Vulture (vehicle), Adhiambo
+    // (weapon stealth) recognize EquipNamed actions from hand.
+    // Synner-G + Children of Stone [tha] + Laptop Computer.
+    let mut e = Engine::bare(3);
+    let sg = e.add_minion(SeatId(0), zvtes::state::find_card("Synner-G"), 4, false);
+    e.state.minions[sg.index()].gained_levels.push("tha");
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    hand(&mut e, 0, &["Children of Stone", "Laptop Computer"]);
+    pick(&mut e, play(0, 0, sg));
+    pick_when(
+        &mut e,
+        Choice::UseAbility {
+            source: AbilitySource::Vampire(sg),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        },
+    );
+    assert!(!e.state.minions[sg.index()].locked, "Synner-G unlocks");
+
+    // Vulture + Anarch + Children of Stone [tha] + Sport Bike.
+    let mut e = Engine::bare(3);
+    let vulture = e.add_minion(SeatId(0), zvtes::state::find_card("Vulture"), 4, false);
+    let anarch = e.add_minion(
+        SeatId(0),
+        vampire(|c| c.sect == Some(zvtes::crypt::Sect::Anarch), 0),
+        4,
+        false,
+    );
+    e.state.minions[anarch.index()].gained_levels.push("tha");
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    hand(&mut e, 0, &["Children of Stone", "Sport Bike"]);
+    pick(&mut e, play(0, 0, anarch));
+    pick_when(
+        &mut e,
+        Choice::UseAbility {
+            source: AbilitySource::Vampire(vulture),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        },
+    );
+    assert!(!e.state.minions[anarch.index()].locked, "Vulture unlocks");
+
+    // Adhiambo + Children of Stone [tha] + .44 Magnum: 2 (CoS) + 1 (Adhiambo).
+    let mut e = Engine::bare(3);
+    let adh = e.add_minion(SeatId(0), zvtes::state::find_card("Adhiambo"), 5, false);
+    e.state.minions[adh.index()].gained_levels.push("tha");
+    e.add_minion(SeatId(1), plain("", "", 1), 4, false);
+    hand(&mut e, 0, &["Children of Stone", ".44 Magnum"]);
+    let req = request(&mut e);
+    e.choose(index_of(&req, play(0, 0, adh)));
+    request(&mut e);
+    assert_eq!(e.action().expect("action").stealth(&e.state), 3);
+
+    // 5. Stacking both -1 discounts (BM + Children of Stone [tha]) on a 2-pool
+    // plain equipment (Drum of Xipe Totec) at 1 pool, and Anonymous Freight at
+    // 1 pool with BM (2 - 1 = 1 pool, not silently fizzled by blood_share_min).
+    let mut e = Engine::bare(3);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+    e.add_minion(SeatId(0), plain("", "", 2), 4, false);
+    e.state.minions[v.index()].gained_levels.push("tha");
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let bm = location(&mut e, 0, "British Museum, London, The");
+    e.state.seats[0].pool = 1;
+    hand(&mut e, 0, &["Children of Stone", "Drum of Xipe Totec"]);
+    pick(&mut e, play(0, 0, v));
+    pick_when(&mut e, use_on(bm, 0, None, Target::None));
+    assert_eq!(pool(&e, 0), 1, "2 pool Drum - 1 BM - 1 CoS = 0");
+    assert!(!e.state.minions[v.index()].locked);
+    assert!(e
+        .state
+        .cards
+        .iter()
+        .any(|c| c.in_play && c.card == find_library("Drum of Xipe Totec") && c.host == Some(v)));
+
+    // Anonymous Freight + BM + 2-pool Drum of Xipe Totec at 1 pool: equips and
+    // spends the 1 pool (does not silently fizzle from blood_share_min).
+    let mut e = Engine::bare(3);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    location(&mut e, 0, "British Museum, London, The");
+    e.state.seats[0].pool = 1;
+    hand(&mut e, 0, &["Anonymous Freight", "Drum of Xipe Totec"]);
+    pick(&mut e, play(0, 0, v));
+    request(&mut e);
+    assert!(
+        e.state.seats[0].ousted,
+        "paid 1 pool for 2-pool Drum with BM"
+    );
+
+    // 6. Gift of Bellona [VAL] on a blocked Jack of Both Sides naming a weapon
+    // from hand (LSJ 20040907): equips the weapon, draws 1 replacement, and
+    // sends Jack of Both Sides to the ash heap.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.state.minions[v.index()]
+        .gained_levels
+        .extend(["val", "val"]);
+    let b = e.add_minion(SeatId(1), plain("", "", 1), 4, false);
+    e.state.minions[b.index()]
+        .gained_levels
+        .extend(["aus", "aus"]);
+    hand(&mut e, 1, &["Enhanced Senses"]);
+    hand(
+        &mut e,
+        0,
+        &["Jack of Both Sides", ".44 Magnum", "Gift of Bellona"],
+    );
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    let p0 = pool(&e, 0);
+    pick(&mut e, play(0, 0, v));
+    pick_when(&mut e, Choice::DeclareBlock { minion: b });
+    pick_when(&mut e, play(0, 1, b));
+    let bellona_idx = e.state.seats[0]
+        .hand
+        .iter()
+        .position(|&c| c == find_library("Gift of Bellona"))
+        .expect("Gift of Bellona in hand") as u8;
+    pick_when(&mut e, play(bellona_idx, 2, v));
+    to_minion_phase(&mut e, 1);
+    assert!(
+        e.state
+            .cards
+            .iter()
+            .any(|c| c.in_play && c.card == find_library(".44 Magnum") && c.host == Some(v)),
+        "Gift of Bellona [VAL] equips blocked Jack of Both Sides weapon"
+    );
+    assert!(e.state.seats[0]
+        .ash
+        .contains(&find_library("Jack of Both Sides")));
+    assert_eq!(pool(&e, 0), p0 - 2, "full 2 pool paid for .44 Magnum");
+
+    // 7. Forger's Hammer [POT] on Jack of Both Sides naming a melee weapon
+    // (TOM 19960130): Jack of Both Sides still pays 1 blood, weapon cost is
+    // reduced by 1, and Forger's Hammer attaches to the weapon.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.state.minions[v.index()]
+        .gained_levels
+        .extend(["pot", "pot"]);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    hand(
+        &mut e,
+        0,
+        &[
+            "Jack of Both Sides",
+            "Bang Nakh — Tiger's Claws",
+            "Forger's Hammer",
+        ],
+    );
+    let p0 = pool(&e, 0);
+    let b0 = e.state.minions[v.index()].blood;
+    pick(&mut e, play(0, 0, v));
+    let fh_idx = e.state.seats[0]
+        .hand
+        .iter()
+        .position(|&c| c == find_library("Forger's Hammer"))
+        .expect("Forger's Hammer in hand") as u8;
+    pick_when(&mut e, play(fh_idx, 1, v));
+    to_minion_phase(&mut e, 1);
+    let weapon = e
+        .state
+        .cards
+        .iter()
+        .enumerate()
+        .find(|(_, c)| {
+            c.in_play && c.card == find_library("Bang Nakh — Tiger's Claws") && c.host == Some(v)
+        })
+        .map(|(i, _)| CardId(i as u32))
+        .expect("Bang Nakh equipped");
+    assert!(
+        e.state.cards.iter().any(|c| c.in_play
+            && c.card == find_library("Forger's Hammer")
+            && c.on_card == Some(weapon)),
+        "Forger's Hammer attached to weapon"
+    );
+    // Bang Nakh (2 pool): -1 JoBS -1 Forger's Hammer = 0 pool; JoBS = 1 blood.
+    assert_eq!(pool(&e, 0), p0);
+    assert_eq!(e.state.minions[v.index()].blood, b0 - 1);
+
+    // 8. Ravnos Cache counters used during ActionDuring on Anonymous Freight
+    // reduce the named weapon's pool cost.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let cache = location(&mut e, 0, "Ravnos Cache");
+    e.state.cards[cache.index()].counters = 2;
+    hand(&mut e, 0, &["Anonymous Freight", ".44 Magnum"]);
+    let p0 = pool(&e, 0);
+    pick(&mut e, play(0, 0, v));
+    // Skip CostTerms announcement (Pass) so Ravnos Cache is used during action.
+    pick_when(&mut e, use_on(cache, 1, None, Target::None));
+    pick_when(&mut e, Choice::SetX(2));
+    to_minion_phase(&mut e, 1);
+    assert_eq!(
+        pool(&e, 0),
+        p0,
+        "2 counters from Ravnos Cache paid .44 Magnum"
+    );
+    assert_eq!(e.state.cards[cache.index()].counters, 0);
+
+    // 9. Announced CostTerms discounts (The Shard, London [Either] and Alan
+    // Sovereign (ADV) + Ventrue Investment [Investment]) on Jack of Both Sides
+    // reduce the named equipment, not Jack of Both Sides's own 1 blood cost.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let shard = location(&mut e, 0, "Shard, London, The");
+    e.state.seats[0].has_edge = true;
+    let alan = CRYPT
+        .iter()
+        .position(|c| c.name == "Alan Sovereign" && c.adv)
+        .expect("Alan Sovereign (ADV)") as u16;
+    e.add_minion(SeatId(0), alan, 6, false);
+    let inv = location(&mut e, 0, "Ventrue Investment");
+    e.state.cards[inv.index()].counters = 2;
+    hand(&mut e, 0, &["Jack of Both Sides", "Assault Rifle"]);
+    let p0 = pool(&e, 0);
+    let b0 = e.state.minions[v.index()].blood;
+    pick(&mut e, play(0, 0, v));
+    pick_when(&mut e, Choice::ResolveRider { card: shard.0 });
+    pick_when(&mut e, Choice::ResolveRider { card: inv.0 });
+    pick_when(&mut e, Choice::SetX(2));
+    to_minion_phase(&mut e, 1);
+    assert!(e.state.cards[shard.index()].locked);
+    assert_eq!(e.state.cards[inv.index()].counters, 0);
+    assert_eq!(
+        pool(&e, 0),
+        p0,
+        "Assault Rifle (5): -1 JoBS, -2 Shard, -2 Investment = 0 pool"
+    );
+    assert_eq!(
+        e.state.minions[v.index()].blood,
+        b0 - 1,
+        "Jack of Both Sides still paid its own 1 blood"
+    );
+
+    // 10. Contraband [OBF] (blood_share) with announced Shard discount at low
+    // pool succeeds with SetX(0) instead of fizzling against pre-discount cost.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("Ravnos", "", 0), 5, false);
+    e.state.minions[v.index()]
+        .gained_levels
+        .extend(["obf", "obf"]);
+    let b = e.add_minion(SeatId(1), plain("", "", 1), 4, false);
+    let shard = location(&mut e, 0, "Shard, London, The");
+    e.state.seats[0].has_edge = true;
+    e.state.seats[0].pool = 2;
+    hand(&mut e, 0, &["Contraband", ".44 Magnum"]);
+    hand(&mut e, 1, &["Direct Intervention"]);
+    pick(&mut e, action(v, ActionKind::Bleed));
+    pick_when(&mut e, Choice::DeclareBlock { minion: b });
+    pick_when(&mut e, play(0, 1, v));
+    pick_when(&mut e, Choice::SetX(0));
+    pick_when(&mut e, Choice::ResolveRider { card: shard.0 });
+    // CardAsPlayed pauses on seat 1's Direct Intervention; drop seat 0's pool.
+    expect(&mut e, SeatId(1), WindowLabel::CardAsPlayed);
+    e.state.seats[0].pool = 1;
+    pick(&mut e, Choice::Pass);
+    to_minion_phase(&mut e, 1);
+    assert!(
+        e.state
+            .cards
+            .iter()
+            .any(|c| c.in_play && c.card == find_library(".44 Magnum") && c.host == Some(v)),
+        "Contraband [OBF] equipped .44 Magnum at 1 pool after Shard discount"
+    );
+    assert_eq!(pool(&e, 0), 1);
+
+    // 11. Non-hand ActionKind::Equip (from The Erciyes Fragments) still
+    // qualifies for Ravnos Cache during ActionDuring.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let frag = location(&mut e, 0, "Erciyes Fragments, The");
+    e.state.cards[frag.index()]
+        .stored
+        .push(find_library(".44 Magnum"));
+    let cache = location(&mut e, 0, "Ravnos Cache");
+    e.state.cards[cache.index()].counters = 2;
+    let p0 = pool(&e, 0);
+    let play_stored = request(&mut e)
+        .options
+        .into_iter()
+        .find(|o| matches!(o, Choice::Play { actor: Some(x), .. } if *x == v))
+        .expect("Play stored .44 Magnum from The Erciyes Fragments");
+    pick(&mut e, play_stored);
+    pick_when(&mut e, use_on(cache, 1, None, Target::None));
+    pick_when(&mut e, Choice::SetX(2));
+    to_minion_phase(&mut e, 1);
+    assert_eq!(
+        pool(&e, 0),
+        p0,
+        "Ravnos Cache paid non-hand Erciyes Fragments equip"
+    );
+    assert_eq!(e.state.cards[cache.index()].counters, 0);
+
+    // 12. Powerbase: Tshwane and The Shard, London used during ActionDuring
+    // (skipping CostTerms) on Anonymous Freight reduce the named equipment.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let tshwane = location(&mut e, 0, "Powerbase: Tshwane");
+    let shard = location(&mut e, 0, "Shard, London, The");
+    e.state.seats[0].has_edge = true;
+    hand(&mut e, 0, &["Anonymous Freight", "Assault Rifle"]);
+    let p0 = pool(&e, 0);
+    pick(&mut e, play(0, 0, v));
+    // Skip CostTerms (Pass) so both locations are locked during ActionDuring.
+    pick_when(&mut e, use_on(tshwane, 0, None, Target::None));
+    pick_when(&mut e, use_on(shard, 0, None, Target::None));
+    to_minion_phase(&mut e, 1);
+    assert!(e.state.cards[tshwane.index()].locked);
+    assert!(e.state.cards[shard.index()].locked);
+    assert_eq!(
+        pool(&e, 0),
+        p0 - 2,
+        "Assault Rifle (5): -1 Tshwane, -2 Shard = 2 pool"
+    );
+
+    // 13. Printed/action reductions apply before optional once-per-turn
+    // reducers (ANK 20210913): Baldesar Rossellini is not spent on a 1-pool
+    // Cooler already reduced to 0 by Children of Stone [tha].
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "tha", 0), 5, false);
+    let baldesar = CRYPT
+        .iter()
+        .position(|c| c.name == "Baldesar Rossellini")
+        .expect("Baldesar Rossellini") as u16;
+    let b = e.add_minion(SeatId(0), baldesar, 8, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    hand(&mut e, 0, &["Children of Stone", "Cooler"]);
+    let p0 = pool(&e, 0);
+    pick(&mut e, play(0, 0, v));
+    pick_when(&mut e, Choice::ResolvePrinted { minion: b });
+    to_minion_phase(&mut e, 1);
+    assert_eq!(pool(&e, 0), p0);
+    assert!(
+        !e.state
+            .turn_uses
+            .contains(&zvtes::state::once_seat_cost_off_key(b)),
+        "Baldesar Rossellini not consumed when Cooler already cost 0"
+    );
+
+    // 14. The Shard, London during ActionDuring on Jack of Both Sides (1 blood)
+    // naming a 0-cost equipment (Camera Phone) reduces Jack of Both Sides's own
+    // 1 blood cost to 0.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let shard = location(&mut e, 0, "Shard, London, The");
+    e.state.seats[0].has_edge = true;
+    hand(&mut e, 0, &["Jack of Both Sides", "Camera Phone"]);
+    let b0 = e.state.minions[v.index()].blood;
+    pick(&mut e, play(0, 0, v));
+    pick_when(&mut e, use_on(shard, 0, None, Target::None));
+    to_minion_phase(&mut e, 1);
+    assert!(e.state.cards[shard.index()].locked);
+    assert_eq!(
+        e.state.minions[v.index()].blood,
+        b0,
+        "Shard reduced Jack of Both Sides's 1 blood cost when naming 0-cost Camera Phone"
+    );
+
+    // 15. The Line during ActionDuring on Anonymous Freight (0 cost) naming a
+    // blood-cost equipment (Weirding Stone, 1 blood) reduces the equipment's
+    // blood cost to 0.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("Tzimisce", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let line = location(&mut e, 0, "Line, The");
+    hand(&mut e, 0, &["Anonymous Freight", "Weirding Stone"]);
+    let b0 = e.state.minions[v.index()].blood;
+    pick(&mut e, play(0, 0, v));
+    // Skip CostTerms (Pass) so The Line is locked during ActionDuring.
+    pick_when(&mut e, use_on(line, 0, None, Target::None));
+    to_minion_phase(&mut e, 1);
+    assert!(e.state.cards[line.index()].locked);
+    assert_eq!(
+        e.state.minions[v.index()].blood,
+        b0,
+        "The Line reduced Weirding Stone's 1 blood cost during Anonymous Freight"
+    );
+
+    // 16. The Shard, London during ActionDuring on Jack of Both Sides (1 blood)
+    // naming 1-pool Cooler (already reduced to 0 by Jack of Both Sides) reduces
+    // Jack of Both Sides's own 1 blood cost to 0.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let shard = location(&mut e, 0, "Shard, London, The");
+    e.state.seats[0].has_edge = true;
+    hand(&mut e, 0, &["Jack of Both Sides", "Cooler"]);
+    let b0 = e.state.minions[v.index()].blood;
+    let p0 = pool(&e, 0);
+    pick(&mut e, play(0, 0, v));
+    // Skip CostTerms (Pass) so Shard is locked during ActionDuring.
+    pick_when(&mut e, use_on(shard, 0, None, Target::None));
+    to_minion_phase(&mut e, 1);
+    assert!(e.state.cards[shard.index()].locked);
+    assert_eq!(pool(&e, 0), p0, "Cooler reduced to 0 by Jack of Both Sides");
+    assert_eq!(
+        e.state.minions[v.index()].blood,
+        b0,
+        "Shard reduced Jack of Both Sides's 1 blood cost once Cooler was already 0"
+    );
+
+    // 17. Playing plain equipment "as if from your hand" (The Erciyes
+    // Fragments, adv. §1.8.2) still qualifies for The British Museum, London.
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("", "", 0), 5, false);
+    e.add_minion(SeatId(1), plain("", "", 1), 4, true);
+    let bm = location(&mut e, 0, "British Museum, London, The");
+    let frag = location(&mut e, 0, "Erciyes Fragments, The");
+    e.state.cards[frag.index()]
+        .stored
+        .push(find_library("Cooler"));
+    let play_stored = request(&mut e)
+        .options
+        .into_iter()
+        .find(|o| matches!(o, Choice::Play { actor: Some(x), .. } if *x == v))
+        .expect("Play stored Cooler from The Erciyes Fragments");
+    pick(&mut e, play_stored);
+    pick_when(&mut e, use_on(bm, 0, None, Target::None));
+    to_minion_phase(&mut e, 1);
+    assert!(
+        !e.state.minions[v.index()].locked,
+        "British Museum unlocked after equipping Cooler from The Erciyes Fragments"
+    );
+}
+
 // Yoruba Shrine: "If a ready Assamite you control … is chosen by the acting
 // Methuselah in the terms of a referendum, you can lock this location to
 // unlock the acting minion and have the … referendum fail. Only usable …

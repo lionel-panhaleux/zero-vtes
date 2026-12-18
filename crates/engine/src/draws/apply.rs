@@ -4676,6 +4676,11 @@ impl Engine {
                     cards::pool_cost(&self.state, seat, card, cards::Target::Minion(minion)),
                     cards::blood_cost(&self.state, card, 0),
                 );
+                crate::plays::reduce(
+                    &mut pool,
+                    &mut blood,
+                    self.state.equip_discount(minion, card),
+                );
                 self.state
                     .printed_cost_off_x(minion, card, mode, 0)
                     .apply(&mut pool, &mut blood);

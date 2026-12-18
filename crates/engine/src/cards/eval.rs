@@ -461,14 +461,12 @@ pub fn holds(
             a.kind == ActionKind::Recruit || a.is_employ_action(st) || a.is_search_recruit(st)
         }),
         Requirement::IsEquipLabeledFromHand(label) => action.is_some_and(|a| {
-            a.kind == ActionKind::Equip
-                && a.card
-                    .is_some_and(|p| LIBRARY[p.card as usize].labels.contains(&label))
+            a.equipped_from_hand(st)
+                .is_some_and(|c| LIBRARY[c as usize].labels.contains(&label))
         }),
         Requirement::EquipFromHand(filters) => action.is_some_and(|a| {
-            a.kind == ActionKind::Equip
-                && a.card
-                    .is_some_and(|p| p.from.is_none() && filters.iter().all(|f| f.matches(p.card)))
+            a.equip_card(st)
+                .is_some_and(|c| filters.iter().all(|f| f.matches(c)))
         }),
         Requirement::IsEquipWeaponFromHand => {
             action.is_some_and(|a| a.printed_ctx(st, None).equip_weapon)
@@ -1782,25 +1780,38 @@ pub fn holds(
                 && a.card.is_some_and(|p| {
                     let blood = blood_cost(st, p.card, p.x);
                     let pool = pool_cost(st, seat, p.card, Target::Minion(a.acting));
+                    let named = (a.kind != ActionKind::Equip
+                        && a.mode_effects(st).contains(&Effect::EquipNamed))
+                    .then(|| p.named.map(|(c, _)| c))
+                    .flatten();
+                    let named_blood = named.map_or(0, |c| blood_cost(st, c, 0));
+                    let named_pool =
+                        named.map_or(0, |c| pool_cost(st, seat, c, Target::Minion(a.acting)));
                     match kind {
                         CostSource::Line => {
-                            blood > a.blood_reduction && st.minions[a.acting.index()].is_vampire()
+                            (blood > a.blood_reduction
+                                || named_blood > a.named_equip_blood_reduction)
+                                && st.minions[a.acting.index()].is_vampire()
                         }
-                        CostSource::Cache => a.kind == crate::decision::ActionKind::Equip,
+                        CostSource::Cache => a.equip_card(st).is_some(),
                         CostSource::SunsetStrip => mortal_hire(p.card) && (blood > 0 || pool > 0),
-                        CostSource::LockPool(_) => pool > a.cost_reduction as i32,
-                        CostSource::Hackerspace => {
-                            a.kind == crate::decision::ActionKind::Equip
-                                && st.sect_of(a.acting) == Some(Sect::Anarch)
+                        CostSource::LockPool(_) => {
+                            pool > a.cost_reduction as i32
+                                || named_pool > a.named_equip_reduction as i32
                         }
-                        CostSource::BearerEquip => a.kind == crate::decision::ActionKind::Equip,
+                        CostSource::Shard => {
+                            blood > 0 || pool > 0 || named_blood > 0 || named_pool > 0
+                        }
+                        CostSource::Hackerspace => {
+                            a.equip_card(st).is_some() && st.sect_of(a.acting) == Some(Sect::Anarch)
+                        }
+                        CostSource::BearerEquip => a.equip_card(st).is_some(),
                         _ => blood > 0 || pool > 0,
                     }
                 })
         }),
         Requirement::PlainEquipFromHandOncePerTurn => action.is_some_and(|a| {
-            a.kind == crate::decision::ActionKind::Equip
-                && a.card.is_some_and(|p| plain_equipment(p.card))
+            a.equipped_from_hand(st).is_some_and(plain_equipment)
                 && !st
                     .turn_uses
                     .contains(&(AbilitySource::Vampire(a.acting), u8::MAX - 1))

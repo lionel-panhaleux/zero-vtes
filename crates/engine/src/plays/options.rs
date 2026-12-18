@@ -2329,15 +2329,17 @@ impl Engine {
                 let mut pool = cards::pool_cost(st, seat, card, Target::Minion(m));
                 let mut blood = cards::blood_cost(st, card, 0);
                 st.printed_cost_off(m, card, 0).apply(&mut pool, &mut blood);
+                // Concealable weapon cap reads live cost (LSJ 20040701),
+                // before announced reductions (LSJ 20080125).
+                let cheap = filter != cards::CardFilter::ConcealableWeapon || pool < 3;
+                let discount = st.equip_discount(m, card);
+                crate::plays::reduce(&mut pool, &mut blood, discount);
                 let have = st.minions[m.index()].blood;
                 let share = if blood_share {
                     (pool as u8 / 2).min(have.saturating_sub(blood)) as i32
                 } else {
                     0
                 };
-                // Concealable weapon cap reads live cost (LSJ 20040701),
-                // before announced reductions (LSJ 20080125).
-                let cheap = filter != cards::CardFilter::ConcealableWeapon || pool < 3;
                 filter.matches(card)
                     && cheap
                     && cards::lookup(card).is_some()
@@ -2381,20 +2383,25 @@ impl Engine {
         self.payable_adjusted(&ctx, ash, false)
     }
 
+    fn net_hand_equip_cost(&self, seat: SeatId, m: MinionId, card: u16) -> (i32, u8) {
+        let st = &self.state;
+        let mut pool = cards::pool_cost(st, seat, card, Target::Minion(m));
+        let mut blood = cards::blood_cost(st, card, 0);
+        st.printed_cost_off(m, card, 0).apply(&mut pool, &mut blood);
+        crate::plays::reduce(&mut pool, &mut blood, st.equip_discount(m, card));
+        (pool, blood)
+    }
+
     /// Max blood share of `card`'s pool cost (half, rounded down).
     pub(super) fn blood_share_max(&self, seat: SeatId, m: MinionId, card: u16) -> u8 {
-        let st = &self.state;
-        let pool = cards::pool_cost(st, seat, card, Target::Minion(m));
-        let have = st.minions[m.index()]
-            .blood
-            .saturating_sub(cards::blood_cost(st, card, 0));
-        (pool as u8 / 2).min(have)
+        let (pool, blood) = self.net_hand_equip_cost(seat, m, card);
+        let have = self.state.minions[m.index()].blood.saturating_sub(blood);
+        (pool.max(0) as u8 / 2).min(have)
     }
 
     pub(super) fn blood_share_min(&self, seat: SeatId, m: MinionId, card: u16) -> u8 {
-        let st = &self.state;
-        let pool = cards::pool_cost(st, seat, card, Target::Minion(m));
-        (pool - st.seats[seat.index()].pool).max(0) as u8
+        let (pool, _) = self.net_hand_equip_cost(seat, m, card);
+        (pool - self.state.seats[seat.index()].pool).max(0) as u8
     }
 
     /// Hand retainers `m` can employ; `ignore` drops clan/Discipline
