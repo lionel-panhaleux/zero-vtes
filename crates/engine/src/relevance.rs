@@ -912,6 +912,9 @@ impl Engine {
             WindowLabel::PhaseImpulse
                 if self.phase() == Phase::Discard && st.active == st.predator(req.seat) =>
             {
+                let out_of_turn_play = source.is_none()
+                    && mode.requires.contains(&Requirement::NotOwnTurn)
+                    && !unlocks_minion;
                 let locks_self = mode.effects.contains(&Effect::LockSelf);
                 let limited = mode
                     .effects
@@ -937,7 +940,7 @@ impl Engine {
                                 | Effect::ReorderTopOfLibrary { .. }
                         )
                     });
-                locks_self && !limited && !skips_unlock && recurring_value
+                out_of_turn_play || (locks_self && !limited && !skips_unlock && recurring_value)
             }
             WindowLabel::UnlockAbilities if req.seat == st.active => {
                 matches!(mode.terms, Some(Terms::Discard { .. }))

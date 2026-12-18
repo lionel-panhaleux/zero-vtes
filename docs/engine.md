@@ -899,8 +899,9 @@ CryptAlly}`.
   another Methuselah's `Master` `PhaseImpulse` for `Effect::LockTarget` /
   `Effect::ToggleLockTarget` targeting a ready unlocked minion of the active
   seat (`ANK 20210608`), predator's `Discard` `PhaseImpulse` for unlimited
-  self-locking recurring resources, own `UnlockAbilities` for draw/hand-size or
-  cycling, own `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
+  self-locking recurring resources and non-unlocking `NotOwnTurn` hand plays,
+  own `UnlockAbilities` for draw/hand-size or cycling, own
+  `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
   `ActionBlock` for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking
   an unwoken blocker on a matching attempt (`LSJ 20010702`), action windows
   for `ActionUnderway` or minion-unlocking options (`wake_moment ||

@@ -2875,3 +2875,169 @@ fn cross_table_wake_for_eagles_sight_and_anneke() {
         );
     }
 }
+
+/// Out-of-turn non-unlocking `AnyImpulse` hand plays (`Angel of Berlin` equip
+/// mode) pause Smart Pass at the end of the predator's `Discard` phase even
+/// when no blockable actions occur, stay `OutOfMomentAnyTime` at earlier
+/// phases or non-predator turns, and do not wake `Angel of Berlin`'s unlock
+/// mode at predator discard while keeping own-turn `Emergency Preparations`
+/// `Relevant` in its own `MinionPhase`.
+#[test]
+fn angel_of_berlin_equip_prompts_at_predator_discard_impulse() {
+    let imbued = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| zvtes::crypt::CRYPT[i as usize].imbued)
+        .expect("an imbued");
+    let angel = find_library("Angel of Berlin");
+    let laptop = find_library("Laptop Computer");
+    let emergency = find_library("Emergency Preparations");
+
+    // 1. 3-player game, seat 0 active taking no actions:
+    //    - seat 1 (prey of seat 0; seat 0 is seat 1's predator) holds Angel of
+    //      Berlin + Laptop Computer -> OutOfMomentAnyTime in Minion/Influence
+    //      PhaseImpulse, Relevant (SmartDecision::Ask) at Discard PhaseImpulse.
+    //    - seat 2 (predator of seat 0; seat 0 is NOT seat 2's predator) also
+    //      holds Angel of Berlin + Laptop Computer -> OutOfMomentAnyTime even
+    //      at seat 0's Discard PhaseImpulse.
+    let mut e = Engine::bare(3);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), imbued, 4, false);
+    e.add_minion(SeatId(2), imbued, 4, false);
+    e.state.seats[0].hand.push(find_library("Blood Doll"));
+    e.state.seats[1].hand.push(angel);
+    e.state.seats[1].hand.push(laptop);
+    e.state.seats[2].hand.push(angel);
+    e.state.seats[2].hand.push(laptop);
+
+    let mut saw_seat1_early = false;
+    let mut saw_seat1_discard = false;
+    let mut saw_seat2_discard = false;
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.window == WindowLabel::PhaseImpulse
+            && (req.seat == SeatId(1) || req.seat == SeatId(2))
+        {
+            if let Some(idx) = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, mode: 1, .. }
+                    if e.virtual_hand(req.seat)[card as usize].0 == angel)
+            }) {
+                let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                if req.seat == SeatId(1) && e.phase() == zvtes::game::Phase::Discard {
+                    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                    assert!(
+                        matches!(
+                            e.smart_filter(&req),
+                            SmartDecision::Ask(ref shown)
+                                if shown.contains(&pass) && shown.contains(&idx)
+                        ),
+                        "Angel of Berlin equip must pause at predator Discard PhaseImpulse"
+                    );
+                    saw_seat1_discard = true;
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime),
+                        "seat={:?} phase={:?}",
+                        req.seat,
+                        e.phase()
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+                    if req.seat == SeatId(1) {
+                        saw_seat1_early = true;
+                    } else if e.phase() == zvtes::game::Phase::Discard {
+                        saw_seat2_discard = true;
+                    }
+                }
+            }
+        }
+        if saw_seat1_discard && saw_seat2_discard {
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(saw_seat1_early && saw_seat1_discard && saw_seat2_discard);
+
+    // 2. Angel of Berlin mode 0 (unlock) alone at predator's Discard
+    //    PhaseImpulse stays OutOfMomentAnyTime (own Unlock phase is next).
+    let mut e = Engine::bare(3);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    let imb = e.add_minion(SeatId(1), imbued, 4, false);
+    e.state.minions[imb.index()].locked = true;
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0].hand.push(find_library("Blood Doll"));
+    e.state.seats[1].hand.push(angel);
+    let mut saw_unlock_discard = false;
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(1)
+            && req.window == WindowLabel::PhaseImpulse
+            && e.phase() == zvtes::game::Phase::Discard
+        {
+            let idx = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 0, .. }
+                        if e.virtual_hand(SeatId(1))[card as usize].0 == angel)
+                })
+                .expect("Angel of Berlin mode 0 offered");
+            let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+            assert_eq!(
+                e.classify_option(&req, idx),
+                OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+            );
+            assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+            saw_unlock_discard = true;
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(saw_unlock_discard);
+
+    // 3. Audited sibling: Emergency Preparations mode 1 (OwnMinionPhase +
+    //    UnlockTarget) stays Relevant in own MinionPhase.
+    let mut e = Engine::bare(3);
+    let big = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| zvtes::crypt::CRYPT[i as usize].capacity >= 8)
+        .expect("8+ cap vampire");
+    let v = e.add_minion(SeatId(0), big, 8, false);
+    e.state.minions[v.index()].locked = true;
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 1), 4, false);
+    for name in ["Blood Trade", "Blood Weakens"] {
+        e.state.cards.push(CardInPlay::entering(
+            find_library(name),
+            CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        ));
+    }
+    e.state.seats[0].hand.push(emergency);
+    let Step::Decision(req) = e.run() else {
+        panic!("minion phase");
+    };
+    assert_eq!(req.window, WindowLabel::MinionPhase);
+    let idx = req
+        .options
+        .iter()
+        .position(|o| {
+            matches!(*o, Choice::Play { card, mode: 1, .. }
+                if e.virtual_hand(SeatId(0))[card as usize].0 == emergency)
+        })
+        .expect("Emergency Preparations mode 1 offered in own MinionPhase");
+    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+}
