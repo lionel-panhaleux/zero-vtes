@@ -6,7 +6,6 @@ use crate::cards;
 use crate::game::{Engine, Flow};
 use crate::ids::{MinionId, SeatId};
 use crate::notes::{Cause, Rule, Source};
-use crate::plays::ModeLayers;
 use crate::state::{CardId, Expiry, Release, TimedStat};
 
 impl Engine {
@@ -993,27 +992,15 @@ impl Engine {
             }
             if let Some(h) = c.put_if_opposing_down {
                 let opposing = c.sides.iter().map(|s| s.minion).find(|&m| m != h.minion);
-                let placed = (opposing.is_some_and(|o| !self.state.minions[o.index()].ready())
-                    && self.state.minions[h.minion.index()].ready())
-                .then(|| {
-                    self.place_now(
-                        crate::state::CardInPlay {
-                            by: Some(h.minion),
-                            ..crate::state::CardInPlay::entering(
-                                h.card,
-                                *h.copy,
-                                h.seat,
-                                Some(h.minion),
-                                h.mode,
-                            )
-                        },
-                        ModeLayers::Push,
-                        true,
-                    )
-                })
-                .flatten();
-                if let (Some(_), Some(a)) = (placed, self.action.as_mut()) {
-                    a.card_entered_play = true;
+                if opposing.is_some_and(|o| !self.state.minions[o.index()].ready())
+                    && self.state.minions[h.minion.index()].ready()
+                    && !self.state.holds_its_name(h.minion, h.card)
+                {
+                    self.interrupts.push(crate::draws::Interrupt::MayPutOn {
+                        seat: h.seat,
+                        held: h,
+                        action_card: true,
+                    });
                 }
             }
         }

@@ -712,7 +712,17 @@ impl Engine {
                     self.state.seats[seat.index()].ash.contains(&card)
                 }
                 Interrupt::MayMillCopy { .. } | Interrupt::FoundVersion { .. } => true,
-                Interrupt::MayPutOn { held, .. } => self.may_put_held(held),
+                Interrupt::MayPutOn {
+                    held, action_card, ..
+                } => {
+                    if action_card {
+                        self.action.is_some()
+                            && self.state.minions[held.minion.index()].ready()
+                            && !self.state.holds_its_name(held.minion, held.card)
+                    } else {
+                        self.may_put_held(held)
+                    }
+                }
                 Interrupt::MayAddCounter { card, .. } => self.state.cards[card.index()].present(),
                 Interrupt::MayStoreAim { seat, store, card } => {
                     self.state.cards[store.index()].present()

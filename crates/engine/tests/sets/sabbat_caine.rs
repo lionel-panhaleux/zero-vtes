@@ -595,9 +595,9 @@ fn hunting_the_quarry_marks_the_opposing_minion_or_extends_the_combat() {
     assert_eq!(blood(&e, hekla), 5 - 1 - 2);
 }
 
-// Pillars Fall: enter combat with a vampire; at its end, the opposing
-// vampire not ready, the card on the acting vampire (rules-qa 47.1): +1
-// bleed.
+// Pillars Fall: enter combat with a vampire; at its end, if the opposing
+// vampire is not ready, its controller may put the card on the acting vampire
+// (rules-qa 47.1, 53.5) for +1 bleed, or decline and leave it in the ash heap.
 #[test]
 fn pillars_fall_stays_on_a_victor() {
     let (mut e, lawbringer, z) = table(LAWBRINGER);
@@ -612,13 +612,33 @@ fn pillars_fall_stays_on_a_victor() {
             target: Target::Minion(z),
         },
     );
-    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     let pillars = find_library("Pillars Fall");
-    assert!(e
+    // Declined: goes to the ash heap, not in play, no +1 bleed.
+    let mut declined = e.clone();
+    let req = until(&mut declined, SeatId(0), WindowLabel::ResolutionChoice);
+    assert!(req.options.contains(&Choice::Pass));
+    assert!(req.options.contains(&Choice::ChooseMinion(lawbringer)));
+    pick(&mut declined, Choice::Pass);
+    until(&mut declined, SeatId(0), WindowLabel::MinionPhase);
+    assert!(declined
         .state
         .cards
         .iter()
-        .any(|c| c.in_play && c.card == pillars && c.host == Some(lawbringer)));
+        .all(|c| !(c.in_play && c.card == pillars)));
+    assert!(declined.state.seats[0].ash.contains(&pillars));
+    assert_eq!(
+        declined
+            .state
+            .bearer_mod(lawbringer, Stat::Bleed, ActionKind::Bleed),
+        0
+    );
+
+    // Accepted: physical card (!effect_only) on acting vampire, not in ash.
+    pick_when(&mut e, Choice::ChooseMinion(lawbringer));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.cards.iter().any(|c| {
+        c.in_play && !c.effect_only && c.card == pillars && c.host == Some(lawbringer)
+    }));
     assert!(!e.state.seats[0].ash.contains(&pillars));
     assert_eq!(
         e.state
@@ -1027,7 +1047,12 @@ fn pillars_fall_does_not_stay_on_a_vampire_with_one() {
             target: Target::Minion(z),
         },
     );
-    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    never_offered_until(
+        &mut e,
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        Choice::ChooseMinion(lawbringer),
+    );
     assert!(!e.state.minions[z.index()].ready(), "the combat won");
     let pillars = find_library("Pillars Fall");
     let on = e

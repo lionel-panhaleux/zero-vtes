@@ -383,8 +383,8 @@ Printed abilities without `"if ready"` work in torpor (`LSJ 20011022`).
 ## 16. Cards in play
 
 - `"Put this card on …"` moves the card itself into play (47.1); optional
-  self-beneficial placements (`Fever Pitch`, `Cursed Abattoir`) stay legal
-  choices that scripted bots may take unasked (53.5, 55.6).
+  self-beneficial placements (`Fever Pitch`, `Pillars Fall`, `Cursed Abattoir`)
+  stay legal choices that scripted bots may take unasked (53.5, 55.6).
 - `Monocle of Clarity`'s question is unmodeled (68.11); hidden choices on cards
   in play (`Betrayer`) use `Modifier::ChosenHidden` (125.4).
 - `Camarilla Vitae Slave` lasts until next master phase as printed (76.24);

@@ -795,9 +795,11 @@ pub enum Interrupt {
         left: u8,
     },
     /// Optional placement (`ChooseMinion` or `Pass`; rules-qa 53.5).
+    /// `action_card` places the in-flight action card via `place_now`.
     MayPutOn {
         seat: SeatId,
         held: crate::combat::Held,
+        action_card: bool,
     },
     /// Add 1 counter or pass; never worse to add (rules-qa 55.6).
     MayAddCounter {

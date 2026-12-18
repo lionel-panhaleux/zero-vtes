@@ -4075,6 +4075,7 @@ impl Engine {
                 self.interrupts.push(crate::draws::Interrupt::MayPutOn {
                     seat: h.seat,
                     held: h,
+                    action_card: false,
                 });
             }
         }

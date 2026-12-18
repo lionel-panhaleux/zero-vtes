@@ -945,7 +945,8 @@ pub static UNDER_SIEGE: CardDef = CardDef {
 /// "Ⓓ Enter combat with a vampire; at the end of that combat, if the
 /// opposing vampire is not ready, you can put this card on this acting
 /// vampire. This vampire gets +1 bleed. A vampire can have only one Pillars
-/// Fall." (Path of Caine.) Put whenever it can be (rules-qa 47.1).
+/// Fall." (Path of Caine.) Physical card placed at its controller's choice
+/// (rules-qa 47.1, 53.5).
 pub static PILLARS_FALL: CardDef = CardDef {
     name: "Pillars Fall",
     modes: &[action_at(

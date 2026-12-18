@@ -48,8 +48,9 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
     ),
     (
         "zero-vtes-replay-2026-10-08T21-17-05-603Z.json",
-        215,
-        "spec §1.1.3: a vampire can have only one Wall of Filth",
+        74,
+        "Pillars Fall post-combat placement is now optional (MayPutOn; \
+         rules-qa 53.5)",
     ),
     (
         "d8ec2c01edab010d.json",

@@ -3496,9 +3496,34 @@ impl Engine {
                     },
                 );
             }
-            (Interrupt::MayPutOn { held, .. }, Choice::ChooseMinion(_)) => {
+            (
+                Interrupt::MayPutOn {
+                    held, action_card, ..
+                },
+                Choice::ChooseMinion(_),
+            ) => {
                 self.interrupts.remove(0);
-                self.place_held(held, held.minion);
+                if action_card {
+                    let placed = self.place_now(
+                        crate::state::CardInPlay {
+                            by: Some(held.minion),
+                            ..crate::state::CardInPlay::entering(
+                                held.card,
+                                *held.copy,
+                                held.seat,
+                                Some(held.minion),
+                                held.mode,
+                            )
+                        },
+                        crate::plays::ModeLayers::Push,
+                        true,
+                    );
+                    if let (Some(_), Some(a)) = (placed, self.action.as_mut()) {
+                        a.card_entered_play = true;
+                    }
+                } else {
+                    self.place_held(held, held.minion);
+                }
             }
             (Interrupt::MayStoreAim { seat, store, card }, Choice::ResolveRider { .. }) => {
                 self.interrupts.remove(0);
