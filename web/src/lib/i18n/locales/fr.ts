@@ -194,6 +194,8 @@ export const fr: Messages = {
   'card.lockedBadge': 'INCLINÉ',
   'card.inspectAttachments': 'Inspecter les {count} cartes attachées à {name}',
   'card.attachmentsAria': 'Cartes attachées à {name}',
+  'card.storedTooltip.one': '{n} carte stockée — cliquer pour inspecter',
+  'card.storedTooltip.other': '{n} cartes stockées — cliquer pour inspecter',
   'card.sectTooltip': 'Secte\u00a0: {sect}',
   'card.lifeTooltip': 'Vie\u00a0: {n}',
   'card.bloodTooltip': 'Sang\u00a0: {n}',
@@ -261,6 +263,7 @@ export const fr: Messages = {
   'handDock.emptyAsh': 'CENDRES',
 
   'popover.attachmentsTitle': '{name} · Cartes attachées ({count})',
+  'popover.storedTitle': '{name} · Stockées ({count})',
   'popover.zoneTitle': 'Siège {seat} · {zone} ({count})',
 
   'search.defaultTitle': 'Sélectionner une carte',
@@ -297,6 +300,10 @@ export const fr: Messages = {
   'loupe.empty': "Survolez une carte pour l'inspecter",
   'loupe.attachedAria': 'Cartes attachées',
   'loupe.onCard': 'SUR LA CARTE',
+  'loupe.storedAria': 'Cartes stockées',
+  'loupe.stored': 'STOCKÉES',
+  'loupe.faceDownCount.one': '{n} face cachée',
+  'loupe.faceDownCount.other': '{n} face cachée',
   'loupe.zoomDialogAria': 'Inspection agrandie de la carte',
   'loupe.zoomHint': "Cliquez n'importe où ou appuyez sur Échap / Z pour fermer",
   'loupe.hint.aria': 'Action de la carte',

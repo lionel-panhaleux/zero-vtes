@@ -353,6 +353,8 @@
               combatPressState: controller.combatPressState,
               includeCardName:
                 opt.kind === 'use_ability' || opt.kind === 'gain_strength',
+              includeTargetName:
+                opt.kind === 'use_ability' && opt.target != null,
               preferApart: opt.kind === 'use_ability',
             })}
             {@const hoverCardId =

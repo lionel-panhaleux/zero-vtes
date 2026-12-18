@@ -186,6 +186,8 @@ export const es: Messages = {
   'card.lockedBadge': 'GIRADO',
   'card.inspectAttachments': 'Inspeccionar las {count} cartas adheridas a {name}',
   'card.attachmentsAria': 'Cartas adheridas a {name}',
+  'card.storedTooltip.one': '{n} carta almacenada — clic para inspeccionar',
+  'card.storedTooltip.other': '{n} cartas almacenadas — clic para inspeccionar',
   'card.sectTooltip': 'Secta: {sect}',
   'card.lifeTooltip': 'Vida: {n}',
   'card.bloodTooltip': 'Sangre: {n}',
@@ -252,6 +254,7 @@ export const es: Messages = {
   'handDock.emptyAsh': 'CENIZA',
 
   'popover.attachmentsTitle': '{name} · Adheridas ({count})',
+  'popover.storedTitle': '{name} · Almacenadas ({count})',
   'popover.zoneTitle': 'Asiento {seat} · {zone} ({count})',
 
   'search.defaultTitle': 'Selecciona una carta',
@@ -288,6 +291,10 @@ export const es: Messages = {
   'loupe.empty': 'Pasa el cursor sobre cualquier carta para inspeccionarla',
   'loupe.attachedAria': 'Cartas adheridas',
   'loupe.onCard': 'EN LA CARTA',
+  'loupe.storedAria': 'Cartas almacenadas',
+  'loupe.stored': 'ALMACEN.',
+  'loupe.faceDownCount.one': '{n} boca abajo',
+  'loupe.faceDownCount.other': '{n} boca abajo',
   'loupe.zoomDialogAria': 'Inspección ampliada de la carta',
   'loupe.zoomHint': 'Haz clic en cualquier lugar o pulsa Esc / Z para cerrar',
   'loupe.hint.aria': 'Acción de la carta',

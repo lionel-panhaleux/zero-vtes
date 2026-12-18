@@ -192,6 +192,8 @@ export const en = {
   'card.lockedBadge': 'LOCKED',
   'card.inspectAttachments': 'Inspect all {count} attachments on {name}',
   'card.attachmentsAria': 'Attachments on {name}',
+  'card.storedTooltip.one': '{n} stored card — click to inspect',
+  'card.storedTooltip.other': '{n} stored cards — click to inspect',
   'card.sectTooltip': 'Sect: {sect}',
   'card.lifeTooltip': 'Life: {n}',
   'card.bloodTooltip': 'Blood: {n}',
@@ -259,6 +261,7 @@ export const en = {
   'handDock.emptyAsh': 'ASH',
 
   'popover.attachmentsTitle': '{name} · Attachments ({count})',
+  'popover.storedTitle': '{name} · Stored ({count})',
   'popover.zoneTitle': 'Seat {seat} · {zone} ({count})',
 
   'search.defaultTitle': 'Select a card',
@@ -295,6 +298,10 @@ export const en = {
   'loupe.empty': 'Hover any card to inspect',
   'loupe.attachedAria': 'Attached cards',
   'loupe.onCard': 'ON CARD',
+  'loupe.storedAria': 'Stored cards',
+  'loupe.stored': 'STORED',
+  'loupe.faceDownCount.one': '{n} face-down',
+  'loupe.faceDownCount.other': '{n} face-down',
   'loupe.zoomDialogAria': 'Zoomed card inspection',
   'loupe.zoomHint': 'Click anywhere or press Esc / Z to close',
   'loupe.hint.aria': 'Card action hint',

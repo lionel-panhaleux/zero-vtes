@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { InPlayView, TableView } from '@krcg/zvtes-client'
+  import type { Card as WireCard, InPlayView, TableView } from '@krcg/zvtes-client'
   import {
     formatPassOption,
     getHoverActionHint,
@@ -10,7 +10,7 @@
   import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../lib/game/log'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
-  import { formatPhase, localizedCardName, t } from '../../lib/i18n'
+  import { formatPhase, localizedCardName, t, tp } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import LocaleSelector from '../common/LocaleSelector.svelte'
   import HelpMenu from '../tutorial/HelpMenu.svelte'
@@ -49,6 +49,7 @@
   let logEl = $state<HTMLDivElement | null>(null)
   let zoomScrimEl = $state<HTMLDivElement | null>(null)
   let previewAtt = $state<InPlayView | null>(null)
+  let previewStored = $state<WireCard | null>(null)
   let subject = $derived(controller.loupeSubject)
   let liveZoomed = $derived(
     controller.loupeZoomed ? refreshLoupeSubject(controller.loupeZoomed, view) : null,
@@ -68,9 +69,48 @@
       ) ?? null
     )
   })
+  let storedInfo = $derived.by(
+    (): { hostCopy: number | null; hostSeat: number | null; cards: WireCard[] } => {
+      const raw = subject?.inPlay?.stored ?? subject?.minion?.stored ?? []
+      if (raw.length === 0) return { hostCopy: null, hostSeat: null, cards: [] }
+      const hostCopy = subject?.inPlay?.card.copy ?? subject?.minion?.card.copy ?? null
+      let hostSeat: number | null = null
+      if (hostCopy != null) {
+        for (const s of view.seats) {
+          if (
+            s.in_play.some((c) => c.card.copy === hostCopy) ||
+            [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])].some(
+              (m) =>
+                m.card.copy === hostCopy ||
+                m.cards.some((a) => a.card.copy === hostCopy),
+            )
+          ) {
+            hostSeat = s.seat
+            break
+          }
+        }
+      }
+      return { hostCopy, hostSeat, cards: [...raw].reverse() }
+    },
+  )
+  let visibleStored = $derived(storedInfo.cards.filter((c) => c.id != null))
+  let hiddenStoredCount = $derived(storedInfo.cards.length - visibleStored.length)
+  let activePreviewStored = $derived.by((): WireCard | null => {
+    if (!previewStored) return null
+    return (
+      storedInfo.cards.find((c) =>
+        previewStored?.copy != null
+          ? c.copy === previewStored.copy
+          : c.id != null && c.id === previewStored?.id,
+      ) ?? null
+    )
+  })
   let displayedLoupe = $derived.by((): LoupeSubject | null => {
     if (activePreviewAtt) {
       return { cardId: activePreviewAtt.card.id ?? null, inPlay: activePreviewAtt }
+    }
+    if (activePreviewStored && activePreviewStored.id != null) {
+      return { cardId: activePreviewStored.id }
     }
     if (subject && (subject.cardId != null || subject.faceDown)) {
       return subject
@@ -79,7 +119,7 @@
   })
   let inter = $derived(controller.interaction)
   let hoverHint = $derived(
-    !controller.pacing && !activePreviewAtt
+    !controller.pacing && !activePreviewAtt && !activePreviewStored
       ? getHoverActionHint(
           controller.hovered,
           controller.decision,
@@ -105,9 +145,10 @@
   )
 
   $effect(() => {
-    const _key = subject?.minion?.card.copy ?? null
+    const _key = subject?.minion?.card.copy ?? subject?.inPlay?.card.copy ?? null
     void _key
     previewAtt = null
+    previewStored = null
   })
 
   $effect(() => {
@@ -231,6 +272,65 @@
             {localizedCardName(att.card.id)}{(att.counters ?? 0) > 0 ? ` (${att.counters})` : ''}
           </button>
         {/each}
+      </div>
+    </div>
+  {/if}
+
+  {#if storedInfo.cards.length > 0}
+    <div
+      class="loupe-att-strip"
+      aria-label={t('loupe.storedAria')}
+      role="region"
+      onmouseleave={() => {
+        previewStored = null
+      }}
+    >
+      <span class="loupe-att-tag">{t('loupe.stored')}</span>
+      <div class="loupe-att-list">
+        {#each visibleStored as sc, idx (sc.copy ?? `${sc.id}-${idx}`)}
+          {@const isPreview =
+            activePreviewStored != null &&
+            (activePreviewStored.copy != null
+              ? activePreviewStored.copy === sc.copy
+              : activePreviewStored.id === sc.id)}
+          <button
+            type="button"
+            class="loupe-att-chip"
+            class:is-preview={isPreview}
+            onclick={() => {
+              if (storedInfo.hostSeat != null && storedInfo.hostCopy != null) {
+                controller.openPopover(storedInfo.hostSeat, 'stored', undefined, storedInfo.hostCopy)
+              }
+            }}
+            onmouseenter={() => {
+              previewStored = sc
+            }}
+            onmouseleave={() => {
+              if (previewStored === sc) previewStored = null
+            }}
+            onfocus={() => {
+              previewStored = sc
+            }}
+            onblur={() => {
+              if (previewStored === sc) previewStored = null
+            }}
+          >
+            {localizedCardName(sc.id)}
+          </button>
+        {/each}
+        {#if hiddenStoredCount > 0}
+          <button
+            type="button"
+            class="loupe-att-chip"
+            onclick={() => {
+              if (storedInfo.hostSeat != null && storedInfo.hostCopy != null) {
+                controller.openPopover(storedInfo.hostSeat, 'stored', undefined, storedInfo.hostCopy)
+              }
+            }}
+          >
+            {tp('loupe.faceDownCount', hiddenStoredCount)}
+          </button>
+        {/if}
       </div>
     </div>
   {/if}

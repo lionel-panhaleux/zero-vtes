@@ -16,6 +16,7 @@ import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
+import ZonePopover from '../src/components/tabletop/ZonePopover.svelte'
 import { GameController } from '../src/lib/game/session.svelte'
 import { cardDisplayName } from '@krcg/vtes-card/core'
 import { detectDeckProvider } from '../src/lib/game/decks'
@@ -46,6 +47,7 @@ import {
   formatReferendumTerms,
   formatVoteAllButtons,
   formatVoteAmounts,
+  getAshPileRim,
   getBoardCardChoices,
   getCardRim,
   getCombatDirectChoices,
@@ -54,6 +56,8 @@ import {
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getNonCardActionChoices,
+  getPlayableAshCardIds,
+  getPlayableStoredCardIds,
   getResolvingCard,
   getSearchStepBadge,
   getStageChoices,
@@ -76,6 +80,7 @@ import {
   resolveTabletopAction,
   selectModePill,
   selectNonHandPlay,
+  selectStoredPlay,
   slotKey,
   updateActionCards,
   updateCombatPressState,
@@ -8033,5 +8038,426 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
     expect(html).toContain('>Fast<')
     expect(html).toContain('>Normal<')
     expect(html).toContain('>Slow<')
+  })
+
+  it('surfaces stored cards on permanents and minions via quiet badge, Loupe summary, and ZonePopover respecting face-down visibility', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const perm = selfSeat.in_play[0]!
+    const minion = selfSeat.ready[0]!
+    perm.stored = [{ id: CARD_IDS.deflection, copy: 9001 }, { copy: 9002 }]
+    minion.stored = [{ copy: 9003 }]
+
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view: fx.view, decision: null, log: [] })
+
+    // Board quiet stored count badges render on both permanent and minion.
+    const seatLayout = computeBoardLayout(fx.view, 2, 1366, 768).seats.get(2)!
+    const seatHtml = render(SeatArea, {
+      props: {
+        seat: selfSeat,
+        lane: 'bottom',
+        isSelf: true,
+        isActive: true,
+        cardWidth: 96,
+        seatLayout,
+        controller: ctrl,
+      },
+    }).body
+    expect(seatHtml).toContain('stored-count-badge')
+    expect(seatHtml).toContain('2 stored cards — click to inspect')
+    expect(seatHtml).toContain('1 stored card — click to inspect')
+
+    // Loupe summary shows visible stored card + face-down count without leak.
+    ctrl.hovered = { cardId: perm.card.id ?? null, inPlay: perm, hoverSource: 'board' }
+    const loupeHtml = render(RightColumn, {
+      props: { view: fx.view, railWidth: 244, onLeave() {}, controller: ctrl },
+    }).body
+    expect(loupeHtml).toContain('STORED')
+    expect(loupeHtml).toContain(cardDisplayName(CARD_IDS.deflection))
+    expect(loupeHtml).toContain('1 face-down')
+
+    // ZonePopover ('stored') shows visible + face-down cards and plays stored.
+    const storedDec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection, from: perm.card.copy! },
+          actor: minion.card.copy!,
+          mode: { index: 0, line: 0 },
+        },
+      ],
+    }
+    ctrl.loadFixture({ view: fx.view, decision: storedDec, log: [] })
+    expect(getPlayableStoredCardIds(storedDec, perm.card.copy!).usable.has(CARD_IDS.deflection)).toBe(true)
+    const picked = selectStoredPlay(storedDec, CARD_IDS.deflection, perm.card.copy!)
+    expect(picked.kind).toBe('submit')
+    if (picked.kind === 'submit') expect(picked.option.index).toBe(1)
+
+    // Multi-mode stored play stages with stagedPlayCardId set.
+    const multiStoredDec: Decision = {
+      ...storedDec,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.govern, from: perm.card.copy! },
+          actor: minion.card.copy!,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+        },
+        {
+          index: 2,
+          kind: 'play',
+          card: { id: CARD_IDS.govern, from: perm.card.copy! },
+          actor: minion.card.copy!,
+          mode: { index: 1, line: 1, disciplines: [{ discipline: 'dom', superior: true }] },
+        },
+        {
+          index: 3,
+          kind: 'draw_stored',
+          card: { id: CARD_IDS.deflection, from: perm.card.copy! },
+        },
+      ],
+    }
+    expect(getPlayableStoredCardIds(multiStoredDec, perm.card.copy!).usable.has(CARD_IDS.deflection)).toBe(true)
+    const drawRes = selectStoredPlay(multiStoredDec, CARD_IDS.deflection, perm.card.copy!)
+    expect(drawRes.kind).toBe('submit')
+    if (drawRes.kind === 'submit') expect(drawRes.option.index).toBe(3)
+    const stagedStored = selectStoredPlay(multiStoredDec, CARD_IDS.govern, perm.card.copy!)
+    expect(stagedStored.kind).toBe('stage')
+    if (stagedStored.kind === 'stage') {
+      const stagedInter = computeInteraction(multiStoredDec, fx.view, stagedStored.stage)
+      expect(stagedInter.stagedHandId).toBeNull()
+      expect(stagedInter.stagedPlayCardId).toBe(CARD_IDS.govern)
+      expect(stagedInter.step).toBe('mode')
+    }
+
+    // Opponent torpor and incap minions + attachments render stored badges.
+    const oppSeat = fx.view.seats[3]!
+    const oppTorpor = oppSeat.torpor[0] ?? {
+      ...oppSeat.ready[0]!,
+      card: { id: CARD_IDS.magnum, copy: 9051 },
+    }
+    oppTorpor.stored = [{ copy: 9052 }, { copy: 9053 }, { copy: 9054 }]
+    oppTorpor.cards = [
+      { card: { id: CARD_IDS.dreams, copy: 9055 }, controller: 3, locked: false, stored: [{ copy: 9056 }] },
+    ]
+    oppSeat.torpor = [oppTorpor]
+    oppSeat.incapacitated = [
+      {
+        ...oppSeat.ready[0]!,
+        card: { id: CARD_IDS.dreams, copy: 9057 },
+        cards: [],
+        stored: [{ copy: 9058 }, { copy: 9059 }],
+      },
+    ]
+    const oppLayout = computeBoardLayout(fx.view, 2, 1366, 768).seats.get(3)!
+    const oppHtml = render(SeatArea, {
+      props: {
+        seat: oppSeat,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        cardWidth: 96,
+        seatLayout: oppLayout,
+        controller: ctrl,
+      },
+    }).body
+    expect(oppHtml).toContain('3 stored cards — click to inspect')
+    expect(oppHtml).toContain('1 stored card — click to inspect')
+    expect(oppHtml).toContain('2 stored cards — click to inspect')
+
+    ctrl.openPopover(2, 'stored', undefined, perm.card.copy!)
+    const popHtml = render(ZonePopover, {
+      props: { popover: ctrl.popover!, view: fx.view, controller: ctrl },
+    }).body
+    expect(popHtml).toContain('Stored (2)')
+    expect(popHtml).toContain('rim-usable')
+    expect(popHtml).toContain('cardbacklibrary')
+  })
+
+  it('includes card-targeted use_ability modes in isMinionActionMenu alongside direct target-click shortcuts', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const actorCopy = actor.card.copy!
+    const targetCopyA = fx.view.seats[3]!.ready[0]!.card.copy!
+    const targetCopyB = fx.view.seats[3]!.ready[1]!.card.copy!
+
+    const dec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'take_action',
+          action: 'bleed',
+          actor: actorCopy,
+          target: { kind: 'seat', seat: 3 },
+        },
+        {
+          index: 2,
+          kind: 'use_ability',
+          card: { id: actor.card.id, copy: actorCopy },
+          actor: actorCopy,
+          ability: 0,
+          target: { kind: 'card', copy: targetCopyA },
+          effects: [{ kind: 'damage', n: 1 }],
+        },
+        {
+          index: 3,
+          kind: 'use_ability',
+          card: { id: actor.card.id, copy: actorCopy },
+          actor: actorCopy,
+          ability: 0,
+          target: { kind: 'card', copy: targetCopyB },
+          effects: [{ kind: 'damage', n: 1 }],
+        },
+      ],
+    }
+
+    const staged = computeInteraction(dec, fx.view, { cardCopy: actorCopy, anchorCopy: actorCopy })
+    expect(staged.step).toBe('mode')
+    // Both Bleed and the card-targeted printed ability appear in modePills.
+    expect(staged.modePills).toHaveLength(2)
+    const abPill = staged.modePills.find((p) => p.key.startsWith('use_ability:'))
+    expect(abPill).toBeDefined()
+    expect(abPill?.optionCount).toBe(2)
+    // Direct target-click shortcuts stay highlighted in candidateCopies.
+    expect(staged.candidateCopies.has(targetCopyA)).toBe(true)
+    expect(staged.candidateCopies.has(targetCopyB)).toBe(true)
+
+    // Clicking the ability pill narrows into target selection.
+    const pillNarrow = selectModePill(dec, abPill!, { cardCopy: actorCopy, anchorCopy: actorCopy }, staged.renderedCopies)
+    expect(pillNarrow.kind).toBe('stage')
+    if (pillNarrow.kind === 'stage') {
+      const targetStep = computeInteraction(dec, fx.view, pillNarrow.stage)
+      expect(targetStep.step).toBe('target')
+      expect(targetStep.candidateCopies.has(targetCopyA)).toBe(true)
+      expect(targetStep.candidateCopies.has(targetCopyB)).toBe(true)
+    }
+
+    // Direct target-click shortcut submits immediately without clicking pill.
+    const directClick = clickBoardCopy(dec, targetCopyB, { cardCopy: actorCopy, anchorCopy: actorCopy }, staged)
+    expect(directClick.kind).toBe('submit')
+    if (directClick.kind === 'submit') expect(directClick.option.index).toBe(3)
+
+    // Vampire-printed use_ability (minion = actor) stays single-mode target.
+    const vampOnlyDec: Decision = {
+      ...dec,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'use_ability',
+          minion: actorCopy,
+          actor: actorCopy,
+          ability: 0,
+          target: { kind: 'card', copy: targetCopyA },
+          effects: [{ kind: 'damage', n: 1 }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability',
+          minion: actorCopy,
+          actor: actorCopy,
+          ability: 0,
+          target: { kind: 'card', copy: targetCopyB },
+          effects: [{ kind: 'damage', n: 1 }],
+        },
+      ],
+    }
+    const singleModeInter = computeInteraction(vampOnlyDec, fx.view, { cardCopy: actorCopy, anchorCopy: actorCopy })
+    expect(singleModeInter.step).toBe('target')
+    expect(singleModeInter.candidateCopies.has(targetCopyA)).toBe(true)
+    expect(singleModeInter.candidateCopies.has(targetCopyB)).toBe(true)
+  })
+
+  it('renders locked, counters, vandal, and contested indicators inside ZonePopover attachments view', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const minion = selfSeat.ready[0]!
+    minion.cards = [
+      {
+        card: { id: CARD_IDS.magnum, copy: 9101 },
+        controller: 2,
+        locked: true,
+        counters: 3,
+        vandal: 2,
+        contested: true,
+      },
+    ]
+
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view: fx.view, decision: null, log: [] })
+    ctrl.openPopover(2, 'attachments', minion.card.copy!)
+    const html = render(ZonePopover, {
+      props: { popover: ctrl.popover!, view: fx.view, controller: ctrl },
+    }).body
+    expect(html).toContain('pop-locked-badge')
+    expect(html).toContain('LOCKED')
+    expect(html).toContain('live-counters')
+    expect(html).toContain('Counters: 3')
+    expect(html).toContain('live-vandal')
+    expect(html).toContain('V2')
+    expect(html).toContain('live-contested')
+    expect(html).toContain('CONTESTED')
+  })
+
+  it('includes self-hosted weapon-targeted combat_strike abilities in getCombatDirectChoices and labels target weapon', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const combatant = selfSeat.ready[0]!
+    const combatantCopy = combatant.card.copy!
+    const oppCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+    const weaponCopy = 9201
+    const convictionCopy = 9202
+    const oppEquipCopy = 9203
+    combatant.cards = [
+      { card: { id: CARD_IDS.magnum, copy: weaponCopy }, controller: 2, locked: false },
+      { card: { id: CARD_IDS.dreams, copy: convictionCopy }, controller: 2, locked: false },
+    ]
+    fx.view.seats[3]!.ready[0]!.cards = [
+      { card: { id: CARD_IDS.magnum, copy: oppEquipCopy }, controller: 3, locked: false },
+    ]
+    const combatView = {
+      ...fx.view,
+      combat: {
+        round: 1,
+        range: 'close' as const,
+        minions: [combatantCopy, oppCopy],
+        sides: [
+          { minion: combatantCopy, maneuvers: 0, presses: 0 },
+          { minion: oppCopy, maneuvers: 0, presses: 0 },
+        ],
+      },
+    }
+    const strikeDec: Decision = {
+      ...fx.decision!,
+      window: 'combat_strike',
+      options: [
+        { index: 0, kind: 'hand_strike' },
+        {
+          index: 1,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.dreams, copy: convictionCopy },
+          minion: combatantCopy,
+          ability: 1,
+          target: { kind: 'card', copy: weaponCopy },
+          effects: [{ kind: 'strike', strike: { kind: 'damage', n: 2 } }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.dreams, copy: convictionCopy },
+          minion: combatantCopy,
+          ability: 2,
+          target: { kind: 'card', copy: oppEquipCopy },
+          effects: [{ kind: 'burn' }],
+        },
+      ],
+    }
+
+    const inter = computeInteraction(strikeDec, combatView, {})
+    const direct = getCombatDirectChoices(strikeDec, combatView, inter)
+    // Self-hosted weapon strike included; opponent-hosted target excluded.
+    expect(direct.map((o) => o.index)).toEqual([0, 1])
+
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view: combatView, decision: strikeDec, log: [] })
+    const stageHtml = render(StagePanel, { props: { view: combatView, controller: ctrl } }).body
+    expect(stageHtml).toContain(`→ ${cardDisplayName(CARD_IDS.magnum)}`)
+  })
+
+  it('gives Ash Heap a quiet usable rim without auto-popup and lets playable ash-heap cards be clicked in ZonePopover', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const imbuedCopy = selfSeat.ready[0]!.card.copy!
+    selfSeat.ash_heap = [{ id: CARD_IDS.deflection }]
+
+    const ashConvDec: Decision = {
+      ...fx.decision!,
+      window: 'unlock_abilities',
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          zone: { seat: 2, zone: 'ash_heap' },
+          target: { kind: 'card', copy: imbuedCopy },
+        },
+      ],
+    }
+
+    // Quiet Optionality: no auto-popup SearchOverlay and no Stage nag buttons.
+    const inter = computeInteraction(ashConvDec, fx.view, {})
+    expect(inter.step).toBe('none')
+    expect(inter.globalOptions).toHaveLength(0)
+    expect(getAshPileRim(ashConvDec, 2)).toBe('usable')
+    expect(getPlayableAshCardIds(ashConvDec, 2).usable.has(CARD_IDS.deflection)).toBe(true)
+
+    // HandDock renders usable rim on the Ash Heap pile.
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view: fx.view, decision: ashConvDec, log: [] })
+    const dockHtml = render(HandDock, {
+      props: {
+        seat: selfSeat,
+        cardWidth: 96,
+        miniWidth: 52,
+        dockHeight: 112,
+        handLiftPx: 30,
+        isFullscreen: false,
+        onToggleFullscreen() {},
+        controller: ctrl,
+      },
+    }).body
+    expect(dockHtml).toContain('pile-clickable')
+    expect(dockHtml).toContain('rim-usable')
+
+    // Opening ZonePopover on ash_heap highlights playable card as a button.
+    ctrl.openPopover(2, 'ash_heap')
+    const popHtml = render(ZonePopover, {
+      props: { popover: ctrl.popover!, view: fx.view, controller: ctrl },
+    }).body
+    expect(popHtml).toContain('rim-usable')
+    expect(popHtml).toContain('role="button"')
+
+    // Clicking playable ash-heap card selects/submits cleanly.
+    const picked = selectNonHandPlay(ashConvDec, CARD_IDS.deflection, { seat: 2, zone: 'ash_heap' })
+    expect(picked.kind).toBe('submit')
+    if (picked.kind === 'submit') expect(picked.option.index).toBe(1)
+
+    // Multi-target ash-heap Conviction stages target selection.
+    const imbuedCopyB = selfSeat.ready[1]!.card.copy!
+    const multiAshDec: Decision = {
+      ...ashConvDec,
+      options: [
+        ...ashConvDec.options,
+        {
+          index: 2,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          zone: { seat: 2, zone: 'ash_heap' },
+          target: { kind: 'card', copy: imbuedCopyB },
+        },
+      ],
+    }
+    const stagedAsh = selectNonHandPlay(multiAshDec, CARD_IDS.deflection, { seat: 2, zone: 'ash_heap' })
+    expect(stagedAsh.kind).toBe('stage')
+    if (stagedAsh.kind === 'stage') {
+      const ashInter = computeInteraction(multiAshDec, fx.view, stagedAsh.stage)
+      expect(ashInter.step).toBe('target')
+      expect(ashInter.stagedHandId).toBeNull()
+      expect(ashInter.stagedPlayCardId).toBe(CARD_IDS.deflection)
+      expect(ashInter.candidateCopies.has(imbuedCopy)).toBe(true)
+      expect(ashInter.candidateCopies.has(imbuedCopyB)).toBe(true)
+    }
   })
 })

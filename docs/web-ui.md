@@ -223,8 +223,16 @@ Predator on RIGHT**.
   holder's outer info / uncontrolled strip — never a bare `"E"` badge that
   collides with Seat `E`.
 - **Clickable zone badges (`H# L# C# A#`) and click-outside dismissal**:
-  clicking `A#` (or Self's Ash Heap pile) opens the Ash Heap popover; clicking
-  anywhere else on the board or pressing `Esc` closes it immediately.
+  clicking `A#` (or Self's Ash Heap pile) opens the Ash Heap popover; when
+  optional ash-heap plays (such as Convictions during Unlock) are available,
+  Self's Ash Heap pile displays a quiet usable rim without auto-opening a
+  popup (§2) and playable ash-heap cards highlight and submit or stage on
+  click inside `ZonePopover`. Permanents, attachments, and minions holding
+  `stored` cards (*Storage Annex*, *Shilmulo Tarot*, *The Erciyes Fragments*,
+  *Hukros*) display a quiet clickable count badge opening the `stored`
+  `ZonePopover` (respecting face-down visibility) and a compact `STORED`
+  summary strip beneath the Loupe. Clicking anywhere else on the board or
+  pressing `Esc` closes any popover immediately.
 - **Flush peeking bottom Hand dock and Self piles**: hand cards sit in a single
   horizontal row peeking above the bottom rim at rest; hovering or staging
   lifts a card by its exact overhang (`cardH - dockH`) so its bottom edge sits
@@ -266,16 +274,17 @@ Predator on RIGHT**.
 - **Real shingled minion attachments and smart title-strip z-order**:
   cards attached to a ready minion render as real shingled `Card` layers behind
   the minion (up to 3 visible cards plus a `+N` overflow badge opening the
-  attachments popover). Hovering any exposed title strip raises that card to
-  the front (keeping raised attachments clickable across their upper half until
-  moving down into the minion's lower band), and clicking a host minion with no
-  own actions in the current window falls back to its usable attached abilities
-  (such as locking a retainer for intercept). Locked attachments tilt out from
-  the stack, desaturate, and display a high-contrast `LOCKED` badge on their
-  exposed title strip so locked retainers and equipment read at a glance, and
-  live counter badges on tucked attachments sit inside the exposed top strip
-  (clear of the `LOCKED` badge when both are present) so counters stay readable
-  without hover.
+  attachments popover, which renders each attachment's live `LOCKED`,
+  counters, vandal, contested, and stored badges). Hovering any exposed title
+  strip raises that card to the front (keeping raised attachments clickable
+  across their upper half until moving down into the minion's lower band), and
+  clicking a host minion with no own actions in the current window falls back
+  to its usable attached abilities (such as locking a retainer for intercept).
+  Locked attachments tilt out from the stack, desaturate, and display a
+  high-contrast `LOCKED` badge on their exposed title strip so locked retainers
+  and equipment read at a glance, and live counter badges on tucked attachments
+  sit inside the exposed top strip (clear of the `LOCKED` badge when both are
+  present) so counters stay readable without hover.
 - **Readable Uncontrolled / Torpor regions and direct Influence controls**:
   Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
   (overlapping the empty half of Self's bottom badge strip at `~72%` of board
@@ -291,29 +300,31 @@ Predator on RIGHT**.
   clarity, and concise pills**: playing a card from hand works either by
   clicking or dragging the glowing hand card (matching hand plays only, never an
   already-in-play copy's ability) or by clicking a ready minion first, which
-  stages its base actions without repeating the minion's name and highlights
-  hand cards playable by that minion as gold candidates to click next, while
-  targetable board cards glow gold for direct click and other usable cards in
-  play stay clickable on their own cards. Cards whose only legal options in the
-  current window are marked `OptionView.low_impact` (cycle/no-effect plays such
-  as unneeded denials, unneeded stealth reductions, or out-of-moment wakes in
-  `all` mode) render a subtle muted slate-steel rim (`--rim-low-impact`) while
-  staying clickable/draggable, whereas cards with any meaningful option or
-  choice cards keep their full cyan/crimson/gold glow. Blockers and
-  block-capable minions glow crimson red (`--rim-block`) distinct from cyan
-  usable actions and gold-amber targets. The Combat stage block displays the
-  active combat step (`Before Range`, `Determine Range`, `Choose Strike`,
-  `Press`, etc.), explicit range (`Undetermined` / `Close` / `Long`), per-side
-  maneuver/press chips, live press status (`Press: Continuing` / `Press:
-  Canceled`, excluding banked press-granting abilities such as *Mob
+  stages its base actions and printed card-targeted `use_ability` actions
+  without repeating the minion's name and highlights hand cards playable by
+  that minion and direct board targets as gold candidates to click next, while
+  other usable cards in play stay clickable on their own cards. Cards whose
+  only legal options in the current window are marked `OptionView.low_impact`
+  (cycle/no-effect plays such as unneeded denials, unneeded stealth reductions,
+  or out-of-moment wakes in `all` mode) render a subtle muted slate-steel rim
+  (`--rim-low-impact`) while staying clickable/draggable, whereas cards with
+  any meaningful option or choice cards keep their full cyan/crimson/gold glow.
+  Blockers and block-capable minions glow crimson red (`--rim-block`) distinct
+  from cyan usable actions and gold-amber targets. The Combat stage block
+  displays the active combat step (`Before Range`, `Determine Range`, `Choose
+  Strike`, `Press`, etc.), explicit range (`Undetermined` / `Close` / `Long`),
+  per-side maneuver/press chips, live press status (`Press: Continuing` /
+  `Press: Canceled`, excluding banked press-granting abilities such as *Mob
   Connections* whose `press` effect carries a `detail` so `use_press` still
   labels `Press to Continue`), and direct combat action buttons (`Hand Strike`,
   `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`,
   `Gain +N strength (<Card>)` for `gain_strength` options such as *Show of
   Force* — also surfaced on the resolving action card with an explicit
-  `Before range` hint and Loupe hover — and untargeted combatant `use_ability`
+  `Before range` hint and Loupe hover — untargeted combatant `use_ability`
   embedded strikes and damage prevention such as *War Ghoul* / *Vozhd of
-  Gravesend* with card-name labels and Loupe hover).
+  Gravesend*, and self-hosted weapon-targeted `combat_strike` abilities such
+  as *Strike with Conviction* with card-name and target-weapon labels and
+  Loupe hover).
   Referendum Stage panels and floating `VOTE` cards show the political card
   name (`ReferendumView.card`, including ability-driven referendums while
   excluding blood hunts), caller, and polarity-accurate `terms` derived

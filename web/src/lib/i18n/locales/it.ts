@@ -194,6 +194,8 @@ export const it: Messages = {
   'card.lockedBadge': 'IMPEGNATO',
   'card.inspectAttachments': 'Ispeziona tutte le {count} carte assegnate su {name}',
   'card.attachmentsAria': 'Carte assegnate su {name}',
+  'card.storedTooltip.one': '{n} carta conservata — clicca per ispezionare',
+  'card.storedTooltip.other': '{n} carte conservate — clicca per ispezionare',
   'card.sectTooltip': 'Setta: {sect}',
   'card.lifeTooltip': 'Vita: {n}',
   'card.bloodTooltip': 'Sangue: {n}',
@@ -261,6 +263,7 @@ export const it: Messages = {
   'handDock.emptyAsh': 'SCARTI',
 
   'popover.attachmentsTitle': '{name} · Assegnate ({count})',
+  'popover.storedTitle': '{name} · Conservate ({count})',
   'popover.zoneTitle': 'Posto {seat} · {zone} ({count})',
 
   'search.defaultTitle': 'Seleziona una carta',
@@ -297,6 +300,10 @@ export const it: Messages = {
   'loupe.empty': 'Passa su una carta per ispezionarla',
   'loupe.attachedAria': 'Carte assegnate',
   'loupe.onCard': 'SULLA CARTA',
+  'loupe.storedAria': 'Carte conservate',
+  'loupe.stored': 'CONSERV.',
+  'loupe.faceDownCount.one': '{n} a faccia in giù',
+  'loupe.faceDownCount.other': '{n} a faccia in giù',
   'loupe.zoomDialogAria': 'Ispezione carta ingrandita',
   'loupe.zoomHint': 'Clicca ovunque o premi Esc / Z per chiudere',
   'loupe.hint.aria': 'Azione della carta',

@@ -2,7 +2,7 @@
   import type { InPlayView, MinionView } from '@krcg/zvtes-client'
   import type { CardRim } from '../../lib/game/interaction'
   import { ATTACHMENT_STEP_PX, MAX_VISIBLE_ATTACHMENTS } from '../../lib/game/layout'
-  import { localizedCardName, localizedMinionName, t } from '../../lib/i18n'
+  import { localizedCardName, localizedMinionName, t, tp } from '../../lib/i18n'
   import Card from './Card.svelte'
   import CardSlot from './CardSlot.svelte'
 
@@ -18,6 +18,7 @@
     onMinionClick: (minion: MinionView, ev: MouseEvent) => void
     onAttachmentClick: (att: InPlayView, ev: MouseEvent) => void
     onMoreAttachmentsClick: (ev: MouseEvent) => void
+    onStoredClick?: (hostCopy: number, ev: MouseEvent) => void
     onHoverMinion: (minion: MinionView | null) => void
     onHoverAttachment: (att: InPlayView | null) => void
     ondragover?: (ev: DragEvent) => void
@@ -36,6 +37,7 @@
     onMinionClick,
     onAttachmentClick,
     onMoreAttachmentsClick,
+    onStoredClick,
     onHoverMinion,
     onHoverAttachment,
     ondragover,
@@ -149,6 +151,19 @@
         nth={att.card.nth ?? null}
         onclick={(e) => onAttachmentClick(att, e)}
       />
+      {#if (att.stored?.length ?? 0) > 0 && att.card.copy != null && onStoredClick}
+        <button
+          type="button"
+          class="stored-count-badge"
+          title={tp('card.storedTooltip', att.stored!.length)}
+          onclick={(e) => {
+            e.stopPropagation()
+            onStoredClick(att.card.copy!, e)
+          }}
+        >
+          {att.stored!.length}
+        </button>
+      {/if}
     </div>
   {/each}
 
@@ -205,6 +220,19 @@
         {ondrop}
       />
     </CardSlot>
+    {#if (minion.stored?.length ?? 0) > 0 && minion.card.copy != null && onStoredClick}
+      <button
+        type="button"
+        class="stored-count-badge"
+        title={tp('card.storedTooltip', minion.stored!.length)}
+        onclick={(e) => {
+          e.stopPropagation()
+          onStoredClick(minion.card.copy!, e)
+        }}
+      >
+        {minion.stored!.length}
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -334,5 +362,39 @@
 
   .att-overflow-badge:hover {
     background: var(--accent-bg-hover);
+  }
+
+  .stored-count-badge {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    z-index: 38;
+    min-width: 18px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(23, 21, 22, 0.92);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    font-family: var(--font-number);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  .stored-count-badge:hover {
+    border-color: var(--silver);
+    background: var(--bg-elevated-hover);
+  }
+
+  .att-card-layer .stored-count-badge {
+    top: 1px;
+    left: 3px;
+    bottom: auto;
+    min-width: 15px;
+    height: 12px;
+    padding: 0 3px;
+    font-size: 9px;
   }
 </style>

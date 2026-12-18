@@ -480,6 +480,10 @@ function optionMatchesStage(
   if (stage.cardId != null) {
     if (stage.zone != null) {
       if (opt.card?.id !== stage.cardId) return false
+    } else if (stage.cardCopy != null) {
+      if (opt.card?.from !== stage.cardCopy || opt.card?.id !== stage.cardId) {
+        return false
+      }
     } else if (!isHandCardOption(opt) || opt.card?.id !== stage.cardId) {
       return false
     }
@@ -1389,6 +1393,7 @@ export interface CompactOptionContext {
   decision?: Decision | null
   combatPressState?: CombatPressState
   includeCardName?: boolean
+  includeTargetName?: boolean
   preferApart?: boolean
 }
 
@@ -1603,8 +1608,10 @@ export function formatCompactOption(
       ctx.preferApart && opt.apart && opt.apart.length > 0 ? opt.apart : opt.effects
     const summary = formatEffectsSummary(sourceEffects, view)
     const prefix = ctx.includeCardName && cardName ? `${cardName}: ` : ''
+    const targetSuffix =
+      ctx.includeTargetName && targetName ? ` → ${targetName}` : ''
     if (summary) {
-      return { label: `${prefix}${summary}`, tone: 'default' }
+      return { label: `${prefix}${summary}${targetSuffix}`, tone: 'default' }
     }
     const abFallback =
       (opt.abilities ?? 1) > 1 || (opt.ability ?? 0) > 0
@@ -1616,7 +1623,7 @@ export function formatCompactOption(
       cardName != null &&
       (abFallback.startsWith(cardName) || abFallback === t('opt.useNamed', { card: cardName }))
     return {
-      label: prefix && !alreadyNamed ? `${prefix}${abFallback}` : abFallback,
+      label: `${prefix && !alreadyNamed ? `${prefix}${abFallback}` : abFallback}${targetSuffix}`,
       tone: 'default',
     }
   }
@@ -2915,8 +2922,19 @@ export function computeInteraction(
   const nameCardOption = decision.options.find((o) => o.kind === 'name_card') ?? null
   const nonPass = decision.options.filter((o) => o.kind !== 'pass')
 
+  const isOptionalOwnAshPlay = (opt: OptionView): boolean =>
+    passOption != null &&
+    isNonHandPlayOption(opt) &&
+    opt.zone?.zone === 'ash_heap' &&
+    opt.zone.seat === decision.seat
+
+  const isOptionalOwnAshPlayOnly =
+    nonPass.length > 0 && nonPass.every((o) => isOptionalOwnAshPlay(o))
+
   const isNonHandPlayWindow =
-    nonPass.length > 0 && nonPass.every((o) => isNonHandPlayOption(o))
+    nonPass.length > 0 &&
+    nonPass.every((o) => isNonHandPlayOption(o)) &&
+    !isOptionalOwnAshPlayOnly
 
   const isSearchWindow =
     decision.window === 'library_search' ||
@@ -2983,7 +3001,7 @@ export function computeInteraction(
   for (const opt of nonPass) {
     const isMeaningful = !opt.low_impact
     if (isNonHandPlayOption(opt)) {
-      if (!isNonHandPlayWindow) {
+      if (!isNonHandPlayWindow && !isOptionalOwnAshPlay(opt)) {
         globalOptions.push(opt)
       }
       continue
@@ -3242,9 +3260,16 @@ export function computeInteraction(
           (!hasView || renderedCopies.has(o.target.copy)),
       )
     : []
-  const menuPillOptions = isMinionActionMenu
+  const hasMenuChoices =
+    isMinionActionMenu &&
+    (distinctModes.size > 1 ||
+      remaining.some((o) => !directCardTargets.includes(o)))
+  const menuPillOptions = hasMenuChoices
     ? remaining.filter(
-        (o) => !directCardTargets.includes(o) || isEquipFromOption(o),
+        (o) =>
+          !directCardTargets.includes(o) ||
+          isEquipFromOption(o) ||
+          o.kind === 'use_ability',
       )
     : []
 
@@ -3306,9 +3331,18 @@ export function computeInteraction(
     candidateCopies,
     candidateSeats,
     candidateSlots,
-    stagedHandId: stage.zone ? null : (stage.anchorHandId ?? stage.cardId ?? null),
-    stagedHandIdx: stage.zone ? null : (stage.anchorHandIdx ?? null),
-    stagedPlayCardId: stage.zone ? (stage.cardId ?? null) : null,
+    stagedHandId:
+      stage.zone || (stage.cardCopy != null && stage.cardId != null)
+        ? null
+        : (stage.anchorHandId ?? stage.cardId ?? null),
+    stagedHandIdx:
+      stage.zone || (stage.cardCopy != null && stage.cardId != null)
+        ? null
+        : (stage.anchorHandIdx ?? null),
+    stagedPlayCardId:
+      stage.zone || (stage.cardCopy != null && stage.cardId != null)
+        ? (stage.cardId ?? null)
+        : null,
     stagedCopy: stage.anchorCopy ?? stage.cardCopy ?? stage.actorCopy ?? null,
     stagedSlot: stage.slot ? slotKey(stage.slot) : null,
     sourceCopy,
@@ -3543,6 +3577,81 @@ export function selectModePill(
     { ...currentStage, modeKey: pill.key },
     renderedCopies,
   )
+}
+
+export function selectStoredPlay(
+  decision: Decision | null,
+  cardId: number,
+  hostCopy: number,
+  renderedCopies?: Set<number>,
+): NarrowResult {
+  if (!decision) return { kind: 'noop' }
+  return finalizeNarrow(
+    decision,
+    { cardId, cardCopy: hostCopy },
+    renderedCopies,
+  )
+}
+
+export function getPlayableAshCardIds(
+  decision: Decision | null,
+  seat: number,
+): { usable: Set<number>; lowImpact: Set<number> } {
+  const usable = new Set<number>()
+  const meaningful = new Set<number>()
+  const lowImpact = new Set<number>()
+  if (!decision) return { usable, lowImpact }
+  for (const opt of decision.options) {
+    if (
+      isNonHandPlayOption(opt) &&
+      opt.zone?.zone === 'ash_heap' &&
+      opt.zone.seat === seat &&
+      opt.card?.id != null
+    ) {
+      usable.add(opt.card.id)
+      if (!opt.low_impact) meaningful.add(opt.card.id)
+    }
+  }
+  for (const id of usable) {
+    if (!meaningful.has(id)) lowImpact.add(id)
+  }
+  return { usable, lowImpact }
+}
+
+export function getAshPileRim(
+  decision: Decision | null,
+  seat: number,
+): 'none' | 'usable' | 'low-impact' {
+  const { usable, lowImpact } = getPlayableAshCardIds(decision, seat)
+  if (usable.size === 0) return 'none'
+  for (const id of usable) {
+    if (!lowImpact.has(id)) return 'usable'
+  }
+  return 'low-impact'
+}
+
+export function getPlayableStoredCardIds(
+  decision: Decision | null,
+  hostCopy: number,
+): { usable: Set<number>; lowImpact: Set<number> } {
+  const usable = new Set<number>()
+  const meaningful = new Set<number>()
+  const lowImpact = new Set<number>()
+  if (!decision) return { usable, lowImpact }
+  for (const opt of decision.options) {
+    if (
+      (opt.kind === 'play' || opt.kind === 'draw_stored') &&
+      opt.card?.from === hostCopy &&
+      opt.card.id != null
+    ) {
+      usable.add(opt.card.id)
+      if (!opt.low_impact) meaningful.add(opt.card.id)
+    }
+  }
+  for (const id of usable) {
+    if (!meaningful.has(id)) lowImpact.add(id)
+  }
+  return { usable, lowImpact }
 }
 
 export function selectNonHandPlay(
@@ -4281,11 +4390,21 @@ export function getCombatDirectChoices(
   const combatCopies = new Set(view.combat.sides.map((s) => s.minion))
   return decision.options.filter((o) => {
     if (DIRECT_COMBAT_OPTION_KINDS.has(o.kind)) return true
-    if (o.kind !== 'use_ability' || o.target != null) return false
+    if (o.kind !== 'use_ability') return false
+    const combatantCopy =
+      o.minion != null && combatCopies.has(o.minion)
+        ? o.minion
+        : o.actor != null && combatCopies.has(o.actor)
+          ? o.actor
+          : o.card?.copy != null && combatCopies.has(o.card.copy)
+            ? o.card.copy
+            : null
+    if (combatantCopy == null) return false
+    if (o.target == null) return true
     return (
-      (o.card?.copy != null && combatCopies.has(o.card.copy)) ||
-      (o.minion != null && combatCopies.has(o.minion)) ||
-      (o.actor != null && combatCopies.has(o.actor))
+      decision.window === 'combat_strike' &&
+      o.target.kind === 'card' &&
+      inter.attachmentHosts.get(o.target.copy) === combatantCopy
     )
   })
 }

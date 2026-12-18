@@ -31,6 +31,7 @@ import {
   resolveLoupeSubject,
   selectModePill,
   selectNonHandPlay,
+  selectStoredPlay,
   updateActionCards,
   updateCombatPressState,
   type ActionPlayedCard,
@@ -63,8 +64,9 @@ export type { LoupeSubject }
 
 export interface ZonePopoverState {
   seat: number
-  zone: 'ash_heap' | 'removed' | 'hand' | 'attachments'
+  zone: 'ash_heap' | 'removed' | 'hand' | 'attachments' | 'stored'
   minionCopy?: number
+  hostCopy?: number
 }
 
 export interface AnchorRect {
@@ -1046,6 +1048,19 @@ export class GameController {
     )
   }
 
+  onStoredCardSelect(cardId: number, hostCopy: number): void {
+    this.popover = null
+    this.influenceSlot = null
+    this.anchorRect = null
+    const rendered =
+      this.interaction.renderedCopies.size > 0
+        ? this.interaction.renderedCopies
+        : undefined
+    this.applyNarrow(
+      selectStoredPlay(this.decision, cardId, hostCopy, rendered),
+    )
+  }
+
   onDropHandCardOnCopy(cardId: number, copy: number): void {
     this.popover = null
     this.influenceSlot = null
@@ -1058,16 +1073,27 @@ export class GameController {
     this.applyNarrow(dropCardOnSeat(this.decision, cardId, seat))
   }
 
-  openPopover(seat: number, zone: ZonePopoverState['zone'], minionCopy?: number): void {
+  openPopover(
+    seat: number,
+    zone: ZonePopoverState['zone'],
+    minionCopy?: number,
+    hostCopy?: number,
+  ): void {
     if (
       this.popover &&
       this.popover.seat === seat &&
       this.popover.zone === zone &&
-      this.popover.minionCopy === minionCopy
+      this.popover.minionCopy === minionCopy &&
+      this.popover.hostCopy === hostCopy
     ) {
       this.popover = null
     } else {
-      this.popover = { seat, zone, ...(minionCopy != null ? { minionCopy } : {}) }
+      this.popover = {
+        seat,
+        zone,
+        ...(minionCopy != null ? { minionCopy } : {}),
+        ...(hostCopy != null ? { hostCopy } : {}),
+      }
     }
   }
 

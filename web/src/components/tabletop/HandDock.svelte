@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Card as WireCard, SeatView } from '@krcg/zvtes-client'
   import {
+    getAshPileRim,
     getHandCardRim,
     handCardKey,
     reconcileHandHoverKey,
@@ -64,6 +65,8 @@
   let topAsh = $derived(
     seat.ash_heap.length > 0 ? seat.ash_heap[seat.ash_heap.length - 1]! : null,
   )
+
+  let ashPileRim = $derived(getAshPileRim(controller.decision, seat.seat))
 
   function rimForHand(c: WireCard, idx: number): CardRim {
     return getHandCardRim(c.id, idx, inter)
@@ -223,6 +226,7 @@
         <Card
           cardId={topAsh.id}
           width={miniWidth}
+          rim={ashPileRim}
           onclick={(e) => {
             e.stopPropagation()
             controller.openPopover(seat.seat, 'ash_heap')

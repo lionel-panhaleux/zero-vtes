@@ -187,6 +187,8 @@ export const ptBR: Messages = {
   'card.lockedBadge': 'TRAVADO',
   'card.inspectAttachments': 'Inspecionar todos os {count} anexos em {name}',
   'card.attachmentsAria': 'Anexos em {name}',
+  'card.storedTooltip.one': '{n} carta guardada — clique para inspecionar',
+  'card.storedTooltip.other': '{n} cartas guardadas — clique para inspecionar',
   'card.sectTooltip': 'Seita: {sect}',
   'card.lifeTooltip': 'Vida: {n}',
   'card.bloodTooltip': 'Sangue: {n}',
@@ -253,6 +255,7 @@ export const ptBR: Messages = {
   'handDock.emptyAsh': 'CINZAS',
 
   'popover.attachmentsTitle': '{name} · Anexos ({count})',
+  'popover.storedTitle': '{name} · Guardadas ({count})',
   'popover.zoneTitle': 'Assento {seat} · {zone} ({count})',
 
   'search.defaultTitle': 'Selecione uma carta',
@@ -288,6 +291,10 @@ export const ptBR: Messages = {
   'loupe.empty': 'Passe o mouse em qualquer carta para inspecionar',
   'loupe.attachedAria': 'Cartas anexadas',
   'loupe.onCard': 'NA CARTA',
+  'loupe.storedAria': 'Cartas guardadas',
+  'loupe.stored': 'GUARDADAS',
+  'loupe.faceDownCount.one': '{n} virada para baixo',
+  'loupe.faceDownCount.other': '{n} viradas para baixo',
   'loupe.zoomDialogAria': 'Inspeção ampliada da carta',
   'loupe.zoomHint': 'Clique em qualquer lugar ou pressione Esc / Z para fechar',
   'loupe.hint.aria': 'Ação da carta',

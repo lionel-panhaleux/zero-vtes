@@ -10,7 +10,7 @@
   } from '../../lib/game/layout'
   import { formatVp, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
-  import { localizedMinionName, t } from '../../lib/i18n'
+  import { localizedMinionName, t, tp } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import CardSlot from '../cards/CardSlot.svelte'
   import MinionStack from '../cards/MinionStack.svelte'
@@ -334,28 +334,43 @@
                 {@const extraAtts = m.cards.slice(maxOutAtts)}
                 {@const mName = localizedMinionName(m)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
-                  <CardSlot cardWidth={oppOutW} locked={m.locked}>
-                    <Card
-                      cardId={m.card.id}
-                      width={oppOutW}
-                      rim={rimForCopy(m.card.copy)}
-                      blood={m.blood}
-                      capacity={m.capacity}
-                      minionKind={m.kind}
-                      sect={m.sect ?? null}
-                      disciplines={m.disciplines ?? null}
-                      numbered={m.card.numbered}
-                      onclick={(e) => onMinionClick(m, e)}
-                      onmouseenter={() => {
-                        controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }
-                      }}
-                      onmouseleave={() => {
-                        controller.hovered = null
-                      }}
-                      ondragover={handleDragOver}
-                      ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
-                    />
-                  </CardSlot>
+                  <div class="perm-slot-wrap">
+                    <CardSlot cardWidth={oppOutW} locked={m.locked}>
+                      <Card
+                        cardId={m.card.id}
+                        width={oppOutW}
+                        rim={rimForCopy(m.card.copy)}
+                        blood={m.blood}
+                        capacity={m.capacity}
+                        minionKind={m.kind}
+                        sect={m.sect ?? null}
+                        disciplines={m.disciplines ?? null}
+                        numbered={m.card.numbered}
+                        onclick={(e) => onMinionClick(m, e)}
+                        onmouseenter={() => {
+                          controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }
+                        }}
+                        onmouseleave={() => {
+                          controller.hovered = null
+                        }}
+                        ondragover={handleDragOver}
+                        ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                      />
+                    </CardSlot>
+                    {#if (m.stored?.length ?? 0) > 0 && m.card.copy != null}
+                      <button
+                        type="button"
+                        class="stored-count-badge"
+                        title={tp('card.storedTooltip', m.stored!.length)}
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          controller.openPopover(seat.seat, 'stored', undefined, m.card.copy ?? undefined)
+                        }}
+                      >
+                        {m.stored!.length}
+                      </button>
+                    {/if}
+                  </div>
                   {#if visibleAtts.length > 0}
                     <div class="out-att-strip" aria-label={t('card.attachmentsAria', { name: mName })}>
                       {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
@@ -376,6 +391,19 @@
                               controller.hovered = null
                             }}
                           />
+                          {#if (att.stored?.length ?? 0) > 0 && att.card.copy != null}
+                            <button
+                              type="button"
+                              class="stored-count-badge"
+                              title={tp('card.storedTooltip', att.stored!.length)}
+                              onclick={(e) => {
+                                e.stopPropagation()
+                                controller.openPopover(seat.seat, 'stored', undefined, att.card.copy ?? undefined)
+                              }}
+                            >
+                              {att.stored!.length}
+                            </button>
+                          {/if}
                         </div>
                       {/each}
                       {#if extraAtts.length > 0}
@@ -406,20 +434,35 @@
                 {@const extraAtts = m.cards.slice(maxOutAtts)}
                 {@const mName = localizedMinionName(m)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
-                  <Card
-                    cardId={m.card.id}
-                    width={oppOutW}
-                    rim={rimForCopy(m.card.copy)}
-                    blood={m.blood}
-                    minionKind={m.kind}
-                    onclick={(e) => onMinionClick(m, e)}
-                    onmouseenter={() => {
-                      controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }
-                    }}
-                    onmouseleave={() => {
-                      controller.hovered = null
-                    }}
-                  />
+                  <div class="perm-slot-wrap">
+                    <Card
+                      cardId={m.card.id}
+                      width={oppOutW}
+                      rim={rimForCopy(m.card.copy)}
+                      blood={m.blood}
+                      minionKind={m.kind}
+                      onclick={(e) => onMinionClick(m, e)}
+                      onmouseenter={() => {
+                        controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }
+                      }}
+                      onmouseleave={() => {
+                        controller.hovered = null
+                      }}
+                    />
+                    {#if (m.stored?.length ?? 0) > 0 && m.card.copy != null}
+                      <button
+                        type="button"
+                        class="stored-count-badge"
+                        title={tp('card.storedTooltip', m.stored!.length)}
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          controller.openPopover(seat.seat, 'stored', undefined, m.card.copy ?? undefined)
+                        }}
+                      >
+                        {m.stored!.length}
+                      </button>
+                    {/if}
+                  </div>
                   {#if visibleAtts.length > 0}
                     <div class="out-att-strip" aria-label={t('card.attachmentsAria', { name: mName })}>
                       {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
@@ -440,6 +483,19 @@
                               controller.hovered = null
                             }}
                           />
+                          {#if (att.stored?.length ?? 0) > 0 && att.card.copy != null}
+                            <button
+                              type="button"
+                              class="stored-count-badge"
+                              title={tp('card.storedTooltip', att.stored!.length)}
+                              onclick={(e) => {
+                                e.stopPropagation()
+                                controller.openPopover(seat.seat, 'stored', undefined, att.card.copy ?? undefined)
+                              }}
+                            >
+                              {att.stored!.length}
+                            </button>
+                          {/if}
                         </div>
                       {/each}
                       {#if extraAtts.length > 0}
@@ -495,6 +551,9 @@
               onAttachmentClick={onPermanentClick}
               onMoreAttachmentsClick={() => {
                 controller.openPopover(seat.seat, 'attachments', minion.card.copy ?? undefined)
+              }}
+              onStoredClick={(hostCopy) => {
+                controller.openPopover(seat.seat, 'stored', undefined, hostCopy)
               }}
               onHoverMinion={(m) => {
                 controller.hovered = m ? { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' } : null
@@ -568,6 +627,9 @@
                   onMoreAttachmentsClick={() => {
                     controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
                   }}
+                  onStoredClick={(hostCopy) => {
+                    controller.openPopover(seat.seat, 'stored', undefined, hostCopy)
+                  }}
                   onHoverMinion={(hm) => {
                     controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm, hoverSource: 'board' } : null
                   }}
@@ -601,6 +663,9 @@
                   onMoreAttachmentsClick={() => {
                     controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
                   }}
+                  onStoredClick={(hostCopy) => {
+                    controller.openPopover(seat.seat, 'stored', undefined, hostCopy)
+                  }}
                   onHoverMinion={(hm) => {
                     controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm, hoverSource: 'board' } : null
                   }}
@@ -621,26 +686,41 @@
       {#each seatLayout.permanentStacks as stack (stack.key)}
         {#if stack.cards.length === 1}
           {@const item = stack.cards[0]!}
-          <CardSlot {cardWidth} locked={item.locked}>
-            <Card
-              cardId={item.card.id}
-              width={cardWidth}
-              rim={rimForCopy(item.card.copy)}
-              counters={(item.counters ?? 0) > 0 ? item.counters : null}
-              vandal={item.vandal ?? null}
-              contested={Boolean(item.contested)}
-              nth={item.card.nth}
-              onclick={(e) => onPermanentClick(item, e)}
-              onmouseenter={() => {
-                controller.hovered = { cardId: item.card.id ?? null, inPlay: item, hoverSource: 'board' }
-              }}
-              onmouseleave={() => {
-                controller.hovered = null
-              }}
-              ondragover={handleDragOver}
-              ondrop={(e) => handleDropOnCopy(item.card.copy, e)}
-            />
-          </CardSlot>
+          <div class="perm-slot-wrap">
+            <CardSlot {cardWidth} locked={item.locked}>
+              <Card
+                cardId={item.card.id}
+                width={cardWidth}
+                rim={rimForCopy(item.card.copy)}
+                counters={(item.counters ?? 0) > 0 ? item.counters : null}
+                vandal={item.vandal ?? null}
+                contested={Boolean(item.contested)}
+                nth={item.card.nth}
+                onclick={(e) => onPermanentClick(item, e)}
+                onmouseenter={() => {
+                  controller.hovered = { cardId: item.card.id ?? null, inPlay: item, hoverSource: 'board' }
+                }}
+                onmouseleave={() => {
+                  controller.hovered = null
+                }}
+                ondragover={handleDragOver}
+                ondrop={(e) => handleDropOnCopy(item.card.copy, e)}
+              />
+            </CardSlot>
+            {#if (item.stored?.length ?? 0) > 0 && item.card.copy != null}
+              <button
+                type="button"
+                class="stored-count-badge"
+                title={tp('card.storedTooltip', item.stored!.length)}
+                onclick={(e) => {
+                  e.stopPropagation()
+                  controller.openPopover(seat.seat, 'stored', undefined, item.card.copy ?? undefined)
+                }}
+              >
+                {item.stored!.length}
+              </button>
+            {/if}
+          </div>
         {:else}
           <ShingledStack
             cards={stack.cards}
@@ -649,6 +729,11 @@
             onCardClick={onPermanentClick}
             onCardHover={(item) => {
               controller.hovered = item ? { cardId: item.card.id ?? null, inPlay: item, hoverSource: 'board' } : null
+            }}
+            onStoredClick={(item) => {
+              if (item.card.copy != null) {
+                controller.openPopover(seat.seat, 'stored', undefined, item.card.copy)
+              }
             }}
           />
         {/if}
@@ -1189,5 +1274,35 @@
     align-items: flex-end;
     gap: 5px;
     padding: 4px;
+  }
+
+  .perm-slot-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .stored-count-badge {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    z-index: 12;
+    min-width: 18px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(23, 21, 22, 0.92);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    font-family: var(--font-number);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  .stored-count-badge:hover {
+    border-color: var(--silver);
+    background: var(--bg-elevated-hover);
   }
 </style>

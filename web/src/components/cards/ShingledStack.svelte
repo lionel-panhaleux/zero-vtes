@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { InPlayView } from '@krcg/zvtes-client'
   import type { CardRim } from '../../lib/game/interaction'
-  import { localizedCardName, t } from '../../lib/i18n'
+  import { localizedCardName, t, tp } from '../../lib/i18n'
   import Card from './Card.svelte'
 
   interface Props {
@@ -11,6 +11,7 @@
     rimForCopy?: (copy: number | null | undefined) => CardRim
     onCardClick?: (item: InPlayView, ev: MouseEvent) => void
     onCardHover?: (item: InPlayView | null) => void
+    onStoredClick?: (item: InPlayView, ev: MouseEvent) => void
   }
 
   let {
@@ -20,6 +21,7 @@
     rimForCopy = () => 'none',
     onCardClick,
     onCardHover,
+    onStoredClick,
   }: Props = $props()
 
   let stackEl = $state<HTMLDivElement | null>(null)
@@ -98,6 +100,19 @@
         nth={item.card.nth ?? null}
         onclick={onCardClick ? (ev) => onCardClick(item, ev) : undefined}
       />
+      {#if (item.stored?.length ?? 0) > 0 && onStoredClick}
+        <button
+          type="button"
+          class="stored-count-badge"
+          title={tp('card.storedTooltip', item.stored!.length)}
+          onclick={(ev) => {
+            ev.stopPropagation()
+            onStoredClick(item, ev)
+          }}
+        >
+          {item.stored!.length}
+        </button>
+      {/if}
     </div>
   {/each}
 </div>
@@ -117,5 +132,39 @@
   .shingle-item.is-locked {
     transform: rotate(90deg);
     transform-origin: center center;
+  }
+
+  .stored-count-badge {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    z-index: 12;
+    min-width: 18px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(23, 21, 22, 0.92);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    font-family: var(--font-number);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+
+  .stored-count-badge:hover {
+    border-color: var(--silver);
+    background: var(--bg-elevated-hover);
+  }
+
+  .shingle-item:not(:last-child) .stored-count-badge {
+    top: 1px;
+    left: 3px;
+    bottom: auto;
+    min-width: 15px;
+    height: 12px;
+    padding: 0 3px;
+    font-size: 9px;
   }
 </style>
