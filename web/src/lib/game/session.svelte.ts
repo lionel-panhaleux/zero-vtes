@@ -1021,19 +1021,24 @@ export class GameController {
     this.popover = null
     this.influenceSlot = null
     this.anchorRect = null
-    this.applyNarrow(clickHandCard(this.decision, card, handIdx, this.stage))
+    this.applyNarrow(clickHandCard(this.decision, card, handIdx, this.stage, this.view))
   }
 
   onBoardCopyClick(copy: number | null | undefined, anchor?: DOMRect | null): void {
     this.popover = null
     this.influenceSlot = null
-    this.applyNarrow(clickBoardCopy(this.decision, copy, this.stage, this.interaction), anchor)
+    this.applyNarrow(
+      clickBoardCopy(this.decision, copy, this.stage, this.interaction, this.view),
+      anchor,
+    )
   }
 
   onSeatClick(seat: number): void {
     this.popover = null
     this.influenceSlot = null
-    this.applyNarrow(clickSeat(this.decision, seat, this.stage, this.interaction))
+    this.applyNarrow(
+      clickSeat(this.decision, seat, this.stage, this.interaction, this.view),
+    )
   }
 
   onUncontrolledClick(slot: SlotRef, anchor?: DOMRect | null): void {
@@ -1055,7 +1060,7 @@ export class GameController {
     }
     this.influenceSlot = null
     this.applyNarrow(
-      clickUncontrolledSlot(this.decision, slot, this.stage, this.interaction),
+      clickUncontrolledSlot(this.decision, slot, this.stage, this.interaction, this.view),
       anchor,
     )
   }
@@ -1100,13 +1105,13 @@ export class GameController {
   onDropHandCardOnCopy(cardId: number, copy: number): void {
     this.popover = null
     this.influenceSlot = null
-    this.applyNarrow(dropCardOnCopy(this.decision, cardId, copy))
+    this.applyNarrow(dropCardOnCopy(this.decision, cardId, copy, this.view))
   }
 
   onDropHandCardOnSeat(cardId: number, seat: number): void {
     this.popover = null
     this.influenceSlot = null
-    this.applyNarrow(dropCardOnSeat(this.decision, cardId, seat))
+    this.applyNarrow(dropCardOnSeat(this.decision, cardId, seat, this.view))
   }
 
   openPopover(

@@ -19,7 +19,12 @@ import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
 import ZonePopover from '../src/components/tabletop/ZonePopover.svelte'
 import { GameController } from '../src/lib/game/session.svelte'
-import { cardDisplayName } from '@krcg/vtes-card/core'
+import {
+  cardDisplayName,
+  clearCardCatalog,
+  setCardCatalog,
+  type KrcgCard,
+} from '@krcg/vtes-card/core'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
   buildFivePlayerChaosFixture,
@@ -8737,5 +8742,556 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
     // New game-B resets hand order to server order.
     stub.session.emit('joined', mkJoined(3, 'game-B', baseHand))
     expect(liveCtrl.handOrder.map((e) => e.key)).toEqual(['c-701', 'c-702', 'c-703'])
+  })
+})
+
+describe('stage single-option inferior hand plays when actor holds superior', () => {
+  const TELEPATHIC_MISDIRECTION_ID = 101949
+  const MY_ENEMYS_ENEMY_ID = 101259
+  const EAGLES_SIGHT_ID = 100598
+  const SWALLOWED_ID = 101913
+  const ARMY_OF_RATS_ID = 100095
+  const WAKE_ID = 102137
+  const NIGHT_TERRORS_ID = 101297
+  const SENSE_THE_SIN_ID = 101725
+  const SENTRY_SIGNAL_ID = 102339
+  const STREET_CRED_ID = 101882
+
+  function mkLibCard(id: number, name: string, types: string[], text: string): KrcgCard {
+    return {
+      id,
+      printed_name: name,
+      kind: 'Library',
+      url: '',
+      types,
+      text,
+    }
+  }
+
+  function installCatalog(): void {
+    setCardCatalog([
+      mkLibCard(
+        TELEPATHIC_MISDIRECTION_ID,
+        'Telepathic Misdirection',
+        ['Reaction'],
+        '[aus] +1 intercept.\n[AUS] Only usable if a minion is bleeding you, after blocks are declined. Lock this reacting vampire. Change the target of the bleed to another Methuselah other than the acting minion\'s controller (that Methuselah can attempt to block).',
+      ),
+      mkLibCard(
+        MY_ENEMYS_ENEMY_ID,
+        "My Enemy's Enemy",
+        ['Reaction'],
+        '[aus] +1 intercept.\n[AUS] Only usable if a minion controlled by your predator is bleeding you, after blocks are declined. Change the target of the bleed to your predator\'s predator.',
+      ),
+      mkLibCard(
+        EAGLES_SIGHT_ID,
+        "Eagle's Sight",
+        ['Reaction'],
+        '[aus] +1 intercept.\n[AUS] This vampire attempts to block the current action, ignoring the normal prey, predator or target restrictions for blocking actions.',
+      ),
+      mkLibCard(
+        SWALLOWED_ID,
+        'Swallowed by the Night',
+        ['Action Modifier', 'Combat'],
+        '[obf] [ACTION MODIFIER] +1 stealth.\n[OBF] [COMBAT] Maneuver.',
+      ),
+      mkLibCard(
+        CARD_IDS.govern,
+        'Govern the Unaligned',
+        ['Action'],
+        '[dom] (D) Bleed with +2 bleed.\n[DOM] +1 stealth action. Add 3 blood to a younger vampire in your uncontrolled region.',
+      ),
+      mkLibCard(
+        ARMY_OF_RATS_ID,
+        'Army of Rats',
+        ['Action'],
+        '[ani] +1 stealth action. Put this card in play.',
+      ),
+      mkLibCard(
+        WAKE_ID,
+        "Wake with Evening's Freshness",
+        ['Reaction'],
+        'Only usable by a locked vampire. Do not replace until your next unlock phase.\nThis vampire wakes.',
+      ),
+      mkLibCard(
+        NIGHT_TERRORS_ID,
+        'Night Terrors',
+        ['Action'],
+        '[obf][pre] (D) Bleed.\n[OBF][PRE] +1 stealth action.',
+      ),
+      mkLibCard(
+        SENSE_THE_SIN_ID,
+        'Sense the Sin',
+        ['Reaction'],
+        '[aus] +1 intercept.\n[dai] Only usable when a minion is bleeding you. Reduce the bleed by 1.\n[DAI] As above, and reduce the bleed by 2 instead.',
+      ),
+      mkLibCard(
+        SENTRY_SIGNAL_ID,
+        'Sentry Signal',
+        ['Reaction'],
+        '[ani] or [tha] Only usable by a locked vampire. This vampire unlocks and attempts to block.\n[ANI] or [THA] Reduce a bleed against you by 3.',
+      ),
+      mkLibCard(
+        STREET_CRED_ID,
+        'Street Cred',
+        ['Combat'],
+        'Only usable at the end of a round of combat.\n[pot] Move 1 blood from the blood bank to a younger vampire in your uncontrolled region.\n[POT] As above, but move 2 blood.',
+      ),
+    ])
+  }
+
+  it('stages inferior Telepathic Misdirection for [AUS] actors, keeps [aus]-only and [AUS] plays 1-click', () => {
+    installCatalog()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const view = structuredClone(fx.view)
+      const selfSeat = view.seats[2]!
+      const supVamp = selfSeat.ready[0]!
+      const infVamp = selfSeat.ready[1]!
+      supVamp.disciplines = [
+        { discipline: 'aus', superior: true },
+        { discipline: 'obf', superior: true },
+        { discipline: 'dom', superior: true },
+        { discipline: 'ani', superior: true },
+      ]
+      infVamp.disciplines = [
+        { discipline: 'aus', superior: false },
+        { discipline: 'obf', superior: false },
+        { discipline: 'dom', superior: false },
+      ]
+      const supCopy = supVamp.card.copy!
+      const infCopy = infVamp.card.copy!
+      const tmCard: WireCard = { id: TELEPATHIC_MISDIRECTION_ID, copy: 901 }
+      selfSeat.hand = [tmCard]
+
+      // 1. Single inferior [aus] option in action_block with [AUS] actor.
+      const blockDec: Decision = {
+        ...fx.decision!,
+        window: 'action_block',
+        purpose: undefined,
+        source: undefined,
+        options: [
+          { index: 0, kind: 'pass' },
+          {
+            index: 1,
+            kind: 'play',
+            card: { id: TELEPATHIC_MISDIRECTION_ID },
+            actor: supCopy,
+            mode: {
+              index: 0,
+              line: 0,
+              disciplines: [{ discipline: 'aus', superior: false }],
+            },
+          },
+        ],
+      }
+      const clickRes = clickHandCard(blockDec, tmCard, 0, {}, view)
+      expect(clickRes.kind).toBe('stage')
+      if (clickRes.kind !== 'stage') return
+
+      const stagedInter = computeInteraction(blockDec, view, clickRes.stage)
+      expect(stagedInter.step).toBe('mode')
+      expect(stagedInter.stagedHandId).toBe(TELEPATHIC_MISDIRECTION_ID)
+      expect(stagedInter.modePills).toHaveLength(1)
+      expect(stagedInter.modePills[0]!.label).toBe('aus')
+      expect(stagedInter.modePills[0]!.disciplines).toEqual([
+        { discipline: 'aus', superior: false },
+      ])
+      expect(stagedInter.modePills[0]!.directOption?.index).toBe(1)
+
+      // Clicking the anchored inferior pill submits immediately.
+      const pillRes = selectModePill(blockDec, stagedInter.modePills[0]!, clickRes.stage)
+      expect(pillRes).toEqual({ kind: 'submit', option: blockDec.options[1] })
+
+      // Hover hint reflects staging (not 1-click submit).
+      const baseInter = computeInteraction(blockDec, view, {})
+      expect(
+        getHoverActionHint(
+          { cardId: TELEPATHIC_MISDIRECTION_ID, hoverSource: 'hand', handIdx: 0 },
+          blockDec,
+          view,
+          {},
+          baseInter,
+        ),
+      ).toEqual({ action: 'stage', label: 'aus', tone: 'usable' })
+
+      // Minion-first click (staged [AUS] actor, then hand card) also stages.
+      const minionFirst = clickHandCard(
+        blockDec,
+        tmCard,
+        0,
+        { cardCopy: supCopy, anchorCopy: supCopy },
+        view,
+      )
+      expect(minionFirst.kind).toBe('stage')
+
+      // Drag-and-drop onto [AUS] actor also stages.
+      expect(
+        dropCardOnCopy(blockDec, TELEPATHIC_MISDIRECTION_ID, supCopy, view).kind,
+      ).toBe('stage')
+
+      // GameController passes view on click and renders pill in HandDock.
+      const stub = createStubSession()
+      const ctrl = new GameController('http://127.0.0.1:0', null)
+      ctrl.attachSession(stub.session as unknown as ZvtesSession)
+      stub.session.emit('joined', {
+        type: 'joined',
+        seq: 1,
+        game: 'g-inf',
+        engine: 'test',
+        protocol: '3.14.0',
+        seat: 2,
+        seats: [],
+        spectator: false,
+        settings: { prompt_mode: 'smart', views: 'steps', text: true },
+        view,
+      } satisfies JoinedMessage)
+      stub.session.emit('decision', {
+        type: 'decision',
+        seq: 2,
+        ...blockDec,
+        view,
+      } satisfies DecisionMessage)
+      ctrl.onHandCardClick(tmCard, 0)
+      expect(stub.answers).toEqual([])
+      expect(ctrl.interaction.step).toBe('mode')
+      expect(ctrl.interaction.modePills).toHaveLength(1)
+      const dockHtml = render(HandDock, {
+        props: {
+          seat: selfSeat,
+          cardWidth: 96,
+          miniWidth: 52,
+          dockHeight: 112,
+          handLiftPx: 30,
+          isFullscreen: false,
+          onToggleFullscreen() {},
+          controller: ctrl,
+        },
+      }).body
+      expect(dockHtml).toContain('anchored-modes')
+      expect(dockHtml).toContain('mode-pill')
+      ctrl.onModePillClick(ctrl.interaction.modePills[0]!)
+      expect(stub.answers).toEqual([[blockDec.decision, 1]])
+
+      // 2. Multi-actor narrowing: [AUS] stages, [aus]-only submits.
+      const twoActorDec: Decision = {
+        ...blockDec,
+        options: [
+          { index: 0, kind: 'pass' },
+          {
+            index: 1,
+            kind: 'play',
+            card: { id: TELEPATHIC_MISDIRECTION_ID },
+            actor: supCopy,
+            mode: { index: 0, line: 0, disciplines: [{ discipline: 'aus', superior: false }] },
+          },
+          {
+            index: 2,
+            kind: 'play',
+            card: { id: TELEPATHIC_MISDIRECTION_ID },
+            actor: infCopy,
+            mode: { index: 0, line: 0, disciplines: [{ discipline: 'aus', superior: false }] },
+          },
+        ],
+      }
+      const stepActor = clickHandCard(twoActorDec, tmCard, 0, {}, view)
+      expect(stepActor.kind).toBe('stage')
+      if (stepActor.kind === 'stage') {
+        const actorInter = computeInteraction(twoActorDec, view, stepActor.stage)
+        expect(actorInter.step).toBe('actor')
+        expect(
+          clickBoardCopy(twoActorDec, supCopy, stepActor.stage, actorInter, view).kind,
+        ).toBe('stage')
+        expect(
+          clickBoardCopy(twoActorDec, infCopy, stepActor.stage, actorInter, view),
+        ).toEqual({ kind: 'submit', option: twoActorDec.options[2] })
+      }
+
+      // 3. Inferior-only actor stays 1-click auto-submit.
+      const infOnlyDec: Decision = {
+        ...blockDec,
+        options: [
+          { index: 0, kind: 'pass' },
+          {
+            index: 1,
+            kind: 'play',
+            card: { id: TELEPATHIC_MISDIRECTION_ID },
+            actor: infCopy,
+            mode: { index: 0, line: 0, disciplines: [{ discipline: 'aus', superior: false }] },
+          },
+        ],
+      }
+      expect(clickHandCard(infOnlyDec, tmCard, 0, {}, view)).toEqual({
+        kind: 'submit',
+        option: infOnlyDec.options[1],
+      })
+      expect(
+        getHoverActionHint(
+          { cardId: TELEPATHIC_MISDIRECTION_ID, hoverSource: 'hand', handIdx: 0 },
+          infOnlyDec,
+          view,
+          {},
+          computeInteraction(infOnlyDec, view, {}),
+        )?.action,
+      ).toBe('submit')
+
+      // 4. Superior [AUS] play (after blocks declined) stays 1-click.
+      const supPlayDec: Decision = {
+        ...blockDec,
+        window: 'action_blocks_declined',
+        options: [
+          { index: 0, kind: 'pass' },
+          {
+            index: 1,
+            kind: 'play',
+            card: { id: TELEPATHIC_MISDIRECTION_ID },
+            actor: supCopy,
+            target: { kind: 'seat', seat: 3 },
+            mode: { index: 1, line: 1, disciplines: [{ discipline: 'aus', superior: true }] },
+          },
+        ],
+      }
+      expect(clickHandCard(supPlayDec, tmCard, 0, {}, view)).toEqual({
+        kind: 'submit',
+        option: supPlayDec.options[1],
+      })
+    } finally {
+      clearCardCatalog()
+    }
+  })
+
+  it('handles sibling multi-mode, combo, and single-mode discipline cards accurately', () => {
+    installCatalog()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const view = structuredClone(fx.view)
+      const selfSeat = view.seats[2]!
+      const supVamp = selfSeat.ready[0]!
+      const infVamp = selfSeat.ready[1]!
+      supVamp.disciplines = [
+        { discipline: 'aus', superior: true },
+        { discipline: 'obf', superior: true },
+        { discipline: 'dom', superior: true },
+        { discipline: 'ani', superior: true },
+        { discipline: 'pre', superior: true },
+        { discipline: 'pot', superior: true },
+      ]
+      infVamp.disciplines = [
+        { discipline: 'aus', superior: false },
+        { discipline: 'obf', superior: true },
+        { discipline: 'pre', superior: false },
+        { discipline: 'dom', superior: false },
+        { discipline: 'ani', superior: false },
+        { discipline: 'pot', superior: false },
+      ]
+      const supCopy = supVamp.card.copy!
+      const infCopy = infVamp.card.copy!
+
+      const mkSinglePlay = (
+        cardId: number,
+        actor: number,
+        disciplines: Array<{ discipline: string; superior: boolean }>,
+        cardType?: string,
+        window: Window = 'action_block',
+      ): Decision => ({
+        ...fx.decision!,
+        window,
+        purpose: undefined,
+        source: undefined,
+        options: [
+          { index: 0, kind: 'pass' },
+          {
+            index: 1,
+            kind: 'play',
+            card: { id: cardId },
+            actor,
+            mode: {
+              index: 0,
+              line: 0,
+              disciplines,
+              ...(cardType ? { card_type: cardType } : {}),
+            },
+          },
+        ],
+      })
+
+      // My Enemy's Enemy & Eagle's Sight: stage for [AUS], 1-click for [aus].
+      for (const cardId of [MY_ENEMYS_ENEMY_ID, EAGLES_SIGHT_ID]) {
+        const supDec = mkSinglePlay(cardId, supCopy, [{ discipline: 'aus', superior: false }])
+        expect(clickHandCard(supDec, { id: cardId }, 0, {}, view).kind).toBe('stage')
+        const infDec = mkSinglePlay(cardId, infCopy, [{ discipline: 'aus', superior: false }])
+        expect(clickHandCard(infDec, { id: cardId }, 0, {}, view).kind).toBe('submit')
+      }
+
+      // Swallowed by the Night: [obf] stages for [OBF], [OBF] 1-clicks.
+      const swallowedInfDec = mkSinglePlay(
+        SWALLOWED_ID,
+        supCopy,
+        [{ discipline: 'obf', superior: false }],
+        'action_modifier',
+        'action_block',
+      )
+      const swStage = clickHandCard(swallowedInfDec, { id: SWALLOWED_ID }, 0, {}, view)
+      expect(swStage.kind).toBe('stage')
+      if (swStage.kind === 'stage') {
+        const swInter = computeInteraction(swallowedInfDec, view, swStage.stage)
+        expect(swInter.step).toBe('mode')
+        expect(swInter.modePills[0]!.label).toBe('action modifier · obf')
+      }
+      const swallowedSupDec = mkSinglePlay(
+        SWALLOWED_ID,
+        supCopy,
+        [{ discipline: 'obf', superior: true }],
+        'combat',
+        'combat_determine_range',
+      )
+      expect(clickHandCard(swallowedSupDec, { id: SWALLOWED_ID }, 0, {}, view).kind).toBe('submit')
+
+      // Govern: lone [dom] stages for [DOM], 1-clicks for [dom].
+      const govSupDec = mkSinglePlay(
+        CARD_IDS.govern,
+        supCopy,
+        [{ discipline: 'dom', superior: false }],
+        undefined,
+        'minion_phase',
+      )
+      expect(clickHandCard(govSupDec, { id: CARD_IDS.govern }, 0, {}, view).kind).toBe('stage')
+      const govInfDec = mkSinglePlay(
+        CARD_IDS.govern,
+        infCopy,
+        [{ discipline: 'dom', superior: false }],
+        undefined,
+        'minion_phase',
+      )
+      expect(clickHandCard(govInfDec, { id: CARD_IDS.govern }, 0, {}, view).kind).toBe('submit')
+
+      // Combo card (Night Terrors [obf][pre] / [OBF][PRE]):
+      // stages for [OBF][PRE], 1-clicks for [OBF][pre] (actor lacks [PRE]).
+      const comboSupDec = mkSinglePlay(
+        NIGHT_TERRORS_ID,
+        supCopy,
+        [
+          { discipline: 'obf', superior: false },
+          { discipline: 'pre', superior: false },
+        ],
+        undefined,
+        'minion_phase',
+      )
+      expect(clickHandCard(comboSupDec, { id: NIGHT_TERRORS_ID }, 0, {}, view).kind).toBe('stage')
+      const comboPartialDec = mkSinglePlay(
+        NIGHT_TERRORS_ID,
+        infCopy,
+        [
+          { discipline: 'obf', superior: false },
+          { discipline: 'pre', superior: false },
+        ],
+        undefined,
+        'minion_phase',
+      )
+      expect(clickHandCard(comboPartialDec, { id: NIGHT_TERRORS_ID }, 0, {}, view).kind).toBe('submit')
+
+      // Multi-disc card whose [aus] mode has no [AUS] upgrade: 1-click.
+      const senseDec = mkSinglePlay(
+        SENSE_THE_SIN_ID,
+        supCopy,
+        [{ discipline: 'aus', superior: false }],
+      )
+      expect(clickHandCard(senseDec, { id: SENSE_THE_SIN_ID }, 0, {}, view).kind).toBe('submit')
+
+      // Single-mode inferior-only card (Army of Rats [ani]): 1-click.
+      const armyDec = mkSinglePlay(
+        ARMY_OF_RATS_ID,
+        supCopy,
+        [{ discipline: 'ani', superior: false }],
+        undefined,
+        'minion_phase',
+      )
+      expect(clickHandCard(armyDec, { id: ARMY_OF_RATS_ID }, 0, {}, view).kind).toBe('submit')
+
+      // Discipline-less card (Wake with Evening's Freshness): 1-click.
+      const wakeDec = mkSinglePlay(WAKE_ID, supCopy, [])
+      expect(clickHandCard(wakeDec, { id: WAKE_ID }, 0, {}, view).kind).toBe('submit')
+
+      // Sabbat V5 `[ani] or [tha]` / `[ANI] or [THA]` (Sentry Signal):
+      // actor with [ANI] only stages; actor with [ani] only 1-clicks.
+      const sentrySupDec = mkSinglePlay(SENTRY_SIGNAL_ID, supCopy, [
+        { discipline: 'ani', superior: false },
+        { discipline: 'tha', superior: false },
+      ])
+      expect(clickHandCard(sentrySupDec, { id: SENTRY_SIGNAL_ID }, 0, {}, view).kind).toBe(
+        'stage',
+      )
+      const sentryInfDec = mkSinglePlay(SENTRY_SIGNAL_ID, infCopy, [
+        { discipline: 'ani', superior: false },
+        { discipline: 'tha', superior: false },
+      ])
+      expect(clickHandCard(sentryInfDec, { id: SENTRY_SIGNAL_ID }, 0, {}, view).kind).toBe(
+        'submit',
+      )
+
+      // Uncontrolled slot narrowing (Street Cred [pot]/[POT] with 2 slots):
+      // picking a slot stages for [POT] actor, 1-clicks for [pot]-only actor.
+      const mkStreetCredDec = (actor: number): Decision => ({
+        ...fx.decision!,
+        window: 'combat_end_of_round',
+        purpose: undefined,
+        source: undefined,
+        options: [
+          { index: 0, kind: 'pass' },
+          {
+            index: 1,
+            kind: 'play',
+            card: { id: STREET_CRED_ID },
+            actor,
+            slot: { seat: 2, slot: 0 },
+            mode: { index: 0, line: 0, disciplines: [{ discipline: 'pot', superior: false }] },
+          },
+          {
+            index: 2,
+            kind: 'play',
+            card: { id: STREET_CRED_ID },
+            actor,
+            slot: { seat: 2, slot: 1 },
+            mode: { index: 0, line: 0, disciplines: [{ discipline: 'pot', superior: false }] },
+          },
+        ],
+      })
+      const scSupDec = mkStreetCredDec(supCopy)
+      const scSupStage = clickHandCard(scSupDec, { id: STREET_CRED_ID }, 0, {}, view)
+      expect(scSupStage.kind).toBe('stage')
+      if (scSupStage.kind === 'stage') {
+        const slotInter = computeInteraction(scSupDec, view, scSupStage.stage)
+        expect(slotInter.step).toBe('slot')
+        const afterSlot = clickUncontrolledSlot(
+          scSupDec,
+          { seat: 2, slot: 0 },
+          scSupStage.stage,
+          slotInter,
+          view,
+        )
+        expect(afterSlot.kind).toBe('stage')
+        if (afterSlot.kind === 'stage') {
+          const modeInter = computeInteraction(scSupDec, view, afterSlot.stage)
+          expect(modeInter.step).toBe('mode')
+          expect(modeInter.modePills[0]!.label).toBe('pot')
+        }
+      }
+      const scInfDec = mkStreetCredDec(infCopy)
+      const scInfStage = clickHandCard(scInfDec, { id: STREET_CRED_ID }, 0, {}, view)
+      expect(scInfStage.kind).toBe('stage')
+      if (scInfStage.kind === 'stage') {
+        const slotInter = computeInteraction(scInfDec, view, scInfStage.stage)
+        expect(
+          clickUncontrolledSlot(
+            scInfDec,
+            { seat: 2, slot: 0 },
+            scInfStage.stage,
+            slotInter,
+            view,
+          ).kind,
+        ).toBe('submit')
+      }
+    } finally {
+      clearCardCatalog()
+    }
   })
 })

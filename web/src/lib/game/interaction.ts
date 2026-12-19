@@ -21,7 +21,13 @@ import type {
   Window,
   ZoneRef,
 } from '@krcg/zvtes-client'
-import { formatClanId } from '@krcg/vtes-card/core'
+import {
+  formatClanId,
+  getCard,
+  resolveEffectiveDisciplines,
+  stripCardMarkup,
+  type KrcgCard,
+} from '@krcg/vtes-card/core'
 import {
   formatOrdinal,
   localizedCardName,
@@ -3480,7 +3486,9 @@ export function computeInteraction(
     stage.modeKey == null &&
     (distinctModes.size > 1 ||
       (remaining.length === 1 &&
-        (remaining[0]!.kind === 'hand_strike' || candidateHandIds.size > 0)))
+        (remaining[0]!.kind === 'hand_strike' ||
+          candidateHandIds.size > 0 ||
+          shouldStageInferiorPlay(remaining[0]!, view))))
   ) {
     step = 'mode'
     modePills = buildModePills(remaining, view, stage)
@@ -3552,21 +3560,108 @@ export type NarrowResult =
   | { kind: 'stage'; stage: StagedFilter }
   | { kind: 'submit'; option: OptionView }
 
+const MODE_LINE_PREFIX_RE = /^((?:\[[^\]]+\]:?\s*(?:or\s+(?=\[))?)+)/
+
+interface PrintedDisciplineMode {
+  disciplines: DisciplineLevel[]
+  choice: boolean
+}
+
+function printedDisciplineModes(card: KrcgCard): PrintedDisciplineMode[] {
+  const modes: PrintedDisciplineMode[] = []
+  for (const rawLine of stripCardMarkup(card.text).split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line) continue
+    const prefix = line.match(MODE_LINE_PREFIX_RE)
+    if (!prefix) continue
+    const discs: DisciplineLevel[] = []
+    for (const m of prefix[1]!.matchAll(/\[([A-Za-z]{3})\]/g)) {
+      const raw = m[1]!
+      const lower = raw.toLowerCase()
+      if (!DISCIPLINE_KEYS[lower] || lower === 'fli') continue
+      const superior = raw === raw.toUpperCase() && raw !== lower
+      discs.push({ discipline: lower, superior })
+    }
+    if (discs.length > 0) {
+      modes.push({ disciplines: discs, choice: /\bor\b/i.test(prefix[1]!) })
+    }
+  }
+  return modes
+}
+
+function shouldStageInferiorPlay(
+  opt: OptionView,
+  view: TableView | null,
+): boolean {
+  if (opt.kind !== 'play' || !isHandCardOption(opt)) return false
+  const played = opt.mode?.disciplines
+  if (!played || played.length === 0) return false
+  const playedInf = new Set(
+    played.filter((d) => !d.superior).map((d) => d.discipline.toLowerCase()),
+  )
+  if (playedInf.size === 0) return false
+  const card = getCard(opt.card?.id)
+  if (!card || card.kind !== 'Library' || !card.text) return false
+  const actorMinion = findCardByCopy(view, optionActorCopy(opt))?.minion
+  if (!actorMinion) return false
+  const effective = resolveEffectiveDisciplines(
+    getCard(actorMinion.card.id)?.disciplines,
+    actorMinion.disciplines,
+    actorMinion.contested,
+  )
+  const actorInf = new Set<string>()
+  const actorSup = new Set<string>()
+  for (const d of effective) {
+    const code = d.code.toLowerCase()
+    actorInf.add(code)
+    if (d.superior) actorSup.add(code)
+  }
+  if (![...playedInf].some((code) => actorSup.has(code))) return false
+  const playedCodes = new Set(played.map((d) => d.discipline.toLowerCase()))
+  return printedDisciplineModes(card).some((mode) => {
+    if (mode.disciplines.length !== playedCodes.size) return false
+    if (!mode.disciplines.every((d) => playedCodes.has(d.discipline))) {
+      return false
+    }
+    if (mode.choice) {
+      return mode.disciplines.some(
+        (d) => d.superior && playedInf.has(d.discipline) && actorSup.has(d.discipline),
+      )
+    }
+    let upgrades = false
+    for (const d of mode.disciplines) {
+      if (d.superior) {
+        if (!actorSup.has(d.discipline)) return false
+        if (playedInf.has(d.discipline)) upgrades = true
+      } else if (!actorInf.has(d.discipline)) {
+        return false
+      }
+    }
+    return upgrades
+  })
+}
+
 function finalizeNarrow(
   decision: Decision,
   nextStage: StagedFilter,
   renderedCopies?: Set<number>,
+  view?: TableView | null,
 ): NarrowResult {
   const nonPass = decision.options.filter((o) => o.kind !== 'pass')
   const matches = nonPass.filter((o) =>
     optionMatchesStage(o, nextStage, renderedCopies),
   )
   if (matches.length === 0) return { kind: 'noop' }
-  // Stage Hand Strike as an anchored button instead of auto-submitting.
+  // Stage Hand Strike and single-option inferior plays (when actor holds
+  // superior) as an anchored pill instead of auto-submitting.
   if (
     matches.length === 1 &&
     matches[0]!.kind !== 'name_card' &&
-    matches[0]!.kind !== 'hand_strike'
+    matches[0]!.kind !== 'hand_strike' &&
+    !(
+      nextStage.modeKey == null &&
+      shouldStageInferiorPlay(matches[0]!, view ?? null)
+    )
   ) {
     return { kind: 'submit', option: matches[0]! }
   }
@@ -3578,6 +3673,7 @@ export function clickHandCard(
   card: Card,
   handIdx: number,
   currentStage: StagedFilter,
+  view: TableView | null = null,
 ): NarrowResult {
   if (!decision || card.id == null) return { kind: 'noop' }
   if (currentStage.cardId === card.id && currentStage.anchorHandIdx === handIdx) {
@@ -3588,19 +3684,29 @@ export function clickHandCard(
       ? (currentStage.cardCopy ?? currentStage.minionCopy ?? currentStage.actorCopy ?? null)
       : null
   if (stagedActor != null) {
-    const withActor = finalizeNarrow(decision, {
-      cardId: card.id,
-      actorCopy: stagedActor,
-      anchorHandId: card.id,
-      anchorHandIdx: handIdx,
-    })
+    const withActor = finalizeNarrow(
+      decision,
+      {
+        cardId: card.id,
+        actorCopy: stagedActor,
+        anchorHandId: card.id,
+        anchorHandIdx: handIdx,
+      },
+      undefined,
+      view,
+    )
     if (withActor.kind !== 'noop') return withActor
   }
-  return finalizeNarrow(decision, {
-    cardId: card.id,
-    anchorHandId: card.id,
-    anchorHandIdx: handIdx,
-  })
+  return finalizeNarrow(
+    decision,
+    {
+      cardId: card.id,
+      anchorHandId: card.id,
+      anchorHandIdx: handIdx,
+    },
+    undefined,
+    view,
+  )
 }
 
 export function clickBoardCopy(
@@ -3608,6 +3714,7 @@ export function clickBoardCopy(
   copy: number | null | undefined,
   currentStage: StagedFilter,
   highlights: InteractionHighlights,
+  view: TableView | null = null,
 ): NarrowResult {
   if (!decision || copy == null) return { kind: 'noop' }
   const rendered =
@@ -3618,6 +3725,7 @@ export function clickBoardCopy(
       decision,
       { ...currentStage, actorCopy: copy },
       rendered,
+      view,
     )
   }
   if (
@@ -3628,6 +3736,7 @@ export function clickBoardCopy(
       decision,
       { ...currentStage, target: { kind: 'card', copy } },
       rendered,
+      view,
     )
   }
   const hostCopy = highlights.attachmentHosts.get(copy)
@@ -3716,6 +3825,7 @@ export function clickSeat(
   seat: number,
   currentStage: StagedFilter,
   highlights: InteractionHighlights,
+  view: TableView | null = null,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
   const rendered =
@@ -3725,10 +3835,11 @@ export function clickSeat(
       decision,
       { ...currentStage, target: { kind: 'seat', seat } },
       rendered,
+      view,
     )
   }
   if (highlights.usableSeats.has(seat)) {
-    return finalizeNarrow(decision, { target: { kind: 'seat', seat } }, rendered)
+    return finalizeNarrow(decision, { target: { kind: 'seat', seat } }, rendered, view)
   }
   return { kind: 'noop' }
 }
@@ -3738,16 +3849,17 @@ export function clickUncontrolledSlot(
   slot: SlotRef,
   currentStage: StagedFilter,
   highlights: InteractionHighlights,
+  view: TableView | null = null,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
   const rendered =
     highlights.renderedCopies.size > 0 ? highlights.renderedCopies : undefined
   const key = slotKey(slot)
   if (highlights.step === 'slot' && highlights.candidateSlots.has(key)) {
-    return finalizeNarrow(decision, { ...currentStage, slot }, rendered)
+    return finalizeNarrow(decision, { ...currentStage, slot }, rendered, view)
   }
   if (highlights.usableSlots.has(key)) {
-    return finalizeNarrow(decision, { slot }, rendered)
+    return finalizeNarrow(decision, { slot }, rendered, view)
   }
   return { kind: 'noop' }
 }
@@ -3870,32 +3982,49 @@ export function dropCardOnCopy(
   decision: Decision | null,
   cardId: number,
   targetCopy: number,
+  view: TableView | null = null,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
-  const asActor = finalizeNarrow(decision, {
-    cardId,
-    actorCopy: targetCopy,
-    anchorCopy: targetCopy,
-  })
+  const asActor = finalizeNarrow(
+    decision,
+    {
+      cardId,
+      actorCopy: targetCopy,
+      anchorCopy: targetCopy,
+    },
+    undefined,
+    view,
+  )
   if (asActor.kind !== 'noop') return asActor
-  return finalizeNarrow(decision, {
-    cardId,
-    target: { kind: 'card', copy: targetCopy },
-    anchorCopy: targetCopy,
-  })
+  return finalizeNarrow(
+    decision,
+    {
+      cardId,
+      target: { kind: 'card', copy: targetCopy },
+      anchorCopy: targetCopy,
+    },
+    undefined,
+    view,
+  )
 }
 
 export function dropCardOnSeat(
   decision: Decision | null,
   cardId: number,
   seat: number,
+  view: TableView | null = null,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
-  return finalizeNarrow(decision, {
-    cardId,
-    target: { kind: 'seat', seat },
-    anchorHandId: cardId,
-  })
+  return finalizeNarrow(
+    decision,
+    {
+      cardId,
+      target: { kind: 'seat', seat },
+      anchorHandId: cardId,
+    },
+    undefined,
+    view,
+  )
 }
 
 export interface PendingRiderBurnPool {
@@ -4278,7 +4407,7 @@ export function getHoverActionHint(
     if (rim !== 'usable' && rim !== 'low-impact' && rim !== 'candidate') {
       return null
     }
-    const result = clickHandCard(decision, { id: hovered.cardId }, handIdx, stage)
+    const result = clickHandCard(decision, { id: hovered.cardId }, handIdx, stage, view)
     if (result.kind === 'noop') return null
     const tone: HoverActionHint['tone'] =
       rim === 'candidate'
@@ -4346,7 +4475,7 @@ export function getHoverActionHint(
           )
         : []
     if (!isCandidate && !isUsable && attachedFallback.length === 0) return null
-    const result = clickBoardCopy(decision, copy, stage, highlights)
+    const result = clickBoardCopy(decision, copy, stage, highlights, view)
     if (result.kind === 'noop') return null
     const attachedCopies = attachedFallback
       .map((o) => isBoardCardOption(o))
