@@ -680,6 +680,16 @@ impl Engine {
                 && !a.ended_early
         });
         if successful || blocked_lure {
+            if self.yield_scenes
+                && self.scene_ended
+                && self
+                    .action
+                    .as_ref()
+                    .is_some_and(|a| a.queued_combat.is_some())
+            {
+                self.defer_scene(crate::game::SceneResume::AfterResolutionCombat);
+                return;
+            }
             if let Some(q) = self.begin_queued_combat() {
                 self.action
                     .as_mut()
@@ -688,6 +698,25 @@ impl Engine {
                 return;
             }
         }
+        self.after_resolution_tail(successful);
+    }
+
+    pub(crate) fn resume_after_resolution_combat(&mut self) {
+        let successful = self
+            .action
+            .as_ref()
+            .is_some_and(|a| matches!(a.outcome, Some(Outcome::Successful | Outcome::Fizzled)));
+        if let Some(q) = self.begin_queued_combat() {
+            self.action
+                .as_mut()
+                .expect("action context")
+                .queued_at_resolution = Some(q);
+            return;
+        }
+        self.after_resolution_tail(successful);
+    }
+
+    fn after_resolution_tail(&mut self, successful: bool) {
         if let Some(a) = self
             .action
             .as_ref()
@@ -1063,14 +1092,24 @@ impl Engine {
         if a.failed {
             a.queued_combat = None;
         }
-        if !a.queued_combat.is_some_and(|q| q.after_resolution) {
-            if let Some(q) = self.begin_queued_combat() {
-                self.action
-                    .as_mut()
-                    .expect("action context")
-                    .queued_at_resolution = Some(q);
+        if !a.queued_combat.is_some_and(|q| q.after_resolution) && a.queued_combat.is_some() {
+            if self.yield_scenes {
+                self.defer_scene(crate::game::SceneResume::QueuedCombat);
                 return;
             }
+            self.resume_queued_combat();
+            return;
+        }
+        self.finish_after_combat();
+    }
+
+    pub(crate) fn resume_queued_combat(&mut self) {
+        if let Some(q) = self.begin_queued_combat() {
+            self.action
+                .as_mut()
+                .expect("action context")
+                .queued_at_resolution = Some(q);
+            return;
         }
         self.finish_after_combat();
     }

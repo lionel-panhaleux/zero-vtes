@@ -100,6 +100,8 @@ struct ViewerState {
     resumed: bool,
     last_view: Option<TableView>,
     backlog: VecDeque<Told>,
+    pending_told: Vec<Narrated>,
+    scene_cut: Option<(Vec<Event>, TableView)>,
     numberings: BTreeMap<u64, (crate::numbering::Numbering, crate::numbering::MinionNames)>,
     asked: HashMap<u64, Asked>,
     known: zvtes_text::Names<'static>,
@@ -122,6 +124,8 @@ impl ViewerState {
             resumed: false,
             last_view: None,
             backlog: VecDeque::new(),
+            pending_told: Vec::new(),
+            scene_cut: None,
             numberings: BTreeMap::new(),
             asked: HashMap::new(),
             known: zvtes_text::Names::new(crate::cards::cards()),
@@ -421,15 +425,18 @@ impl ViewerState {
         events
     }
 
-    fn flush(&mut self) -> Option<Message> {
-        let events: Vec<Event> = self
-            .backlog
+    fn drain_events(&mut self) -> Vec<Event> {
+        self.backlog
             .drain(..)
             .filter_map(|t| match t {
                 Told::Event(e) => Some(*e),
                 Told::Decided(_) => None,
             })
-            .collect();
+            .collect()
+    }
+
+    fn flush(&mut self) -> Option<Message> {
+        let events = self.drain_events();
         (!events.is_empty()).then_some(Message::Events { events, view: None })
     }
 
@@ -1536,6 +1543,8 @@ impl Game {
                         let to = self.session.decision();
                         let reset = |vs: &mut ViewerState| {
                             vs.backlog.clear();
+                            vs.pending_told.clear();
+                            vs.scene_cut = None;
                             vs.asked.clear();
                             vs.last_view = None;
                             let _ = vs.numberings.split_off(&(to + 1));
@@ -1787,6 +1796,95 @@ impl Game {
         !self.interactive.iter().any(|&s| !seats[s as usize].ousted)
     }
 
+    fn collect_told(&mut self) {
+        let told = self.session.take_told();
+        if told.is_empty() {
+            return;
+        }
+        for vs in self.viewers.values_mut() {
+            if vs.joined {
+                vs.pending_told.extend(told.iter().cloned());
+            }
+        }
+        if self.spectator.joined {
+            self.spectator.pending_told.extend(told);
+        }
+    }
+
+    fn scene_end_cut(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        self.collect_told();
+        let e = self.session.engine();
+        let struck = self.session.struck();
+        let decks = &self.decks;
+        let names = &self.names;
+        let mut cut = |vs: &mut ViewerState| {
+            if !vs.joined || vs.settings.views != zvtes_api::spec::Views::Steps {
+                return;
+            }
+            let told = std::mem::take(&mut vs.pending_told);
+            let v = vs.update_view(e, decks, names, None, struck, &told);
+            let has_scene_end = vs.backlog.iter().any(|t| {
+                matches!(
+                    t,
+                    Told::Event(ev)
+                        if matches!(
+                            ev.kind,
+                            EventKind::ActionEnds { .. }
+                                | EventKind::CombatEnds
+                                | EventKind::ReferendumEnds { .. }
+                        )
+                )
+            });
+            if !has_scene_end {
+                return;
+            }
+            let events = vs.drain_events();
+            if events.is_empty() {
+                return;
+            }
+            if let Some((prev_events, prev_view)) = vs.scene_cut.replace((events, v)) {
+                msgs.entry(vs.recipient())
+                    .or_default()
+                    .push(Message::Events {
+                        events: prev_events,
+                        view: Some(prev_view),
+                    });
+            }
+        };
+        for vs in self.viewers.values_mut() {
+            cut(vs);
+        }
+        cut(&mut self.spectator);
+    }
+
+    fn finish_scene_cuts(
+        &mut self,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+        has_imminent_view: impl Fn(Recipient) -> bool,
+    ) {
+        let mut finish = |vs: &mut ViewerState| {
+            let Some((cut_events, cut_view)) = vs.scene_cut.take() else {
+                return;
+            };
+            let r = vs.recipient();
+            let has_further = vs.backlog.iter().any(|t| matches!(t, Told::Event(_)));
+            if has_further || !has_imminent_view(r) {
+                msgs.entry(r).or_default().push(Message::Events {
+                    events: cut_events,
+                    view: Some(cut_view),
+                });
+            } else {
+                for ev in cut_events.into_iter().rev() {
+                    vs.backlog.push_front(Told::Event(Box::new(ev)));
+                }
+            }
+        };
+        for vs in self.viewers.values_mut() {
+            finish(vs);
+        }
+        finish(&mut self.spectator);
+    }
+
     /// Runs the game to the next interactive decision or the end, flushing each
     /// completed step immediately.
     fn advance(
@@ -1800,12 +1898,18 @@ impl Game {
             return;
         }
         for _ in 0..BUDGET {
-            let next = self.session.advance();
+            let Some(next) = self.session.advance_stepping() else {
+                self.record_checkpoints();
+                self.scene_end_cut(msgs);
+                self.flush_delivery(None, msgs, on_delivery);
+                continue;
+            };
             self.record_checkpoints();
             match next {
                 Next::Ask { shown, undo } => {
                     self.update_views();
                     let req_seat = self.session.request().expect("asked").seat.0;
+                    self.finish_scene_cuts(msgs, |r| r == Recipient::Seat(req_seat));
                     let decision = self.session.decision();
                     for vs in self.viewers.values_mut() {
                         if vs.joined {
@@ -2038,7 +2142,86 @@ impl Game {
             }
             prepare(&mut self.spectator);
         }
-        self.session.take(index, taken);
+        let deferred = self.session.take_stepping(index, taken);
+        if deferred {
+            self.collect_told();
+            let e = self.session.engine();
+            let req = self.session.request();
+            let struck = self.session.struck();
+            let decks = &self.decks;
+            let names = &self.names;
+            let mut deliver_steps = |vs: &mut ViewerState| {
+                if !vs.joined || vs.settings.views != zvtes_api::spec::Views::Steps {
+                    return;
+                }
+                let told = std::mem::take(&mut vs.pending_told);
+                let v = vs.update_view(e, decks, names, req, struck, &told);
+                let r = vs.recipient();
+                let decided = per_viewer.remove(&r).flatten();
+                let events = vs.told_with(decision, decided);
+                if events.is_empty() {
+                    return;
+                }
+                msgs.entry(r).or_default().push(Message::Events {
+                    events,
+                    view: Some(v),
+                });
+            };
+            for vs in self.viewers.values_mut() {
+                deliver_steps(vs);
+            }
+            deliver_steps(&mut self.spectator);
+            loop {
+                let (yielded, more) = self.session.resume_scene();
+                if yielded {
+                    self.scene_end_cut(msgs);
+                } else {
+                    self.collect_told();
+                }
+                if !more {
+                    break;
+                }
+            }
+            self.record.entries.push(Entry::Decision {
+                decision,
+                seat,
+                at: self.at(),
+                option: index as u32,
+                choice: key,
+                by,
+                forced: false,
+                shown,
+                window: Some(window),
+                digest: Some(digest),
+            });
+            self.record_checkpoints();
+            let e = self.session.engine();
+            let req = self.session.request();
+            let struck = self.session.struck();
+            let decks = &self.decks;
+            let names = &self.names;
+            let mut deliver_decisions = |vs: &mut ViewerState| {
+                if !vs.joined || vs.settings.views == zvtes_api::spec::Views::Steps {
+                    return;
+                }
+                let told = std::mem::take(&mut vs.pending_told);
+                let _ = vs.update_view(e, decks, names, req, struck, &told);
+                let r = vs.recipient();
+                let decided = per_viewer.remove(&r).flatten();
+                let events = vs.told_with(decision, decided);
+                if events.is_empty() {
+                    return;
+                }
+                msgs.entry(r)
+                    .or_default()
+                    .push(Message::Events { events, view: None });
+            };
+            for vs in self.viewers.values_mut() {
+                deliver_decisions(vs);
+            }
+            deliver_decisions(&mut self.spectator);
+            return;
+        }
         let views = self.update_views();
         self.record.entries.push(Entry::Decision {
             decision,
@@ -2081,11 +2264,20 @@ impl Game {
     fn tell_run(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
         let steps =
             |vs: &ViewerState| vs.joined && vs.settings.views == zvtes_api::spec::Views::Steps;
-        if !self.session.has_told() || !(self.viewers.values().any(steps) || steps(&self.spectator))
+        let has_buffered = |vs: &ViewerState| {
+            steps(vs)
+                && (!vs.pending_told.is_empty() || vs.scene_cut.is_some() || !vs.backlog.is_empty())
+        };
+        if !(self.viewers.values().any(steps) || steps(&self.spectator)) {
+            return;
+        }
+        if !self.session.has_told()
+            && !(self.viewers.values().any(has_buffered) || has_buffered(&self.spectator))
         {
             return;
         }
         let views = self.update_views();
+        self.finish_scene_cuts(msgs, |_| true);
         let mut tell = |vs: &mut ViewerState| {
             if !steps(vs) {
                 return;
@@ -2121,18 +2313,20 @@ impl Game {
     }
 
     fn update_views(&mut self) -> BTreeMap<Recipient, TableView> {
-        let told = self.session.take_told();
+        self.collect_told();
         let e = self.session.engine();
         let req = self.session.request();
         let struck = self.session.struck();
         let mut views = BTreeMap::new();
         for (&s, vs) in &mut self.viewers {
             if vs.joined {
+                let told = std::mem::take(&mut vs.pending_told);
                 let v = vs.update_view(e, &self.decks, &self.names, req, struck, &told);
                 views.insert(Recipient::Seat(s), v);
             }
         }
         if self.spectator.joined {
+            let told = std::mem::take(&mut self.spectator.pending_told);
             let v = self
                 .spectator
                 .update_view(e, &self.decks, &self.names, req, struck, &told);
@@ -2180,12 +2374,17 @@ impl Game {
     ) {
         if failure.is_none() {
             let _ = catch_unwind(AssertUnwindSafe(|| self.update_views()));
+            self.finish_scene_cuts(msgs, |_| true);
             self.flush_all(msgs);
         } else {
             for vs in self.viewers.values_mut() {
                 vs.backlog.clear();
+                vs.pending_told.clear();
+                vs.scene_cut = None;
             }
             self.spectator.backlog.clear();
+            self.spectator.pending_told.clear();
+            self.spectator.scene_cut = None;
         }
         let vp_halves: Vec<u32> = self
             .session
@@ -4596,6 +4795,803 @@ mod tests {
                 .any(|ef| ef.kind == EffectKind::Stealth && ef.n == Some(1)),
             "expected +1 stealth effect on ContinueAction, got {:?}",
             cont.effects
+        );
+    }
+
+    #[test]
+    fn views_steps_cuts_scene_ends_and_preserves_after_zero_replay() {
+        use zvtes::copies::{CopyId, Untracked};
+        use zvtes::decision::{ActionKind, Choice};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::event::EventKind;
+        use zvtes_api::ids::Phase;
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings, Views};
+
+        let decks = crate::deck::two_player_catalog();
+        let steps_settings = Settings {
+            prompt_mode: PromptMode::Smart,
+            views: Views::Steps,
+            ..Settings::default()
+        };
+        let dec_settings = Settings {
+            prompt_mode: PromptMode::Smart,
+            views: Views::Decisions,
+            ..Settings::default()
+        };
+        let make_game = |s0: Settings, s1: Settings, engine: Engine| {
+            let spec = GameSpec {
+                seed: Some(zvtes_api::format_seed(42)),
+                client: None,
+                time_limit: None,
+                spectator_delay: None,
+                bot_pool: None,
+                seats: vec![
+                    SeatSpec {
+                        name: "H0".into(),
+                        deck: DeckList::from(decks[0].1.clone()),
+                        player: Player::Human { settings: s0 },
+                    },
+                    SeatSpec {
+                        name: "H1".into(),
+                        deck: DeckList::from(decks[1].1.clone()),
+                        player: Player::Human { settings: s1 },
+                    },
+                ],
+            };
+            let mut g =
+                Game::new("scene-cuts".into(), spec, &NoBots, Box::new(SystemClock)).expect("game");
+            *g.session.engine_mut() = engine;
+            let mut live0 = Vec::new();
+            let mut live1 = Vec::new();
+            for seat in [0u8, 1] {
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Join {
+                            token: None,
+                            after: None,
+                        },
+                    },
+                );
+                live0.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+                live1.extend(d.get(&Recipient::Seat(1)).cloned().unwrap_or_default());
+            }
+            (g, live0, live1)
+        };
+
+        // 1. Blocked bleed -> combat ends -> action ends -> Influence phase:
+        //    Seat 0 (views: steps) gets separate TableView cuts at combat_ends
+        //    and action_ends before Phase::Influence; Seat 1 (views: decisions)
+        //    never receives Events.view and sees them unsplit.
+        let mut e = Engine::bare(2);
+        e.notes = Some(Vec::new());
+        let a = e.add_minion(SeatId(0), find_card("Beckett"), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let filler = find_library("Wake with Evening's Freshness");
+        e.state.seats[0].library.put(filler, CopyId(201));
+        e.state.seats[1].library.put(filler, CopyId(202));
+        let (mut g, mut live0, mut live1) =
+            make_game(steps_settings.clone(), dec_settings.clone(), e.clone());
+        let (mut g_base, _, mut live1_base) =
+            make_game(dec_settings.clone(), dec_settings.clone(), e);
+        let drive_combat = |g: &mut Game, out0: &mut Vec<Out>, out1: &mut Vec<Out>| {
+            for _ in 0..80 {
+                if g.session.engine().state.turn > 1
+                    || g.session.engine().phase() == zvtes::game::Phase::Influence
+                {
+                    break;
+                }
+                let req = g.session.request().cloned().expect("decision");
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        matches!(c, Choice::TakeAction { minion, action: ActionKind::Bleed, .. } if *minion == a)
+                    })
+                    .or_else(|| {
+                        req.options
+                            .iter()
+                            .position(|c| matches!(c, Choice::DeclareBlock { minion } if *minion == b))
+                    })
+                    .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                out0.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+                out1.extend(d.get(&Recipient::Seat(1)).cloned().unwrap_or_default());
+            }
+        };
+        drive_combat(&mut g, &mut live0, &mut live1);
+        drive_combat(&mut g_base, &mut Vec::new(), &mut live1_base);
+        assert!(
+            g.session.engine().state.turn > 1
+                || g.session.engine().phase() == zvtes::game::Phase::Influence
+        );
+
+        let combat_cut = live0
+            .iter()
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::CombatEnds))
+                            && !events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. } | EventKind::Phase { .. }))
+                            && v.combat.is_none()
+                            && v.action.is_some()
+                            && v.phase == Phase::Minion
+                )
+            })
+            .expect("combat_ends cut with TableView");
+        let action_cut = live0
+            .iter()
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                            && !events.iter().any(|ev| matches!(ev.kind, EventKind::Phase { .. }))
+                            && v.action.is_none()
+                            && v.combat.is_none()
+                            && v.phase == Phase::Minion
+                )
+            })
+            .expect("action_ends cut with TableView");
+        let influence_ev = live0
+            .iter()
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, .. }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::Phase { phase: Phase::Influence }))
+                )
+            })
+            .expect("influence phase event");
+        assert!(combat_cut < action_cut && action_cut < influence_ev);
+
+        // Seat 1 (views: decisions) keeps ActionEnds + Phase::Influence unsplit
+        // in one frame and matches a pure views: decisions baseline.
+        assert!(
+            live1
+                .iter()
+                .all(|o| !matches!(&o.message, Message::Events { view: Some(_), .. })),
+            "views: decisions must never receive Events.view"
+        );
+        assert!(
+            live1.iter().any(|o| matches!(
+                &o.message,
+                Message::Events { events, view: None }
+                    if events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                        && events.iter().any(|ev| matches!(ev.kind, EventKind::Phase { phase: Phase::Influence }))
+            )),
+            "views: decisions must keep ActionEnds and Phase::Influence unsplit"
+        );
+        assert_eq!(
+            serde_json::to_value(&live1).unwrap(),
+            serde_json::to_value(&live1_base).unwrap(),
+            "views: decisions stream changed when paired with a views: steps viewer"
+        );
+
+        // join { after: 0 } preserves every scene-end cut verbatim.
+        let replay0 = g.handle(
+            0,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: Some(0),
+                },
+            },
+        );
+        assert!(matches!(
+            replay0.first().map(|o| &o.message),
+            Some(Message::Replay { .. })
+        ));
+        assert_eq!(replay0.len() - 1, live0.len());
+        for (got, want) in replay0[1..].iter().zip(&live0) {
+            assert_eq!(got.seq, want.seq);
+            assert_eq!(
+                serde_json::to_value(&got.message).unwrap(),
+                serde_json::to_value(&want.message).unwrap()
+            );
+        }
+
+        // 2. Political action -> referendum_ends -> action_ends -> Influence,
+        //    plus an earlier action with a second minion ready (no trailing
+        //    events before Decision, so no duplicate TableView on action_ends).
+        let mut e2 = Engine::bare(2);
+        e2.notes = Some(Vec::new());
+        let p = e2.add_minion(SeatId(0), find_card("Marcus Vitel"), 6, false);
+        let q = e2.add_minion(SeatId(0), find_card("Beckett"), 4, false);
+        let _r = e2.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        for (i, m) in e2.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let vote_card = find_library("Consanguineous Boon");
+        e2.state.seats[0].hand.put(vote_card, CopyId(300));
+        e2.state.seats[0].library.put(filler, CopyId(301));
+        e2.state.seats[1].library.put(filler, CopyId(302));
+        let (mut g2, mut live_ref, _) = make_game(steps_settings, dec_settings, e2);
+        for _ in 0..100 {
+            if g2.session.engine().state.turn > 1
+                || g2.session.engine().phase() == zvtes::game::Phase::Influence
+            {
+                break;
+            }
+            let req = g2.session.request().cloned().expect("decision");
+            let dec = g2.session.decision();
+            let seat = req.seat.0;
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::TakeAction { minion, action: ActionKind::Bleed, .. } if *minion == q)
+                })
+                .or_else(|| {
+                    req.options.iter().position(|c| {
+                        matches!(c, Choice::Play { actor: Some(actor), .. } if *actor == p)
+                    })
+                })
+                .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                .unwrap_or(0);
+            let d = g2.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            live_ref.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+        }
+        assert!(
+            g2.session.engine().state.turn > 1
+                || g2.session.engine().phase() == zvtes::game::Phase::Influence
+        );
+
+        // First action (Beckett's bleed) ends with Marcus Vitel still ready:
+        // no further events before Decision, so action_ends carries view: None
+        // and is followed immediately by Decision.
+        let unsplit_action_end = live_ref.windows(2).any(|w| {
+            matches!(
+                (&w[0].message, &w[1].message),
+                (
+                    Message::Events { events, view: None },
+                    Message::Decision(d)
+                ) if events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                    && d.view.action.is_none()
+            )
+        });
+        assert!(
+            unsplit_action_end,
+            "action_ends right before Decision must not duplicate TableView"
+        );
+
+        // Political action cuts at referendum_ends and action_ends first.
+        let ref_cut = live_ref
+            .iter()
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::ReferendumEnds { .. }))
+                            && !events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. } | EventKind::Phase { .. }))
+                            && v.referendum.is_none()
+                            && v.action.is_some()
+                            && v.phase == Phase::Minion
+                )
+            })
+            .expect("referendum_ends cut with TableView");
+        let pol_action_cut = live_ref
+            .iter()
+            .skip(ref_cut + 1)
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                            && !events.iter().any(|ev| matches!(ev.kind, EventKind::Phase { .. }))
+                            && v.action.is_none()
+                            && v.phase == Phase::Minion
+                )
+            })
+            .map(|i| ref_cut + 1 + i)
+            .expect("political action_ends cut with TableView");
+        let inf_ev = live_ref
+            .iter()
+            .skip(pol_action_cut + 1)
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, .. }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::Phase { phase: Phase::Influence }))
+                )
+            })
+            .map(|i| pol_action_cut + 1 + i)
+            .expect("influence phase event after political action");
+        assert!(ref_cut < pol_action_cut && pol_action_cut < inf_ev);
+
+        let replay_ref = g2.handle(
+            0,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: Some(0),
+                },
+            },
+        );
+        assert!(matches!(
+            replay_ref.first().map(|o| &o.message),
+            Some(Message::Replay { .. })
+        ));
+        assert_eq!(replay_ref.len() - 1, live_ref.len());
+        assert_eq!(
+            serde_json::to_value(&replay_ref[1 + ref_cut].message).unwrap(),
+            serde_json::to_value(&live_ref[ref_cut].message).unwrap()
+        );
+    }
+
+    #[test]
+    fn may_new_combat_cuts_before_new_combat_and_end_blood_hunt_skips_spurious_cut() {
+        use zvtes::copies::{CopyId, Untracked};
+        use zvtes::decision::{ActionKind, Choice};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library, CardInPlay};
+        use zvtes_api::event::EventKind;
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings, Views};
+
+        let decks = crate::deck::two_player_catalog();
+        let steps = Settings {
+            prompt_mode: PromptMode::Smart,
+            views: Views::Steps,
+            ..Settings::default()
+        };
+        let decisions = Settings {
+            prompt_mode: PromptMode::Smart,
+            views: Views::Decisions,
+            ..Settings::default()
+        };
+        let make_game = |s0: Settings, s1: Settings, engine: Engine| {
+            let spec = GameSpec {
+                seed: Some(zvtes_api::format_seed(42)),
+                client: None,
+                time_limit: None,
+                spectator_delay: None,
+                bot_pool: None,
+                seats: vec![
+                    SeatSpec {
+                        name: "H0".into(),
+                        deck: DeckList::from(decks[0].1.clone()),
+                        player: Player::Human { settings: s0 },
+                    },
+                    SeatSpec {
+                        name: "H1".into(),
+                        deck: DeckList::from(decks[1].1.clone()),
+                        player: Player::Human { settings: s1 },
+                    },
+                ],
+            };
+            let mut g =
+                Game::new("edge-cuts".into(), spec, &NoBots, Box::new(SystemClock)).expect("game");
+            *g.session.engine_mut() = engine;
+            let mut live0 = Vec::new();
+            let mut live1 = Vec::new();
+            for seat in [0u8, 1] {
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Join {
+                            token: None,
+                            after: None,
+                        },
+                    },
+                );
+                live0.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+                live1.extend(d.get(&Recipient::Seat(1)).cloned().unwrap_or_default());
+            }
+            (g, live0, live1)
+        };
+
+        // 1. MayNewCombat (Haven Hunting) during a Siren's Lure queued combat
+        //    (neither combatant is the acting vampire, so Psyche takes the
+        //    direct `choose_stepping` -> `SceneResume::NextCombat` path):
+        //    Seat 0 (views: steps) splits CombatEnds (view.combat == None)
+        //    from CombatBegins, while Seat 1 (views: decisions) receives
+        //    Decided + CombatEnds + CombatBegins unsplit in one frame.
+        let mut e = Engine::bare(2);
+        e.notes = Some(Vec::new());
+        let a = e.add_minion(SeatId(0), find_card("Beckett"), 4, false);
+        let ally = e.add_minion(SeatId(0), find_card("\"Coach\" Tyrone Soros"), 3, false);
+        e.state.minions[ally.index()].gained_levels.push("mel");
+        let b = e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let haven = find_library("Haven Hunting");
+        let lure = find_library("Siren's Lure");
+        e.state
+            .cards
+            .push(CardInPlay::entering(haven, CopyId(100), SeatId(0), None, 0));
+        e.state.seats[0].hand.put(lure, CopyId(101));
+        let filler = find_library("Wake with Evening's Freshness");
+        e.state.seats[0].library.put(filler, CopyId(201));
+        e.state.seats[1].library.put(filler, CopyId(202));
+
+        let (mut g, mut live0, mut live1) = make_game(steps.clone(), decisions.clone(), e.clone());
+        let (mut g_base, _, mut live1_base) = make_game(decisions.clone(), decisions.clone(), e);
+        let drive_haven = |g: &mut Game, out0: &mut Vec<Out>, out1: &mut Vec<Out>| {
+            let mut resolved_haven = false;
+            for _ in 0..100 {
+                if g.session.engine().state.turn > 1
+                    || g.session.engine().phase() == zvtes::game::Phase::Influence
+                {
+                    break;
+                }
+                let req = g.session.request().cloned().expect("decision");
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        matches!(c, Choice::TakeAction { minion, action: ActionKind::Bleed, .. } if *minion == a)
+                    })
+                    .or_else(|| {
+                        req.options
+                            .iter()
+                            .position(|c| matches!(c, Choice::DeclareBlock { minion } if *minion == b))
+                    })
+                    .or_else(|| {
+                        req.options.iter().position(|c| {
+                            matches!(c, Choice::Play { mode: 1, actor: Some(actor), .. } if *actor == ally)
+                        })
+                    })
+                    .or_else(|| {
+                        req.options
+                            .iter()
+                            .position(|c| matches!(c, Choice::ResolveRider { .. }))
+                            .inspect(|_| resolved_haven = true)
+                    })
+                    .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                out0.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+                out1.extend(d.get(&Recipient::Seat(1)).cloned().unwrap_or_default());
+            }
+            resolved_haven
+        };
+        assert!(drive_haven(&mut g, &mut live0, &mut live1));
+        assert!(drive_haven(&mut g_base, &mut Vec::new(), &mut live1_base));
+
+        // Seat 0 saw two separate combats, and Combat 1's MayNewCombat
+        // CombatEnds frame carried view.combat == None with no CombatBegins
+        // following CombatEnds in any frame.
+        let mut combat_begins = 0usize;
+        let mut split_may_new_combat = false;
+        for o in &live0 {
+            if let Message::Events { events, view } = &o.message {
+                let has_begin = events
+                    .iter()
+                    .any(|ev| matches!(ev.kind, EventKind::CombatBegins { .. }));
+                if has_begin {
+                    combat_begins += 1;
+                }
+                if let Some(end_idx) = events
+                    .iter()
+                    .rposition(|ev| matches!(ev.kind, EventKind::CombatEnds))
+                {
+                    assert!(
+                        !events[end_idx + 1..]
+                            .iter()
+                            .any(|ev| matches!(ev.kind, EventKind::CombatBegins { .. })),
+                        "CombatEnds followed by CombatBegins in one frame: {events:?}"
+                    );
+                    if events
+                        .iter()
+                        .any(|ev| matches!(ev.kind, EventKind::Decided { .. }))
+                    {
+                        assert!(
+                            !has_begin,
+                            "MayNewCombat CombatEnds and CombatBegins merged: {events:?}"
+                        );
+                        let v = view.as_ref().expect("MayNewCombat cut carries TableView");
+                        assert!(v.combat.is_none());
+                        split_may_new_combat = true;
+                    }
+                }
+            }
+        }
+        assert_eq!(combat_begins, 2, "expected Haven Hunting second combat");
+        assert!(split_may_new_combat, "expected MayNewCombat CombatEnds cut");
+        assert!(
+            live1.iter().any(|o| matches!(
+                &o.message,
+                Message::Events { events, view: None }
+                    if events.iter().any(|ev| matches!(ev.kind, EventKind::Decided { .. }))
+                        && events.iter().any(|ev| matches!(ev.kind, EventKind::CombatEnds))
+                        && events.iter().any(|ev| matches!(ev.kind, EventKind::CombatBegins { .. }))
+            )),
+            "views: decisions must keep MayNewCombat CombatEnds and CombatBegins unsplit"
+        );
+        assert_eq!(
+            serde_json::to_value(&live1).unwrap(),
+            serde_json::to_value(&live1_base).unwrap(),
+            "views: decisions must stay identical across MayNewCombat"
+        );
+
+        // 2. Deferred blood hunt burn (Lay Low declined -> end_blood_hunt):
+        //    ReferendumEnds occurs once before the save decision, and
+        //    end_blood_hunt emits no spurious non-scene-end cut.
+        let mut e2 = Engine::bare(2);
+        e2.notes = Some(Vec::new());
+        let diab = e2.add_minion(SeatId(0), find_card("\"Coach\" Tyrone Soros"), 3, false);
+        let victim = e2.add_minion(SeatId(1), find_card("Anita Wainwright"), 0, true);
+        let _prince = e2.add_minion(SeatId(1), find_card("Marcus Vitel"), 6, false);
+        for (i, m) in e2.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let lay_low = find_library("Lay Low");
+        e2.state.seats[0].hand.put(lay_low, CopyId(300));
+        e2.state.seats[0].library.put(filler, CopyId(301));
+        e2.state.seats[1].library.put(filler, CopyId(302));
+
+        let (mut g2, mut live_bh, _) = make_game(steps.clone(), decisions.clone(), e2);
+        let mut save_dec = None;
+        for _ in 0..100 {
+            if g2.session.engine().state.turn > 1
+                || g2.session.engine().phase() == zvtes::game::Phase::Influence
+            {
+                break;
+            }
+            let req = g2.session.request().cloned().expect("decision");
+            let dec = g2.session.decision();
+            let seat = req.seat.0;
+            if g2.session.engine().state.hunt_burn.is_some() {
+                save_dec = Some(dec);
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(
+                        c,
+                        Choice::TakeAction {
+                            minion,
+                            action: ActionKind::Diablerie,
+                            target: Some(t),
+                        } if *minion == diab && *t == victim
+                    )
+                })
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|c| matches!(c, Choice::CastVotes { favor: true, .. }))
+                })
+                .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                .unwrap_or(0);
+            let d = g2.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            live_bh.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+        }
+        let save_dec = save_dec.expect("expected deferred hunt-burn save decision");
+
+        let ref_ends: usize = live_bh
+            .iter()
+            .filter_map(|o| match &o.message {
+                Message::Events { events, .. } => Some(
+                    events
+                        .iter()
+                        .filter(|ev| matches!(ev.kind, EventKind::ReferendumEnds { .. }))
+                        .count(),
+                ),
+                _ => None,
+            })
+            .sum();
+        assert_eq!(ref_ends, 1, "ReferendumEnds must fire exactly once");
+
+        // After passing the hunt-burn save, every Events { view: Some(_) }
+        // frame without Decided/AutoPassed must carry an actual scene end.
+        let save_idx = live_bh
+            .iter()
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Decision(d) if d.decision == save_dec
+                )
+            })
+            .expect("hunt-burn save decision");
+        for o in &live_bh[save_idx + 1..] {
+            if let Message::Events {
+                events,
+                view: Some(_),
+            } = &o.message
+            {
+                let has_decision = events.iter().any(|ev| {
+                    matches!(
+                        ev.kind,
+                        EventKind::Decided { .. } | EventKind::AutoPassed { .. }
+                    )
+                });
+                let has_scene_end = events.iter().any(|ev| {
+                    matches!(
+                        ev.kind,
+                        EventKind::ActionEnds { .. }
+                            | EventKind::CombatEnds
+                            | EventKind::ReferendumEnds { .. }
+                    )
+                });
+                assert!(
+                    has_decision || has_scene_end,
+                    "spurious non-scene-end cut after end_blood_hunt: {events:?}"
+                );
+            }
+        }
+
+        // 3. Voted non-deferred blood hunt during combat (Amaranth with a
+        //    titled vampire polling so the referendum closes inside
+        //    `choose_stepping`): Seat 0 (views: steps) cuts ReferendumEnds
+        //    (referendum == None, combat == Some) before CombatEnds
+        //    (combat == None, action == Some) before ActionEnds, while Seat 1
+        //    (views: decisions) keeps Decided + ReferendumEnds + CombatEnds
+        //    unsplit in one frame.
+        let mut e3 = Engine::bare(2);
+        e3.notes = Some(Vec::new());
+        let hunter = e3.add_minion(SeatId(0), find_card("Beckett"), 4, false);
+        let prey = e3.add_minion(SeatId(1), find_card("Anita Wainwright"), 0, false);
+        let _voter = e3.add_minion(SeatId(1), find_card("Marcus Vitel"), 6, false);
+        for (i, m) in e3.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let amaranth = find_library("Amaranth");
+        e3.state.seats[0].hand.put(amaranth, CopyId(400));
+        e3.state.seats[0].library.put(filler, CopyId(401));
+        e3.state.seats[1].library.put(filler, CopyId(402));
+
+        let (mut g3, mut live_am, mut live_am1) = make_game(steps, decisions, e3);
+        let mut played_amaranth = false;
+        let mut voted_blood_hunt = false;
+        for _ in 0..100 {
+            if g3.session.engine().state.turn > 1
+                || g3.session.engine().phase() == zvtes::game::Phase::Influence
+            {
+                break;
+            }
+            let req = g3.session.request().cloned().expect("decision");
+            let dec = g3.session.decision();
+            let seat = req.seat.0;
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::TakeAction { minion, action: ActionKind::Bleed, .. } if *minion == hunter)
+                })
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|c| matches!(c, Choice::DeclareBlock { minion } if *minion == prey))
+                })
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|c| matches!(c, Choice::Play { actor: Some(actor), .. } if *actor == hunter))
+                        .inspect(|_| played_amaranth = true)
+                })
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|c| matches!(c, Choice::CastVotes { favor: false, .. }))
+                        .inspect(|_| voted_blood_hunt = true)
+                })
+                .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                .unwrap_or(0);
+            let d = g3.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            live_am.extend(d.get(&Recipient::Seat(0)).cloned().unwrap_or_default());
+            live_am1.extend(d.get(&Recipient::Seat(1)).cloned().unwrap_or_default());
+        }
+        assert!(played_amaranth, "expected Amaranth play in combat");
+        assert!(voted_blood_hunt, "expected voted blood hunt polling");
+
+        let ref_cut = live_am
+            .iter()
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::ReferendumEnds { .. }))
+                            && !events.iter().any(|ev| matches!(ev.kind, EventKind::CombatEnds | EventKind::ActionEnds { .. }))
+                            && v.referendum.is_none()
+                            && v.combat.is_some()
+                )
+            })
+            .expect("Amaranth blood hunt must cut ReferendumEnds before CombatEnds");
+        let combat_cut = live_am
+            .iter()
+            .skip(ref_cut + 1)
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::CombatEnds))
+                            && !events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                            && v.combat.is_none()
+                            && v.action.is_some()
+                )
+            })
+            .map(|i| ref_cut + 1 + i)
+            .expect("CombatEnds cut after Amaranth blood hunt");
+        let action_cut = live_am
+            .iter()
+            .skip(combat_cut + 1)
+            .position(|o| {
+                matches!(
+                    &o.message,
+                    Message::Events { events, view: Some(v) }
+                        if events.iter().any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                            && v.action.is_none()
+                )
+            })
+            .map(|i| combat_cut + 1 + i)
+            .expect("ActionEnds cut after Amaranth combat");
+        assert!(ref_cut < combat_cut && combat_cut < action_cut);
+        assert!(
+            live_am1.iter().any(|o| matches!(
+                &o.message,
+                Message::Events { events, view: None }
+                    if events.iter().any(|ev| matches!(ev.kind, EventKind::ReferendumEnds { .. }))
+                        && events.iter().any(|ev| matches!(ev.kind, EventKind::CombatEnds))
+            )),
+            "views: decisions must keep voted Amaranth ReferendumEnds and CombatEnds unsplit"
         );
     }
 }

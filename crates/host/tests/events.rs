@@ -463,6 +463,12 @@ struct Stream {
     discard_replaces: [usize; 2],
     /// Per kind of state, its changes between two decisions' views.
     changes: std::collections::BTreeMap<String, usize>,
+    /// Scene-end `Events` frames carrying a `TableView`: [action, combat,
+    /// referendum].
+    scene_cuts: [usize; 3],
+    /// A `views: steps` scene-end `Events` frame omitted its `TableView` and
+    /// must be followed immediately by `Decision` or `Over`.
+    expect_view_next: bool,
 }
 
 /// The action ended last: its seat, acting minion and card's copy.
@@ -1140,6 +1146,15 @@ impl Stream {
                 o.message
             );
             self.started = false;
+            if self.expect_view_next {
+                assert!(
+                    matches!(o.message, Message::Decision(_) | Message::Over(_)),
+                    "seed {}: scene end without view followed by {:?}",
+                    self.seed,
+                    o.message
+                );
+                self.expect_view_next = false;
+            }
             match &o.message {
                 // A step's view is the table after the step, or after the
                 // whole allocation an `allocate` answered: checked where
@@ -1197,11 +1212,78 @@ impl Stream {
                             }
                         }
                     }
+                    let last_action_end = events
+                        .iter()
+                        .rposition(|e| matches!(e.kind, EventKind::ActionEnds { .. }));
+                    let last_combat_end = events
+                        .iter()
+                        .rposition(|e| matches!(e.kind, EventKind::CombatEnds));
+                    let last_ref_end = events
+                        .iter()
+                        .rposition(|e| matches!(e.kind, EventKind::ReferendumEnds { .. }));
+                    for (label, idx) in [
+                        ("action_ends", last_action_end),
+                        ("combat_ends", last_combat_end),
+                        ("referendum_ends", last_ref_end),
+                    ] {
+                        if let Some(i) = idx {
+                            let trailing = events[i + 1..].iter().find(|e| {
+                                matches!(
+                                    e.kind,
+                                    EventKind::Turn { .. }
+                                        | EventKind::Phase { .. }
+                                        | EventKind::ActionStarts { .. }
+                                        | EventKind::CombatBegins { .. }
+                                )
+                            });
+                            assert!(
+                                trailing.is_none(),
+                                "seed {}: {label} followed in same frame by {:?}: {events:?}",
+                                self.seed,
+                                trailing
+                            );
+                        }
+                    }
                     events.iter().for_each(|e| self.event(e));
+                    let has_scene_end = last_action_end.is_some()
+                        || last_combat_end.is_some()
+                        || last_ref_end.is_some();
                     if let Some(v) = view {
+                        if has_scene_end {
+                            if last_action_end.is_some() {
+                                assert!(
+                                    v.action.is_none(),
+                                    "seed {}: action_ends cut still shows action: {:?}",
+                                    self.seed,
+                                    v.action
+                                );
+                                self.scene_cuts[0] += 1;
+                            }
+                            if last_combat_end.is_some() {
+                                assert!(
+                                    v.combat.is_none(),
+                                    "seed {}: combat_ends cut still shows combat: {:?}",
+                                    self.seed,
+                                    v.combat
+                                );
+                                self.scene_cuts[1] += 1;
+                            }
+                            if last_ref_end.is_some() {
+                                assert!(
+                                    v.referendum.is_none(),
+                                    "seed {}: referendum_ends cut still shows referendum: {:?}",
+                                    self.seed,
+                                    v.referendum
+                                );
+                                self.scene_cuts[2] += 1;
+                            }
+                            self.reduce(v, "scene cut", false);
+                        }
                         self.names.see(v);
                         self.active = Some(v.active);
                         self.shows(v, "a step");
+                    } else if has_scene_end {
+                        self.expect_view_next = true;
                     }
                 }
                 Message::Decision(d) => {
@@ -1297,6 +1379,8 @@ fn the_events_tell_what_the_views_show() {
         reduced: usize,
         changes: std::collections::BTreeMap<String, usize>,
         misses: Vec<(u32, (String, String))>,
+        scene_cuts: [usize; 3],
+        replayed_cuts: usize,
     }
     let run_seed = |seed: u32, acc: &mut Acc| {
         let settings = Settings {
@@ -1357,7 +1441,10 @@ fn the_events_tell_what_the_views_show() {
             into_open: 0,
             discard_replaces: [0; 2],
             changes: Default::default(),
+            scene_cuts: [0; 3],
+            expect_view_next: false,
         };
+        let mut live = Vec::new();
         let mut outs = g.handle(
             human,
             cmd(Command::Join {
@@ -1365,6 +1452,7 @@ fn the_events_tell_what_the_views_show() {
                 after: None,
             }),
         );
+        live.extend(outs.iter().cloned());
         s.see(&outs);
         let mut steps = 0;
         while !g.is_over() {
@@ -1392,6 +1480,7 @@ fn the_events_tell_what_the_views_show() {
                         amounts: bad,
                     }),
                 );
+                live.extend(refused.iter().cloned());
                 assert!(
                     matches!(
                         refused[..],
@@ -1441,6 +1530,7 @@ fn the_events_tell_what_the_views_show() {
                 }
             };
             outs = g.handle(human, cmd(c));
+            live.extend(outs.iter().cloned());
             s.see(&outs);
             for o in &outs {
                 if let Message::Events { events, .. } = &o.message {
@@ -1452,6 +1542,66 @@ fn the_events_tell_what_the_views_show() {
             }
         }
         assert!(!settings.text || s.texts > 0, "seed {seed}: no text");
+        assert!(
+            !s.expect_view_next,
+            "seed {seed}: dangling scene end without view at end of stream"
+        );
+        let replay = g.handle(
+            human,
+            cmd(Command::Join {
+                token: None,
+                after: Some(0),
+            }),
+        );
+        if let Some(Out {
+            message: Message::Replay { .. },
+            ..
+        }) = replay.first()
+        {
+            let replayed_outs = &replay[1..];
+            assert_eq!(
+                replayed_outs.len(),
+                live.len(),
+                "seed {seed}: after: 0 replay length differs"
+            );
+            for (got, want) in replayed_outs.iter().zip(&live) {
+                assert_eq!(got.seq, want.seq, "seed {seed}: replay seq differs");
+                if let (
+                    Message::Events {
+                        events: ge,
+                        view: gv,
+                    },
+                    Message::Events {
+                        events: we,
+                        view: wv,
+                    },
+                ) = (&got.message, &want.message)
+                {
+                    assert_eq!(
+                        ge, we,
+                        "seed {seed}: replay events differ at seq {}",
+                        got.seq
+                    );
+                    assert_eq!(
+                        gv, wv,
+                        "seed {seed}: replay view differs at seq {}",
+                        got.seq
+                    );
+                    let is_cut = gv.is_some()
+                        && ge.iter().any(|e| {
+                            matches!(
+                                e.kind,
+                                EventKind::ActionEnds { .. }
+                                    | EventKind::CombatEnds
+                                    | EventKind::ReferendumEnds { .. }
+                            )
+                        });
+                    if is_cut {
+                        acc.replayed_cuts += 1;
+                    }
+                }
+            }
+        }
         acc.reasked += s.reasked;
         assert!(
             s.unasked.is_empty(),
@@ -1486,6 +1636,9 @@ fn the_events_tell_what_the_views_show() {
         acc.into_open += s.into_open;
         acc.discard_replaces[0] += s.discard_replaces[0];
         acc.discard_replaces[1] += s.discard_replaces[1];
+        for (a, n) in acc.scene_cuts.iter_mut().zip(s.scene_cuts) {
+            *a += n;
+        }
         for (k, (n, ex)) in s.unreduced {
             let e = acc.unreduced.entry(k).or_insert((0, ex));
             e.0 += n;
@@ -1545,6 +1698,10 @@ fn the_events_tell_what_the_views_show() {
             acc.into_open += p.into_open;
             acc.discard_replaces[0] += p.discard_replaces[0];
             acc.discard_replaces[1] += p.discard_replaces[1];
+            for (a, n) in acc.scene_cuts.iter_mut().zip(p.scene_cuts) {
+                *a += n;
+            }
+            acc.replayed_cuts += p.replayed_cuts;
             acc.reduced += p.reduced;
             acc.misses.extend(p.misses);
             for (k, n) in p.changes {
@@ -1583,6 +1740,8 @@ fn the_events_tell_what_the_views_show() {
         reduced,
         changes,
         misses,
+        scene_cuts,
+        replayed_cuts,
     } = acc;
     for (seed, (legacy, rendered)) in misses.iter().take(20) {
         eprintln!("seed {seed}: {legacy:?} rendered {rendered:?}");
@@ -1677,6 +1836,18 @@ fn the_events_tell_what_the_views_show() {
     assert!(
         discard_replaces[0] > 0 && discard_replaces[1] > 0 || from() != 1,
         "no discard-and-replace steps checked: {discard_replaces:?}"
+    );
+    eprintln!(
+        "scene-end cuts: action={}, combat={}, referendum={} ({replayed_cuts} verified on after: 0 replay)",
+        scene_cuts[0], scene_cuts[1], scene_cuts[2]
+    );
+    assert!(
+        scene_cuts.iter().all(|&n| n > 0) || from() != 1,
+        "missing scene-end cuts: {scene_cuts:?}"
+    );
+    assert!(
+        replayed_cuts > 0 || from() != 1,
+        "no scene-end cuts verified on after: 0 replay"
     );
 }
 

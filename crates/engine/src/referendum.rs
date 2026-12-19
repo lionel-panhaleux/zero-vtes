@@ -2228,12 +2228,12 @@ impl Engine {
             // Not held: no rider keyed to result fires (LSJ 20100129).
             self.referendum = Some(ctx);
             self.abort_referendum();
-            self.after_referendum(false);
+            self.after_referendum(false, true);
             return;
         }
         if ctx.canceled {
             // No tally: nothing keyed to results fires (LSJ 20010209).
-            self.after_referendum(true);
+            self.after_referendum(true, true);
             return;
         }
         if ctx.tallied {
@@ -2512,7 +2512,7 @@ impl Engine {
                     }
                     self.hunt_burn_now(diablerist);
                 }
-                self.end_blood_hunt();
+                self.after_referendum(true, true);
             }
             RefKind::Political => {
                 if ctx.scorn > 0 {
@@ -2954,7 +2954,7 @@ impl Engine {
                 self.hunt_burn_now(m);
             }
         }
-        self.after_referendum(true);
+        self.after_referendum(true, true);
     }
 
     fn political_card_in_play(&mut self, ctx: &ReferendumCtx) {
@@ -4204,6 +4204,7 @@ impl Engine {
             r.canceled = true;
             self.checkpoint();
             self.referendum = None;
+            self.scene_ended = true;
             self.checkpoint();
         }
     }
@@ -4218,7 +4219,13 @@ impl Engine {
         if self.state.living() <= 1 {
             self.flow = Flow::GameOver;
         } else if seat == self.state.active || self.state.seats[self.state.active.index()].ousted {
-            self.next_turn();
+            if self.yield_scenes {
+                self.defer_scene(crate::game::SceneResume::NextTurn(
+                    crate::game::Phase::Minion,
+                ));
+            } else {
+                self.next_turn();
+            }
         } else {
             self.flow = Flow::MinionPhase;
         }
@@ -4241,12 +4248,12 @@ impl Engine {
     /// After-resolution follows the blood hunt (spec §3.7.8.1;
     /// rules-qa 88.4).
     pub(crate) fn end_blood_hunt(&mut self) {
-        self.after_referendum(true);
+        self.after_referendum(true, false);
     }
 
     /// Conclude referendum; `riders` skips failed/canceled riders if
-    /// fizzled.
-    fn after_referendum(&mut self, riders: bool) {
+    /// fizzled, `just_ended` is false when resuming after a deferred hunt burn.
+    fn after_referendum(&mut self, riders: bool, just_ended: bool) {
         let grants = self
             .action
             .as_mut()
@@ -4280,8 +4287,21 @@ impl Engine {
             self.acting_seat_ousted();
             return;
         }
-        if self.resume_hunted_combat() {
-            return;
+        if just_ended {
+            self.scene_ended = true;
+        }
+        if self
+            .action
+            .as_ref()
+            .is_some_and(|a| a.hunt_in_combat.is_some())
+        {
+            if just_ended && self.yield_scenes {
+                self.defer_scene(crate::game::SceneResume::HuntedCombat);
+                return;
+            }
+            if self.resume_hunted_combat() {
+                return;
+            }
         }
         let a = self.action.as_ref().expect("action");
         let blocked = a.outcome == Some(Outcome::Blocked);

@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Cut `views: steps` event streams with a `TableView` at scene ends (gh #9)**: add an opt-in scene-end yield in `crates/engine` (off in training/fuzz/perft) and flush a `Message::Events` with its exact `TableView` in `crates/host` under `views: steps` immediately after `action_ends`, `combat_ends`, and `referendum_ends` whenever further events follow before the next decision or `over` (leaving `views: decisions` unchanged and preserving cuts in `join { after: 0 }` replays), and verify `web/` pacing and log handling against split scene-end frames. Done when host unit and sweep tests (`crates/host/tests/events.rs`) assert every `views: steps` scene-end cut carries a matching `TableView` both live and on `after: 0` replay, `mise run test`, `mise run lint-check`, `mise run web-check`, and `mise run web-test` pass. Docs: `docs/protocol.md`.

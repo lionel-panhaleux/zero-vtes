@@ -619,3 +619,61 @@ fn elision_is_unobservable_at_ally_tables() {
         &["CombatStrike:", "CombatPrevention:", "ActionBlock:acting"],
     );
 }
+
+/// `Engine::run_stepping` yields at scene ends without changing any decision,
+/// state, or outcome relative to `Engine::run`.
+#[test]
+fn run_stepping_matches_run_bit_for_bit() {
+    use zvtes::game::RunStep;
+    type Make = fn(u64) -> Engine;
+    let fixtures: [(&str, Make); 4] = [
+        ("opening", |seed| Engine::new(seed, 4)),
+        ("midgame", |seed| table(seed, SLICE, &[])),
+        ("precon", |seed| table(seed, PRECON_SLICE, &["OBF"])),
+        ("allies", |seed| table(seed, ALLY_SLICE, &[])),
+    ];
+    let mut total_yields = 0usize;
+    for (name, make) in fixtures {
+        for seed in 1u64..=12 {
+            let mut a = make(seed);
+            let mut b = make(seed);
+            let mut agent = RandomLegal::new(seed * 31 + 7);
+            loop {
+                let sa = a.run();
+                let sb = loop {
+                    match b.run_stepping() {
+                        RunStep::SceneEnd => total_yields += 1,
+                        RunStep::Decision(r) => break Step::Decision(r),
+                        RunStep::Over(v) => break Step::Over(v),
+                    }
+                };
+                match (sa, sb) {
+                    (Step::Over(va), Step::Over(vb)) => {
+                        assert_eq!(va, vb, "{name} seed {seed}: VPs differ");
+                        assert_eq!(
+                            a.state, b.state,
+                            "{name} seed {seed}: final GameState differs"
+                        );
+                        break;
+                    }
+                    (Step::Decision(ra), Step::Decision(rb)) => {
+                        assert_eq!(ra.seat, rb.seat, "{name} seed {seed}: seat differs");
+                        assert_eq!(ra.window, rb.window, "{name} seed {seed}: window differs");
+                        assert_eq!(ra.options, rb.options, "{name} seed {seed}: options differ");
+                        assert_eq!(
+                            a.state,
+                            b.state,
+                            "{name} seed {seed} decision {}: GameState differs",
+                            a.log.len()
+                        );
+                        let i = agent.choose(&ra);
+                        a.choose(i);
+                        b.choose_stepping(i);
+                    }
+                    _ => panic!("{name} seed {seed}: run vs run_stepping stop mismatch"),
+                }
+            }
+        }
+    }
+    assert!(total_yields > 0, "run_stepping never yielded SceneEnd");
+}

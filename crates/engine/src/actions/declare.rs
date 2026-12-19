@@ -583,6 +583,7 @@ impl Engine {
                 self.burn_card_in_play(id);
             }
         }
+        self.scene_ended = true;
         self.action.take()
     }
 

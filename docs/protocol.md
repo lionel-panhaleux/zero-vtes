@@ -298,7 +298,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 | `type` | Fields |
 |---|---|
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
-| `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision or the end (§9); `view` after a step, or after the run before a decision the host takes, when `views` is `steps` (§8) |
+| `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision, a scene end (`action_ends`, `combat_ends`, `referendum_ends`), or the end (§9); `view` after a step, after a scene end when further events follow, or after the run before a decision the host takes, when `views` is `steps` (§8) |
 | `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
@@ -702,10 +702,15 @@ any time by `settings`:
 - `views` (default `decisions`): `steps` adds the view to every `events`
   message — a client animating each move. The engine's run before a
   decision the host takes (a bot's, an auto pass) is then a message of its
-  own, with the table as that decision finds it: each view is the table
-  right after exactly the events of its message. With `decisions`, that run
-  is told in the message of the decision, ahead of its `decided`. Larger:
-  compression (permessage-deflate) is on at the server.
+  own, with the table as that decision finds it; a run that crosses a scene
+  end (`action_ends`, `combat_ends`, or `referendum_ends`) also cuts there
+  with its exact `TableView` whenever further events follow before the next
+  decision or `over` (or when no `decision` follows for that viewer), and
+  those cuts are preserved verbatim in `join { after: 0 }` replays. Each
+  view is the table right after exactly the events of its message. With
+  `decisions`, no scene-end cuts are emitted and that run is told in the
+  message of the decision, ahead of its `decided`. Larger: compression
+  (permessage-deflate) is on at the server.
 - `text` (default `false`): English renderings beside the data — `text`
   on options, events, strikes and markers, a decision's `prompt` (a
   minion phase's: what it owes first, its `due`) — for a client that
@@ -736,9 +741,10 @@ windows (no "waiting on seat X" tells).
 `events` message tells, in order, what happened since the last message:
 a step (`decided`, `auto_passed` or `undone` first, then what the
 decision did, up to the next decision), or the engine's run before a
-decision or the game's end is sent (no decision event: the turn, draws,
-an action resolving through windows no one could act in). Every change
-is told, a decision's own included, in the order it happened: an
+decision, a `views: steps` scene-end cut (`action_ends`, `combat_ends`,
+`referendum_ends`), or the game's end is sent (no decision event: the
+turn, draws, an action resolving through windows no one could act in). Every
+change is told, a decision's own included, in the order it happened: an
 action's events between its `action_starts` and its `action_ends` (the
 acting minion's `locked` after `action_starts`, `action_blocked` before
 the blocker's `locked` — after both lock on a Coterie Tactics joint block

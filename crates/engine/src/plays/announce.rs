@@ -3605,7 +3605,11 @@ impl Engine {
         if self.ousted_during_play {
             self.ousted_during_play = false;
             self.state.pre_woken.clear();
-            self.as_played_closed();
+            if matches!(self.flow, Flow::SceneResume(_)) {
+                self.deferred_as_played_close = true;
+            } else {
+                self.as_played_closed();
+            }
             return;
         }
         if declared_action {
@@ -3615,8 +3619,10 @@ impl Engine {
         if stack.is_empty() {
             // No action declared: drop pre-woken state.
             self.state.pre_woken.clear();
-            // Do not overwrite Flow::Combat if play opened a new combat.
-            if !(!had_combat && self.combat.is_some()) {
+            // Do not overwrite Flow::Combat or Flow::SceneResume if play
+            // opened a combat or deferred a post-scene transition.
+            if !(!had_combat && self.combat.is_some()) && !matches!(self.flow, Flow::SceneResume(_))
+            {
                 self.flow = *resume;
             }
         } else {
@@ -3633,7 +3639,7 @@ impl Engine {
         }
     }
 
-    fn as_played_closed(&mut self) {
+    pub(crate) fn as_played_closed(&mut self) {
         self.in_as_played = false;
         self.release_held(Release::AsPlayedWindow);
         for (s, source, replaces, group) in std::mem::take(&mut self.window_draws) {

@@ -26,10 +26,13 @@ owed by one player in the middle of a resolution), then a waiting oust
 `DecisionRequest { seat, window, options: Vec<Choice> }` (`decision.rs`),
 each option listed once. A request with one option is applied at once and
 recorded, not logged (window elision, DESIGN §4.3); otherwise `run` returns
-`Step::Decision`. `Engine::choose(idx)` logs the index and applies the
-`Choice` (`Engine::apply`). A game is `(seed, log)`. `Choice` variants and
-their order are the policy's action space and the `host`/`text` crates'
-input: changing them is not a refactor.
+`Step::Decision`. `Engine::run_stepping` is the opt-in variant for
+`views: steps` (`crates/host`), yielding `RunStep::SceneEnd` after an action,
+combat, or referendum closes before advancing further (`Engine::run` compiles
+yielding out for training, fuzz, and perft). `Engine::choose(idx)` logs the
+index and applies the `Choice` (`Engine::apply`). A game is `(seed, log)`.
+`Choice` variants and their order are the policy's action space and the
+`host`/`text` crates' input: changing them is not a refactor.
 
 **Windows.** `window.rs`: `Rotation<Ordered>` (impulse and sequencing:
 a play resets the impulse to the acting Methuselah) and `Rotation<Polling>`

@@ -469,6 +469,7 @@ impl Engine {
 
     pub(crate) fn cut_combat(&mut self) {
         if let Some(c) = self.combat.take() {
+            self.scene_ended = true;
             for s in &c.sides {
                 self.state.minions[s.minion.index()].as_vampire_spent = false;
             }
@@ -603,6 +604,7 @@ impl Engine {
             .as_ref()
             .is_some_and(|a| self.state.minions[a.acting.index()].ready());
         if let Some(c) = &ended {
+            self.scene_ended = true;
             self.note(CombatNote::Ends {
                 minions: c.sides.each_ref().map(|s| s.minion),
             });
@@ -677,8 +679,12 @@ impl Engine {
                     self.flow = Flow::Action;
                     return;
                 }
-                self.settle_hand_rises();
-                self.begin_psyche_combat(next);
+                let pending = crate::game::PendingCombat::Psyche(next);
+                if self.yield_scenes {
+                    self.defer_scene(crate::game::SceneResume::NextCombat(Box::new(pending)));
+                } else {
+                    self.start_pending_combat(pending);
+                }
                 return;
             }
         }
@@ -698,24 +704,20 @@ impl Engine {
                     (c.at_resolution, c.after_resolution, c.queued);
                 self.record_combat_outcome(c);
                 self.state.leave_combat();
-                self.settle_hand_rises();
-                self.state.minions[m.index()].locked = true;
-                let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
-                self.begin_combat(x, y, at_resolution);
-                let n = self.combat.as_mut().expect("the new combat");
-                n.held_at_block.clear();
-                n.after_resolution = after_resolution;
-                n.queued = queued;
-                match bar {
-                    crate::cards::FirstRoundBar::StrikeCards => {
-                        n.sides[1 - i].no_strike_cards_round = Some(1)
-                    }
-                    crate::cards::FirstRoundBar::Maneuvers => {
-                        n.sides[1 - i].no_maneuver_round = Some(1)
-                    }
-                }
-                if maneuver {
-                    n.sides[i].maneuvers += 1;
+                let pending = crate::game::PendingCombat::Coordinate {
+                    m,
+                    opposing,
+                    i,
+                    at_resolution,
+                    after_resolution,
+                    queued,
+                    maneuver,
+                    bar,
+                };
+                if self.yield_scenes {
+                    self.defer_scene(crate::game::SceneResume::NextCombat(Box::new(pending)));
+                } else {
+                    self.start_pending_combat(pending);
                 }
                 return;
             }
@@ -751,14 +753,19 @@ impl Engine {
                 {
                     self.record_combat_outcome(c);
                     self.state.leave_combat();
-                    self.settle_hand_rises();
-                    let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
-                    self.begin_combat(x, y, at_resolution);
-                    let n = self.combat.as_mut().expect("the new combat");
-                    n.held_at_block.clear();
-                    n.after_resolution = after_resolution;
-                    n.queued = queued;
-                    n.remove_at_end.push(m);
+                    let pending = crate::game::PendingCombat::Illusion {
+                        m,
+                        opposing,
+                        i,
+                        at_resolution,
+                        after_resolution,
+                        queued,
+                    };
+                    if self.yield_scenes {
+                        self.defer_scene(crate::game::SceneResume::NextCombat(Box::new(pending)));
+                    } else {
+                        self.start_pending_combat(pending);
+                    }
                     return;
                 }
                 self.action
@@ -783,12 +790,18 @@ impl Engine {
                     (c.at_resolution, c.after_resolution, c.queued);
                 self.record_combat_outcome(c);
                 self.state.leave_combat();
-                self.settle_hand_rises();
-                self.begin_combat(opposing, m, at_resolution);
-                let n = self.combat.as_mut().expect("the new combat");
-                n.held_at_block.clear();
-                n.after_resolution = after_resolution;
-                n.queued = queued;
+                let pending = crate::game::PendingCombat::Redirect {
+                    m,
+                    opposing,
+                    at_resolution,
+                    after_resolution,
+                    queued,
+                };
+                if self.yield_scenes {
+                    self.defer_scene(crate::game::SceneResume::NextCombat(Box::new(pending)));
+                } else {
+                    self.start_pending_combat(pending);
+                }
                 return;
             }
         }
@@ -1069,6 +1082,71 @@ impl Engine {
             self.after_yawp_combat(sabbat, court, ready);
         } else {
             self.after_combat();
+        }
+    }
+
+    pub(crate) fn start_pending_combat(&mut self, pending: crate::game::PendingCombat) {
+        self.settle_hand_rises();
+        match pending {
+            crate::game::PendingCombat::Psyche(next) => self.begin_psyche_combat(next),
+            crate::game::PendingCombat::Coordinate {
+                m,
+                opposing,
+                i,
+                at_resolution,
+                after_resolution,
+                queued,
+                maneuver,
+                bar,
+            } => {
+                self.state.minions[m.index()].locked = true;
+                let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
+                self.begin_combat(x, y, at_resolution);
+                let n = self.combat.as_mut().expect("the new combat");
+                n.held_at_block.clear();
+                n.after_resolution = after_resolution;
+                n.queued = queued;
+                match bar {
+                    crate::cards::FirstRoundBar::StrikeCards => {
+                        n.sides[1 - i].no_strike_cards_round = Some(1)
+                    }
+                    crate::cards::FirstRoundBar::Maneuvers => {
+                        n.sides[1 - i].no_maneuver_round = Some(1)
+                    }
+                }
+                if maneuver {
+                    n.sides[i].maneuvers += 1;
+                }
+            }
+            crate::game::PendingCombat::Illusion {
+                m,
+                opposing,
+                i,
+                at_resolution,
+                after_resolution,
+                queued,
+            } => {
+                let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
+                self.begin_combat(x, y, at_resolution);
+                let n = self.combat.as_mut().expect("the new combat");
+                n.held_at_block.clear();
+                n.after_resolution = after_resolution;
+                n.queued = queued;
+                n.remove_at_end.push(m);
+            }
+            crate::game::PendingCombat::Redirect {
+                m,
+                opposing,
+                at_resolution,
+                after_resolution,
+                queued,
+            } => {
+                self.begin_combat(opposing, m, at_resolution);
+                let n = self.combat.as_mut().expect("the new combat");
+                n.held_at_block.clear();
+                n.after_resolution = after_resolution;
+                n.queued = queued;
+            }
         }
     }
 

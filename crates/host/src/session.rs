@@ -10,7 +10,7 @@ use zvtes::actions::Outcome;
 use zvtes::agent::Agent;
 use zvtes::combat::CombatNote;
 use zvtes::decision::{Choice, DecisionRequest, WindowLabel, Zone};
-use zvtes::game::{Engine, Step};
+use zvtes::game::{Engine, RunStep, Step};
 use zvtes::ids::SeatId;
 use zvtes::notes::Note;
 use zvtes::referendum::{Recipient, RefStep};
@@ -391,6 +391,24 @@ impl Session {
         }
     }
 
+    /// Like `advance`, but yields `None` at opt-in scene ends (`views: steps`).
+    pub(crate) fn advance_stepping(&mut self) -> Option<Next> {
+        if self.pending.is_none() && self.over.is_none() {
+            match self.engine.run_stepping() {
+                RunStep::SceneEnd => {
+                    self.prune_wake_declined();
+                    self.observe(true);
+                    return None;
+                }
+                RunStep::Decision(req) => self.pending = Some(req),
+                RunStep::Over(vps) => self.over = Some(vps),
+            }
+            self.prune_wake_declined();
+            self.observe(true);
+        }
+        Some(self.advance())
+    }
+
     /// Processes engine notes since the last mark into `Told` facts
     /// (`ran`: emit prose events for engine-driven changes) and records
     /// declared combat strikes.
@@ -671,6 +689,28 @@ impl Session {
 
     /// Apply option `index` of the pending decision, taken as `taken`.
     pub fn take(&mut self, index: usize, taken: Taken) {
+        let _ = self.take_inner(index, taken, false);
+    }
+
+    /// Like `take`, deferring any post-scene continuation (`views: steps`).
+    /// Returns true if a continuation is pending for `resume_scene`.
+    pub(crate) fn take_stepping(&mut self, index: usize, taken: Taken) -> bool {
+        self.take_inner(index, taken, true)
+    }
+
+    /// Advance one post-scene continuation deferred by `take_stepping`.
+    /// Returns `(scene_ended, more_deferred)`.
+    pub(crate) fn resume_scene(&mut self) -> (bool, bool) {
+        if let Some((yielded, more)) = self.engine.resume_pending_scene() {
+            self.prune_wake_declined();
+            self.observe(true);
+            (yielded, more)
+        } else {
+            (false, false)
+        }
+    }
+
+    fn take_inner(&mut self, index: usize, taken: Taken, stepping: bool) -> bool {
         let req = self.pending.take().expect("a decision pending");
         let asked_shown = self.asked.take().map(|(_, s)| s);
         let decision = self.decision();
@@ -752,10 +792,15 @@ impl Session {
             self.standing.retain(|&(s, _)| s != seat);
             self.standing.push((seat, favor));
         }
-        self.engine.choose(index);
+        if stepping {
+            self.engine.choose_stepping(index);
+        } else {
+            self.engine.choose(index);
+        }
         self.prune_wake_declined();
         self.history.push((req.seat, taken));
         self.observe(!said);
+        stepping && self.engine.has_scene_resume()
     }
 
     /// The seat's knowledge: the cards its view shows, by id.

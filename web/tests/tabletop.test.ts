@@ -5,6 +5,7 @@ import type {
   DecisionMessage,
   EventsMessage,
   JoinedMessage,
+  TableView,
   Window,
   ZvtesSession,
 } from '@krcg/zvtes-client'
@@ -9292,6 +9293,270 @@ describe('stage single-option inferior hand plays when actor holds superior', ()
       }
     } finally {
       clearCardCatalog()
+    }
+  })
+})
+
+describe('views: steps split scene-end cuts', () => {
+  it('handles split views: steps scene-end cuts across pacing, view updates, and log', () => {
+    vi.useFakeTimers()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const selfCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+      const oppCopy = fx.view.seats[0]!.ready[0]!.card.copy!
+      const listeners = new Map<string, (msg: unknown) => void>()
+      const emitJoined = (msg: JoinedMessage) => listeners.get('joined')?.(msg)
+      const emitEvents = (msg: EventsMessage) => listeners.get('events')?.(msg)
+      const emitDecision = (msg: DecisionMessage) => listeners.get('decision')?.(msg)
+      const stub = {
+        state: 'open',
+        on: (ev: string, fn: (msg: unknown) => void) => {
+          listeners.set(ev, fn)
+          return () => listeners.delete(ev)
+        },
+        answer: () => {},
+        disconnect: () => {},
+      }
+      const ctrl = new GameController('http://127.0.0.1:0', null)
+      ctrl.attachSession(stub as never)
+
+      const inCombatView: TableView = {
+        ...fx.view,
+        phase: 'minion',
+        action: {
+          seat: 0,
+          acting: oppCopy,
+          kind: 'bleed',
+          step: 'blocked',
+          stealth: 0,
+          intercept: 1,
+          blocker: selfCopy,
+          declined: [],
+          declining: false,
+        },
+        combat: {
+          minions: [oppCopy, selfCopy],
+          round: 1,
+          range: 'close',
+          sides: [
+            { minion: oppCopy, maneuvers: 0, presses: 0 },
+            { minion: selfCopy, maneuvers: 0, presses: 0 },
+          ],
+        },
+        referendum: undefined,
+      }
+      const afterCombatView: TableView = {
+        ...inCombatView,
+        combat: undefined,
+      }
+      const afterActionView: TableView = {
+        ...afterCombatView,
+        action: undefined,
+      }
+      const influenceView: TableView = {
+        ...afterActionView,
+        phase: 'influence',
+        transfers: 4,
+      }
+
+      emitJoined({
+        type: 'joined',
+        seq: 1,
+        protocol: '3.0.0',
+        engine: 'test',
+        game: 'scene-cuts-web',
+        seat: 2,
+        spectator: false,
+        seats: fx.view.seats.map((s, i) => ({
+          name: s.name,
+          kind: i === 2 ? 'human' : 'bot',
+        })),
+        settings: { prompt_mode: 'smart', views: 'steps', text: true },
+        view: inCombatView,
+      })
+
+      // Play a combat card + press so combatPressState and actionCards
+      // clear on their respective split scene-end frames.
+      emitEvents({
+        type: 'events',
+        seq: 2,
+        events: [
+          {
+            kind: 'decided',
+            decision: 10,
+            seat: 0,
+            window: 'combat_press',
+            choice: {
+              index: 1,
+              kind: 'use_press',
+              effects: [{ kind: 'press' }],
+            },
+          },
+          {
+            kind: 'decided',
+            decision: 11,
+            seat: 0,
+            window: 'combat_strike',
+            choice: {
+              index: 1,
+              kind: 'play',
+              card: { id: CARD_IDS.govern },
+            },
+          },
+        ],
+        view: inCombatView,
+      })
+      ctrl.flushPacing()
+      expect(ctrl.combatPressState).toBe('continue')
+      expect(ctrl.actionCards.length).toBe(1)
+
+      // Split scene-end frames: combat_ends -> action_ends -> phase -> ask.
+      emitEvents({
+        type: 'events',
+        seq: 3,
+        events: [
+          {
+            kind: 'strikes',
+            round: 1,
+            pair: 0,
+            range: 'close',
+            sides: [
+              { minion: oppCopy, strike: { kind: 'hand', n: 1 }, damage: 1 },
+              { minion: selfCopy, strike: { kind: 'hand', n: 1 }, damage: 1 },
+            ],
+          },
+          { kind: 'combat_ends' },
+        ],
+        view: afterCombatView,
+      })
+      emitEvents({
+        type: 'events',
+        seq: 4,
+        events: [
+          {
+            kind: 'action_ends',
+            seat: 0,
+            acting: oppCopy,
+            action: { kind: 'bleed' },
+            outcome: 'blocked',
+          },
+        ],
+        view: afterActionView,
+      })
+      emitEvents({
+        type: 'events',
+        seq: 5,
+        events: [{ kind: 'phase', phase: 'influence' }],
+      })
+      emitDecision({
+        type: 'decision',
+        seq: 6,
+        decision: 12,
+        seat: 2,
+        window: 'influence_transfers',
+        undo: false,
+        view: influenceView,
+        options: [
+          { index: 0, kind: 'pass' },
+          { index: 1, kind: 'transfer', slot: { seat: 2, slot: 0 } },
+        ],
+      })
+
+      // Frame 1 (combat_ends cut) clears view.combat and press state while
+      // keeping actionCards and holding ZERO_DECISION_BEAT_MS across the
+      // split action_ends + phase frames before the decision.
+      expect(ctrl.view?.combat).toBeUndefined()
+      expect(ctrl.view?.action).toBeDefined()
+      expect(ctrl.combatPressState).toBe('none')
+      expect(ctrl.actionCards.length).toBe(1)
+      expect(ctrl.pacing).toBe(true)
+      expect(ctrl.paceBeat?.durationMs).toBe(ZERO_DECISION_BEAT_MS)
+      expect(ctrl.decision).toBeNull()
+
+      // Advancing past the beat drains action_ends cut -> phase -> Decision.
+      vi.advanceTimersByTime(ZERO_DECISION_BEAT_MS)
+      expect(ctrl.pacing).toBe(false)
+      expect(ctrl.view?.action).toBeUndefined()
+      expect(ctrl.view?.phase).toBe('influence')
+      expect(ctrl.actionCards).toEqual([])
+      expect(ctrl.decision?.decision).toBe(12)
+
+      // Split referendum_ends -> action_ends -> phase (no decision yet):
+      // holds on referendum_ends, then applies action_ends and phase cleanly.
+      const inRefView: TableView = {
+        ...afterActionView,
+        action: {
+          seat: 0,
+          acting: oppCopy,
+          kind: 'political',
+          step: 'resolved',
+          stealth: 0,
+          intercept: 0,
+          declined: [],
+          declining: false,
+        },
+        referendum: {
+          caller: 0,
+          step: 'polling',
+          votes_for: 2,
+          votes_against: 0,
+          terms: { seats: [], cards: [], allocated: [], effects: [] },
+          votes: [],
+        },
+      }
+      const afterRefView: TableView = {
+        ...inRefView,
+        referendum: undefined,
+      }
+      emitEvents({
+        type: 'events',
+        seq: 7,
+        events: [
+          {
+            kind: 'referendum_ends',
+            outcome: 'passes',
+            votes_for: 2,
+            votes_against: 0,
+          },
+        ],
+        view: afterRefView,
+      })
+      emitEvents({
+        type: 'events',
+        seq: 8,
+        events: [
+          {
+            kind: 'action_ends',
+            seat: 0,
+            acting: oppCopy,
+            action: { kind: 'political' },
+            outcome: 'succeeds',
+          },
+        ],
+        view: afterActionView,
+      })
+      emitEvents({
+        type: 'events',
+        seq: 9,
+        events: [{ kind: 'phase', phase: 'influence' }],
+        view: influenceView,
+      })
+
+      expect(ctrl.view?.referendum).toBeUndefined()
+      expect(ctrl.view?.action).toBeDefined()
+      expect(ctrl.pacing).toBe(true)
+
+      vi.advanceTimersByTime(300)
+      expect(ctrl.pacing).toBe(false)
+      expect(ctrl.view?.action).toBeUndefined()
+      expect(ctrl.view?.phase).toBe('influence')
+
+      const logKinds = ctrl.log.map((e) => e.kind)
+      expect(logKinds).toContain('combat')
+      expect(logKinds).toContain('referendum')
+      expect(logKinds.filter((k) => k === 'action').length).toBeGreaterThanOrEqual(2)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

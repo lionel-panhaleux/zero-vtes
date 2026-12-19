@@ -171,7 +171,49 @@ pub(crate) enum Flow {
         left: u8,
     },
     Discard,
+    /// Deferred post-scene-end continuation (`run_stepping` yields before it).
+    SceneResume(Box<SceneResume>),
     GameOver,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum SceneResume {
+    NextTurn(Phase),
+    FinishNextTurn(Phase),
+    QueuedCombat,
+    AfterResolutionCombat,
+    HuntedCombat,
+    NextCombat(Box<PendingCombat>),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum PendingCombat {
+    Psyche(crate::actions::PsycheNext),
+    Coordinate {
+        m: MinionId,
+        opposing: MinionId,
+        i: usize,
+        at_resolution: bool,
+        after_resolution: bool,
+        queued: bool,
+        maneuver: bool,
+        bar: crate::cards::FirstRoundBar,
+    },
+    Illusion {
+        m: MinionId,
+        opposing: MinionId,
+        i: usize,
+        at_resolution: bool,
+        after_resolution: bool,
+        queued: bool,
+    },
+    Redirect {
+        m: MinionId,
+        opposing: MinionId,
+        at_resolution: bool,
+        after_resolution: bool,
+        queued: bool,
+    },
 }
 
 impl Flow {
@@ -203,6 +245,13 @@ pub enum Phase {
 pub enum Step {
     Decision(DecisionRequest),
     /// Final VPs per seat, in half-point units.
+    Over(Vec<u32>),
+}
+
+/// Result of `Engine::run_stepping`: includes opt-in scene-end yields.
+pub enum RunStep {
+    Decision(DecisionRequest),
+    SceneEnd,
     Over(Vec<u32>),
 }
 
@@ -254,6 +303,12 @@ pub struct Engine {
     pub last_outcome: Option<crate::actions::Outcome>,
     /// Ordered narrator log (`take_notes` drains it; `None` by default).
     pub notes: Option<Vec<crate::notes::Note>>,
+    /// Set when an action, combat, or referendum ends (`run_stepping` yields).
+    pub(crate) scene_ended: bool,
+    /// True only while executing `run_stepping` or `choose_stepping`.
+    pub(crate) yield_scenes: bool,
+    /// Deferred `as_played_closed()` awaiting `Flow::SceneResume` completion.
+    pub(crate) deferred_as_played_close: bool,
     /// Closed combat summaries outside `GameState` so state hashes stay
     /// unchanged.
     pub combat_outcomes: Option<Vec<crate::combat::CombatOutcome>>,
@@ -699,6 +754,9 @@ impl Engine {
             rng,
             last_outcome: None,
             notes: None,
+            scene_ended: false,
+            yield_scenes: false,
+            deferred_as_played_close: false,
             combat_outcomes: None,
             noted: None,
             cause: None,
@@ -782,6 +840,9 @@ impl Engine {
             rng: snap.rng,
             last_outcome: None,
             notes: None,
+            scene_ended: false,
+            yield_scenes: false,
+            deferred_as_played_close: false,
             combat_outcomes: None,
             noted: None,
             cause: None,
@@ -1498,6 +1559,13 @@ impl Engine {
             | Flow::Referendum => Phase::Minion,
             Flow::Influence { .. } => Phase::Influence,
             Flow::Discard => Phase::Discard,
+            Flow::SceneResume(r) => match r.as_ref() {
+                SceneResume::NextTurn(p) | SceneResume::FinishNextTurn(p) => *p,
+                SceneResume::QueuedCombat
+                | SceneResume::AfterResolutionCombat
+                | SceneResume::HuntedCombat
+                | SceneResume::NextCombat(_) => Phase::Minion,
+            },
             Flow::GameOver => Phase::Over,
             Flow::PlayTerms { .. }
             | Flow::CostTerms { .. }
@@ -1655,7 +1723,59 @@ impl Engine {
     /// with a single legal option are elided (DESIGN §4.3): auto-applied and
     /// not logged.
     pub fn run(&mut self) -> Step {
+        match self.run_inner::<false>() {
+            RunStep::Decision(req) => Step::Decision(req),
+            RunStep::Over(vps) => Step::Over(vps),
+            RunStep::SceneEnd => unreachable!(),
+        }
+    }
+
+    /// Opt-in stepper for `views: steps`: yields `RunStep::SceneEnd` right
+    /// after an action, combat, or referendum ends before advancing further.
+    pub fn run_stepping(&mut self) -> RunStep {
+        self.run_inner::<true>()
+    }
+
+    /// `ActionView` requires a live acting seat (`docs/protocol.md` §6).
+    fn can_yield_scene(&self) -> bool {
+        self.scene_ended
+            && !matches!(self.flow, Flow::GameOver)
+            && !self
+                .action
+                .as_ref()
+                .is_some_and(|a| self.state.seats[a.seat.index()].ousted)
+    }
+
+    fn take_scene_yield(&mut self) -> bool {
+        if !self.can_yield_scene() {
+            return false;
+        }
+        self.scene_ended = false;
+        self.yield_scenes = false;
+        true
+    }
+
+    fn run_inner<const YIELD: bool>(&mut self) -> RunStep {
+        self.yield_scenes = YIELD;
         loop {
+            if matches!(self.flow, Flow::SceneResume(_)) {
+                let Flow::SceneResume(resume) = std::mem::replace(&mut self.flow, Flow::GameOver)
+                else {
+                    unreachable!()
+                };
+                self.scene_ended = false;
+                self.resume_scene(*resume);
+                if !matches!(self.flow, Flow::SceneResume(_))
+                    && std::mem::take(&mut self.deferred_as_played_close)
+                {
+                    self.as_played_closed();
+                }
+                if YIELD && self.take_scene_yield() {
+                    return RunStep::SceneEnd;
+                }
+                continue;
+            }
+            self.scene_ended = false;
             self.rest_fury_tokens();
             self.pay_press_toll();
             self.settle_anathema();
@@ -1679,6 +1799,12 @@ impl Engine {
             // Twice: here so `asking_queued` sees an oust that just ended,
             // below for one the settling in between deferred.
             self.settle_ousting();
+            if YIELD && matches!(self.flow, Flow::SceneResume(_)) {
+                if self.take_scene_yield() {
+                    return RunStep::SceneEnd;
+                }
+                continue;
+            }
             if self.asking_queued() {
                 self.settle_interrupts();
             }
@@ -1686,9 +1812,33 @@ impl Engine {
                 self.settle_answers();
                 self.settle_commands();
             }
+            if YIELD && matches!(self.flow, Flow::SceneResume(_)) {
+                if self.take_scene_yield() {
+                    return RunStep::SceneEnd;
+                }
+                continue;
+            }
             self.settle_ousting();
+            if YIELD && matches!(self.flow, Flow::SceneResume(_)) {
+                if self.take_scene_yield() {
+                    return RunStep::SceneEnd;
+                }
+                continue;
+            }
             self.settle_acting_ousted();
+            if YIELD && matches!(self.flow, Flow::SceneResume(_)) {
+                if self.take_scene_yield() {
+                    return RunStep::SceneEnd;
+                }
+                continue;
+            }
             self.settle_combat_diablerie();
+            if YIELD && self.take_scene_yield() {
+                return RunStep::SceneEnd;
+            }
+            if YIELD && matches!(self.flow, Flow::SceneResume(_)) {
+                continue;
+            }
             if self.settle_turn_cut() {
                 continue;
             }
@@ -1732,7 +1882,8 @@ impl Engine {
                         self.gain_half_vps(s, 2 * n as u32);
                     }
                 }
-                return Step::Over(self.state.seats.iter().map(|s| s.half_vps).collect());
+                self.yield_scenes = false;
+                return RunStep::Over(self.state.seats.iter().map(|s| s.half_vps).collect());
             }
             self.note_blood_gains();
             let mut next = self.request();
@@ -1741,6 +1892,7 @@ impl Engine {
                     next = self.request();
                 }
             }
+            let had_ref = YIELD && self.referendum.is_some();
             match next {
                 None => self.advance(),
                 Some(req) => {
@@ -1761,11 +1913,63 @@ impl Engine {
                         self.settle_ash_play(&req, &choice);
                         self.apply(&choice);
                     } else {
-                        return Step::Decision(req);
+                        self.yield_scenes = false;
+                        return RunStep::Decision(req);
                     }
                 }
             }
+            if YIELD && had_ref && self.referendum.is_none() {
+                self.scene_ended = true;
+            }
+            if YIELD && self.take_scene_yield() {
+                return RunStep::SceneEnd;
+            }
         }
+    }
+
+    pub(crate) fn defer_scene(&mut self, resume: SceneResume) {
+        self.flow = Flow::SceneResume(Box::new(resume));
+    }
+
+    fn resume_scene(&mut self, resume: SceneResume) {
+        match resume {
+            SceneResume::NextTurn(_) => self.next_turn(),
+            SceneResume::FinishNextTurn(phase) => self.finish_next_turn(phase),
+            SceneResume::QueuedCombat => self.resume_queued_combat(),
+            SceneResume::AfterResolutionCombat => self.resume_after_resolution_combat(),
+            SceneResume::HuntedCombat => {
+                self.resume_hunted_combat();
+            }
+            SceneResume::NextCombat(pending) => self.start_pending_combat(*pending),
+        }
+    }
+
+    /// True while a post-scene continuation is deferred for `views: steps`.
+    pub fn has_scene_resume(&self) -> bool {
+        matches!(self.flow, Flow::SceneResume(_))
+    }
+
+    /// Execute one deferred post-scene continuation without entering `run`.
+    /// Returns `Some((scene_ended, more_deferred))` when a continuation ran.
+    pub fn resume_pending_scene(&mut self) -> Option<(bool, bool)> {
+        if !matches!(self.flow, Flow::SceneResume(_)) {
+            return None;
+        }
+        let Flow::SceneResume(resume) = std::mem::replace(&mut self.flow, Flow::GameOver) else {
+            unreachable!()
+        };
+        self.scene_ended = false;
+        self.yield_scenes = true;
+        self.resume_scene(*resume);
+        self.yield_scenes = false;
+        if !matches!(self.flow, Flow::SceneResume(_))
+            && std::mem::take(&mut self.deferred_as_played_close)
+        {
+            self.as_played_closed();
+        }
+        let yielded = self.take_scene_yield();
+        self.scene_ended = false;
+        Some((yielded, self.has_scene_resume()))
     }
 
     /// Record blood gained or taken since last check.
@@ -1809,6 +2013,16 @@ impl Engine {
     }
 
     pub fn choose(&mut self, idx: usize) {
+        self.choose_inner::<false>(idx);
+    }
+
+    /// Opt-in choice application for `views: steps`: defers post-scene
+    /// continuations so the host can cut the scene-end `TableView` first.
+    pub fn choose_stepping(&mut self, idx: usize) {
+        self.choose_inner::<true>(idx);
+    }
+
+    fn choose_inner<const YIELD: bool>(&mut self, idx: usize) {
         let req = self.request().expect("no pending decision");
         assert!(idx < req.options.len(), "option index out of range");
         self.log.push(idx);
@@ -1816,7 +2030,10 @@ impl Engine {
         let choice = req.options[idx];
         self.record(&req, &choice);
         self.settle_ash_play(&req, &choice);
+        self.yield_scenes = YIELD;
         self.apply(&choice);
+        self.yield_scenes = false;
+        self.scene_ended = false;
     }
 
     /// Clear forced ash-play flag unless this choice is the due ash play
@@ -2038,7 +2255,7 @@ impl Engine {
             Flow::Referendum => self.referendum_request(),
             Flow::Influence { left } => Some(self.influence_request(*left)),
             Flow::Discard => Some(self.discard_request()),
-            Flow::GameOver => None,
+            Flow::SceneResume(_) | Flow::GameOver => None,
         }
     }
 
@@ -5084,6 +5301,15 @@ impl Engine {
             return;
         }
         // An action cannot outlive the turn; clean up scoped state.
+        let phase = match self.phase() {
+            Phase::Over => Phase::Minion,
+            p => p,
+        };
+        self.finish_next_turn(phase);
+    }
+
+    fn finish_next_turn(&mut self, phase: Phase) {
+        let closed = self.referendum.is_some() || self.combat.is_some() || self.action.is_some();
         self.abort_referendum();
         self.cut_combat();
         if self.action.is_some() {
@@ -5107,6 +5333,11 @@ impl Engine {
         self.state
             .layers
             .retain(|l| l.scope != crate::cards::Scope::Action);
+        let more_ousts = self.ousting.as_ref().is_some_and(|o| o.batches.len() > 1);
+        if closed && self.yield_scenes && !more_ousts {
+            self.defer_scene(SceneResume::FinishNextTurn(phase));
+            return;
+        }
         // The turn's end noted apart from the next turn's start.
         self.checkpoint();
         let next = self
