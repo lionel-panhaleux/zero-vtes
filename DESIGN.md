@@ -834,6 +834,17 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   turn-clocked GAE, normalized entropy, `AdamW`, masked label-smoothed/tapered
   BC, hybrid snapshot + `NashPG` EMA-KL league (`vs_2v2`), `B4.1` vote-aware
   coalition politics, and depletion-aware without-replacement `B5` search.
+- **Stage 3 foundation (`obs=7`, `docs/bot-v2.md` §7.7)**: widens `TOK_F` to
+  `72` and `OPT_F` to `28` (zero-padded on `V1`–`V6` loads) to expose live
+  `F_PREY`/`F_PREDATOR` on `T_MINION`/`T_CARD`, action bounce/role/lethality
+  and viewer unlocked count on `T_CONTEXT` (`C7_*`), and option target-role,
+  remaining-unlocked, and open-window `DeclareBlock` reach/margin on `OPT_F`
+  (`O7_*`); exports optional `seat_return_head` + `seat_draw_head` in `obs >= 6`
+  `.zvp` files for `Net::public_value` and opt-in `B5 ΔV` leaf scoring
+  (`SearchCfg::dv_scale`, keeping `B5` off on `NETWORK`); packs batched linear
+  weights into 8-row panels for zero-dep tiled CPU GEMM (`crates/policy`); and
+  adds a silent `winner_only` fast path to `zvtes_py.replay_decisions`
+  (`Replayer::new_silent`) for BC loading.
 - **Human games as data** (owner, 2026-10-03: "use the game log as a teaching
   vector"): a record replays exactly, every decision as (observation,
   options, choice) for any seat (`zvtes_py.replay_decisions`,

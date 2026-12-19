@@ -610,7 +610,8 @@ fn version(v: u8) -> PyResult<Version> {
         4 => Ok(Version::V4),
         5 => Ok(Version::V5),
         6 => Ok(Version::V6),
-        _ => Err(PyValueError::new_err("obs: 1 to 6")),
+        7 => Ok(Version::V7),
+        _ => Err(PyValueError::new_err("obs: 1 to 7")),
     }
 }
 
@@ -1753,6 +1754,42 @@ fn policy_forward_gru(
     Ok((logits, value, h))
 }
 
+/// Exported public distributional value `(v0, p_gw0, evp0)` from a `.zvp`
+/// checkpoint carrying `seat_return_head` + `seat_draw_head`, or `None`.
+#[pyfunction]
+#[pyo3(signature = (weights, tok_ids, tok_f, opt_ids, opt_f, deck_ids, deck_f, ctx, ash_ids=None, seat_ctx=None, obs_mech=None))]
+#[allow(clippy::too_many_arguments)]
+fn policy_public_value(
+    weights: &[u8],
+    tok_ids: Vec<[i32; TOK_IDS]>,
+    tok_f: Vec<[f32; TOK_F]>,
+    opt_ids: Vec<[i32; OPT_IDS]>,
+    opt_f: Vec<[f32; OPT_F]>,
+    deck_ids: Vec<[i32; TOK_IDS]>,
+    deck_f: Vec<[f32; TOK_F]>,
+    ctx: Vec<f32>,
+    ash_ids: Option<Vec<[i32; ASH_IDS]>>,
+    seat_ctx: Option<Vec<[f32; SEAT_CTX_LEN]>>,
+    obs_mech: Option<Vec<[f32; MECH_DIM]>>,
+) -> PyResult<Option<(f32, f32, f32)>> {
+    let net = zvtes_policy::Net::load(weights).map_err(PyValueError::new_err)?;
+    Ok(net.public_value_detail(
+        &Obs {
+            tok_ids,
+            tok_f,
+            opt_ids,
+            opt_f,
+            deck_ids,
+            deck_f,
+            ctx,
+            ash_ids: ash_ids.unwrap_or_default(),
+            seat_ctx: seat_ctx.unwrap_or_default(),
+            obs_mech: obs_mech.unwrap_or_default(),
+        },
+        None,
+    ))
+}
+
 #[pymodule]
 fn zvtes_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<GamePool>()?;
@@ -1768,6 +1805,7 @@ fn zvtes_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(deck_families, m)?)?;
     m.add_function(wrap_pyfunction!(policy_forward, m)?)?;
     m.add_function(wrap_pyfunction!(policy_forward_gru, m)?)?;
+    m.add_function(wrap_pyfunction!(policy_public_value, m)?)?;
     m.add_function(wrap_pyfunction!(human::replay_decisions, m)?)?;
     m.add_function(wrap_pyfunction!(human::deck_cards, m)?)?;
     Ok(())

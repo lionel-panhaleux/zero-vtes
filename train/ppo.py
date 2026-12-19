@@ -325,7 +325,7 @@ def shaped(obs, idx):
 
 def decision_row(d, bias=None):
     """Build a trimmed row tuple (`TOK` … `C_OBS_MECH`) from a replay decision dict."""
-    base = tuple(d[k] for k in ROW_KEYS) + (bias, d["ctx"])
+    base = tuple(d.get(k) for k in ROW_KEYS) + (bias, d["ctx"])
     has_v6 = "seat_ctx" in d and d["seat_ctx"].shape[0] > 0
     v6 = (d["ash_ids"], d["seat_ctx"].astype(np.float16), d["obs_mech"].astype(np.float16)) if has_v6 else (None, None, None)
     has_cv6 = "critic_seat_ctx" in d and d["critic_seat_ctx"].shape[0] > 0
@@ -800,7 +800,7 @@ def imitation(replays, obs, holdout, games=(), return_meta=False):
     train, held, names, stopped, decks, sources, combat = [], [], [], [], [], [], []
     deck_keys, bot_hashes = [], []
     for g, (path, text, _) in enumerate(replays):
-        game = zvtes_py.replay_decisions(text, obs)
+        game = zvtes_py.replay_decisions(text, obs, winner_only=True)
         if "stopped" in game:
             stopped.append(path.name)
             continue
@@ -829,13 +829,14 @@ def imitation(replays, obs, holdout, games=(), return_meta=False):
             ):
                 continue
             entry = record["entries"][d["entry"]]
-            bias = np.zeros(len(d["options"]), np.float32)
+            n_opts = int(d["opt_ids"].shape[0])
+            bias = np.zeros(n_opts, np.float32)
             shown = entry.get("shown") or []
             if (
                 shown
                 and entry["option"] == d["chosen"]
                 and d["chosen"] in shown
-                and max(shown) < len(d["options"])
+                and max(shown) < n_opts
             ):
                 bias[:] = HIDDEN
                 bias[shown] = 0

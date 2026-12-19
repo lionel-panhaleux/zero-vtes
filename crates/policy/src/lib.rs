@@ -36,18 +36,116 @@ use zvtes_env::mech::{self, MECH_DIM, MECH_DIM_V5, MECH_IS_CRYPT, MECH_IS_LIBRAR
 use zvtes_env::obs::{self, Obs};
 use zvtes_env::politics;
 
+/// Row-major `[rows, cols]` weight matrix packed at load time into contiguous
+/// 8-row panels `[ceil(rows / 8), cols, 8]` for cache-tiled outer-product GEMM.
+struct Packed {
+    data: Vec<[f32; 8]>,
+    rows: usize,
+    cols: usize,
+}
+
+impl Packed {
+    fn new(w: &[f32], rows: usize, cols: usize) -> Self {
+        let panels = rows.div_ceil(8);
+        let mut data = vec![[0f32; 8]; panels * cols];
+        for p in 0..panels {
+            let r0 = p * 8;
+            let r_len = (rows - r0).min(8);
+            let dst = &mut data[p * cols..(p + 1) * cols];
+            for j in 0..r_len {
+                let src = &w[(r0 + j) * cols..(r0 + j + 1) * cols];
+                for k in 0..cols {
+                    dst[k][j] = src[k];
+                }
+            }
+        }
+        Self { data, rows, cols }
+    }
+
+    /// Batched `out[t] = W · x[t] (+ b)` (`x`: `[n, cols]`, `out`: `[n, rows]`)
+    /// tiled across 4 tokens × 8 output rows with packed 4-token input tiles
+    /// for zero-dep SIMD auto-vectorization on both ARM64 and x86-64.
+    fn apply_batch(&self, b: Option<&[f32]>, x: &[f32], n: usize, out: &mut [f32]) {
+        let (rows, cols) = (self.rows, self.cols);
+        if n == 0 || rows == 0 {
+            return;
+        }
+        let panels = rows.div_ceil(8);
+        const TB: usize = 32;
+        let mut xt = vec![[0f32; 4]; (n.min(TB) / 4) * cols];
+        let mut t_blk = 0;
+        while t_blk < n {
+            let t_end = (t_blk + TB).min(n);
+            let n4 = (t_end - t_blk) / 4;
+            for g in 0..n4 {
+                let t = t_blk + g * 4;
+                let x0 = &x[t * cols..(t + 1) * cols];
+                let x1 = &x[(t + 1) * cols..(t + 2) * cols];
+                let x2 = &x[(t + 2) * cols..(t + 3) * cols];
+                let x3 = &x[(t + 3) * cols..(t + 4) * cols];
+                let dst = &mut xt[g * cols..(g + 1) * cols];
+                for k in 0..cols {
+                    dst[k] = [x0[k], x1[k], x2[k], x3[k]];
+                }
+            }
+            let rem_start = t_blk + n4 * 4;
+            for p in 0..panels {
+                let r0 = p * 8;
+                let r_len = (rows - r0).min(8);
+                let panel = &self.data[p * cols..(p + 1) * cols];
+                let mut bias = [0f32; 8];
+                if let Some(b) = b {
+                    bias[..r_len].copy_from_slice(&b[r0..r0 + r_len]);
+                }
+                for g in 0..n4 {
+                    let t = t_blk + g * 4;
+                    let xg = &xt[g * cols..(g + 1) * cols];
+                    let (mut a0, mut a1, mut a2, mut a3) = (bias, bias, bias, bias);
+                    for (u, v) in panel.iter().zip(xg) {
+                        let (v0, v1, v2, v3) = (v[0], v[1], v[2], v[3]);
+                        for j in 0..8 {
+                            a0[j] += v0 * u[j];
+                            a1[j] += v1 * u[j];
+                            a2[j] += v2 * u[j];
+                            a3[j] += v3 * u[j];
+                        }
+                    }
+                    out[t * rows + r0..t * rows + r0 + r_len].copy_from_slice(&a0[..r_len]);
+                    out[(t + 1) * rows + r0..(t + 1) * rows + r0 + r_len]
+                        .copy_from_slice(&a1[..r_len]);
+                    out[(t + 2) * rows + r0..(t + 2) * rows + r0 + r_len]
+                        .copy_from_slice(&a2[..r_len]);
+                    out[(t + 3) * rows + r0..(t + 3) * rows + r0 + r_len]
+                        .copy_from_slice(&a3[..r_len]);
+                }
+                for t in rem_start..t_end {
+                    let xrow = &x[t * cols..(t + 1) * cols];
+                    let mut a = bias;
+                    for (u, &v) in panel.iter().zip(xrow) {
+                        for j in 0..8 {
+                            a[j] += v * u[j];
+                        }
+                    }
+                    out[t * rows + r0..t * rows + r0 + r_len].copy_from_slice(&a[..r_len]);
+                }
+            }
+            t_blk = t_end;
+        }
+    }
+}
+
 struct Layer {
     norm1: (Vec<f32>, Vec<f32>),
-    in_proj: (Vec<f32>, Vec<f32>),
-    out_proj: (Vec<f32>, Vec<f32>),
+    in_proj: (Packed, Vec<f32>),
+    out_proj: (Packed, Vec<f32>),
     norm2: (Vec<f32>, Vec<f32>),
-    linear1: (Vec<f32>, Vec<f32>),
-    linear2: (Vec<f32>, Vec<f32>),
+    linear1: (Packed, Vec<f32>),
+    linear2: (Packed, Vec<f32>),
 }
 
 /// A two-layer head: Linear(2d → d), GELU, Linear(d → 1).
 struct Head {
-    hidden: (Vec<f32>, Vec<f32>),
+    hidden: (Packed, Vec<f32>),
     out: (Vec<f32>, Vec<f32>),
 }
 
@@ -56,12 +154,12 @@ struct Head {
 struct OptAttn {
     opt_ctx: Option<Vec<f32>>,
     norm: (Vec<f32>, Vec<f32>),
-    q: Vec<f32>,
-    kv: Vec<f32>,
-    out: Vec<f32>,
-    combat_hidden: (Vec<f32>, Vec<f32>),
-    combat_out: (Vec<f32>, Vec<f32>),
-    combat_in: Vec<f32>,
+    q: Packed,
+    kv: Packed,
+    out: Packed,
+    combat_hidden: (Packed, Vec<f32>),
+    combat_out: (Packed, Vec<f32>),
+    combat_in: Packed,
 }
 
 /// `B3` per-seat GRUCell episodic memory and residual output projection
@@ -72,6 +170,13 @@ struct Gru {
     weight_hh: Vec<f32>,
     bias_hh: Vec<f32>,
     out: Vec<f32>,
+}
+
+/// `obs >= 6` public distributional value head (`seat_return_head`,
+/// `seat_draw_head`), exported optionally in `.zvp` (`docs/bot-v2.md`).
+struct PublicValue {
+    seat_return: (Packed, Vec<f32>),
+    seat_draw: (Vec<f32>, Vec<f32>),
 }
 
 pub struct Net {
@@ -90,12 +195,12 @@ pub struct Net {
     /// Pre-projected `mech_proj(mode_mech)` table (`[mode_mech_len, d]`).
     mode_proj: Option<Vec<f32>>,
     token_type: Vec<f32>,
-    tok_f: (Vec<f32>, Vec<f32>),
+    tok_f: (Packed, Vec<f32>),
     tok_ptr: Vec<f32>,
     layers: Vec<Layer>,
     norm: (Vec<f32>, Vec<f32>),
     opt_kind: Vec<f32>,
-    opt_f: (Vec<f32>, Vec<f32>),
+    opt_f: (Packed, Vec<f32>),
     opt_ptr: [Vec<f32>; 3],
     score: Head,
     value: Head,
@@ -114,6 +219,8 @@ pub struct Net {
     opt_attn: Option<OptAttn>,
     /// Per-seat GRUCell episodic memory (`B3`); none in pre-B3 networks.
     gru: Option<Gru>,
+    /// Optional exported public distributional value head (`obs >= 6`).
+    public_value: Option<PublicValue>,
     /// Coalition-aware Pareto politics (`B4`): policy scores Pareto terms
     /// packages instead of deterministic `politics::terms_choice`.
     pub coalition_politics: bool,
@@ -172,7 +279,9 @@ fn sigmoid(x: f32) -> f32 {
 impl Head {
     fn apply(&self, input: &[f32]) -> f32 {
         let mut hid = vec![0f32; self.hidden.1.len()];
-        linear(&self.hidden.0, Some(&self.hidden.1), input, &mut hid);
+        self.hidden
+            .0
+            .apply_batch(Some(&self.hidden.1), input, 1, &mut hid);
         hid.iter_mut().for_each(|v| *v = gelu(*v));
         let mut y = [0f32];
         linear(&self.out.0, Some(&self.out.1), &hid, &mut y);
@@ -238,6 +347,7 @@ impl Net {
             4 => obs::Version::V4,
             5 => obs::Version::V5,
             6 => obs::Version::V6,
+            7 => obs::Version::V7,
             v => return Err(format!("unknown obs version {v}")),
         };
         let nudges = meta
@@ -251,8 +361,12 @@ impl Net {
         let opt_ctx_saved = tensors.remove("opt_ctx.weight");
         let mech_saved = tensors.remove("mech_proj.weight");
         let deck_mech_saved = tensors.remove("deck_mech.weight");
+        let tok_f_saved = tensors.remove("tok_f.weight");
+        let opt_f_saved = tensors.remove("opt_f.weight");
         let has_opt_attn = tensors.contains_key("opt_q.weight");
         let has_gru = tensors.contains_key("gru.weight_ih");
+        let has_public_value = tensors.contains_key("seat_return_head.weight")
+            && tensors.contains_key("seat_draw_head.weight");
         let mut take = |name: &str, shape: &[usize]| -> Result<Vec<f32>, String> {
             let (s, v) = tensors
                 .remove(name)
@@ -262,16 +376,43 @@ impl Net {
             }
             Ok(v)
         };
-        let mut pair =
-            |name: &str, rows: usize, cols: usize| -> Result<(Vec<f32>, Vec<f32>), String> {
-                Ok((
-                    take(&format!("{name}.weight"), &[rows, cols])?,
-                    take(&format!("{name}.bias"), &[rows])?,
-                ))
-            };
+        let pad_weight = |name: &str,
+                          saved: Option<(Vec<usize>, Vec<f32>)>,
+                          rows: usize,
+                          max_cols: usize|
+         -> Result<Vec<f32>, String> {
+            let (s, v) = saved.ok_or_else(|| format!("no tensor {name}"))?;
+            if s.len() != 2 || s[0] != rows || s[1] > max_cols {
+                return Err(format!(
+                    "{name}: shape {s:?}, expected [{rows}, ≤{max_cols}]"
+                ));
+            }
+            if s[1] == max_cols {
+                return Ok(v);
+            }
+            let mut w = vec![0.0; rows * max_cols];
+            for r in 0..rows {
+                w[r * max_cols..r * max_cols + s[1]].copy_from_slice(&v[r * s[1]..(r + 1) * s[1]]);
+            }
+            Ok(w)
+        };
 
-        let tok_f = pair("tok_f", d, obs::TOK_F)?;
-        let opt_f = pair("opt_f", d, obs::OPT_F)?;
+        let tok_f = (
+            Packed::new(
+                &pad_weight("tok_f.weight", tok_f_saved, d, obs::TOK_F)?,
+                d,
+                obs::TOK_F,
+            ),
+            take("tok_f.bias", &[d])?,
+        );
+        let opt_f = (
+            Packed::new(
+                &pad_weight("opt_f.weight", opt_f_saved, d, obs::OPT_F)?,
+                d,
+                obs::OPT_F,
+            ),
+            take("opt_f.bias", &[d])?,
+        );
         let norm = (take("norm.weight", &[d])?, take("norm.bias", &[d])?);
         let mut layers = Vec::new();
         for l in 0..n_layers {
@@ -282,11 +423,15 @@ impl Net {
                     take(&n("norm1.bias"), &[d])?,
                 ),
                 in_proj: (
-                    take(&n("self_attn.in_proj_weight"), &[3 * d, d])?,
+                    Packed::new(
+                        &take(&n("self_attn.in_proj_weight"), &[3 * d, d])?,
+                        3 * d,
+                        d,
+                    ),
                     take(&n("self_attn.in_proj_bias"), &[3 * d])?,
                 ),
                 out_proj: (
-                    take(&n("self_attn.out_proj.weight"), &[d, d])?,
+                    Packed::new(&take(&n("self_attn.out_proj.weight"), &[d, d])?, d, d),
                     take(&n("self_attn.out_proj.bias"), &[d])?,
                 ),
                 norm2: (
@@ -294,11 +439,11 @@ impl Net {
                     take(&n("norm2.bias"), &[d])?,
                 ),
                 linear1: (
-                    take(&n("linear1.weight"), &[4 * d, d])?,
+                    Packed::new(&take(&n("linear1.weight"), &[4 * d, d])?, 4 * d, d),
                     take(&n("linear1.bias"), &[4 * d])?,
                 ),
                 linear2: (
-                    take(&n("linear2.weight"), &[d, 4 * d])?,
+                    Packed::new(&take(&n("linear2.weight"), &[d, 4 * d])?, d, 4 * d),
                     take(&n("linear2.bias"), &[d])?,
                 ),
             });
@@ -306,7 +451,7 @@ impl Net {
         let mut head = |name: &str| -> Result<Head, String> {
             Ok(Head {
                 hidden: (
-                    take(&format!("{name}.0.weight"), &[d, 2 * d])?,
+                    Packed::new(&take(&format!("{name}.0.weight"), &[d, 2 * d])?, d, 2 * d),
                     take(&format!("{name}.0.bias"), &[d])?,
                 ),
                 out: (
@@ -329,18 +474,18 @@ impl Net {
             Some(OptAttn {
                 opt_ctx,
                 norm: (take("opt_norm.weight", &[d])?, take("opt_norm.bias", &[d])?),
-                q: take("opt_q.weight", &[d, d])?,
-                kv: take("opt_kv.weight", &[2 * d, d])?,
-                out: take("opt_out.weight", &[d, d])?,
+                q: Packed::new(&take("opt_q.weight", &[d, d])?, d, d),
+                kv: Packed::new(&take("opt_kv.weight", &[2 * d, d])?, 2 * d, d),
+                out: Packed::new(&take("opt_out.weight", &[d, d])?, d, d),
                 combat_hidden: (
-                    take("combat_head.0.weight", &[d, 2 * d])?,
+                    Packed::new(&take("combat_head.0.weight", &[d, 2 * d])?, d, 2 * d),
                     take("combat_head.0.bias", &[d])?,
                 ),
                 combat_out: (
-                    take("combat_head.2.weight", &[4, d])?,
+                    Packed::new(&take("combat_head.2.weight", &[4, d])?, 4, d),
                     take("combat_head.2.bias", &[4])?,
                 ),
-                combat_in: take("combat_in.weight", &[d, 4])?,
+                combat_in: Packed::new(&take("combat_in.weight", &[d, 4])?, d, 4),
             })
         } else {
             None
@@ -352,6 +497,20 @@ impl Net {
                 weight_hh: take("gru.weight_hh", &[3 * d, d])?,
                 bias_hh: take("gru.bias_hh", &[3 * d])?,
                 out: take("gru_out.weight", &[d, d])?,
+            })
+        } else {
+            None
+        };
+        let public_value = if has_public_value {
+            Some(PublicValue {
+                seat_return: (
+                    Packed::new(&take("seat_return_head.weight", &[12, d])?, 12, d),
+                    take("seat_return_head.bias", &[12])?,
+                ),
+                seat_draw: (
+                    take("seat_draw_head.weight", &[1, 2 * d])?,
+                    take("seat_draw_head.bias", &[1])?,
+                ),
             })
         } else {
             None
@@ -507,8 +666,15 @@ impl Net {
             deck_mech,
             opt_attn,
             gru,
+            public_value,
             coalition_politics,
         })
+    }
+
+    /// Whether this checkpoint includes the exported `obs >= 6` public
+    /// distributional value head (`seat_return_head` + `seat_draw_head`).
+    pub fn has_public_value(&self) -> bool {
+        self.public_value.is_some()
     }
 
     /// Hidden-state dimension of the per-seat GRU (`B3`), or `0` when absent.
@@ -535,9 +701,15 @@ impl Net {
         self.forward_with_state(o, None)
     }
 
-    /// The options' logits and the value of one observation, updating the
-    /// optional per-seat GRU hidden state `h` in place (`B3`).
-    pub fn forward_with_state(&self, o: &Obs, hidden: Option<&mut Vec<f32>>) -> (Vec<f32>, f32) {
+    /// Run the token encoder + transformer trunk + optional GRU, returning
+    /// `(x [t * d], ctx [d], mean [d])`. When `hidden` is `Some`, updates the
+    /// GRU state in place; otherwise reads `read_hidden` without mutating it.
+    fn encode_tokens(
+        &self,
+        o: &Obs,
+        hidden: Option<&mut Vec<f32>>,
+        read_hidden: Option<&[f32]>,
+    ) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         let d = self.d;
         let t = o.tok_ids.len();
         let mut tmp = vec![0f32; d];
@@ -546,9 +718,11 @@ impl Net {
         // Tokens: vocabulary + type + features, then the pointed tokens'
         // bases (a card's host, the context's minions).
         let mut base = vec![0f32; t * d];
+        self.tok_f
+            .0
+            .apply_batch(Some(&self.tok_f.1), o.tok_f.as_flattened(), t, &mut base);
         for i in 0..t {
             let x = &mut base[i * d..(i + 1) * d];
-            linear(&self.tok_f.0, Some(&self.tok_f.1), &o.tok_f[i], x);
             let ids = &o.tok_ids[i];
             let (a, b) = (
                 self.row(&self.token_type, ids[0]),
@@ -564,6 +738,14 @@ impl Net {
         // `obs_mech` on `T_SEAT[0..N]`.
         let is_v6 = self.version >= obs::Version::V6;
         if !o.deck_ids.is_empty() && t > 0 {
+            let dk = o.deck_ids.len();
+            let mut deck_proj = vec![0f32; dk * d];
+            self.tok_f.0.apply_batch(
+                Some(&self.tok_f.1),
+                o.deck_f.as_flattened(),
+                dk,
+                &mut deck_proj,
+            );
             if is_v6 {
                 let n_seats = o
                     .tok_ids
@@ -579,7 +761,7 @@ impl Net {
                     Vec::new()
                 };
                 let table = mech::vocab_mech();
-                for (ids, f) in o.deck_ids.iter().zip(&o.deck_f) {
+                for (di, (ids, f)) in o.deck_ids.iter().zip(&o.deck_f).enumerate() {
                     let s = (ids[2].max(0) as usize).min(n_seats - 1);
                     let w = if self.deck_mech.is_some() {
                         (f[obs::F_BLOOD] * 10.0).max(0.0)
@@ -587,14 +769,14 @@ impl Net {
                         1.0
                     };
                     total_w[s] += w;
-                    linear(&self.tok_f.0, Some(&self.tok_f.1), f, &mut tmp);
+                    let dp = &deck_proj[di * d..(di + 1) * d];
                     let (a, b) = (
                         self.row(&self.token_type, ids[0]),
                         self.row(&self.vocab, ids[1]),
                     );
                     let dst = &mut pooled[s * d..(s + 1) * d];
                     for k in 0..d {
-                        dst[k] += w * (tmp[k] + a[k] + b[k]);
+                        dst[k] += w * (dp[k] + a[k] + b[k]);
                     }
                     if self.deck_mech.is_some() {
                         if let Some(m) = table.get(ids[1].max(0) as usize) {
@@ -636,16 +818,16 @@ impl Net {
                     let table = mech::vocab_mech_v5();
                     let mut counts = vec![0f32; 2 * MECH_DIM_V5];
                     let mut total_w = 0f32;
-                    for (ids, f) in o.deck_ids.iter().zip(&o.deck_f) {
+                    for (di, (ids, f)) in o.deck_ids.iter().zip(&o.deck_f).enumerate() {
                         let w = (f[obs::F_BLOOD] * 10.0).max(0.0);
                         total_w += w;
-                        linear(&self.tok_f.0, Some(&self.tok_f.1), f, &mut tmp);
+                        let dp = &deck_proj[di * d..(di + 1) * d];
                         let (a, b) = (
                             self.row(&self.token_type, ids[0]),
                             self.row(&self.vocab, ids[1]),
                         );
                         for k in 0..d {
-                            pooled[k] += w * (tmp[k] + a[k] + b[k]);
+                            pooled[k] += w * (dp[k] + a[k] + b[k]);
                         }
                         if let Some(m) = table.get(ids[1].max(0) as usize) {
                             let wl = w * m[MECH_IS_LIBRARY] / 10.0;
@@ -662,17 +844,17 @@ impl Net {
                         base[(t - 1) * d + k] += pooled[k] / denom + tmp[k];
                     }
                 } else {
-                    for (ids, f) in o.deck_ids.iter().zip(&o.deck_f) {
-                        linear(&self.tok_f.0, Some(&self.tok_f.1), f, &mut tmp);
+                    for (di, ids) in o.deck_ids.iter().enumerate() {
+                        let dp = &deck_proj[di * d..(di + 1) * d];
                         let (a, b) = (
                             self.row(&self.token_type, ids[0]),
                             self.row(&self.vocab, ids[1]),
                         );
                         for k in 0..d {
-                            pooled[k] += tmp[k] + a[k] + b[k];
+                            pooled[k] += dp[k] + a[k] + b[k];
                         }
                     }
-                    let n = o.deck_ids.len() as f32;
+                    let n = dk as f32;
                     for k in 0..d {
                         base[(t - 1) * d + k] += pooled[k] / n;
                     }
@@ -742,9 +924,13 @@ impl Net {
         }
         let mut x = base.clone();
         for i in 0..t {
+            let p0 = o.tok_ids[i][2].clamp(0, t as i32) as usize;
+            let p1 = o.tok_ids[i][3].clamp(0, t as i32) as usize;
+            if p0 == 0 && p1 == 0 {
+                continue;
+            }
             tmp.fill(0.0);
-            for &id in &o.tok_ids[i][2..4] {
-                let ptr = id.clamp(0, t as i32) as usize;
+            for ptr in [p0, p1] {
                 if ptr > 0 {
                     let row = &base[(ptr - 1) * d..ptr * d];
                     for (acc, b) in tmp[..d].iter_mut().zip(row) {
@@ -761,23 +947,27 @@ impl Net {
         // The trunk: pre-norm self-attention and feed-forward.
         let (h, hd) = (self.heads, d / self.heads);
         let scale = 1.0 / (hd as f32).sqrt();
+        let mut x_norm = vec![0f32; t * d];
         let mut qkv = vec![0f32; t * 3 * d];
         let mut att = vec![0f32; t];
-        let mut mix = vec![0f32; d];
-        let mut ff = vec![0f32; 4 * d];
+        let mut mix_all = vec![0f32; t * d];
+        let mut ff = vec![0f32; t * 4 * d];
         let mut delta = vec![0f32; t * d];
         for layer in &self.layers {
             for i in 0..t {
-                layer_norm(&layer.norm1, &x[i * d..(i + 1) * d], &mut tmp);
-                linear(
-                    &layer.in_proj.0,
-                    Some(&layer.in_proj.1),
-                    &tmp,
-                    &mut qkv[i * 3 * d..(i + 1) * 3 * d],
+                layer_norm(
+                    &layer.norm1,
+                    &x[i * d..(i + 1) * d],
+                    &mut x_norm[i * d..(i + 1) * d],
                 );
             }
+            layer
+                .in_proj
+                .0
+                .apply_batch(Some(&layer.in_proj.1), &x_norm, t, &mut qkv);
+            mix_all.fill(0.0);
             for i in 0..t {
-                mix.fill(0.0);
+                let mix = &mut mix_all[i * d..(i + 1) * d];
                 for a in 0..h {
                     let q = &qkv[i * 3 * d + a * hd..i * 3 * d + (a + 1) * hd];
                     let mut max = f32::MIN;
@@ -791,32 +981,41 @@ impl Net {
                         *v = (*v - max).exp();
                         sum += *v;
                     }
+                    let inv_sum = 1.0 / sum;
                     for j in 0..t {
                         let v = &qkv[j * 3 * d + 2 * d + a * hd..j * 3 * d + 2 * d + (a + 1) * hd];
-                        let w = att[j] / sum;
+                        let w = att[j] * inv_sum;
                         for c in 0..hd {
                             mix[a * hd + c] += w * v[c];
                         }
                     }
                 }
-                linear(
-                    &layer.out_proj.0,
-                    Some(&layer.out_proj.1),
-                    &mix,
-                    &mut delta[i * d..(i + 1) * d],
-                );
             }
+            layer
+                .out_proj
+                .0
+                .apply_batch(Some(&layer.out_proj.1), &mix_all, t, &mut delta);
             for (v, dv) in x.iter_mut().zip(&delta) {
                 *v += dv;
             }
             for i in 0..t {
-                layer_norm(&layer.norm2, &x[i * d..(i + 1) * d], &mut tmp);
-                linear(&layer.linear1.0, Some(&layer.linear1.1), &tmp, &mut ff);
-                ff.iter_mut().for_each(|v| *v = v.max(0.0));
-                linear(&layer.linear2.0, Some(&layer.linear2.1), &ff, &mut out);
-                for j in 0..d {
-                    x[i * d + j] += out[j];
-                }
+                layer_norm(
+                    &layer.norm2,
+                    &x[i * d..(i + 1) * d],
+                    &mut x_norm[i * d..(i + 1) * d],
+                );
+            }
+            layer
+                .linear1
+                .0
+                .apply_batch(Some(&layer.linear1.1), &x_norm, t, &mut ff);
+            ff.iter_mut().for_each(|v| *v = v.max(0.0));
+            layer
+                .linear2
+                .0
+                .apply_batch(Some(&layer.linear2.1), &ff, t, &mut delta);
+            for (v, dv) in x.iter_mut().zip(&delta) {
+                *v += dv;
             }
         }
         let mut mean = vec![0f32; d];
@@ -844,13 +1043,9 @@ impl Net {
             }
         }
 
-        // The context token is the last one. Each option: its kind, its
-        // vocabulary entry, its features and the tokens it points at,
-        // optionally cross-attending over tokens + combat outcome head (`B2`),
-        // scored with the context.
         let mut ctx = x[(t - 1) * d..].to_vec();
         if let Some(g) = &self.gru {
-            let h_in: &[f32] = match hidden.as_deref() {
+            let h_in: &[f32] = match hidden.as_deref().map(Vec::as_slice).or(read_hidden) {
                 Some(buf) if buf.len() == d => buf,
                 _ => &self.zero,
             };
@@ -873,59 +1068,109 @@ impl Net {
                 *h_buf = h_new;
             }
         }
-        let opt_kv_buf = self.opt_attn.as_ref().map(|oa| {
-            let mut kv = vec![0f32; t * 2 * d];
-            for i in 0..t {
-                linear(
-                    &oa.kv,
-                    None,
-                    &x[i * d..(i + 1) * d],
-                    &mut kv[i * 2 * d..(i + 1) * 2 * d],
-                );
+        (x, ctx, mean)
+    }
+
+    /// Public distributional value `(v0, p_gw0, evp0)` from exported
+    /// `seat_return_head` + `seat_draw_head` (`v0 = (evp0 + 5 * p_gw0) / 5`),
+    /// skipping option scoring and never mutating `hidden`.
+    pub fn public_value_detail(&self, o: &Obs, hidden: Option<&[f32]>) -> Option<(f32, f32, f32)> {
+        let pv = self.public_value.as_ref()?;
+        let n_seats = o
+            .tok_ids
+            .iter()
+            .take_while(|id| id[0] == obs::T_SEAT)
+            .count();
+        if n_seats == 0 || o.tok_ids.is_empty() {
+            return None;
+        }
+        let d = self.d;
+        let (x, ctx, mean) = self.encode_tokens(o, None, hidden);
+        let mut seat_ret = vec![0f32; n_seats * 12];
+        pv.seat_return.0.apply_batch(
+            Some(&pv.seat_return.1),
+            &x[..n_seats * d],
+            n_seats,
+            &mut seat_ret,
+        );
+        let mut glob = Vec::with_capacity(2 * d);
+        glob.extend_from_slice(&ctx);
+        glob.extend_from_slice(&mean);
+        let mut draw = [0f32; 1];
+        linear(&pv.seat_draw.0, Some(&pv.seat_draw.1), &glob, &mut draw);
+
+        let mut gw_max = draw[0];
+        for s in 0..n_seats {
+            gw_max = gw_max.max(seat_ret[s * 12]);
+        }
+        let mut gw_sum = (draw[0] - gw_max).exp();
+        let mut gw0 = 0.0f32;
+        for s in 0..n_seats {
+            let e = (seat_ret[s * 12] - gw_max).exp();
+            if s == 0 {
+                gw0 = e;
             }
-            kv
-        });
-        let mut opt_q = if self.opt_attn.is_some() {
-            vec![0f32; d]
-        } else {
-            Vec::new()
-        };
-        let mut combat_hid = if self.opt_attn.is_some() {
-            vec![0f32; d]
-        } else {
-            Vec::new()
-        };
-        let mut combat_raw = [0f32; 4];
-        let ctx_opt_bias = self.opt_attn.as_ref().and_then(|oa| {
-            oa.opt_ctx.as_ref().map(|oc| {
-                let mut v = vec![0f32; d];
-                linear(oc, None, &ctx, &mut v);
-                v
-            })
-        });
-        let mut pair = vec![0f32; 2 * d];
-        pair[d..].copy_from_slice(&ctx);
-        let mut logits = Vec::with_capacity(o.opt_ids.len());
-        for (ids, f) in o.opt_ids.iter().zip(&o.opt_f) {
-            linear(&self.opt_f.0, Some(&self.opt_f.1), f, &mut pair[..d]);
+            gw_sum += e;
+        }
+        let p_gw0 = gw0 / gw_sum;
+
+        let vp = &seat_ret[1..12];
+        let vp_max = vp.iter().copied().fold(f32::MIN, f32::max);
+        let mut vp_sum = 0.0f32;
+        let mut evp0 = 0.0f32;
+        for (k, &logit) in vp.iter().enumerate() {
+            let e = (logit - vp_max).exp();
+            vp_sum += e;
+            evp0 += e * (k as f32 * 0.5);
+        }
+        evp0 /= vp_sum;
+        let v0 = (evp0 + 5.0 * p_gw0) / 5.0;
+        Some((v0, p_gw0, evp0))
+    }
+
+    /// Public expected return `(evp0 + 5 * p_gw0) / 5` from the exported
+    /// distributional head, or `None` if this `.zvp` lacks it.
+    pub fn public_value(&self, o: &Obs, hidden: Option<&[f32]>) -> Option<f32> {
+        self.public_value_detail(o, hidden).map(|(v, _, _)| v)
+    }
+
+    /// The options' logits and the value of one observation, updating the
+    /// optional per-seat GRU hidden state `h` in place (`B3`).
+    pub fn forward_with_state(&self, o: &Obs, hidden: Option<&mut Vec<f32>>) -> (Vec<f32>, f32) {
+        let d = self.d;
+        let t = o.tok_ids.len();
+        let is_v6 = self.version >= obs::Version::V6;
+        let (x, ctx, mean) = self.encode_tokens(o, hidden, None);
+
+        let n_opts = o.opt_ids.len();
+        let mut opt = vec![0f32; n_opts * d];
+        self.opt_f.0.apply_batch(
+            Some(&self.opt_f.1),
+            o.opt_f.as_flattened(),
+            n_opts,
+            &mut opt,
+        );
+        let mut out = vec![0f32; d];
+        for (oi, ids) in o.opt_ids.iter().enumerate() {
+            let dst = &mut opt[oi * d..(oi + 1) * d];
             let a = self.row(&self.opt_kind, ids[0]);
             if is_v6 && ids[5] > 0 {
                 if let (Some(vr), Some(mp)) = (&self.vocab_raw, &self.mode_proj) {
                     let b = self.row(vr, ids[1]);
                     let m = self.row(mp, ids[5]);
                     for j in 0..d {
-                        pair[j] += a[j] + b[j] + m[j];
+                        dst[j] += a[j] + b[j] + m[j];
                     }
                 } else {
                     let b = self.row(&self.vocab, ids[1]);
                     for j in 0..d {
-                        pair[j] += a[j] + b[j];
+                        dst[j] += a[j] + b[j];
                     }
                 }
             } else {
                 let b = self.row(&self.vocab, ids[1]);
                 for j in 0..d {
-                    pair[j] += a[j] + b[j];
+                    dst[j] += a[j] + b[j];
                 }
             }
             for (k, w) in self.opt_ptr.iter().enumerate() {
@@ -933,19 +1178,42 @@ impl Net {
                 if ptr > 0 {
                     linear(w, None, &x[(ptr - 1) * d..ptr * d], &mut out);
                     for j in 0..d {
-                        pair[j] += out[j];
+                        dst[j] += out[j];
                     }
                 }
             }
-            if let (Some(oa), Some(kv)) = (&self.opt_attn, &opt_kv_buf) {
-                if let Some(cb) = &ctx_opt_bias {
+        }
+
+        let mut pairs = vec![0f32; n_opts * 2 * d];
+        if let Some(oa) = &self.opt_attn {
+            if let Some(oc) = &oa.opt_ctx {
+                linear(oc, None, &ctx, &mut out);
+                for oi in 0..n_opts {
+                    let dst = &mut opt[oi * d..(oi + 1) * d];
                     for j in 0..d {
-                        pair[j] += cb[j];
+                        dst[j] += out[j];
                     }
                 }
-                layer_norm(&oa.norm, &pair[..d], &mut tmp);
-                linear(&oa.q, None, &tmp, &mut opt_q);
-                mix.fill(0.0);
+            }
+            let mut kv = vec![0f32; t * 2 * d];
+            oa.kv.apply_batch(None, &x, t, &mut kv);
+            let mut opt_normed = vec![0f32; n_opts * d];
+            for oi in 0..n_opts {
+                layer_norm(
+                    &oa.norm,
+                    &opt[oi * d..(oi + 1) * d],
+                    &mut opt_normed[oi * d..(oi + 1) * d],
+                );
+            }
+            let mut opt_q_all = vec![0f32; n_opts * d];
+            oa.q.apply_batch(None, &opt_normed, n_opts, &mut opt_q_all);
+            let (h, hd) = (self.heads, d / self.heads);
+            let scale = 1.0 / (hd as f32).sqrt();
+            let mut att = vec![0f32; t];
+            let mut mix_all = vec![0f32; n_opts * d];
+            for oi in 0..n_opts {
+                let opt_q = &opt_q_all[oi * d..(oi + 1) * d];
+                let mix = &mut mix_all[oi * d..(oi + 1) * d];
                 for a in 0..h {
                     let q = &opt_q[a * hd..(a + 1) * hd];
                     let mut max = f32::MIN;
@@ -959,47 +1227,62 @@ impl Net {
                         *v = (*v - max).exp();
                         sum += *v;
                     }
+                    let inv_sum = 1.0 / sum;
                     for j in 0..t {
                         let v = &kv[j * 2 * d + d + a * hd..j * 2 * d + d + (a + 1) * hd];
-                        let w = att[j] / sum;
+                        let w = att[j] * inv_sum;
                         for c in 0..hd {
                             mix[a * hd + c] += w * v[c];
                         }
                     }
                 }
-                linear(&oa.out, None, &mix, &mut out);
-                for j in 0..d {
-                    pair[j] += out[j];
-                }
-                linear(
-                    &oa.combat_hidden.0,
-                    Some(&oa.combat_hidden.1),
-                    &pair,
-                    &mut combat_hid,
-                );
-                combat_hid.iter_mut().for_each(|v| *v = gelu(*v));
-                linear(
-                    &oa.combat_out.0,
-                    Some(&oa.combat_out.1),
-                    &combat_hid,
-                    &mut combat_raw,
-                );
-                let c_feat = [
-                    sigmoid(combat_raw[0]),
-                    sigmoid(combat_raw[1]),
-                    combat_raw[2],
-                    combat_raw[3],
-                ];
-                linear(&oa.combat_in, None, &c_feat, &mut out);
-                for j in 0..d {
-                    pair[j] += out[j];
-                }
             }
-            logits.push(self.score.apply(&pair));
+            let mut delta = vec![0f32; n_opts * d];
+            oa.out.apply_batch(None, &mix_all, n_opts, &mut delta);
+            for (v, dv) in opt.iter_mut().zip(&delta) {
+                *v += dv;
+            }
+            for oi in 0..n_opts {
+                pairs[oi * 2 * d..oi * 2 * d + d].copy_from_slice(&opt[oi * d..(oi + 1) * d]);
+                pairs[oi * 2 * d + d..(oi + 1) * 2 * d].copy_from_slice(&ctx);
+            }
+            let mut c_hid = vec![0f32; n_opts * d];
+            oa.combat_hidden
+                .0
+                .apply_batch(Some(&oa.combat_hidden.1), &pairs, n_opts, &mut c_hid);
+            c_hid.iter_mut().for_each(|v| *v = gelu(*v));
+            let mut c_raw = vec![0f32; n_opts * 4];
+            oa.combat_out
+                .0
+                .apply_batch(Some(&oa.combat_out.1), &c_hid, n_opts, &mut c_raw);
+            for chunk in c_raw.as_chunks_mut::<4>().0 {
+                chunk[0] = sigmoid(chunk[0]);
+                chunk[1] = sigmoid(chunk[1]);
+            }
+            oa.combat_in.apply_batch(None, &c_raw, n_opts, &mut delta);
+            for (v, dv) in opt.iter_mut().zip(&delta) {
+                *v += dv;
+            }
         }
-        pair[..d].copy_from_slice(&ctx);
-        pair[d..].copy_from_slice(&mean);
-        (logits, self.value.apply(&pair))
+        for oi in 0..n_opts {
+            pairs[oi * 2 * d..oi * 2 * d + d].copy_from_slice(&opt[oi * d..(oi + 1) * d]);
+            pairs[oi * 2 * d + d..(oi + 1) * 2 * d].copy_from_slice(&ctx);
+        }
+        let mut s_hid = vec![0f32; n_opts * d];
+        self.score
+            .hidden
+            .0
+            .apply_batch(Some(&self.score.hidden.1), &pairs, n_opts, &mut s_hid);
+        s_hid.iter_mut().for_each(|v| *v = gelu(*v));
+        let mut logits = vec![0f32; n_opts];
+        for oi in 0..n_opts {
+            logits[oi] = dot(&self.score.out.0, &s_hid[oi * d..(oi + 1) * d]) + self.score.out.1[0];
+        }
+
+        let mut glob = Vec::with_capacity(2 * d);
+        glob.extend_from_slice(&ctx);
+        glob.extend_from_slice(&mean);
+        (logits, self.value.apply(&glob))
     }
 }
 
@@ -1268,6 +1551,7 @@ pub struct NetAgent {
     chores: bool,
     combat_search: usize,
     search_parallel: bool,
+    search_dv: f32,
     /// Per-seat GRU episodic hidden state (`B3`), empty when `net.gru` is none.
     h: Vec<f32>,
 }
@@ -1283,6 +1567,7 @@ impl NetAgent {
             chores: true,
             combat_search: 0,
             search_parallel: true,
+            search_dv: 0.0,
             h,
         }
     }
@@ -1298,6 +1583,14 @@ impl NetAgent {
     /// Determinized combat micro-search rollouts per candidate (`B5`; 0 = off).
     pub fn combat_search(mut self, rollouts: usize) -> NetAgent {
         self.combat_search = rollouts;
+        self
+    }
+
+    /// Opt-in `B5` leaf scoring scale for exported public value `ΔV`
+    /// (`0.0` = flat heuristic; `> 0.0` = `ΔV * scale` when the `.zvp` carries
+    /// `seat_return_head` + `seat_draw_head`).
+    pub fn search_dv(mut self, scale: f32) -> NetAgent {
+        self.search_dv = scale;
         self
     }
 
@@ -1374,6 +1667,7 @@ impl Agent for NetAgent {
                 rollouts: self.combat_search,
                 parallel: self.search_parallel,
                 viewer_h: &self.h,
+                dv_scale: self.search_dv,
             };
             search::adjust_logits(
                 engine,
@@ -1836,5 +2130,36 @@ pub(crate) mod tests {
             e.choose(pass);
         }
         assert!(saw_seat1_pressure, "reached Seat 1 at 1 pool in pressure");
+    }
+
+    #[test]
+    fn linear_batch_matches_scalar_linear() {
+        for &(rows, cols, n) in &[(1, 3, 1), (7, 13, 5), (16, 28, 17), (33, 72, 35)] {
+            let w: Vec<f32> = (0..rows * cols)
+                .map(|i| ((i % 29) as f32 - 14.0) * 0.03)
+                .collect();
+            let b: Vec<f32> = (0..rows).map(|i| (i as f32 - 3.0) * 0.02).collect();
+            let x: Vec<f32> = (0..n * cols)
+                .map(|i| ((i % 19) as f32 - 9.0) * 0.05)
+                .collect();
+            let mut got = vec![0.0f32; n * rows];
+            let mut want = vec![0.0f32; n * rows];
+            let packed = Packed::new(&w, rows, cols);
+            packed.apply_batch(Some(&b), &x, n, &mut got);
+            for t in 0..n {
+                linear(
+                    &w,
+                    Some(&b),
+                    &x[t * cols..(t + 1) * cols],
+                    &mut want[t * rows..(t + 1) * rows],
+                );
+            }
+            for (g, w) in got.iter().zip(&want) {
+                assert!(
+                    (g - w).abs() < 1e-5,
+                    "({rows},{cols},{n}): linear_batch={g} vs linear={w}"
+                );
+            }
+        }
     }
 }

@@ -30,7 +30,7 @@ def nets():
 @pytest.fixture(scope="module")
 def sample_games():
     policy, critic = nets()
-    return critic, list(gen(policy, critic, CFG, 3, 2, 0.3, CPU, parallel=2))
+    return critic, list(gen(policy, critic, CFG, 3, 7, 0.3, CPU, parallel=2))
 
 
 def held_mse(net, rows):

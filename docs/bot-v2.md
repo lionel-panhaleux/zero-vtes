@@ -573,58 +573,67 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
 
 ### 7.7 Stage 3 (`d23` → `p23`) and post-`p22`
 
-Scoped out of `p22` and refined from the first `207` counted online `p22` games
-(`139` human wins, `67.1%` win rate; owner + Darby playtest feedback,
-2026-12-18):
+Scoped out of `p22` and refined from the first `241` counted online `p22` games
+(`163` human wins, `67.6%` win rate across `106` distinct winning decks; owner +
+Darby playtest feedback, 2026-12-18..19):
 
-- **`obs=7` tactical & seat-role parity + `d23` cross-obs distill (`0` extra
-  tensor width)**:
-  - **Seat-role disambiguation (`T_MINION`, `T_CARD`, `T_CONTEXT`,
-    `OPT_F[20..24]`)**: in `obs=6`, `F_PREY` (`15`) and `F_PREDATOR` (`16`)
-    appear only on `T_SEAT`, so after any oust `F_REL[2]` aliases "live prey"
-    with "cross-table seat" — driving both cross-table Tupdog/minion rushes and
-    stealth played on bounced bleeds (`39 / 303` bounced `p22` bot actions,
-    `12.9%`). Populate free slots `F_PREY`/`F_PREDATOR` on `T_MINION` and
-    `T_CARD`, add `bleed_bounced` and `actor_is_prey`/`actor_is_predator` on
-    `T_CONTEXT`, and use unused `OPT_F[20..24]` for option target-role
-    (`target_is_prey`, `target_is_predator`, `target_is_cross`).
-  - **Lethal-bleed & open-window block reachability**: in `p22`, `115 / 398`
-    (`28.9%`) bot ousts passed their last `action_block` decision (`70`
-    starting the turn with `>= 2` unlocked minions). Add `bleed_is_lethal`
-    (`bleed >= target_pool`) and `bleed / max(target_pool, 1)` on `T_CONTEXT`,
-    and put `can_reach_now` + `(stealth - live_intercept) / 5` in
-    `OPT_F[20..24]` on each `DeclareBlock` option (currently `C6_BLOCK_REACHES`
-    is zero during `ActionState::Open`). No lethal-bleed chore in `chores.rs`:
-    the network should learn oust defense directly from `obs=7`, z-loss, and
-    human games (owner, 2026-12-18).
-  - Keep `SEAT_CTX`'s all-ready predator bleed sum as-is (predator unlocks
-    before viewer's next turn, so all ready predator minions are live threat
-    when weighing blocks on prey's actions; owner, 2026-12-18).
-- **Counterfactual `B5` Combat Reanalyze + `ΔV` leaf scoring (`search.rs`)**:
-  replace `search.rs`'s flat combat leaf heuristic (`+2.5` regardless of
-  capacity/stars/action value) with `V(s_after) - V(s_before)` from the policy
-  value head, and label top-K unchosen Rush/Block candidates via determinized
-  `legal_view` rollouts (zero schema change — validate offline on `p22` first).
-- **Long-combo & full-wall horizon (`λ_turn` + Option-set DeepSets pooling)**:
-  in `served-p22.decks.json`, full-wall control (*Agnieszka* `0.018`, 2nd
-  weakest of `122` decks) and long-combo decks (*Beauty and the Beast* `0.110`,
-  *Press 9 to Call the Great Beast* `0.120`) lag behind fast archetypes. Ablate
-  `λ_turn` (`0.94 -> 0.97`) and Option-set DeepSets max/mean pooling across
-  legal options (so `Pass` and `Discard(i)` price competing hand/action
-  alternatives; requires coupling with BC `shown` masks) on M6 first.
-- **Archetype-stratified table dealing & per-archetype PFSP**: oversample
-  weakest archetypes/decks from `served-p22.decks.json` (walls, long combos,
-  rushers) and pair wall decks against aggressive bleed predators (weenie DEM /
-  S&B) so tapping out on prey's undirected actions gets punished.
-- **Logit z-loss, `p22` human-winner harvest & `ActionState::Open` bleed-mod
-  prior**: add a light logit z-loss (`1e-4 * mean(logits^2)`) and raise
-  `bc_coef_final` (`~0.005` vs `0.002`) so rejected-option logits do not drift
-  to `-60…-116` under `norm_entropy` (`p22-950` `60.1%` vs `p22-1120` `52.9%` /
-  `15.6%` `<1%`); feed the open-beta `p22` winner harvest (`139` wins / `~40.8k`
-  decisions by 2026-12-18, weighted above `p10`–`p18` via
-  `--bc-opponent-weights`, holding out a fresh `p22` eval slice) to break
-  `p21`'s `ActionState::Open` bleed-modifier prior (*Bonding* `77%`,
-  *Conditioning* `96%`, *Confusion* `100%`) and teach live predator defense.
+- **Implemented Rust foundation (`obs=7`, public value export + `B5 ΔV`, packed
+  CPU GEMM, fast BC replay)**:
+  - **`obs::Version::V7` (`crates/env/src/obs.rs`)**: widens `TOK_F` `64 -> 72`
+    and `OPT_F` `24 -> 28` (zero-padded in both `Net::load` and `remap_vocab`
+    so all `V1`–`V6` `.zvp`/`.safetensors` checkpoints load identically):
+    - Seat-role disambiguation: populates `F_PREY` (`15`) and `F_PREDATOR`
+      (`16`) on `T_MINION` and `T_CARD`, adds `C7_BLEED_BOUNCED` (`64`),
+      `C7_ACTOR_PREY` (`65`), `C7_ACTOR_PREDATOR` (`66`), `C7_BLEED_LETHAL`
+      (`67`), `C7_BLEED_FRAC` (`68`, `min(bleed / max(target_pool, 1), 2.0)`),
+      and `C7_VIEWER_UNLOCKED` (`69`, ready unlocked count `/ 4`) on
+      `T_CONTEXT`, and populates `OPT_F[20..26]` (`O7_TARGET_PREY`,
+      `O7_TARGET_PREDATOR`, `O7_TARGET_CROSS`, `O7_UNLOCKED_AFTER`, and on
+      `DeclareBlock` even during `ActionState::Open`: `O7_BLOCK_REACHES` and
+      `O7_BLOCK_MARGIN = clamp((stealth - intercept) / 5, -2, 2)`). No
+      lethal-bleed chore in `chores.rs`: the network learns oust defense
+      directly from `obs=7`, logit bounds, and human games (owner, 2026-12-18).
+    - Keep `SEAT_CTX`'s all-ready predator bleed sum as-is (predator unlocks
+      before viewer's next turn, so all ready predator minions are live threat
+      when weighing blocks on prey's actions; owner, 2026-12-18).
+  - **Exported public value head & opt-in `B5 ΔV` (`train/export.py`,
+    `crates/policy/src/lib.rs`, `crates/policy/src/search.rs`)**: `obs >= 6`
+    `.zvp` exports retain `seat_return_head` and `seat_draw_head` (`+14 KB`;
+    only `board_aux.`, `opp_deck_head.`, `next_oust_head.`, `opp_hand_head.`
+    stay stripped). `Net::public_value` computes `(evp0 + 5 * p_gw0) / 5`
+    without option scoring (calibrated on `p22`: Q1–Q4 $R^2$ `+0.04 / +0.08 /
+    +0.54 / +0.71`; offline 120-position `p22` probe raised `human_blk_win`
+    agreement `47.5% -> 57.5%` at `s=10`). `NetAgent::search_dv(scale)` /
+    `SearchCfg::dv_scale` enables `ΔV = V_public(leaf) - V_public(root)` leaf
+    scoring (with exact terminal returns on `Step::Over` or oust with `< 2 VP`),
+    keeping `B5` opt-in / off on `NETWORK`.
+  - **Zero-dep packed CPU GEMM (`crates/policy/src/lib.rs`)**: `Packed` packs
+    batched projection weights at `Net::load` into 8-row panels
+    `[ceil(rows / 8), cols, 8]` and evaluates `4`-token × `8`-row tiles with
+    packed 4-token input panels (`TB = 32`), bringing `d=256, L=4` single-core
+    CPU inference to `6.22 ms/forward` (`5.90 ms/public_value`, `avg_tok=51.8`,
+    `~1.8×` faster trunk GEMM and `~2.1–2.5×` faster full forward) at `<= 2e-4`
+    Rust/Python parity.
+  - **Fast `winner_only` BC replay loader (`crates/host/src/replay.rs`,
+    `crates/py/src/human.rs`, `train/ppo.py`)**: `Replayer::new_silent` +
+    `zvtes_py.replay_decisions(record, obs, winner_only=True)` skips narration,
+    `OptionView` construction, critic/position encoding, and non-winner seats
+    (`3.7×` faster on curated records; identical policy rows and `stopped`
+    detection).
+- **Pending Stage 3 training pipeline & M6 ablations** (`BOARD.md`):
+  - **Logit bounds, HL-Gauss Critic, `p22` starts/BC & `vs_2v2` selection**:
+    soft logit capping (`C * tanh(z/C)`) + z-loss (and soft-capped `p22`
+    teacher logits in `d23`), unmasked-count `norm_entropy`, HL-Gauss 11-bin VP
+    loss aligned with main Critic updates, `start_defender` + `start_winner` on
+    `p22` human wins (with a stratified 24-game held-out `p22` slice) +
+    rare-action BC upweighting, `vs_2v2` in `best.safetensors` selection, and
+    archetype-stratified weak-deck dealing + `partner_rate` + periodic NashPG.
+  - **M6 `€0` ablations before full-pool cloud GPU `p23`**: (a) Option
+    interaction (none vs. DeepSets vs. 1-layer Option Self-Attention, coupled
+    with BC `shown` masks), (b) `λ_turn 0.94` vs. `0.97` + HL-Gauss, (c)
+    weighted BC + `--starts` vs. `+ piKL (π_human)`, and (d) `d=256, L=4` vs.
+    zero-residual warm-started `L=6` (leaving `d=384, L=6` for `p24` only if
+    `d=256` saturates).
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

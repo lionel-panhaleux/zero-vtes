@@ -96,17 +96,36 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// record stops reading (a rule change since: the decisions up to it, the
 /// last unanswered). Also `names` (seats') and `humans` (the seats a human
 /// played).
+/// When `winner_only` is true, replays silently (no narration, no `OptionView`
+/// construction, no critic/position encoding) and emits policy encodings only
+/// for non-imputed chosen decisions of the human winner seat, while still
+/// running full replay/resync and reporting `stopped` / `over` identically.
 #[pyfunction]
-#[pyo3(signature = (record, obs=1))]
+#[pyo3(signature = (record, obs=1, winner_only=false))]
 pub fn replay_decisions<'py>(
     py: Python<'py>,
     record: &str,
     obs: u8,
+    winner_only: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let v = version(obs)?;
     let record: GameRecord =
         serde_json::from_str(record).map_err(|e| PyValueError::new_err(format!("record: {e}")))?;
-    let mut r = Replayer::new(&record).map_err(PyValueError::new_err)?;
+    let mut r = if winner_only {
+        Replayer::new_silent(&record)
+    } else {
+        Replayer::new(&record)
+    }
+    .map_err(PyValueError::new_err)?;
+    let target_seat = if winner_only {
+        record
+            .result
+            .as_ref()
+            .and_then(|res| res.winner)
+            .filter(|w| r.humans().contains(w))
+    } else {
+        None
+    };
     let mut samples: Vec<Bound<'py, PyDict>> = Vec::new();
     let mut resyncs: Vec<Bound<'py, PyDict>> = Vec::new();
     let out = PyDict::new(py);
@@ -117,42 +136,49 @@ pub fn replay_decisions<'py>(
         x.set_item("turn", d.turn)?;
         let window = serde_json::to_value(d.window).expect("ids serialize");
         x.set_item("window", window.as_str().unwrap_or("unknown"))?;
-        x.set_item("before", d.before.clone())?;
-        x.set_item("options", d.options.clone())?;
-        x.set_item("cards", d.cards.clone())?;
         x.set_item("imputed", d.imputed)?;
         let req = r.request().expect("a decision is pending");
         let policy = encode(r.engine(), req, v);
         x.set_item("ctx", PyArray1::from_vec(py, policy.ctx.clone()))?;
         put(py, &x, "", policy, true)?;
-        put(py, &x, "critic_", encode_critic(r.engine(), req, v), false)?;
-        x.set_item(
-            "position",
-            zvtes_env::position::features(&r.engine().state, req.seat),
-        )?;
+        if !winner_only {
+            x.set_item("before", d.before.clone())?;
+            x.set_item("options", d.options.clone())?;
+            x.set_item("cards", d.cards.clone())?;
+            put(py, &x, "critic_", encode_critic(r.engine(), req, v), false)?;
+            x.set_item(
+                "position",
+                zvtes_env::position::features(&r.engine().state, req.seat),
+            )?;
+        }
         Ok(x)
     };
     loop {
         match r.step() {
-            Step::Decision(d) => {
-                let x = read(py, &r, &d)?;
-                match d.chosen {
-                    None => {
+            Step::Decision(d) => match d.chosen {
+                None => {
+                    if !winner_only {
+                        let x = read(py, &r, &d)?;
                         x.set_item("chosen", py.None())?;
                         samples.push(x);
-                        break;
                     }
-                    Some(i) => {
+                    break;
+                }
+                Some(i) => {
+                    if !winner_only || (!d.imputed && Some(d.seat) == target_seat) {
+                        let x = read(py, &r, &d)?;
                         x.set_item("chosen", i)?;
                         x.set_item("entry", d.entry)?;
-                        x.set_item("choice", d.options.get(i).cloned())?;
+                        if !winner_only {
+                            x.set_item("choice", d.options.get(i).cloned())?;
+                        }
                         let req = r.request().expect("a decision is pending");
                         x.set_item("combat", combat_entry(r.engine(), req, i))?;
                         samples.push(x);
-                        r.take();
                     }
+                    r.take();
                 }
-            }
+            },
             // The engine changed what the game asks: try to resync at the next
             // Turn T+1 Unlock-boundary checkpoint before giving up.
             Step::Stopped { why, last } => {
@@ -164,9 +190,11 @@ pub fn replay_decisions<'py>(
                     resyncs.push(item);
                     continue;
                 }
-                let x = read(py, &r, &last)?;
-                x.set_item("chosen", py.None())?;
-                samples.push(x);
+                if !winner_only {
+                    let x = read(py, &r, &last)?;
+                    x.set_item("chosen", py.None())?;
+                    samples.push(x);
+                }
                 out.set_item("stopped", why)?;
                 break;
             }

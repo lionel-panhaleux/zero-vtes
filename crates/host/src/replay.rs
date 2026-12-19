@@ -882,10 +882,21 @@ pub struct Replayer {
     known: zvtes_text::Names<'static>,
     pending: Option<usize>,
     last_resync_turn: u32,
+    silent: bool,
 }
 
 impl Replayer {
     pub fn new(record: &GameRecord) -> Result<Replayer, String> {
+        Self::new_inner(record, false)
+    }
+
+    /// Silent replayer for ML loading (`winner_only` BC): advances the engine
+    /// identically without building narration or `OptionView`s.
+    pub fn new_silent(record: &GameRecord) -> Result<Replayer, String> {
+        Self::new_inner(record, true)
+    }
+
+    fn new_inner(record: &GameRecord, silent: bool) -> Result<Replayer, String> {
         let replay = Replay::new(record)?;
         let agents = (0..replay.seats()).map(|_| None).collect();
         let mut session = if replay.legacy_rng {
@@ -905,7 +916,9 @@ impl Replayer {
         let dealt = Decks::dealt(session.engine());
         let mut viewer = Viewer::new(None);
         let mut known = zvtes_text::Names::new(crate::cards::cards());
-        known.see(&viewer.view(session.engine(), &dealt, &replay.names));
+        if !silent {
+            known.see(&viewer.view(session.engine(), &dealt, &replay.names));
+        }
         Ok(Replayer {
             replay,
             next: 0,
@@ -919,6 +932,7 @@ impl Replayer {
             known,
             pending: None,
             last_resync_turn: 0,
+            silent,
         })
     }
 
@@ -961,11 +975,13 @@ impl Replayer {
             );
             self.viewer = Viewer::new(None);
             self.known = zvtes_text::Names::new(crate::cards::cards());
-            self.known.see(&self.viewer.view(
-                self.session.engine(),
-                &self.dealt,
-                &self.replay.names,
-            ));
+            if !self.silent {
+                self.known.see(&self.viewer.view(
+                    self.session.engine(),
+                    &self.dealt,
+                    &self.replay.names,
+                ));
+            }
             self.next = next_idx;
             self.declines = 0;
             self.elided = 0;
@@ -1006,6 +1022,9 @@ impl Replayer {
     /// The table seen whole, and what happened since, told.
     fn told(&mut self) -> Vec<String> {
         let told = self.session.take_told();
+        if self.silent {
+            return Vec::new();
+        }
         let e = self.session.engine();
         let (v, named) = self.viewer.tell(e, &self.dealt, &self.replay.names, told);
         let mut before = Vec::new();
@@ -1052,46 +1071,51 @@ impl Replayer {
         let before = self.told();
         let req = self.session.request().expect("asked").clone();
         let e = self.session.engine();
-        let names = &self.viewer.numbering;
-        let views: Vec<OptionView> = shown
-            .iter()
-            .map(|&i| {
-                let c = &req.options[i];
-                OptionView {
-                    index: i as u32,
-                    key: describe::key(e, &req, c, names),
-                    effects: describe::effects(e, &req, c, names),
-                    abilities: describe::abilities(e, c),
-                    apart: describe::ability_apart(e, c),
-                    user: describe::ability_user(e, &req, c, names),
-                    low_impact: false,
-                    count: describe::option_count(e, &req, c),
-                    text: None,
-                }
-            })
-            .collect();
         let window = crate::ids::window(req.window);
-        let purpose = e.interrupt().map(|i| crate::ids::purpose(&i));
-        let about = describe::about(e, &req, names);
-        let options = views
-            .iter()
-            .map(|o| {
-                zvtes_text::option(
-                    o,
-                    window,
-                    purpose,
-                    about.as_ref(),
-                    req.seat.0,
-                    &views,
-                    &self.known,
-                )
-                .unwrap_or_default()
-            })
-            .collect();
-        let cards = views
-            .iter()
-            .map(|o| o.key.card.as_ref().and_then(|c| c.id))
-            .collect();
+        let (options, cards) = if self.silent {
+            (Vec::new(), Vec::new())
+        } else {
+            let names = &self.viewer.numbering;
+            let views: Vec<OptionView> = shown
+                .iter()
+                .map(|&i| {
+                    let c = &req.options[i];
+                    OptionView {
+                        index: i as u32,
+                        key: describe::key(e, &req, c, names),
+                        effects: describe::effects(e, &req, c, names),
+                        abilities: describe::abilities(e, c),
+                        apart: describe::ability_apart(e, c),
+                        user: describe::ability_user(e, &req, c, names),
+                        low_impact: false,
+                        count: describe::option_count(e, &req, c),
+                        text: None,
+                    }
+                })
+                .collect();
+            let purpose = e.interrupt().map(|i| crate::ids::purpose(&i));
+            let about = describe::about(e, &req, names);
+            let options = views
+                .iter()
+                .map(|o| {
+                    zvtes_text::option(
+                        o,
+                        window,
+                        purpose,
+                        about.as_ref(),
+                        req.seat.0,
+                        &views,
+                        &self.known,
+                    )
+                    .unwrap_or_default()
+                })
+                .collect();
+            let cards = views
+                .iter()
+                .map(|o| o.key.card.as_ref().and_then(|c| c.id))
+                .collect();
+            (options, cards)
+        };
         let mut read = Read {
             decision: self.session.decision(),
             seat: req.seat.0,

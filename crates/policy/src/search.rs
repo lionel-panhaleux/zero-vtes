@@ -351,15 +351,33 @@ pub struct SearchCfg<'a> {
     pub rollouts: usize,
     pub parallel: bool,
     pub viewer_h: &'a [f32],
+    /// Opt-in leaf `ΔV` scale using the exported public value head (`0.0` =
+    /// flat combat heuristic; `> 0.0` = `V_public(leaf) - V_public(root)`).
+    pub dv_scale: f32,
+}
+
+fn terminal_return(half_vps: &[u32], viewer: SeatId) -> f32 {
+    let me = half_vps[viewer.index()];
+    let vps = me as f32 / 2.0;
+    let max_h = half_vps.iter().copied().max().unwrap_or(0);
+    let winners = half_vps.iter().filter(|&&h| h == max_h).count();
+    let gw = if me == max_h && max_h >= 4 && winners == 1 {
+        1.0
+    } else {
+        0.0
+    };
+    (vps + 5.0 * gw) / 5.0
 }
 
 /// Score a single closed combat rollout for `viewer`.
+#[allow(clippy::too_many_arguments)]
 fn run_one(
     base_sim: &Engine,
     pools: &SeatPools,
     viewer: SeatId,
     choice: Choice,
     is_rush_option: bool,
+    v_before: Option<f32>,
     cfg: &SearchCfg<'_>,
     seed: u64,
 ) -> f32 {
@@ -400,10 +418,16 @@ fn run_one(
         })
         .collect();
 
+    let mut game_over: Option<Vec<u32>> = None;
+    let mut leaf_window = WindowLabel::MinionPhase;
     for _ in 0..MAX_ROLLOUT_STEPS {
         match sim.run() {
-            Step::Over(_) => break,
+            Step::Over(vps) => {
+                game_over = Some(vps);
+                break;
+            }
             Step::Decision(r) => {
+                leaf_window = r.window;
                 let has_combat = sim.combat_outcomes.as_ref().is_some_and(|v| !v.is_empty());
                 if has_combat && sim.combat().is_none() {
                     break;
@@ -420,6 +444,24 @@ fn run_one(
                 sim.choose(pick);
             }
         }
+    }
+
+    if let Some(vb) = v_before {
+        let v_after = if let Some(vps) = game_over {
+            terminal_return(&vps, viewer)
+        } else if sim.state.seats[viewer.index()].ousted
+            && sim.state.seats[viewer.index()].half_vps < 4
+        {
+            sim.state.seats[viewer.index()].half_vps as f32 / 10.0
+        } else {
+            let leaf_req = DecisionRequest::new(viewer, leaf_window, vec![Choice::Pass]);
+            let obs = zvtes_env::obs::encode(&sim, &leaf_req, cfg.net.version);
+            let h = &agents[viewer.index()].h;
+            cfg.net
+                .public_value(&obs, (!h.is_empty()).then_some(h.as_slice()))
+                .unwrap_or(vb)
+        };
+        return v_after - vb;
     }
 
     let cards_after = (sim.state.seats[viewer.index()].hand.len()
@@ -544,6 +586,15 @@ pub fn adjust_logits(
 
     let base_sim = engine.rollout_clone(req.seat, 0);
     let pools = opponent_pools(&base_sim.state, req.seat);
+    let v_before = if cfg.dv_scale > 0.0 && cfg.net.has_public_value() {
+        let obs_before = zvtes_env::obs::encode(&base_sim, req, cfg.net.version);
+        cfg.net.public_value(
+            &obs_before,
+            (!cfg.viewer_h.is_empty()).then_some(cfg.viewer_h),
+        )
+    } else {
+        None
+    };
 
     let base_seed = rng.next_u64();
     // Common random numbers across candidates for each rollout index `r`
@@ -560,6 +611,7 @@ pub fn adjust_logits(
             req.seat,
             req.options[opt_i],
             is_rush,
+            v_before,
             cfg,
             s,
         )
@@ -593,8 +645,12 @@ pub fn adjust_logits(
     // choices without overriding macro table strategy (bleeding vs. blocking).
     let mut worst_searched = f32::INFINITY;
     for (c_idx, &(opt_i, _)) in combat_opts.iter().enumerate() {
-        let q = (all_scores[c_idx * k..(c_idx + 1) * k].iter().sum::<f32>() / k as f32) * 0.5;
-        let delta = q.clamp(-2.5, 1.5);
+        let mean = all_scores[c_idx * k..(c_idx + 1) * k].iter().sum::<f32>() / k as f32;
+        let delta = if v_before.is_some() {
+            (mean * cfg.dv_scale).clamp(-2.5, 2.5)
+        } else {
+            (mean * 0.5).clamp(-2.5, 1.5)
+        };
         logits[opt_i] += delta;
         if req.options[opt_i] != Choice::Pass {
             worst_searched = worst_searched.min(logits[opt_i]);
@@ -673,6 +729,7 @@ mod tests {
             rollouts: 8,
             parallel: false,
             viewer_h: &[],
+            dv_scale: 0.0,
         };
         let cfg_p = SearchCfg {
             parallel: true,
@@ -749,6 +806,7 @@ mod tests {
             rollouts: 16,
             parallel: true,
             viewer_h: &[],
+            dv_scale: 0.0,
         };
         let mut rng = Rng::new(7);
         adjust_logits(&e, &req, None, &mut logits, &cfg, &mut rng);
@@ -813,6 +871,7 @@ mod tests {
             rollouts: 16,
             parallel: true,
             viewer_h: &[],
+            dv_scale: 0.0,
         };
         let mut rng = Rng::new(11);
         adjust_logits(&e, &req1, None, &mut logits, &cfg, &mut rng);
@@ -845,6 +904,105 @@ mod tests {
         assert!(
             !pool2.contains(&ig),
             "fully depleted card ({cap} seen) must not be re-sampled"
+        );
+    }
+
+    #[test]
+    fn search_dv_is_legal_view_invariant_and_parallel_matches_serial() {
+        let d = 4;
+        let shapes: [(&str, &[usize]); 24] = [
+            ("tok_f.weight", &[d, zvtes_env::obs::TOK_F]),
+            ("tok_f.bias", &[d]),
+            ("opt_f.weight", &[d, zvtes_env::obs::OPT_F]),
+            ("opt_f.bias", &[d]),
+            ("norm.weight", &[d]),
+            ("norm.bias", &[d]),
+            ("score.0.weight", &[d, 2 * d]),
+            ("score.0.bias", &[d]),
+            ("score.2.weight", &[1, d]),
+            ("score.2.bias", &[1]),
+            ("value.0.weight", &[d, 2 * d]),
+            ("value.0.bias", &[d]),
+            ("value.2.weight", &[1, d]),
+            ("value.2.bias", &[1]),
+            ("seat_return_head.weight", &[12, d]),
+            ("seat_return_head.bias", &[12]),
+            ("seat_draw_head.weight", &[1, 2 * d]),
+            ("seat_draw_head.bias", &[1]),
+            ("opt_ptr.0.weight", &[d, d]),
+            ("opt_ptr.1.weight", &[d, d]),
+            ("opt_ptr.2.weight", &[d, d]),
+            ("tok_ptr.weight", &[d, d]),
+            ("opt_kind.weight", &[1, d]),
+            ("token_type.weight", &[1, d]),
+        ];
+        let mut header =
+            format!("zvp 1\nd {d}\nlayers 0\nheads 1\nobs 7\ntensor vocab.weight 0 {d}\n");
+        let mut n = 0;
+        for (name, shape) in shapes {
+            let dims: Vec<String> = shape.iter().map(|x| x.to_string()).collect();
+            header += &format!("tensor {name} {}\n", dims.join(" "));
+            n += shape.iter().product::<usize>();
+        }
+        let mut bytes = header.into_bytes();
+        bytes.push(b'\n');
+        // Deterministic non-zero weights so public_value varies with state.
+        for i in 0..n {
+            let v = ((i % 13) as f32 - 6.0) * 0.05;
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        let net = Arc::new(Net::load(&bytes).expect("v7 net with public value"));
+        assert!(net.has_public_value());
+
+        let make = |seed: u64, opp_card: u16| {
+            let mut e = Engine::bare_seeded(seed, 3);
+            let _a = e.add_minion(SeatId(0), find_card("Theo Bell"), 6, false);
+            let _b = e.add_minion(SeatId(1), find_card("Madison"), 2, false);
+            let _c = e.add_minion(SeatId(2), find_card("Stanislava"), 11, false);
+            let rush = find_library("Bum's Rush");
+            e.state.seats[0].hand.push(rush);
+            e.state.seats[1].hand.push(opp_card);
+            e.state.seats[2].hand.push(opp_card);
+            e
+        };
+        let mut e1 = make(1, find_library("Immortal Grapple"));
+        let mut e2 = make(9999, find_library("Majesty"));
+        let Step::Decision(req1) = e1.run() else {
+            panic!("expected decision");
+        };
+        let Step::Decision(req2) = e2.run() else {
+            panic!("expected decision");
+        };
+        assert_eq!(req1.options, req2.options);
+
+        let mut l1 = vec![0.0f32; req1.options.len()];
+        let mut l2 = vec![0.0f32; req2.options.len()];
+        let mut l3 = vec![0.0f32; req1.options.len()];
+        let mut r1 = Rng::new(42);
+        let mut r2 = Rng::new(42);
+        let mut r3 = Rng::new(42);
+        let cfg_s = SearchCfg {
+            net: &net,
+            temperature: 1.0,
+            nudges: Nudges::default(),
+            chores: true,
+            rollouts: 6,
+            parallel: false,
+            viewer_h: &[],
+            dv_scale: 10.0,
+        };
+        let cfg_p = SearchCfg {
+            parallel: true,
+            ..cfg_s
+        };
+        adjust_logits(&e1, &req1, None, &mut l1, &cfg_s, &mut r1);
+        adjust_logits(&e2, &req2, None, &mut l2, &cfg_s, &mut r2);
+        adjust_logits(&e1, &req1, None, &mut l3, &cfg_p, &mut r3);
+        assert_eq!(l1, l2, "B5 ΔV must depend only on legal_view(viewer)");
+        assert_eq!(l1, l3, "B5 ΔV parallel and serial must match bit-for-bit");
+        assert!(
+            l1.iter().any(|&v| v != 0.0),
+            "B5 ΔV produced non-zero delta"
         );
     }
 }

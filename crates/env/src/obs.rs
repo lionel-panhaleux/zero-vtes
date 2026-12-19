@@ -20,8 +20,8 @@ pub const OPT_IDS: usize = 6;
 /// Packed ash-heap entry width (`obs=6`: `[rel_seat, vocab_id, copies]`).
 pub const ASH_IDS: usize = 3;
 /// Token and option feature widths.
-pub const TOK_F: usize = 64;
-pub const OPT_F: usize = 24;
+pub const TOK_F: usize = 72;
+pub const OPT_F: usize = 28;
 
 /// Token types (`ids[0]`).
 pub const T_SEAT: i32 = 1;
@@ -71,6 +71,11 @@ pub enum Version {
     /// `T_ACTION_CARD`, `opt_ids[5]` `mode_id`, packed `ash_ids` pooling,
     /// `SEAT_CTX` (`73d`), and `observed_mech` (`108d`) on `T_SEAT[0..N]`.
     V6,
+    /// `V6` + tactical/role parity: `F_PREY`/`F_PREDATOR` on `T_MINION` and
+    /// `T_CARD`, action bleed/role/unlocked features on `T_CONTEXT` (`C7_*`),
+    /// and option target-role / remaining-unlocked / `DeclareBlock` reach on
+    /// `OPT_F` (`O7_*`).
+    V7,
 }
 
 /// The vocabulary of `ids[1]`: 0 none, then the crypt, the library, a
@@ -162,9 +167,17 @@ const O_MODE: usize = 2;
 const O_ZONE: usize = 3;
 const O_TITLE: usize = 4;
 const O_ACTION: usize = 5; // action kind one-hot
-const _: () = assert!(O_ACTION + N_ACTION_KINDS <= OPT_F);
+const O7_TARGET_PREY: usize = 20;
+const O7_TARGET_PREDATOR: usize = 21;
+const O7_TARGET_CROSS: usize = 22;
+const O7_UNLOCKED_AFTER: usize = 23;
+const O7_BLOCK_REACHES: usize = 24;
+const O7_BLOCK_MARGIN: usize = 25;
+const _: () = assert!(O_ACTION + N_ACTION_KINDS <= O7_TARGET_PREY);
+const _: () = assert!(O7_BLOCK_MARGIN < OPT_F);
 
-// `V6` feature offsets reusing unused slots within `TOK_F = 64`:
+// `V6` feature offsets reusing unused slots within `TOK_F = 64`, plus `V7`
+// tactical/role slots in `64..72` (zero-padded when loading `<= V6` weights):
 // `T_CONTEXT` (`6..32`, `34..36`; `F_ACTION` `36..51`, `F_CALLER` `57..63`).
 const C6_INTERCEPT: usize = 6;
 const C6_BLOCK_REACHES: usize = 7;
@@ -181,9 +194,16 @@ const C6_STRIKE_AGG: usize = 29; // [2] (29..31)
 const C6_HAND_ONLY: usize = 31;
 const C6_TURNS_LEFT: usize = 34; // Critic-only
 const C6_NEAR_TIMEOUT: usize = 35; // Critic-only
+const C7_BLEED_BOUNCED: usize = 64;
+const C7_ACTOR_PREY: usize = 65;
+const C7_ACTOR_PREDATOR: usize = 66;
+const C7_BLEED_LETHAL: usize = 67;
+const C7_BLEED_FRAC: usize = 68;
+const C7_VIEWER_UNLOCKED: usize = 69;
 const _: () = assert!(C6_HAND_ONLY < F_TURN);
 const _: () = assert!(C6_NEAR_TIMEOUT < F_ACTION);
-const _: () = assert!(F_CALLER + SEATS <= TOK_F);
+const _: () = assert!(F_CALLER + SEATS <= C7_BLEED_BOUNCED);
+const _: () = assert!(C7_VIEWER_UNLOCKED < TOK_F);
 
 // `T_MINION` (`6..10` unused)
 const M6_STRENGTH: usize = 6;
@@ -628,6 +648,12 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
             f[M6_INTERCEPT] = crate::context::live_intercept(st, id) as f32 / 4.0;
             f[M6_VOTES] = st.votes_held(id) as f32 / 4.0;
         }
+        if v >= Version::V7 {
+            let owner = m.owner;
+            let live = !st.seats[owner.index()].ousted && owner != viewer;
+            f[F_PREY] = flag(live && st.prey(viewer) == owner);
+            f[F_PREDATOR] = flag(live && st.predator(viewer) == owner);
+        }
         ix.minions[i] = push(&mut o, [T_MINION, minion_id(m.kind), 0, 0], f);
     }
 
@@ -679,7 +705,13 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
         }
         let id = CardId(i as u32);
         let mut f = [0.0; TOK_F];
-        f[F_REL + rel(st, viewer, st.card_controller(id)).min(SEATS - 1)] = 1.0;
+        let ctrl = st.card_controller(id);
+        f[F_REL + rel(st, viewer, ctrl).min(SEATS - 1)] = 1.0;
+        if v >= Version::V7 {
+            let live = !st.seats[ctrl.index()].ousted && ctrl != viewer;
+            f[F_PREY] = flag(live && st.prey(viewer) == ctrl);
+            f[F_PREDATOR] = flag(live && st.predator(viewer) == ctrl);
+        }
         f[F_BLOOD] = c.counters as f32 / 10.0;
         f[F_LOCKED] = flag(c.locked);
         f[F_CONTESTED] = flag(c.contested || c.out_of_play);
@@ -815,7 +847,7 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
         evix.hand.clear();
         for (k, ev) in e.history.iter().enumerate() {
             evix.slots.clone_from(&ix.seat_slots[ev.seat.index()]);
-            let (ids, of) = option(e, ev.seat, &evix, &clans, &ev.choice, ev.card, v);
+            let (ids, of) = option(e, ev.seat, &evix, &clans, &ev.choice, ev.card, v, true, 0);
             let mut f = [0.0; TOK_F];
             f[F_REL + rel(st, viewer, ev.seat).min(SEATS - 1)] = 1.0;
             f[E_AGE] = (n - k) as f32 / zvtes::game::HISTORY as f32;
@@ -876,15 +908,39 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
         f[C6_TURNS_LEFT] = rem as f32 / 90.0;
         f[C6_NEAR_TIMEOUT] = flag(rem <= 10);
     }
+    let viewer_unlocked = if v >= Version::V7 {
+        let u = st
+            .minions_of(viewer)
+            .filter(|&m| st.minions[m.index()].ready() && !st.minions[m.index()].locked)
+            .count();
+        f[C7_VIEWER_UNLOCKED] = u as f32 / 4.0;
+        u
+    } else {
+        0
+    };
     if let Some(a) = e.action() {
         f[F_ACTION + action_slot(a.kind)] = 1.0;
         if let Some(t) = a.bleed_target {
             f[F_REL + rel(st, viewer, t).min(SEATS - 1)] = 1.0;
         }
         let stealth = a.stealth(st);
+        let bleed = a.bleed_amount(st);
         f[F_STEALTH] = stealth as f32 / 5.0;
-        f[F_BLEED_AMOUNT] = a.bleed_amount(st) as f32 / 5.0;
+        f[F_BLEED_AMOUNT] = bleed as f32 / 5.0;
         a_ptr = ix.minion(a.acting);
+        if v >= Version::V7 {
+            let act_live = !st.seats[a.seat.index()].ousted && a.seat != viewer;
+            f[C7_ACTOR_PREY] = flag(act_live && st.prey(viewer) == a.seat);
+            f[C7_ACTOR_PREDATOR] = flag(act_live && st.predator(viewer) == a.seat);
+            if let Some(t) = a.bleed_target {
+                f[C7_BLEED_BOUNCED] = flag(t != st.prey(a.seat));
+                let target_seat = &st.seats[t.index()];
+                if !target_seat.ousted && bleed > 0 {
+                    f[C7_BLEED_LETHAL] = flag(i32::from(bleed) >= target_seat.pool);
+                    f[C7_BLEED_FRAC] = (bleed as f32 / target_seat.pool.max(1) as f32).min(2.0);
+                }
+            }
+        }
         if v >= Version::V6 {
             let directed = a.directed_seats(st);
             for s in 0..st.seats.len() {
@@ -998,7 +1054,17 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
     push(&mut o, [T_CONTEXT, window, a_ptr, b_ptr], f);
 
     for choice in &req.options {
-        let (ids, f) = option(e, viewer, &ix, &clans, choice, None, v);
+        let (ids, f) = option(
+            e,
+            viewer,
+            &ix,
+            &clans,
+            choice,
+            None,
+            v,
+            false,
+            viewer_unlocked,
+        );
         o.opt_ids.push(ids);
         o.opt_f.push(f);
     }
@@ -1019,6 +1085,7 @@ pub const N_CHOICE_KINDS: usize = 66;
 
 /// `choice` as `viewer` would be offered it; `played`: the card its hand
 /// index named, for a past choice (`Event::card`).
+#[allow(clippy::too_many_arguments)]
 fn option(
     e: &Engine,
     viewer: SeatId,
@@ -1027,6 +1094,8 @@ fn option(
     choice: &Choice,
     played: Option<u16>,
     v: Version,
+    is_event: bool,
+    viewer_unlocked: usize,
 ) -> ([i32; OPT_IDS], [f32; OPT_F]) {
     let mut f = [0.0; OPT_F];
     let hand = |i: u8| at(&ix.hand, i as usize);
@@ -1272,6 +1341,149 @@ fn option(
     } else {
         0
     };
+    if v >= Version::V7 && !is_event {
+        let st = &e.state;
+        let play_effects = |card: u8, mode: u8| {
+            zvtes::cards::lookup(e.playable_card(viewer, card))
+                .and_then(|d| d.modes.get(mode as usize))
+                .map(|md| md.effects)
+        };
+        let target_seat = match *choice {
+            Choice::Play {
+                card, mode, target, ..
+            } => match target {
+                Target::Seat(s) => Some(s),
+                Target::Minion(m) => Some(st.minions[m.index()].owner),
+                Target::Card(c) => Some(st.card_controller(c)),
+                Target::None
+                    if play_effects(card, mode).is_some_and(|eff| {
+                        eff.contains(&zvtes::cards::Effect::DeclareAction(ActionKind::Bleed))
+                    }) =>
+                {
+                    Some(st.prey(viewer))
+                }
+                Target::Uncontrolled(_) | Target::None => None,
+            },
+            Choice::UseAbility {
+                source,
+                ability,
+                target,
+                ..
+            } => match target {
+                Target::Seat(s) => Some(s),
+                Target::Minion(m) => Some(st.minions[m.index()].owner),
+                Target::Card(c) => Some(st.card_controller(c)),
+                Target::None
+                    if source
+                        .mode(st, ability)
+                        .effects
+                        .contains(&zvtes::cards::Effect::DeclareAction(ActionKind::Bleed)) =>
+                {
+                    Some(st.prey(viewer))
+                }
+                Target::Uncontrolled(_) | Target::None => None,
+            },
+            Choice::TakeAction {
+                target: Some(m), ..
+            } => Some(st.minions[m.index()].owner),
+            Choice::TakeAction {
+                action: ActionKind::Bleed,
+                target: None,
+                ..
+            } => Some(st.prey(viewer)),
+            Choice::DeclareBlock { .. } => e.action().map(|a| a.seat),
+            Choice::BurnInPlay { card }
+            | Choice::ChooseCard(card)
+            | Choice::AllocateToCard { card, .. }
+            | Choice::TakeEquipment { card } => Some(st.card_controller(CardId(card))),
+            Choice::ChooseMinion(m)
+            | Choice::BurnBloodFrom { minion: m }
+            | Choice::BurnCorruptionToFail { minion: m }
+            | Choice::BurnCorruptionToUnlock { minion: m } => Some(st.minions[m.index()].owner),
+            Choice::AllocateTo { seat, .. } | Choice::ChooseSeat(seat) => Some(seat),
+            _ => None,
+        };
+        if let Some(ts) = target_seat {
+            if ts != viewer && !st.seats[ts.index()].ousted {
+                let is_prey = st.prey(viewer) == ts;
+                let is_pred = st.predator(viewer) == ts;
+                f[O7_TARGET_PREY] = flag(is_prey);
+                f[O7_TARGET_PREDATOR] = flag(is_pred);
+                f[O7_TARGET_CROSS] = flag(!is_prey && !is_pred);
+            }
+        }
+        let locks_actor_mode = |md: &zvtes::cards::ModeDef| {
+            use zvtes::cards::{Effect as E, Window as W};
+            md.windows.contains(&W::ActionDeclare)
+                || md.effects.iter().any(|ef| {
+                    matches!(
+                        ef,
+                        E::DeclareAction(_)
+                            | E::LockActor
+                            | E::LockActorHeld(..)
+                            | E::LockActorHeldX(..)
+                    )
+                })
+        };
+        let locks_host_mode = |md: &zvtes::cards::ModeDef| {
+            use zvtes::cards::Effect as E;
+            md.effects.iter().any(|ef| {
+                matches!(
+                    ef,
+                    E::LockHost
+                        | E::LockHostHeld(..)
+                        | E::LockHostHeldX(..)
+                        | E::LockHostSkipNextUnlock(..)
+                )
+            })
+        };
+        let locks_minion = match *choice {
+            Choice::TakeAction { minion, .. } | Choice::DeclareBlock { minion } => Some(minion),
+            Choice::Play {
+                card,
+                mode,
+                actor: Some(minion),
+                ..
+            } if zvtes::cards::lookup(e.playable_card(viewer, card))
+                .and_then(|d| d.modes.get(mode as usize))
+                .is_some_and(locks_actor_mode) =>
+            {
+                Some(minion)
+            }
+            Choice::UseAbility {
+                source,
+                ability,
+                actor,
+                ..
+            } => {
+                let md = source.mode(st, ability);
+                if let Some(m) = actor.filter(|_| locks_actor_mode(md)) {
+                    Some(m)
+                } else if locks_host_mode(md) {
+                    match source {
+                        AbilitySource::Vampire(m) => Some(m),
+                        AbilitySource::Card(c) => st.cards[c.index()].bearer(),
+                    }
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        let will_lock = locks_minion.is_some_and(|m| {
+            let mn = &st.minions[m.index()];
+            mn.owner == viewer && mn.ready() && !mn.locked
+        });
+        f[O7_UNLOCKED_AFTER] = viewer_unlocked.saturating_sub(usize::from(will_lock)) as f32 / 4.0;
+        if let Choice::DeclareBlock { minion } = *choice {
+            if let Some(a) = e.action() {
+                let stealth = a.stealth(st);
+                let ic = a.intercept_of(st, minion);
+                f[O7_BLOCK_REACHES] = flag(ic >= stealth);
+                f[O7_BLOCK_MARGIN] = ((stealth - ic) as f32 / 5.0).clamp(-2.0, 2.0);
+            }
+        }
+    }
     ([base[0], base[1], base[2], base[3], base[4], mode_id], f)
 }
 

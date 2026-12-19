@@ -340,7 +340,7 @@ def test_the_served_temperature_in_evaluation(tmp_path, ckpts):
     def results(t):
         trainer = served_trainers(tmp_path, ckpts["v3"], t, budget=1200, decks="3")[0]
         tables = [{"seats": seats} for seats in eval_tables([f"net:{FROZEN}"] * 3, 2)]
-        return [json.dumps(trainer.played(trainer.eval_pool(tables, 0), 2, seed)) for seed in (1, 2)]
+        return [json.dumps(trainer.played(trainer.eval_pool(tables, 0), 2, seed)) for seed in (1, 2, 3, 4)]
 
     assert len(set(results(NEAR_ZERO))) == 1
     assert len(set(results(1.0))) > 1
@@ -1168,8 +1168,10 @@ def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts
     export(tmp_path / "d22" / "model.safetensors", zvp_path)
     zvp_bytes = zvp_path.read_bytes()
     assert b"\nobs 6\n" in zvp_bytes and b"\nnudges 0\n" in zvp_bytes
-    for prefix in (b"opp_deck_head.", b"next_oust_head.", b"seat_return_head.", b"seat_draw_head.", b"opp_hand_head."):
+    for prefix in (b"opp_deck_head.", b"next_oust_head.", b"opp_hand_head."):
         assert prefix not in zvp_bytes
+    for prefix in (b"tensor seat_return_head.weight ", b"tensor seat_draw_head.weight "):
+        assert prefix in zvp_bytes
     obs6 = d22.pool.observe()
     logits_py, val_py = forward(d22.model.eval(), batch_of(obs6), drop_ids=False)
     mx.eval(logits_py, val_py)
@@ -1307,3 +1309,34 @@ def test_league_trim_and_ensure_reloads_evicted_snapshot(tmp_path):
     assert 1 not in lg.snapshots
     lg.ensure(1, model)
     assert 1 in lg.snapshots
+
+
+def test_replay_decisions_winner_only_matches_full(tmp_path):
+    """`winner_only=True` skips narration, critic, position, and non-winner
+    seats while returning identical policy encodings for every non-imputed
+    human-winner decision and identical `stopped` detection."""
+    text = pathlib.Path(WON_WHOLE[0]).read_text()
+    rec = json.loads(text)
+    winner = rec["result"]["winner"]
+    full = zvtes_py.replay_decisions(text, 7)
+    fast = zvtes_py.replay_decisions(text, 7, winner_only=True)
+    assert "stopped" not in fast and "over" in fast
+    assert fast["humans"] == full["humans"] and fast["names"] == full["names"]
+    expected = [
+        d
+        for d in full["decisions"]
+        if d["chosen"] is not None and not d["imputed"] and d["seat"] == winner and d["seat"] in full["humans"]
+    ]
+    assert len(fast["decisions"]) == len(expected) and len(expected) > 0
+    for got, want in zip(fast["decisions"], expected):
+        assert "critic_tok_ids" not in got and "options" not in got and "before" not in got and "position" not in got
+        for key in ("decision", "seat", "turn", "window", "chosen", "entry", "combat"):
+            assert got[key] == want[key]
+        for arr_key in ("tok_ids", "tok_f", "opt_ids", "opt_f", "deck_ids", "deck_f", "ctx", "ash_ids", "seat_ctx", "obs_mech"):
+            np.testing.assert_array_equal(got[arr_key], want[arr_key])
+
+    # A cut record still reports `stopped` under `winner_only=True`.
+    entries = made(rec)
+    entries[len(entries) // 2]["seat"] = (entries[len(entries) // 2]["seat"] + 1) % len(rec["spec"]["seats"])
+    cut_fast = zvtes_py.replay_decisions(json.dumps(rec), 7, winner_only=True)
+    assert "stopped" in cut_fast

@@ -346,8 +346,6 @@ AUX_HEAD_PREFIXES = (
     "board_aux.",
     "opp_deck_head.",
     "next_oust_head.",
-    "seat_return_head.",
-    "seat_draw_head.",
     "opp_hand_head.",
 )
 
@@ -409,7 +407,9 @@ class Policy(nn.Module):
             self.ctx = None
             self.seat_ctx = nn.Linear(schema.get("seat_ctx", 73), d, bias=False)
             self.obs_mech = nn.Linear(schema.get("mech_dim", 108), d, bias=False)
-            # Training-only T_SEAT auxiliary heads (stripped on `.zvp` export).
+            # T_SEAT auxiliary heads (`seat_return_head` and `seat_draw_head`
+            # export to `.zvp` as the public value head; the rest stay
+            # training-only).
             self.opp_deck_head = nn.Linear(d, schema.get("opp_deck_dim", 40))
             self.next_oust_head = nn.Linear(d, 1)
             self.seat_return_head = nn.Linear(d, 12)
@@ -812,6 +812,12 @@ def remap_vocab(state, old_keys, new_keys, fresh):
         for k in list(out):
             if k.startswith("value."):
                 out.pop(k)
+    for key in ("tok_f.weight", "opt_f.weight"):
+        if key in fresh and key in state:
+            w = state[key]
+            width = fresh[key].shape[1]
+            if w.shape[1] < width:
+                out[key] = mx.concatenate([w, mx.zeros((w.shape[0], width - w.shape[1]), dtype=w.dtype)], axis=1)
     for key in ("seat_ctx.weight", "obs_mech.weight"):
         if key in fresh:
             if key not in state:

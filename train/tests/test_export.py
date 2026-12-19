@@ -275,11 +275,46 @@ def test_b3_gru_multi_step_matches_rust():
             np.testing.assert_allclose(h_rs, np.asarray(h_py[0]), atol=2e-4)
 
 
+def compare_public_value(model, data, obs):
+    b = batch_of(obs)
+    _, _, aux = forward(model, b, drop_ids=False, return_aux=True)
+    _, _, gw_logits, vp_logits, _, _ = aux
+    p_gw0 = mx.softmax(gw_logits, axis=-1)[:, 0]
+    vp_probs0 = mx.softmax(vp_logits[:, 0, :], axis=-1)
+    bins = mx.arange(11, dtype=mx.float32) * 0.5
+    evp0 = (vp_probs0 * bins[None, :]).sum(axis=-1)
+    v0 = (evp0 + 5.0 * p_gw0) / 5.0
+    mx.eval(v0, p_gw0, evp0)
+    v0_np = np.asarray(v0, dtype=np.float32)
+    pgw_np = np.asarray(p_gw0, dtype=np.float32)
+    evp_np = np.asarray(evp0, dtype=np.float32)
+    for i in range(len(obs["tok_n"])):
+        t, o, k, a = int(obs["tok_n"][i]), int(obs["opt_n"][i]), int(obs["deck_n"][i]), int(obs["ash_n"][i])
+        got = zvtes_py.policy_public_value(
+            data,
+            obs["tok_ids"][i, :t].tolist(),
+            obs["tok_f"][i, :t].tolist(),
+            obs["opt_ids"][i, :o].tolist(),
+            obs["opt_f"][i, :o].tolist(),
+            obs["deck_ids"][i, :k].tolist(),
+            obs["deck_f"][i, :k].tolist(),
+            obs["ctx"][i].tolist(),
+            ash_ids=obs["ash_ids"][i, :a].tolist(),
+            seat_ctx=obs["seat_ctx"][i].tolist(),
+            obs_mech=obs["obs_mech"][i].tolist(),
+        )
+        assert got is not None
+        rv, rpgw, revp = got
+        assert abs(rv - float(v0_np[i])) < 2e-4
+        assert abs(rpgw - float(pgw_np[i])) < 2e-4
+        assert abs(revp - float(evp_np[i])) < 2e-4
+
+
 def test_v6_policy_mode_mech_ash_seat_ctx_matches_rust():
     """`obs=6` Policy (108d `vocab_mech`, `mode_mech` via `opt_ids[5]`,
     `ash_ids` pooling, `seat_ctx`, `obs_mech`, `opt_ctx`, masked `T_SEAT`
-    value pooling, `nudges 0` header, and stripped `T_SEAT` aux heads)
-    matches Rust `zvtes_policy::Net` bit-for-bit."""
+    value pooling, `nudges 0` header, exported public value head, and stripped
+    training-only `T_SEAT` aux heads) matches Rust `zvtes_policy::Net`."""
     mx.set_default_device(mx.cpu)
     mx.random.seed(41)
     schema = json.loads(zvtes_py.schema())
@@ -295,16 +330,83 @@ def test_v6_policy_mode_mech_ash_seat_ctx_matches_rust():
     assert b"\nobs 6\n" in data
     assert b"\nnudges 0\n" in data
     assert b"tensor ctx.weight " not in data
-    for prefix in (b"opp_deck_head.", b"next_oust_head.", b"seat_return_head.", b"seat_draw_head.", b"opp_hand_head."):
+    for prefix in (b"opp_deck_head.", b"next_oust_head.", b"opp_hand_head."):
         assert prefix not in data
+    for prefix in (b"tensor seat_return_head.weight ", b"tensor seat_draw_head.weight "):
+        assert prefix in data
     seen_mode = 0
     seen_ash = 0
     for obs in observations(50, seed=43, obs=6):
         seen_mode += int((obs["opt_ids"][..., 5] > 0).sum())
         seen_ash += int(obs["ash_n"].sum())
         compare(model, data, obs)
+        compare_public_value(model, data, obs)
     assert seen_mode > 0
     assert seen_ash > 0
+
+
+def test_v7_policy_public_value_and_narrow_tok_opt_widening():
+    """`obs=7` Policy matches Rust on both logits and exported `public_value`,
+    and older `V6` checkpoints (`tok_f` 64 cols, `opt_f` 24 cols, no public value
+    head) zero-pad cleanly in both `Net::load` and `remap_vocab`."""
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(47)
+    schema = json.loads(zvtes_py.schema())
+    assert schema["tok_f"] == 72 and schema["opt_f"] == 28
+    vm = zvtes_py.vocab_mech(7)
+    mm = zvtes_py.mode_mech()
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm
+    ).eval()
+    randomize_params(model, 0.1)
+    data = dump(state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=7, coalition_politics=True)
+    assert b"\nobs 7\n" in data
+    seen_v7_tok = 0
+    seen_v7_opt = 0
+    for obs in observations(40, seed=49, obs=7):
+        seen_v7_tok += int((obs["tok_f"][..., 64:] != 0).any())
+        seen_v7_opt += int((obs["opt_f"][..., 20:] != 0).any())
+        compare(model, data, obs)
+        compare_public_value(model, data, obs)
+    assert seen_v7_tok > 0 and seen_v7_opt > 0
+
+    # Legacy `V6` checkpoint (`tok_f` 64 cols, `opt_f` 24 cols, no public value)
+    # widens with zeros in both Rust `Net::load` and Python `remap_vocab`.
+    full_sd = state_dict(model)
+    legacy_sd = {
+        k: v
+        for k, v in full_sd.items()
+        if not k.startswith(("seat_return_head.", "seat_draw_head."))
+    }
+    legacy_sd["tok_f.weight"] = mx.array(full_sd["tok_f.weight"][:, :64])
+    legacy_sd["opt_f.weight"] = mx.array(full_sd["opt_f.weight"][:, :24])
+    legacy_zvp = dump(legacy_sd, zvtes_py.vocab_keys(), 32, 2, obs=6, coalition_politics=True)
+    remapped = remap_vocab(legacy_sd, zvtes_py.vocab_keys(), zvtes_py.vocab_keys(), full_sd)
+    assert remapped["tok_f.weight"].shape == (32, 72)
+    assert remapped["opt_f.weight"].shape == (32, 28)
+    assert not mx.any(remapped["tok_f.weight"][:, 64:] != 0).item()
+    assert not mx.any(remapped["opt_f.weight"][:, 24:] != 0).item()
+    v6_model = Policy(schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=6, mode_mech=mm).eval()
+    load_state_dict(v6_model, remapped)
+    for obs in observations(15, seed=51, obs=6):
+        compare(v6_model, legacy_zvp, obs)
+        t, o, k, a = int(obs["tok_n"][0]), int(obs["opt_n"][0]), int(obs["deck_n"][0]), int(obs["ash_n"][0])
+        assert (
+            zvtes_py.policy_public_value(
+                legacy_zvp,
+                obs["tok_ids"][0, :t].tolist(),
+                obs["tok_f"][0, :t].tolist(),
+                obs["opt_ids"][0, :o].tolist(),
+                obs["opt_f"][0, :o].tolist(),
+                obs["deck_ids"][0, :k].tolist(),
+                obs["deck_f"][0, :k].tolist(),
+                obs["ctx"][0].tolist(),
+                ash_ids=obs["ash_ids"][0, :a].tolist(),
+                seat_ctx=obs["seat_ctx"][0].tolist(),
+                obs_mech=obs["obs_mech"][0].tolist(),
+            )
+            is None
+        )
 
 
 def test_convert_pt_roundtrips_without_torch(tmp_path):

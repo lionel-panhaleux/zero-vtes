@@ -259,6 +259,21 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         let seeing_v6 = encode(&e, &req, Version::V6);
         check(&seeing_v6, &req, &what);
         assert!(
+            seeing_v6
+                .tok_f
+                .iter()
+                .all(|f| f[64..].iter().all(|&x| x == 0.0))
+                && seeing_v6
+                    .opt_f
+                    .iter()
+                    .all(|f| f[20..].iter().all(|&x| x == 0.0)),
+            "{what}: V6 leaves V7 slots zero"
+        );
+        let seeing_v7 = encode(&e, &req, Version::V7);
+        check(&seeing_v7, &req, &what);
+        let critic_v7 = encode_critic(&e, &req, Version::V7);
+        check(&critic_v7, &req, &what);
+        assert!(
             seeing_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
             "{what}: V6 pools T_ASH out of attention"
         );
@@ -315,6 +330,7 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             assert!(encode(&view, &req, Version::V4) == seeing_v4, "{what}: V4");
             assert!(encode(&view, &req, Version::V5) == seeing_v5, "{what}: V5");
             assert!(encode(&view, &req, Version::V6) == seeing_v6, "{what}: V6");
+            assert!(encode(&view, &req, Version::V7) == seeing_v7, "{what}: V7");
             assert!(
                 encode(&view, &req, Version::V2) == seeing_v2,
                 "{what}: {:?}",
@@ -767,4 +783,152 @@ fn v6_exposes_action_card_live_stats_ash_pooling_and_critic_clock() {
             .any(|d| d[2] == 1 && d[1] == V_LIBRARY + cond as i32),
         "critic deck_ids includes opponent seat tagged with rel_seat 1"
     );
+}
+
+#[test]
+fn v7_exposes_roles_bleed_lethality_bounce_unlocked_and_open_block_reach() {
+    use common::{hand, pick, play, until};
+    use zvtes::cards::Target;
+    use zvtes::decision::WindowLabel;
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+    use zvtes_env::obs::T_CARD;
+
+    let mut e = Engine::bare(4);
+    e.state.turn = 4;
+    let stan = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    let m1a = e.add_minion(SeatId(1), find_card("Madison"), 6, false);
+    let m1b = e.add_minion(SeatId(1), find_card("Anneke"), 10, false);
+    let m2 = e.add_minion(SeatId(2), find_card("Theo Bell"), 6, false);
+    let m3 = e.add_minion(SeatId(3), find_card("Malachi"), 4, false);
+    // Put cards in play for seat 1 (prey) and seat 3 (predator).
+    common::in_play_mode(&mut e, 1, "Haven Uncovered", Some(m1a), 0);
+    common::in_play_mode(&mut e, 3, "Haven Uncovered", Some(m3), 0);
+    // Stanislava (+2 bleed) + Govern [dom] (+2) = 5 bleed (lethal at 5 pool).
+    e.state.seats[1].pool = 5;
+    e.state.seats[2].pool = 10;
+    hand(&mut e, 0, &["Govern the Unaligned", "Bum's Rush"]);
+    hand(&mut e, 1, &["Deflection"]);
+
+    let req0 = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let v7 = encode(&e, &req0, Version::V7);
+    // T_MINION F_PREY (15) on seat 1 (prey), F_PREDATOR (16) on seat 3
+    // (predator), neither on seat 2 (cross).
+    let minion_f = |name: &str| {
+        let vid = V_CRYPT + find_card(name) as i32;
+        let idx = v7
+            .tok_ids
+            .iter()
+            .position(|t| t[0] == T_MINION && t[1] == vid)
+            .expect(name);
+        v7.tok_f[idx]
+    };
+    assert_eq!(
+        (minion_f("Madison")[15], minion_f("Madison")[16]),
+        (1.0, 0.0)
+    );
+    assert_eq!(
+        (minion_f("Theo Bell")[15], minion_f("Theo Bell")[16]),
+        (0.0, 0.0)
+    );
+    assert_eq!(
+        (minion_f("Malachi")[15], minion_f("Malachi")[16]),
+        (0.0, 1.0)
+    );
+    // T_CARD F_PREY / F_PREDATOR follow controller.
+    let card_roles: Vec<(f32, f32)> = v7
+        .tok_ids
+        .iter()
+        .zip(&v7.tok_f)
+        .filter(|(t, _)| t[0] == T_CARD)
+        .map(|(_, f)| (f[15], f[16]))
+        .collect();
+    assert!(card_roles.contains(&(1.0, 0.0)), "prey card role");
+    assert!(card_roles.contains(&(0.0, 1.0)), "predator card role");
+    // Context viewer_unlocked = 1 / 4 = 0.25 for seat 0.
+    assert_eq!(v7.tok_f.last().unwrap()[69], 0.25);
+    // Option features: Govern [dom] targets prey (20=1) and locks Stanislava
+    // (23=0.0), Pass keeps Stanislava unlocked (23=0.25), Bum's Rush on seat 2
+    // targets cross (22=1), Bum's Rush on seat 3 targets predator (21=1).
+    let opt_f = |pred: &dyn Fn(&Choice) -> bool| {
+        let i = req0.options.iter().position(pred).expect("option");
+        v7.opt_f[i]
+    };
+    let gov = find_library("Govern the Unaligned");
+    let rush = find_library("Bum's Rush");
+    let pass_f = opt_f(&|c| *c == Choice::Pass);
+    assert_eq!(pass_f[23], 0.25, "Pass keeps 1 unlocked");
+    let gov_f = opt_f(&|c| {
+        matches!(c, Choice::Play { card, mode: 0, actor: Some(m), .. }
+            if *m == stan && e.playable_card(SeatId(0), *card) == gov)
+    });
+    assert_eq!(
+        (gov_f[20], gov_f[21], gov_f[22], gov_f[23]),
+        (1.0, 0.0, 0.0, 0.0)
+    );
+    let rush_cross = opt_f(&|c| {
+        matches!(c, Choice::Play { card, target: Target::Minion(t), .. }
+            if *t == m2 && e.playable_card(SeatId(0), *card) == rush)
+    });
+    assert_eq!(
+        (rush_cross[20], rush_cross[21], rush_cross[22]),
+        (0.0, 0.0, 1.0)
+    );
+    let rush_pred = opt_f(&|c| {
+        matches!(c, Choice::Play { card, target: Target::Minion(t), .. }
+            if *t == m3 && e.playable_card(SeatId(0), *card) == rush)
+    });
+    assert_eq!(
+        (rush_pred[20], rush_pred[21], rush_pred[22]),
+        (0.0, 1.0, 0.0)
+    );
+
+    // Play Govern [dom] (5 bleed at 0 stealth; seat 1 has 5 pool -> lethal!).
+    pick(&mut e, play(0, 0, stan));
+    let req_blk = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    let v7_blk = encode(&e, &req_blk, Version::V7);
+    let cf = v7_blk.tok_f.last().unwrap();
+    // Seat 0 is seat 1's predator (65=0, 66=1); unbounced (64=0); lethal
+    // (67=1, 68=1.0); seat 1 has 2 unlocked minions (69=0.5).
+    assert_eq!(cf[64], 0.0, "not bounced");
+    assert_eq!((cf[65], cf[66]), (0.0, 1.0), "actor is predator");
+    assert_eq!(cf[67], 1.0, "bleed is lethal");
+    assert!((cf[68] - 1.0).abs() < 1e-6, "bleed / pool = 5 / 5");
+    assert_eq!(cf[69], 0.5, "seat 1 has 2 unlocked");
+    // During ActionState::Open, DeclareBlock exposes O7_BLOCK_REACHES (24) &
+    // margin (25), remaining unlocked = 0.25 (23), and actor=predator (21=1).
+    let blk_i = req_blk
+        .options
+        .iter()
+        .position(|c| *c == Choice::DeclareBlock { minion: m1a })
+        .expect("Madison block");
+    let bf = v7_blk.opt_f[blk_i];
+    assert_eq!((bf[20], bf[21], bf[22]), (0.0, 1.0, 0.0));
+    assert_eq!(bf[23], 0.25, "1 unlocked left after blocking");
+    assert_eq!(bf[24], 1.0, "reaches at 0 stealth during Open");
+    assert_eq!(bf[25], 0.0, "stealth - intercept = 0");
+
+    // Seat 1 declines block, bounces with Deflection to seat 2 -> bounced=1.
+    pick(&mut e, Choice::Pass);
+    let req_decl = until(&mut e, SeatId(1), WindowLabel::ActionBlocksDeclined);
+    let defl_i = req_decl
+        .options
+        .iter()
+        .position(|c| {
+            matches!(c, Choice::Play { actor: Some(m), target: Target::Seat(s), .. }
+                if *m == m1b && *s == SeatId(2))
+        })
+        .expect("Deflection to seat 2");
+    e.choose(defl_i);
+    let req_bounced = until(&mut e, SeatId(2), WindowLabel::ActionBlock);
+    let v7_bounced = encode(&e, &req_bounced, Version::V7);
+    let bcf = v7_bounced.tok_f.last().unwrap();
+    assert_eq!(bcf[64], 1.0, "bleed_bounced = 1 after Deflection");
+    assert_eq!(
+        (bcf[65], bcf[66]),
+        (0.0, 0.0),
+        "seat 0 is cross-table to seat 2"
+    );
+    assert_eq!(bcf[67], 0.0, "5 bleed vs 10 pool not lethal");
+    assert!((bcf[68] - 0.5).abs() < 1e-6, "bleed / pool = 5 / 10");
 }
