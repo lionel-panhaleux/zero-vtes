@@ -682,7 +682,8 @@ Darby playtest feedback, 2026-12-18..19):
   | `m6-c-pikl` | (c) `starts` + `piKL 0.05` | `1.002 ± 0.174` (`23.8%`) | `0.988` / `1.026` | `0.912` / `38.3%` | **`1.000`** / **`66.1%`** / `2.18%` / `45.5%` | **`0.272 / 0.358 / 0.468 / 0.785`** |
   | `m6-d-l6` | (d) zero-res warm-start `L=6` | `1.023 ± 0.174` (`21.9%`) | `0.969` / `1.115` | `0.980` / `42.2%` | `1.038` / `62.8%` / `2.69%` / `9.1%` | `0.062 / 0.106 / 0.355 / 0.718` |
 
-  - **Selected `d23` → `p23` Stage 3 config (M6 verdict)**:
+  - **Selected `d23` → `p23` Stage 3 config (M6 verdict,
+    [`scripts/stage3_p23.sh`](../scripts/stage3_p23.sh))**:
     1. **Direct warm-start `d23` (`obs=6 -> obs=7`, ~20–30 iters)**: `--resume`
        + `--teacher runs/served-p22.safetensors`, `--teacher-logit-cap 10`,
        `--logit-cap 15`, `--z-loss-coef 1e-4`, `--obs 7` (reaches `~1.0 VP`
