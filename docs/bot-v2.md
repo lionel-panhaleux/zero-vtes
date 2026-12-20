@@ -620,20 +620,94 @@ Darby playtest feedback, 2026-12-18..19):
     `OptionView` construction, critic/position encoding, and non-winner seats
     (`3.7×` faster on curated records; identical policy rows and `stopped`
     detection).
-- **Pending Stage 3 training pipeline & M6 ablations** (`BOARD.md`):
-  - **Logit bounds, HL-Gauss Critic, `p22` starts/BC & `vs_2v2` selection**:
-    soft logit capping (`C * tanh(z/C)`) + z-loss (and soft-capped `p22`
-    teacher logits in `d23`), unmasked-count `norm_entropy`, HL-Gauss 11-bin VP
-    loss aligned with main Critic updates, `start_defender` + `start_winner` on
-    `p22` human wins (with a stratified 24-game held-out `p22` slice) +
-    rare-action BC upweighting, `vs_2v2` in `best.safetensors` selection, and
-    archetype-stratified weak-deck dealing + `partner_rate` + periodic NashPG.
-  - **M6 `€0` ablations before full-pool cloud GPU `p23`**: (a) Option
-    interaction (none vs. DeepSets vs. 1-layer Option Self-Attention, coupled
-    with BC `shown` masks), (b) `λ_turn 0.94` vs. `0.97` + HL-Gauss, (c)
-    weighted BC + `--starts` vs. `+ piKL (π_human)`, and (d) `d=256, L=4` vs.
-    zero-residual warm-started `L=6` (leaving `d=384, L=6` for `p24` only if
-    `d=256` saturates).
+- **Implemented Stage 3 training pipeline (`train/model.py`, `train/ppo.py`,
+  `train/export.py`, `train/assess.py`, `crates/env/src/habits.rs`,
+  `crates/policy/src/lib.rs`, `crates/py/src/human.rs`,
+  `data/p22-holdout.txt`)**:
+  - **Logit bounds & distillation**: soft logit capping (`logit_cap`,
+    `C * tanh(z / C)`, exported as `.zvp` `logit_cap` header and mirrored in
+    `crates/policy/src/lib.rs` within `2e-4`), `logsumexp^2` z-loss
+    (`z_loss_coef`), and soft-capped teacher logits (`teacher_logit_cap`) so
+    `p22`'s dead `-100` logit zones stay explorable during `d23`.
+  - **Unmasked-count `norm_entropy`**: divides normalized policy entropy by
+    `log(max(unmasked_n, 2))` using `(arange < opt_n) & (bias > -1e8)` across
+    PPO, GRU, and warmup chunks.
+  - **HL-Gauss distributional Critic & alignment**: `hl_gauss_targets` (11 VP
+    bins on `[0, 5]`, `σ = 0.375`, `hl_gauss_sigma`) in `distributional_loss`
+    for both the Critic and Policy sidecar, plus `critic_dist_align` mixing
+    HL-Gauss distributional loss on completed-episode outcomes directly into
+    main PPO Critic updates (`sample_mask` zeros incomplete chains).
+  - **Locked `p22` holdout, starts & rare-action BC**: stratified 24-game
+    `p22` human-winner holdout slice in `data/p22-holdout.txt` (`12` 4p + `12`
+    5p, `24` distinct winning decks, `7,210` winner decisions; loaded via
+    `--bc-held-games @data/p22-holdout.txt`), `start_defender` alongside
+    `start_winner` (50/50 when both enabled) + `start_opponent` prefix filter
+    and `Start::new` readability screening, `habits::is_rare_action` tagging
+    (`Choice::Diablerise`, minion-phase `Habit::Diablerie`, opponent-card
+    `Habit::Burn`, and `ActionBlocksDeclined` bleed-modifiers) with
+    `bc_rare_weight`, and `imitation_check()` cadence aligned to `eval_every`
+    (capping `bc_fit` at `1,024`).
+  - **League, selection & depth warm-start**: `vs_2v2` mixed into
+    `best.safetensors` selection (`best_2v2_weight`, scaling team `2v2` GW by
+    `0.5` to match `1v3` per-seat scale), archetype-stratified weak-deck
+    predator pairing (`weak_matchup_decks`/`weak_matchup_rate`) alongside
+    `partner_rate`, periodic hard NashPG magnet (`ema_sync_every`), and
+    zero-residual depth expansion in `remap_vocab` (`L=4 -> L=6` at exact
+    step-0 behavioral identity). Rejected M6 ablation branches (`opt_interact`
+    and `piKL`) were trimmed from code after recording their measurements
+    below.
+- **Stage 3 M6 `€0` bench ablations (2026-12-19)**:
+  All runs branched from a single 20-iter warm-started `d23` base checkpoint
+  (`runs/m6-base`: `--resume` + `--teacher runs/served-p22.safetensors`,
+  `--teacher-logit-cap 10`, `--logit-cap 15`, `--z-loss-coef 1e-4`, `--obs 7`)
+  on an 8-deck bench (`2,4,5,8,9` V5 precons + `48` *Press 9 to Call the Great
+  Beast*, `113` *Agnieszka*, `131` *Beauty and the Beast* weak TWDA wall/combo
+  decks) for 200 PPO iterations (`1141 -> 1340`, `games=256, steps=64,
+  epochs=3, minibatch=512, partner_rate=0.15, best_2v2_weight=0.35, seed=0`,
+  `0` panics, `0` truncations across all 8 runs). Evaluated on `256` `1v3`
+  games (`32`/deck) + `128` `2v2` games vs. `served-p22`, the locked 24-game
+  `p22-holdout.txt` BC slice (`7,210` decisions, `22` rare), and `64`-game
+  self-play Critic $R^2$:
+
+  | Arm | Ablation | `1v3` VP (`256g`, `2SE`) | Precons / Wall-Combo VP | `2v2` VP (`128g`) / GW | Held-out BC (`nll` / `acc` / `<1%` / `rare`) | Critic $R^2$ (`Q1 / Q2 / Q3 / Q4`) |
+  |---|---|---|---|---|---|---|
+  | `m6-base` (step 0) | Warm 20-iter `d23` | `0.953 ± 0.236` (`21.9%`) | `0.838` / `1.146` | `1.055` / `46.9%` | `1.317` / `59.8%` / `5.31%` / `45.5%` | `0.116 / 0.240 / 0.329 / 0.631` |
+  | `m6-pihuman` (pure BC) | 200-step BC anchor | `1.082 ± 0.256` (`23.4%`) | `0.869` / `1.438` | `0.422` / `23.4%` | `0.834` / `69.7%` / `0.71%` / `40.9%` | — |
+  | **`m6-a-none`** | **(a)/(b)/(c)/(d) ref** (`none`, `λ=0.94`, HL-Gauss, `L=4`) | **`1.139 ± 0.178`** (`27.0%`) | `1.053` / **`1.281`** | **`1.025`** / `46.1%` | `1.076` / `61.4%` / **`1.79%`** / `13.6%` | **`0.250 / 0.391 / 0.452 / 0.666`** |
+  | `m6-a-deepsets` | (a) `opt_interact=deepsets` | `1.096 ± 0.177` (`25.8%`) | **`1.094`** / `1.099` | **`1.029`** / **`48.4%`** | `1.066` / `62.9%` / `2.62%` / `36.4%` | `0.136 / 0.191 / 0.234 / 0.729` |
+  | `m6-a-attn` | (a) `opt_interact=attn` | `1.012 ± 0.174` (`23.0%`) | `1.025` / `0.990` | `1.004` / `46.1%` | **`1.032`** / **`64.7%`** / `2.93%` / `45.5%` | `0.199 / 0.281 / 0.393 / 0.691` |
+  | `m6-b-mse94` | (b) `λ=0.94`, discrete/MSE | `0.975 ± 0.162` (`20.7%`) | `1.050` / `0.849` | `1.010` / `49.2%` | `1.013` / `64.4%` / `2.12%` / `40.9%` | `0.165 / 0.259 / 0.299 / 0.650` |
+  | `m6-b-hl97` | (b) `λ=0.97` + HL-Gauss | `1.096 ± 0.172` (`23.4%`) | **`1.094`** / `1.099` | `1.023` / `44.5%` | `1.059` / `62.1%` / `2.47%` / **`50.0%`** | `0.118 / 0.240 / 0.358 / 0.605` |
+  | `m6-c-starts` | (c) `rare=3` + `15%` `p22` starts | `0.996 ± 0.170` (`19.9%`) | `1.050` / `0.906` | `0.961` / `43.0%` | `1.223` / `61.2%` / `5.37%` / `45.5%` | `0.249 / 0.275 / 0.284 / 0.606` |
+  | `m6-c-pikl` | (c) `starts` + `piKL 0.05` | `1.002 ± 0.174` (`23.8%`) | `0.988` / `1.026` | `0.912` / `38.3%` | **`1.000`** / **`66.1%`** / `2.18%` / `45.5%` | **`0.272 / 0.358 / 0.468 / 0.785`** |
+  | `m6-d-l6` | (d) zero-res warm-start `L=6` | `1.023 ± 0.174` (`21.9%`) | `0.969` / `1.115` | `0.980` / `42.2%` | `1.038` / `62.8%` / `2.69%` / `9.1%` | `0.062 / 0.106 / 0.355 / 0.718` |
+
+  - **Selected `d23` → `p23` Stage 3 config (M6 verdict)**:
+    1. **Direct warm-start `d23` (`obs=6 -> obs=7`, ~20–30 iters)**: `--resume`
+       + `--teacher runs/served-p22.safetensors`, `--teacher-logit-cap 10`,
+       `--logit-cap 15`, `--z-loss-coef 1e-4`, `--obs 7` (reaches `~1.0 VP`
+       parity in 20 iters instead of 120 random-init iters).
+    2. **Architecture**: keep **`d=256, L=4`** and **`opt_interact="none"`**
+       (`L=6` trailed on `1v3`, wall/combo, `2v2`, and Q1/Q2 $R^2$ at `+21%`
+       GPU time and `+1.58M` CPU params; `deepsets`/`attn` lifted BC only while
+       trailing `none` on RL strength and Critic $R^2$, so `crates/policy`
+       stays lean with zero option-interaction overhead). Defer `d=384, L=6` to
+       `p24` only if full-pool `d=256` saturates.
+    3. **Critic & GAE**: keep **`hl_gauss_sigma=0.375` +
+       `critic_dist_align=0.5`** (`+0.164` `1v3` VP, `+0.432` wall/combo VP,
+       `+0.085..+0.153` Q1–Q3 $R^2$ vs. discrete/MSE) and keep
+       **`lam_turn=0.94`** (`0.97` halved Q1/Q2 $R^2$ and trimmed wall/combo
+       VP).
+    4. **Human anchoring & league**: keep cosine-tapered BC (`bc_coef=0.015`,
+       `bc_coef_final=0.3333` → `0.005` floor, `bc_label_smooth=0.05`,
+       `bc_opponent_weights="51de4a97=3,a78e7429=2"`, **`bc_rare_weight=3.0`**
+       which restored rare-action acc `13.6% -> 45.5%`,
+       `--bc-held-games @data/p22-holdout.txt`), light in-distribution
+       `--starts data/server-records --start-opponent 51de4a97
+       --start-tables 0.08 --start-winner true --start-defender true` on full
+       pool, `partner_rate=0.15`, `best_2v2_weight=0.35`, and **drop `piKL`
+       (`pikl_coef=0.0`)** (`0.05` dragged `2v2` `1.025 -> 0.912 VP` and spiked
+       discard-keep cycling `1.5% -> 29.7%`).
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

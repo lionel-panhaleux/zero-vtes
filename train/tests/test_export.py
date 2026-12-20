@@ -508,3 +508,30 @@ def test_convert_pt_roundtrips_without_torch(tmp_path):
         compare(loaded_pol, data, obs)
         compare(model, data, obs)
 
+
+def test_logit_cap_exports_and_matches_rust():
+    """`logit_cap > 0` exports as a `.zvp` header, bounds logits strictly within
+    `[-C, C]`, and matches Rust `zvtes_policy::Net` within `2e-4`."""
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(53)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech(7)
+    mm = zvtes_py.mode_mech()
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm, logit_cap=5.0
+    ).eval()
+    randomize_params(model, 0.8)
+    data = dump(state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=7, coalition_politics=True, logit_cap=5.0)
+    data_uncapped = dump(state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=7, coalition_politics=True)
+    assert b"\nlogit_cap 5\n" in data
+    assert b"\nlogit_cap " not in data_uncapped
+    for obs in observations(25, seed=55, obs=7):
+        logits, _ = forward(model, batch_of(obs), drop_ids=False)
+        mx.eval(logits)
+        l_np = np.asarray(logits, dtype=np.float32)
+        for i in range(len(obs["tok_n"])):
+            o = int(obs["opt_n"][i])
+            assert np.all(np.abs(l_np[i, :o]) <= 5.0 + 1e-5)
+        compare(model, data, obs)
+
+

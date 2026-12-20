@@ -109,6 +109,20 @@ pub fn habit(e: &Engine, me: SeatId, o: &Choice) -> Option<Habit> {
     }
 }
 
+/// Option `i` of `req` is a rare high-leverage human action upweighted in BC:
+/// diablerie (`Choice::Diablerise` or minion-phase `Habit::Diablerie`), burning
+/// an opponent's Ⓓ-burnable card (`Habit::Burn`), or playing a bleed modifier
+/// in `ActionBlocksDeclined`.
+pub fn is_rare_action(e: &Engine, req: &DecisionRequest, i: usize) -> bool {
+    let o = &req.options[i];
+    matches!(o, Choice::Diablerise)
+        || matches!(habit(e, req.seat, o), Some(Habit::Burn | Habit::Diablerie))
+        || (req.window == WindowLabel::ActionBlocksDeclined
+            && matches!(o, Choice::Play { .. })
+            && e.action()
+                .is_some_and(|a| a.seat == req.seat && a.kind == ActionKind::Bleed))
+}
+
 /// The option the habits take in the minion phase, the first that applies:
 /// rescue, burn, diablerie (`None`: the network chooses, within `mask`).
 pub fn choice(e: &Engine, req: &DecisionRequest, set: Set) -> Option<usize> {
@@ -164,4 +178,80 @@ pub fn mask(e: &Engine, req: &DecisionRequest, set: Set) -> Option<Vec<bool>> {
         })
         .collect();
     (mask.iter().any(|&b| b) && mask.iter().any(|&b| !b)).then_some(mask)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zvtes::decks::Deck;
+    use zvtes::game::Step;
+    use zvtes::rng::Rng;
+
+    #[test]
+    fn rare_action_tags_diablerie_burn_and_declined_bleed_mods() {
+        // Real precons hit minion-phase diablerie, opponent-card burn, and
+        // `ActionBlocksDeclined` bleed modifiers.
+        let decks = [
+            Deck::precon(8),
+            Deck::precon(2),
+            Deck::precon(3),
+            Deck::precon(9),
+        ];
+        let (mut saw_diab_act, mut saw_diab_choice, mut saw_burn, mut saw_bleed_mod) =
+            (false, false, false, false);
+        for seed in 0u64..80 {
+            let mut e = Engine::with_decks(seed, &decks);
+            let mut rng = Rng::new(seed ^ 0x55AA);
+            while let Step::Decision(req) = e.run() {
+                for (i, o) in req.options.iter().enumerate() {
+                    let rare = is_rare_action(&e, &req, i);
+                    match o {
+                        Choice::Diablerise => {
+                            assert!(rare);
+                            saw_diab_choice = true;
+                        }
+                        Choice::TakeAction {
+                            action: ActionKind::Diablerie,
+                            target: Some(t),
+                            ..
+                        } if e.state.minions[t.index()].owner != req.seat => {
+                            assert!(rare);
+                            saw_diab_act = true;
+                        }
+                        Choice::TakeAction {
+                            action: ActionKind::Bleed,
+                            ..
+                        }
+                        | Choice::Pass => assert!(!rare),
+                        Choice::Play { .. }
+                            if req.window == WindowLabel::ActionBlocksDeclined
+                                && e.action().is_some_and(|a| {
+                                    a.seat == req.seat && a.kind == ActionKind::Bleed
+                                }) =>
+                        {
+                            assert!(rare);
+                            saw_bleed_mod = true;
+                        }
+                        _ if habit(&e, req.seat, o) == Some(Habit::Burn) => {
+                            assert!(rare);
+                            saw_burn = true;
+                        }
+                        _ => {}
+                    }
+                }
+                if saw_diab_act && saw_diab_choice && saw_burn && saw_bleed_mod {
+                    return;
+                }
+                let pick = rng.below(req.options.len());
+                e.choose(pick);
+                if e.decisions > 4_000 {
+                    break;
+                }
+            }
+        }
+        assert!(
+            saw_diab_act && saw_burn && saw_bleed_mod,
+            "diab_act={saw_diab_act} diab_choice={saw_diab_choice} burn={saw_burn} bleed_mod={saw_bleed_mod}"
+        );
+    }
 }

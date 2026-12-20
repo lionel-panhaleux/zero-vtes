@@ -14,11 +14,15 @@ import zvtes_py
 from mlx.utils import tree_flatten
 
 from train.league import EXP, EXPLOITER, FROZEN, League, deck_list
-from train.model import Critic, Policy, load_checkpoint, load_state_dict, remap_vocab, save_checkpoint, state_dict
+from train.model import (
+    Critic, Policy, distributional_loss, hl_gauss_targets, load_checkpoint,
+    load_state_dict, remap_vocab, save_checkpoint, state_dict,
+)
 from train.ppo import (
     BIAS, CTX, DECK_BUCKETS, FIELDS, HIDDEN, OPT_BUCKETS, TEST_CLIENTS, TOK_BUCKETS,
     Config, Trainer, act, batch_of, collate, collate_bias, deck_index, device_of, end,
-    eval_tables, forward, games_weight, imitation, load_replays, made, rewards, sampling, shaped, start_won, step,
+    eval_tables, expand_held_games, forward, games_weight, imitation, load_replays, made,
+    rewards, sampling, selection, shaped, start_won, step,
 )
 
 
@@ -1340,3 +1344,238 @@ def test_replay_decisions_winner_only_matches_full(tmp_path):
     entries[len(entries) // 2]["seat"] = (entries[len(entries) // 2]["seat"] + 1) % len(rec["spec"]["seats"])
     cut_fast = zvtes_py.replay_decisions(json.dumps(rec), 7, winner_only=True)
     assert "stopped" in cut_fast
+
+
+def test_hl_gauss_targets_and_masked_distributional_loss():
+    """HL-Gauss 11-bin VP targets sum to 1, peak at the true VP bin, and
+    `sample_mask` cleanly zeros out incomplete episodes in `distributional_loss`."""
+    mx.set_default_device(mx.cpu)
+    vals = mx.array([0.0, 1.5, 2.75, 5.0], dtype=mx.float32)
+    probs = hl_gauss_targets(vals, n_bins=11, low=0.0, high=5.0, sigma=0.375)
+    mx.eval(probs)
+    p_np = np.asarray(probs, dtype=np.float32)
+    assert p_np.shape == (4, 11)
+    np.testing.assert_allclose(p_np.sum(axis=-1), np.ones(4), atol=1e-5)
+    assert p_np[0].argmax() == 0 and p_np[1].argmax() == 3 and p_np[3].argmax() == 10
+    assert p_np[1, 3] > p_np[1, 2] > p_np[1, 1] > p_np[1, 0] > 0.0
+
+    gw_logits = mx.zeros((2, 6), dtype=mx.float32)
+    vp_logits = mx.zeros((2, 5, 11), dtype=mx.float32)
+    seat_mask = mx.ones((2, 5), dtype=mx.float32)
+    vps_rel = mx.array([[1.0, 2.0, 0.0, 0.5, 0.0], [4.0, 0.0, 0.0, 0.0, 0.0]], dtype=mx.float32)
+    winner_rel = mx.array([1, 0], dtype=mx.int32)
+    zero_loss = distributional_loss(
+        gw_logits, vp_logits, seat_mask, vps_rel, winner_rel, hl_sigma=0.375,
+        sample_mask=mx.array([0.0, 0.0], dtype=mx.float32),
+    )
+    half_loss = distributional_loss(
+        gw_logits, vp_logits, seat_mask, vps_rel, winner_rel, hl_sigma=0.375,
+        sample_mask=mx.array([1.0, 0.0], dtype=mx.float32),
+    )
+    first_only = distributional_loss(
+        gw_logits[:1], vp_logits[:1], seat_mask[:1], vps_rel[:1], winner_rel[:1], hl_sigma=0.375,
+    )
+    mx.eval(zero_loss, half_loss, first_only)
+    assert float(zero_loss.item()) == 0.0
+    assert abs(float(half_loss.item()) - float(first_only.item())) < 1e-5
+
+
+def test_zero_residual_depth_warmstart():
+    """Zero-residual depth expansion (`L=2 -> L=4`) preserves step-0 logits
+    and values identically while passing non-zero gradients into the newly
+    added transformer layers."""
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(61)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech(7)
+    mm = zvtes_py.mode_mech()
+    keys = zvtes_py.vocab_keys()
+    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=9, decks=[3, 7, 8, 9], obs=7)
+    obs = pool.observe()
+    for _ in range(10):
+        if int(obs["opt_n"].max()) >= 3:
+            break
+        pool.act([0] * len(obs["opt_n"]))
+        obs = pool.observe()
+    assert int(obs["opt_n"].max()) >= 3
+    row_i = int(np.argmax(obs["opt_n"]))
+    o_n = int(obs["opt_n"][row_i])
+    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx", "ash_ids", "ash_n", "seat_ctx", "obs_mech")}, np.array([row_i]))
+    batch = batch_of(part)
+
+    base = Policy(schema, d=32, layers=2, heads=4, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm).eval()
+    base_sd = {k: v + 0.1 * mx.random.normal(v.shape) for k, v in state_dict(base).items()}
+    load_state_dict(base, base_sd)
+    base_logits, base_val = forward(base, batch, drop_ids=False)
+    mx.eval(base_logits, base_val)
+
+    deep = Policy(schema, d=32, layers=4, heads=4, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm).eval()
+    deep_sd = remap_vocab(base_sd, keys, keys, state_dict(deep))
+    load_state_dict(deep, deep_sd)
+    dl, dv = forward(deep, batch, drop_ids=False)
+    mx.eval(dl, dv)
+    np.testing.assert_allclose(np.asarray(dl[0, :o_n]), np.asarray(base_logits[0, :o_n]), atol=1e-5)
+    assert abs(float(dv[0].item()) - float(base_val[0].item())) < 1e-5
+
+    def loss_fn():
+        l, v = forward(deep, batch, drop_ids=False)
+        return (l[0, :o_n] ** 2).sum() + v.sum()
+
+    _, grads = nn.value_and_grad(deep, loss_fn)()
+    mx.eval(grads)
+    flat_g = dict(tree_flatten(grads))
+    for layer_i in (2, 3):
+        out_g = np.asarray(flat_g[f"trunk.layers.{layer_i}.self_attn.out_proj.weight"])
+        ff_g = np.asarray(flat_g[f"trunk.layers.{layer_i}.linear2.weight"])
+        assert np.abs(out_g).max() > 0.0 and np.abs(ff_g).max() > 0.0
+
+
+def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
+    """End-to-end `p23` pipeline invariants: `@file` holdout expansion,
+    rare-action BC weights, `norm_entropy` unmasked denominator, logit cap +
+    z-loss + soft-capped teacher distill, `critic_dist_align`, periodic NashPG
+    magnet, `start_defender`, `weak_matchup_decks`, and `best_2v2_weight`
+    selection."""
+    mx.set_default_device(mx.cpu)
+    # 1. `@file` holdout expansion on locked 24-game p22 slice.
+    held_ids = expand_held_games("@data/p22-holdout.txt")
+    assert len(held_ids) == 24 and len(set(held_ids)) == 24
+
+    # 2. Rare-action tagging and `sampling(..., rare_weight=...)`.
+    replays = load_replays(WON_WHOLE[0])
+    dec = zvtes_py.replay_decisions(open(WON_WHOLE[0]).read(), 7, winner_only=True)["decisions"]
+    assert all("rare" in d and isinstance(d["rare"], bool) for d in dec)
+    _, _, _, _, _, _, _, _, _, rare_flags = imitation(replays, 7, 0, return_meta=True)
+    assert any(rare_flags) and not all(rare_flags)
+    p_rare = sampling(
+        [None, None], [], 1.0, ["g1", "g1"], {}, [False, False], 1.0,
+        rare=[True, False], rare_weight=3.0,
+    )
+    assert abs(p_rare[0] - 0.75) < 1e-6 and abs(p_rare[1] - 0.25) < 1e-6
+
+    # 3. `norm_entropy` divides by unmasked count when bias hides options.
+    t_ent = Trainer(Config(**{**FAST, "d": 16, "layers": 1}, obs=7, mech=True, norm_entropy=True, out=str(tmp_path / "ent")))
+    sd_z = state_dict(t_ent.model)
+    sd_z["score.2.weight"] = mx.zeros_like(sd_z["score.2.weight"])
+    sd_z["score.2.bias"] = mx.zeros_like(sd_z["score.2.bias"])
+    load_state_dict(t_ent.model, sd_z)
+    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=11, decks=[3, 7, 8, 9], obs=7)
+    obs = pool.observe()
+    for _ in range(10):
+        if int(obs["opt_n"].max()) >= 4:
+            break
+        pool.act([0] * len(obs["opt_n"]))
+        obs = pool.observe()
+    ri = int(np.argmax(obs["opt_n"]))
+    on = int(obs["opt_n"][ri])
+    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx", "ash_ids", "ash_n", "seat_ctx", "obs_mech")}, np.array([ri]))
+    b_unmasked = batch_of(part)
+    o_w = int(b_unmasked["opt_ids"].shape[1])
+    bias_arr = np.zeros((1, o_w), dtype=np.float32)
+    bias_arr[0, 2:on] = HIDDEN
+    z_ref = mx.zeros((1, o_w), dtype=mx.float32)
+    stats_vec, _ = t_ent._policy_chunk_fn(t_ent.learner, False, False)(
+        b_unmasked["tok_ids"], b_unmasked["tok_f"], b_unmasked["tok_n"],
+        b_unmasked["opt_ids"], b_unmasked["opt_f"], b_unmasked["opt_n"],
+        b_unmasked["deck_ids"], b_unmasked["deck_f"], b_unmasked["deck_n"],
+        b_unmasked["ctx"], b_unmasked["ash_ids"], b_unmasked["seat_ctx"], b_unmasked["obs_mech"],
+        mx.array(bias_arr), z_ref,
+        mx.array([0], dtype=mx.int32), mx.array([0.0], dtype=mx.float32),
+        mx.array([0.0], dtype=mx.float32), mx.array([0.0], dtype=mx.float32),
+        mx.zeros((1, 4), dtype=mx.float32), mx.zeros((1,), dtype=mx.float32),
+        mx.array(0.01, dtype=mx.float32),
+    )
+    mx.eval(stats_vec)
+    assert abs(float(stats_vec[2].item()) - 1.0) < 1e-5, "uniform over 2 unmasked options has norm_entropy == 1.0"
+
+    # 4. Soft-capped distill (`d23`), `logit_cap`, z-loss, `critic_dist_align`.
+    base = dict(
+        **{**FAST, "games": 8, "steps": 96, "iterations": 2, "eval_every": 2, "eval_games": 4, "d": 32, "layers": 2, "budget": 2000},
+        decks="3,7,8,9",
+        obs=7,
+        mech=True,
+        cross_attn=True,
+        coalition_politics=True,
+        critic=True,
+        critic_warmup=0,
+        logit_cap=15.0,
+        z_loss_coef=1e-4,
+        hl_gauss_sigma=0.375,
+        critic_dist_align=0.5,
+        sidecar_per_game=8,
+        sidecar_iters=2,
+        sidecar_batch=16,
+    )
+    d23 = Trainer(Config(**base, teacher=ckpts["b2"], teacher_logit_cap=10.0, out=str(tmp_path / "d23")))
+    d23.run()
+    d23_row = json.loads((tmp_path / "d23" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert "distill" in d23_row and np.isfinite(d23_row["distill"]) and d23_row["panics"] == 0
+
+    # 5. PPO resume with periodic `ema_sync_every`, `weak_matchup_decks`,
+    #    `start_defender`, and `best_2v2_weight`.
+    p23 = Trainer(
+        Config(
+            **{**base, "iterations": 4, "eval_every": 4},
+            resume=str(tmp_path / "d23" / "model.safetensors"),
+            league=True,
+            opponents=ckpts["b2"],
+            ema_kl_coef=0.02,
+            ema_decay=0.99,
+            ema_sync_every=1,
+            bc=WON_WHOLE[0],
+            bc_holdout=0,
+            bc_coef=0.01,
+            bc_rare_weight=3.0,
+            starts=WON_WHOLE[0],
+            start_tables=1.0,
+            start_winner=False,
+            start_defender=True,
+            weak_decks="7,8",
+            weak_rate=1.0,
+            weak_matchup_decks="3,9",
+            weak_matchup_rate=1.0,
+            best_2v2_weight=0.5,
+            out=str(tmp_path / "p23"),
+        )
+    )
+    assert p23.weak_matchup == [3, 9]
+    rec0 = json.loads(open(WON_WHOLE[0]).read())
+    winner0 = rec0["result"]["winner"]
+    for _ in range(10):
+        sp = p23.spec()
+        assert "start" in sp and sp["seats"][winner0] != "net:0" and sp["seats"].count("net:0") == 1
+    p23.cfg.start_tables = 0.0
+    for _ in range(10):
+        sp = p23.spec()
+        learner_seat = sp["seats"].index("net:0")
+        pred_seat = (learner_seat - 1) % len(sp["seats"])
+        assert sp["decks"][learner_seat] in (7, 8)
+        assert sp["decks"][pred_seat] in (3, 9)
+    p23.cfg.start_tables = 1.0
+    p23.run()
+    p23_row = json.loads((tmp_path / "p23" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert "ema_kl" in p23_row and np.isfinite(p23_row["ema_kl"]) and p23_row["panics"] == 0
+    assert "vs_2v2" in p23_row and "frozen_mean" in p23_row
+    # Selection mixes 2v2 score (`vps + gw_weight * gw / 2`) with 1v3 mean.
+    e4 = {"vps": 1.0, "gw": 0.2}
+    e5 = {"vps": 1.0, "gw": 0.2}
+    e2 = {"vps": 2.0, "gw": 0.8}
+    m_1v3 = selection(e4, e5, 5.0)
+    m_mix = selection(e4, e5, 5.0, e2=e2, w2=0.5)
+    assert abs(m_1v3 - 2.0) < 1e-6
+    assert abs(m_mix - (0.5 * 2.0 + 0.5 * (2.0 + 5.0 * 0.4))) < 1e-6
+
+    # 6. `start_opponent` prefix filtering and unreadable-start skipping.
+    sdir = tmp_path / "starts_filter"
+    sdir.mkdir()
+    bad_rec = {**rec0, "entries": rec0["entries"][:3]}
+    (sdir / "good.json").write_text(json.dumps(rec0))
+    (sdir / "short.json").write_text(json.dumps(bad_rec))
+    bot_sha = next((b["weights"][:8] for b in (rec0.get("bots") or ()) if b.get("weights")), "")
+    t_ok = Trainer(Config(**FAST, obs=7, starts=str(sdir), start_tables=1.0, start_opponent=bot_sha, out=str(tmp_path / "st_ok")))
+    assert [p.name for p, _, _ in t_ok.starts] == ["good.json"]
+    if bot_sha:
+        with pytest.raises(ValueError, match="--start-tables needs --starts"):
+            Trainer(Config(**FAST, obs=7, starts=str(sdir), start_tables=1.0, start_opponent="deadbeef", out=str(tmp_path / "st_no")))
+
+

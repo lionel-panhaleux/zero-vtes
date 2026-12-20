@@ -14,6 +14,7 @@ use zvtes::game::Engine;
 use zvtes::library::LIBRARY;
 use zvtes_api::record::GameRecord;
 use zvtes_env::context::SEAT_CTX_LEN;
+use zvtes_env::habits;
 use zvtes_env::mech::MECH_DIM;
 use zvtes_env::obs::{encode, encode_critic, Obs, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS};
 use zvtes_host::replay::{Read, Replayer, Step};
@@ -174,6 +175,7 @@ pub fn replay_decisions<'py>(
                         }
                         let req = r.request().expect("a decision is pending");
                         x.set_item("combat", combat_entry(r.engine(), req, i))?;
+                        x.set_item("rare", habits::is_rare_action(r.engine(), req, i))?;
                         samples.push(x);
                     }
                     r.take();

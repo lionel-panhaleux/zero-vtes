@@ -294,13 +294,35 @@ def with_seat_ctx_v6(net, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=mx.flo
     return base
 
 
-def distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel):
+def hl_gauss_targets(values, n_bins=11, low=0.0, high=5.0, sigma=0.375):
+    """HL-Gauss (Farebrother et al. 2024) soft histogram targets over `n_bins`
+    uniformly spaced centers in `[low, high]`, truncated-Gaussian normalized."""
+    step = (high - low) / (n_bins - 1)
+    edges = mx.linspace(low - 0.5 * step, high + 0.5 * step, n_bins + 1)
+    v = mx.clip(values.astype(mx.float32), low, high)[..., None]
+    cdf = 0.5 * (1.0 + mx.erf((edges - v) / (math.sqrt(2.0) * sigma)))
+    probs = mx.maximum(cdf[..., 1:] - cdf[..., :-1], 0.0)
+    return probs / mx.maximum(probs.sum(axis=-1, keepdims=True), 1e-8)
+
+
+def distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel, hl_sigma=0.375, sample_mask=None):
     """Joint table GW softmax CE (`[GW_0..GW_4, draw]`) + per-seat 11-bin VP
-    categorical CE (`0.0, 0.5, ..., 5.0`), masked to live/table seats."""
-    gw_loss = nn.losses.cross_entropy(gw_logits, winner_rel, reduction="mean")
-    vp_bins = mx.clip(mx.round(vps_rel * 2.0).astype(mx.int32), 0, 10)
-    vp_ce = nn.losses.cross_entropy(vp_logits, vp_bins, reduction="none")
+    loss (`0.0, 0.5, ..., 5.0`, HL-Gauss when `hl_sigma > 0` else hard CE),
+    masked to live/table seats and optional per-row `sample_mask` `[B]`."""
+    gw_ce = nn.losses.cross_entropy(gw_logits, winner_rel, reduction="none")
+    if hl_sigma > 0.0:
+        tgt = hl_gauss_targets(vps_rel, n_bins=11, low=0.0, high=5.0, sigma=hl_sigma)
+        vp_ce = -(tgt * nn.log_softmax(vp_logits, axis=-1)).sum(axis=-1)
+    else:
+        vp_bins = mx.clip(mx.round(vps_rel * 2.0).astype(mx.int32), 0, 10)
+        vp_ce = nn.losses.cross_entropy(vp_logits, vp_bins, reduction="none")
     sm = seat_mask.astype(mx.float32)
+    if sample_mask is not None:
+        m = sample_mask.astype(mx.float32)
+        gw_loss = (gw_ce * m).sum() / mx.maximum(m.sum(), 1.0)
+        sm = sm * m[:, None]
+    else:
+        gw_loss = gw_ce.mean()
     vp_loss = (vp_ce * sm).sum() / mx.maximum(sm.sum(), 1.0)
     return gw_loss + vp_loss
 
@@ -363,11 +385,16 @@ class Policy(nn.Module):
         use_gru=False,
         obs=5,
         mode_mech=None,
+        logit_cap=0.0,
     ):
         super().__init__()
-        self._init_args = (schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, use_gru, obs, mode_mech)
+        self._init_args = (
+            schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, use_gru, obs, mode_mech,
+            logit_cap,
+        )
         self._eval_cache = {}
         self.obs = int(obs)
+        self.logit_cap = float(logit_cap)
         self.t_seat = schema.get("t_seat", 1)
         self.max_seats = schema.get("ctx_slots", 5)
         self.d = d
@@ -578,6 +605,8 @@ class Policy(nn.Module):
             combat_out = mx.where(opt_pad[..., None], mx.array(0.0, dtype=mx.float32), combat_raw)
 
         score = _mlp(self.score, mx.concatenate([opt.astype(mx.float32), ctx_exp], axis=-1), mx.float32).squeeze(-1)
+        if self.logit_cap > 0.0:
+            score = self.logit_cap * mx.tanh(score / self.logit_cap)
         logits = mx.where(opt_pad, mx.array(-1e9, dtype=mx.float32), score)
         val = _mlp(self.value, glob, mx.float32).squeeze(-1)
         if not (return_combat or return_h or return_board or return_aux):
@@ -866,6 +895,13 @@ def remap_vocab(state, old_keys, new_keys, fresh):
     for key in ("opt_out.weight", "opt_ctx.weight", "combat_in.weight", "gru_out.weight"):
         if key in fresh and key not in state:
             out[key] = mx.zeros_like(fresh[key])
+    # Zero-residual depth expansion: new trunk layers start as exact identity.
+    for key in fresh:
+        if key.startswith("trunk.layers.") and key not in state:
+            if key.endswith((".out_proj.weight", ".out_proj.bias", ".linear2.weight", ".linear2.bias")):
+                out[key] = mx.zeros_like(fresh[key])
+            else:
+                out[key] = mx.array(fresh[key])
     for key in ("token_type.weight", "opt_kind.weight"):
         if key in fresh and state[key].shape[0] < fresh[key].shape[0]:
             rows = state[key]

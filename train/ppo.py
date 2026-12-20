@@ -105,8 +105,19 @@ class Config:
     # (0: fixed coefficient).
     entropy_target: float = 0.65
     entropy_step: float = 1.1
-    # Normalize PPO entropy bonus & adaptive target by `log(max(opt_n, 2))`.
+    # Normalize PPO entropy bonus and target by `log(max(unmasked_n, 2))`.
     norm_entropy: bool = False
+    # Soft logit cap `C * tanh(z / C)` on Policy output (0 = uncapped) and
+    # `logsumexp^2` z-loss regularization on PPO/distill/BC (0 = off).
+    logit_cap: float = 0.0
+    z_loss_coef: float = 0.0
+    # Soft-cap teacher logits before softmax during cross-obs distill (`d23`).
+    teacher_logit_cap: float = 0.0
+    # HL-Gauss smoothing sigma on 11-bin VP distributional loss (`0` = hard CE).
+    hl_gauss_sigma: float = 0.375
+    # Weight aligning main Critic PPO updates with HL-Gauss distributional head
+    # on completed-episode outcomes (`0` = scalar MSE only).
+    critic_dist_align: float = 0.0
     # The omniscient critic (DESIGN §5): the learner's values come from a
     # separate network reading every hand (`encode_critic`), trained on the
     # same returns; it starts as a copy of the policy's encoder and value
@@ -131,8 +142,10 @@ class Config:
     teacher: str = ""
     distill_coef: float = 1.0
     # `NashPG` slow EMA anchor reverse-KL (`KL(pi || pi_ema)`, 0 = off).
+    # When `ema_sync_every > 0`, snaps anchor every K iters (periodic magnet).
     ema_kl_coef: float = 0.0
     ema_decay: float = 0.995
+    ema_sync_every: int = 0
     # Subsampled full-game episode sidecar (`obs >= 6`): reservoir size per
     # game, sliding window in iterations, distributional Critic & `T_SEAT` aux.
     sidecar_per_game: int = 24
@@ -194,6 +207,7 @@ class Config:
     table_bots: int = 5
     best_seeds: int = 3
     best_margin: float = 0.05
+    best_2v2_weight: float = 0.0
     pfsp_rate: float = 0.1
     retire_random: float = 0.85
     exploiter: bool = False
@@ -221,6 +235,8 @@ class Config:
     starts: str = ""
     start_tables: float = 0.0
     start_winner: bool = False
+    start_defender: bool = False
+    start_opponent: str = ""
     # Imitation (BC).
     bc: str = ""
     bc_coef: float = 0.0
@@ -234,9 +250,12 @@ class Config:
     bc_held_games: str = ""
     weak_decks: str = ""
     weak_rate: float = 0.0
+    weak_matchup_decks: str = ""
+    weak_matchup_rate: float = 0.0
     deck: int = -1
     bc_weak_weight: float = 1.0
     bc_combat_weight: float = 1.0
+    bc_rare_weight: float = 1.0
     bc_games_weight: str = ""
 
 
@@ -607,10 +626,15 @@ def rewards(ep, gw_weight):
     return (vps + gw_weight * win) / 5
 
 
-def selection(e4, e5, gw_weight):
-    """An evaluation's score at 4 and 5 seats (`Trainer.evaluate`'s
-    results): the reward's VPs + `gw_weight` × game wins, averaged."""
-    return sum(e["vps"] + gw_weight * e["gw"] for e in (e4, e5)) / 2
+def selection(e4, e5, gw_weight, e2=None, w2=0.0):
+    """An evaluation's score at 4 and 5 seats (`Trainer.evaluate`'s results):
+    VPs + `gw_weight` × game wins, averaged; when `e2` (`vs_2v2`) and `w2 > 0`
+    are given, mixes in the per-seat `2v2` score (`vps + gw_weight * gw / 2`)."""
+    base = sum(e["vps"] + gw_weight * e["gw"] for e in (e4, e5)) / 2
+    if e2 is not None and w2 > 0.0:
+        s2 = e2["vps"] + gw_weight * (e2["gw"] / 2.0)
+        return (1.0 - w2) * base + w2 * s2
+    return base
 
 
 def eval_tables(opponents, games):
@@ -791,13 +815,29 @@ def _record_bot_hashes(record):
     return tuple(hashes)
 
 
+def expand_held_games(spec):
+    """Parse `--bc-held-games` (comma-separated substrings or `@path` files)."""
+    out = []
+    for part in (x.strip() for x in spec.split(",")):
+        if not part:
+            continue
+        if part.startswith("@"):
+            for line in Path(part[1:]).read_text().splitlines():
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    out.append(line)
+        else:
+            out.append(part)
+    return out
+
+
 def imitation(replays, obs, holdout, games=(), return_meta=False):
     """The choices of the human who won, in `replays`, with an alternative
     among the options they were shown (`shown`)."""
     for part in games:
         if not any(part in path.name for path, _, _ in replays):
             raise ValueError(f"no replay named like {part!r} to hold out")
-    train, held, names, stopped, decks, sources, combat = [], [], [], [], [], [], []
+    train, held, names, stopped, decks, sources, combat, rare = [], [], [], [], [], [], [], []
     deck_keys, bot_hashes = [], []
     for g, (path, text, _) in enumerate(replays):
         game = zvtes_py.replay_decisions(text, obs, winner_only=True)
@@ -846,10 +886,11 @@ def imitation(replays, obs, holdout, games=(), return_meta=False):
                     decks.append(deck)
                     sources.append(path.name)
                     combat.append(d["combat"])
+                    rare.append(bool(d.get("rare", False)))
                     deck_keys.append(dkey)
                     bot_hashes.append(bhash)
     if return_meta:
-        return train, held, names, stopped, decks, sources, combat, deck_keys, bot_hashes
+        return train, held, names, stopped, decks, sources, combat, deck_keys, bot_hashes, rare
     return train, held, names, stopped, decks, sources, combat
 
 
@@ -865,15 +906,19 @@ def sampling(
     deck_cap=0,
     opp_hashes=None,
     opp_weights=None,
+    rare=None,
+    rare_weight=1.0,
 ):
     """The imitation minibatches' draw over choices of `decks` from games
-    `sources` entering a combat or not (`combat`), with optional opponent
-    strength weights (`opp_weights` keyed on bot SHA-256 prefixes) and
-    per-deck sample cap (`deck_cap`)."""
+    `sources` entering a combat (`combat`) or rare high-leverage human action
+    (`rare`), with optional opponent strength weights (`opp_weights` keyed on
+    bot SHA-256 prefixes) and per-deck sample cap (`deck_cap`)."""
     w = np.array([weight if d in weak else 1.0 for d in decks], dtype=np.float64)
     if games:
         w = w * np.array([next((g for part, g in games.items() if part in s), 1.0) for s in sources])
     w = w * np.where(combat, combat_weight, 1.0)
+    if rare is not None and rare_weight != 1.0:
+        w = w * np.where(rare, rare_weight, 1.0)
     if opp_weights and opp_hashes is not None:
         ow = np.array(
             [
@@ -970,6 +1015,7 @@ class Trainer:
             use_gru=cfg.gru,
             obs=cfg.obs,
             mode_mech=self.mode_mech if cfg.mech else None,
+            logit_cap=cfg.logit_cap,
         ).eval()
         mx.eval(model.parameters())
         self.combat_targets = {}
@@ -1013,6 +1059,7 @@ class Trainer:
                 use_gru=False,
                 obs=self.teacher_obs,
                 mode_mech=tmm,
+                logit_cap=float(tc.get("logit_cap", 0.0)),
             )
             load_state_dict(
                 self.teacher,
@@ -1128,6 +1175,7 @@ class Trainer:
                         use_gru=bool(c.get("gru", False)),
                         obs=o_obs,
                         mode_mech=zvtes_py.mode_mech() if (o_mech and o_obs >= 6) else None,
+                        logit_cap=float(c.get("logit_cap", 0.0)),
                     )
 
                 self.league.load_opponents(_make_opp, self.vocab)
@@ -1156,40 +1204,20 @@ class Trainer:
                     self.league.generation = 0
                     self.league.p.pop(EXP, None)
         self.decks = deck_list(cfg.decks)
-        self.starts, self.start_winners, left_out = [], [], []
-        self.held_starts = []
-        held_parts = [g.strip() for g in cfg.bc_held_games.split(",") if g.strip()]
-        for r in load_replays(cfg.starts):
-            record = json.loads(r[1])
-            winner = human_winner(record)
-            if not players_game(record) or (cfg.start_winner and winner is None):
-                left_out.append(r)
-            elif any(part in r[0].name for part in held_parts):
-                left_out.append(r)
-                if winner is not None:
-                    self.held_starts.append((r, winner))
-            else:
-                self.starts.append(r)
-                self.start_winners.append(winner)
-        if left_out:
-            print(json.dumps({"starts_left_out": [p.name for p, _, _ in left_out]}), flush=True)
-        if cfg.held_games and not (cfg.opponents and self.held_starts):
-            raise ValueError("--held-games needs --opponents and held-out human wins among --starts")
-        if self.held_starts:
-            print(json.dumps({"held_starts": [r[0].name for r, _ in self.held_starts]}), flush=True)
-        self.start_decks = [
-            [deck_index(s) for s in json.loads(text)["spec"]["seats"]] for _, text, _ in self.starts
-        ]
+        held_parts = expand_held_games(cfg.bc_held_games)
         self.weak = deck_list(cfg.weak_decks)
+        self.weak_matchup = deck_list(cfg.weak_matchup_decks)
         self.bc, self.bc_held, self.bc_p = [], [], None
+        checked_stopped = set()
         if cfg.bc_coef > 0:
-            self.bc, self.bc_held, held, stopped, decks, sources, combat, deck_keys, bot_hashes = imitation(
+            self.bc, self.bc_held, held, stopped, decks, sources, combat, deck_keys, bot_hashes, rare = imitation(
                 load_replays(cfg.bc),
                 cfg.obs,
                 cfg.bc_holdout,
                 held_parts,
                 return_meta=True,
             )
+            checked_stopped = set(stopped)
             if not self.bc:
                 raise ValueError("--bc-coef needs --bc replays with human choices")
             weights = games_weight(cfg.bc_games_weight)
@@ -1209,6 +1237,8 @@ class Trainer:
                 deck_cap=cfg.bc_deck_cap,
                 opp_hashes=bot_hashes,
                 opp_weights=opp_w,
+                rare=rare,
+                rare_weight=cfg.bc_rare_weight,
             )
             print(
                 json.dumps(
@@ -1216,6 +1246,7 @@ class Trainer:
                         "bc": len(self.bc),
                         "bc_weak": sum(d in self.weak for d in decks),
                         "bc_combat": sum(combat),
+                        "bc_rare": sum(rare),
                         "bc_games": {p: sum(p in s for s in sources) for p in weights},
                         "bc_held": len(self.bc_held),
                         "held_out": held,
@@ -1224,6 +1255,44 @@ class Trainer:
                 ),
                 flush=True,
             )
+        self.starts, self.start_winners, left_out = [], [], []
+        self.held_starts = []
+        start_opp = [x.strip() for x in cfg.start_opponent.split(",") if x.strip()]
+        for r in load_replays(cfg.starts):
+            record = json.loads(r[1])
+            winner = human_winner(record)
+            opp_ok = not start_opp or any(
+                h.startswith(p) for h in _record_bot_hashes(record) for p in start_opp
+            )
+            if (
+                not players_game(record)
+                or ((cfg.start_winner or cfg.start_defender) and winner is None)
+                or not opp_ok
+                or r[0].name in checked_stopped
+            ):
+                left_out.append(r)
+            else:
+                try:
+                    zvtes_py.GamePool(1, ["policy"] * len(record["spec"]["seats"]), seed=0, replays=[r[1]])
+                except ValueError:
+                    left_out.append(r)
+                    continue
+                if any(part in r[0].name for part in held_parts):
+                    left_out.append(r)
+                    if winner is not None:
+                        self.held_starts.append((r, winner))
+                else:
+                    self.starts.append(r)
+                    self.start_winners.append(winner)
+        if left_out:
+            print(json.dumps({"starts_left_out": [p.name for p, _, _ in left_out]}), flush=True)
+        if cfg.held_games and not (cfg.opponents and self.held_starts):
+            raise ValueError("--held-games needs --opponents and held-out human wins among --starts")
+        if self.held_starts:
+            print(json.dumps({"held_starts": [r[0].name for r, _ in self.held_starts]}), flush=True)
+        self.start_decks = [
+            [deck_index(s) for s in json.loads(text)["spec"]["seats"]] for _, text, _ in self.starts
+        ]
         if cfg.start_tables > 0 and not self.starts:
             raise ValueError("--start-tables needs --starts")
         self.sidecar_enabled = cfg.sidecar_per_game > 0 and (cfg.obs >= 6 or (cfg.critic and self.critic_obs >= 6))
@@ -1287,8 +1356,16 @@ class Trainer:
             start = int(self.rng.integers(len(self.starts)))
             n = self.starts[start][2]
             weak = [s for s, d in enumerate(self.start_decks[start]) if d in self.weak]
-            if self.cfg.start_winner:
-                at = self.start_winners[start]
+            winner = self.start_winners[start]
+            if self.cfg.start_winner and self.cfg.start_defender and winner is not None:
+                if self.rng.random() < 0.5:
+                    at = winner
+                else:
+                    at = int(self.rng.choice([s for s in range(n) if s != winner]))
+            elif self.cfg.start_winner:
+                at = winner
+            elif self.cfg.start_defender and winner is not None:
+                at = int(self.rng.choice([s for s in range(n) if s != winner]))
             elif weak:
                 at = int(self.rng.choice(weak))
         if self.league:
@@ -1298,8 +1375,14 @@ class Trainer:
         if start is not None:
             return spec | {"start": start}
         if self.league and self.weak and self.rng.random() < self.cfg.weak_rate:
-            decks = [None] * len(spec["seats"])
-            decks[spec["seats"].index("net:0")] = int(self.rng.choice(self.weak))
+            n_seats = len(spec["seats"])
+            decks = [None] * n_seats
+            me = spec["seats"].index("net:0")
+            decks[me] = int(self.rng.choice(self.weak))
+            if self.weak_matchup and self.rng.random() < self.cfg.weak_matchup_rate:
+                pred = (me - 1) % n_seats
+                if spec["seats"][pred] != "net:0":
+                    decks[pred] = int(self.rng.choice(self.weak_matchup))
             spec["decks"] = decks
         spec = self.pinned(spec)
         if self.opponent_decks:
@@ -1319,7 +1402,7 @@ class Trainer:
 
     def _precompute_ref_logp(self, obs):
         """Precompute `[O]` float16 log-probabilities for `teacher` (cross-obs
-        distillation) or `ema_model` (`NashPG` slow anchor) once per rollout step."""
+        distillation) or `ema_model` (`NashPG` slow anchor), once per step."""
         out = {}
         if self.teacher is not None:
             t_obs = self.pool.observe_teacher(0)
@@ -1332,8 +1415,13 @@ class Trainer:
                 part = shaped({k: t_obs[k] for k in t_keys}, np.arange(n_t))
                 t_logits, _ = self.teacher.compiled_eval(dtype=self.compute_dtype)(*eval_args(self.teacher, batch_of(part)))
                 o_t = t_obs["opt_ids"].shape[1]
+                t_raw = t_logits[:n_t, :o_t]
+                t_cap = float(self.cfg.teacher_logit_cap)
+                if t_cap > 0.0:
+                    valid_t = mx.arange(o_t)[None, :] < mx.array(t_obs["opt_n"], dtype=mx.int32)[:, None]
+                    t_raw = mx.where(valid_t, t_cap * mx.tanh(t_raw / t_cap), mx.array(-1e9, dtype=mx.float32))
                 t_lp = nn.log_softmax(
-                    t_logits[:n_t, :o_t] + mx.array(t_obs["opt_bias"].astype(np.float32, copy=False)), axis=-1
+                    t_raw + mx.array(t_obs["opt_bias"].astype(np.float32, copy=False)), axis=-1
                 )
                 mx.eval(t_lp)
                 t_f32 = np.asarray(t_lp, dtype=np.float32)
@@ -1343,6 +1431,8 @@ class Trainer:
         elif self.ema_model is not None:
             idx0 = np.nonzero(obs["agent"] == 0)[0]
             if len(idx0) > 0:
+                o_raw = obs["opt_ids"].shape[1]
+                bias0 = mx.array(obs["opt_bias"][idx0].astype(np.float32, copy=False))
                 e_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
                 if self.ema_model.obs >= 6:
                     e_keys += ("ash_ids", "seat_ctx", "obs_mech")
@@ -1350,11 +1440,7 @@ class Trainer:
                 e_logits, _ = self.ema_model.compiled_eval(dtype=self.compute_dtype)(
                     *eval_args(self.ema_model, batch_of(part))
                 )
-                o_raw = obs["opt_ids"].shape[1]
-                e_lp = nn.log_softmax(
-                    e_logits[: len(idx0), :o_raw] + mx.array(obs["opt_bias"][idx0].astype(np.float32, copy=False)),
-                    axis=-1,
-                )
+                e_lp = nn.log_softmax(e_logits[: len(idx0), :o_raw] + bias0, axis=-1)
                 mx.eval(e_lp)
                 e_f32 = np.asarray(e_lp, dtype=np.float32)
                 for j, slot in enumerate(idx0):
@@ -1478,12 +1564,21 @@ class Trainer:
                         item["next_oust_rel"] = int(next_oust_rel)
                         iter_sidecar.append(item)
                 r = rewards(ep, self.cfg.gw_weight)
+                winner_abs = int(np.nonzero(wins)[0][0]) if wins.any() else -1
+                n_ep_seats = len(ep["seats"])
                 for s, name in enumerate(ep["seats"]):
                     learner = by_agent.get(net_id(name))
                     chain = learner and learner.chains.pop((ep["slot"], s), None)
                     if chain:
                         end(chain, float(r[s]), self.cfg)
-                        closed[learner.agent].append(chain)
+                        outcome = None
+                        if not ep["truncated"]:
+                            vps_rel = np.zeros(5, np.float32)
+                            for k_abs in range(min(n_ep_seats, len(vps))):
+                                vps_rel[(k_abs - s) % n_ep_seats] = float(vps[k_abs])
+                            winner_rel = (winner_abs - s) % n_ep_seats if winner_abs >= 0 else 5
+                            outcome = (vps_rel, int(winner_rel))
+                        closed[learner.agent].append((chain, outcome))
         if self.sidecar_enabled:
             self.sidecar_queue.append(iter_sidecar)
             keep_n = max(1, self.cfg.sidecar_iters)
@@ -1495,8 +1590,8 @@ class Trainer:
         for learner in self.learners():
             use_gru = learner.model.gru is not None
             out = []
-            for chain in closed[learner.agent]:
-                steps_out = self.advantages(chain, bootstrap=None, complete=True)
+            for chain, outcome in closed[learner.agent]:
+                steps_out = self.advantages(chain, bootstrap=None, complete=True, outcome=outcome)
                 out += self.bptt_segments(steps_out) if use_gru else steps_out
             for key, chain in list(learner.chains.items()):
                 if len(chain) > 1:
@@ -1572,7 +1667,7 @@ class Trainer:
         blood_me = float(ctx[6 * s]) * 20.0
         return (2.0 * pool_me + blood_me - pool_prey + 20.0 * vps_me) / 40.0
 
-    def advantages(self, chain, bootstrap, complete=True, bootstrap_turn=None):
+    def advantages(self, chain, bootstrap, complete=True, bootstrap_turn=None, outcome=None):
         cfg, out, gae = self.cfg, [], 0.0
         next_value = bootstrap if bootstrap is not None else 0.0
         next_turn = bootstrap_turn
@@ -1608,6 +1703,7 @@ class Trainer:
                     board_tgt,
                     h_before,
                     ref_logp,
+                    outcome,
                 )
             )
             next_value = v
@@ -1657,7 +1753,11 @@ class Trainer:
         use_teacher = self.teacher is not None
         use_ema = self.ema_model is not None and learner.agent == 0
         is_v6 = learner.model.obs >= 6
-        key = (use_combat, separate_critic, use_teacher, use_ema, is_v6, self.cfg.norm_entropy, self.compute_dtype)
+        z_coef = float(self.cfg.z_loss_coef)
+        key = (
+            use_combat, separate_critic, use_teacher, use_ema, is_v6,
+            self.cfg.norm_entropy, z_coef, self.compute_dtype,
+        )
         fn = learner._compiled.get(key)
         if fn is not None:
             return fn
@@ -1698,10 +1798,11 @@ class Trainer:
             logp = mx.take_along_axis(logp_all, a[:, None], axis=1).squeeze(1)
             ratio = mx.exp(logp - old)
             vf = ((values - ret) ** 2).mean()
-            valid_o = mx.arange(logits.shape[1])[None, :] < opt_n[:, None]
+            valid_o = (mx.arange(logits.shape[1])[None, :] < opt_n[:, None]) & (bias > -1e8)
+            unmasked_n = valid_o.astype(mx.float32).sum(axis=-1)
             ent_row = -mx.where(valid_o, mx.exp(logp_all) * logp_all, 0.0).sum(axis=-1)
             if norm_ent:
-                ent = (ent_row / mx.log(mx.maximum(opt_n.astype(mx.float32), 2.0))).mean()
+                ent = (ent_row / mx.log(mx.maximum(unmasked_n, 2.0))).mean()
             else:
                 ent = ent_row.mean()
             ema_kl = mx.array(0.0, dtype=mx.float32)
@@ -1716,6 +1817,9 @@ class Trainer:
                     loss = loss + ema_kl_coef * ema_kl
                 if not separate_critic:
                     loss = loss + value_coef * vf
+            if z_coef > 0.0:
+                lse = mx.logsumexp(logits, axis=-1)
+                loss = loss + z_coef * (lse * lse).mean()
             closs = mx.array(0.0, dtype=mx.float32)
             if combat_pred is not None:
                 pred = mx.take_along_axis(combat_pred, a[:, None, None], axis=1).squeeze(1)
@@ -1757,7 +1861,29 @@ class Trainer:
             critic = self.critic
             dt = self.compute_dtype
             value_coef = float(self.cfg.value_coef)
-            if critic.obs >= 6:
+            dist_align = float(self.cfg.critic_dist_align)
+            hl_sigma = float(self.cfg.hl_gauss_sigma)
+            if critic.obs >= 6 and dist_align > 0.0:
+                def loss_fn(
+                    tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech,
+                    ret, vps_rel, winner_rel, has_outcome,
+                ):
+                    v, gw_logits, vp_logits, seat_mask = critic(
+                        tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, None,
+                        ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, return_dist=True, dtype=dt,
+                    )
+                    vf = ((v - ret) ** 2).mean()
+                    has_any = has_outcome.sum() > 0.0
+                    dloss = mx.where(
+                        has_any,
+                        distributional_loss(
+                            gw_logits, vp_logits, seat_mask, vps_rel, winner_rel,
+                            hl_sigma=hl_sigma, sample_mask=has_outcome,
+                        ),
+                        mx.array(0.0, dtype=mx.float32),
+                    )
+                    return value_coef * (vf + dist_align * dloss), mx.stop_gradient(vf)
+            elif critic.obs >= 6:
                 def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech, ret):
                     v = critic(
                         tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, None,
@@ -1799,13 +1925,14 @@ class Trainer:
             critic = self.critic
             dt = self.compute_dtype
             coef = float(self.cfg.dist_critic_coef)
+            hl_sigma = float(self.cfg.hl_gauss_sigma)
 
             def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech, vps_rel, winner_rel):
                 _, gw_logits, vp_logits, seat_mask = critic(
                     tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, None,
                     ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, return_dist=True, dtype=dt,
                 )
-                dloss = distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel)
+                dloss = distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel, hl_sigma=hl_sigma)
                 return coef * dloss, mx.stop_gradient(dloss)
 
             vg = nn.value_and_grad(critic, loss_fn)
@@ -1826,6 +1953,7 @@ class Trainer:
             c_oust = float(self.cfg.aux_oust_coef)
             c_ret = float(self.cfg.aux_return_coef)
             c_hand = float(self.cfg.aux_hand_coef)
+            hl_sigma = float(self.cfg.hl_gauss_sigma)
 
             def loss_fn(
                 tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n,
@@ -1848,7 +1976,9 @@ class Trainer:
                 has_oust = (tgt_next_oust >= 0).astype(mx.float32)
                 oust_ce = nn.losses.cross_entropy(oust_logits, mx.maximum(tgt_next_oust, 0), reduction="none")
                 oust_l = (oust_ce * has_oust).sum() / mx.maximum(has_oust.sum(), 1.0)
-                ret_l = distributional_loss(seat_gw_logits, seat_vp_logits, seat_mask, tgt_vps, tgt_winner)
+                ret_l = distributional_loss(
+                    seat_gw_logits, seat_vp_logits, seat_mask, tgt_vps, tgt_winner, hl_sigma=hl_sigma
+                )
                 live_opp = ((tgt_alive[:, 1:] > 0) & seat_mask[:, 1:]).astype(mx.float32)
                 hand_bce = nn.losses.binary_cross_entropy(
                     opp_hand_logits[:, 1:], tgt_opp_hand[:, 1:], with_logits=True, reduction="none"
@@ -1929,7 +2059,8 @@ class Trainer:
     def _bc_grad_fn(self, learner):
         is_v6 = learner.model.obs >= 6
         eps = float(self.cfg.bc_label_smooth)
-        key = ("bc", is_v6, eps, self.compute_dtype, learner.model.training)
+        z_coef = float(self.cfg.z_loss_coef)
+        key = ("bc", is_v6, eps, z_coef, self.compute_dtype, learner.model.training)
         fn = learner._compiled.get(key)
         if fn is not None:
             return fn
@@ -1955,7 +2086,11 @@ class Trainer:
                 nll = ((1.0 - eps) * ce + eps * smooth).mean()
             else:
                 nll = ce.mean()
-            return scale * nll, mx.stop_gradient(nll)
+            total = scale * nll
+            if z_coef > 0.0:
+                lse = mx.logsumexp(logits, axis=-1)
+                total = total + scale * z_coef * (lse * lse).mean()
+            return total, mx.stop_gradient(nll)
 
         vg = nn.value_and_grad(model, loss_fn)
         state = [model.state, mx.random.state]
@@ -2005,6 +2140,7 @@ class Trainer:
         combat_n = 0
         critic = self.critic is not None and learner.agent == 0
         critic_v6 = critic and self.critic.obs >= 6
+        critic_align = critic_v6 and cfg.critic_dist_align > 0.0
         warming = critic and self.warmup > 0
         use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
         use_ref = (self.teacher is not None) or (self.ema_model is not None and learner.agent == 0)
@@ -2046,10 +2182,11 @@ class Trainer:
                         logp_all = nn.log_softmax(logits, axis=-1)
                         logp = mx.take_along_axis(logp_all, a[:, None], axis=1).squeeze(1)
                         ratio = mx.exp(logp - old)
-                        valid_o = mx.arange(o_w)[None, :] < batch["opt_n"][:, None]
+                        valid_o = (mx.arange(o_w)[None, :] < batch["opt_n"][:, None]) & (bias > -1e8)
+                        unmasked_n = valid_o.astype(mx.float32).sum(axis=-1)
                         ent_row = -mx.where(valid_o, mx.exp(logp_all) * logp_all, 0.0).sum(axis=-1)
                         ent = (
-                            (ent_row / mx.log(mx.maximum(batch["opt_n"].astype(mx.float32), 2.0))).mean()
+                            (ent_row / mx.log(mx.maximum(unmasked_n, 2.0))).mean()
                             if cfg.norm_entropy
                             else ent_row.mean()
                         )
@@ -2103,7 +2240,21 @@ class Trainer:
 
                     if critic:
                         c_args = collate_critic(rows_p, v6=critic_v6)
-                        vf_c, g_c = self._critic_chunk()(*c_args, ret)
+                        if critic_align:
+                            vps_np = np.zeros((len(part), 5), np.float32)
+                            win_np = np.full((len(part),), 5, np.int32)
+                            has_np = np.zeros((len(part),), np.float32)
+                            for k, i in enumerate(part):
+                                oc = samples[i][9]
+                                if oc is not None:
+                                    vps_np[k] = oc[0]
+                                    win_np[k] = oc[1]
+                                    has_np[k] = 1.0
+                            vf_c, g_c = self._critic_chunk()(
+                                *c_args, ret, mx.array(vps_np), mx.array(win_np), mx.array(has_np)
+                            )
+                        else:
+                            vf_c, g_c = self._critic_chunk()(*c_args, ret)
                         if w == 1.0:
                             acc_c = g_c if acc_c is None else tree_map(lambda x, y: x + y, acc_c, g_c)
                         else:
@@ -2189,6 +2340,7 @@ class Trainer:
         combat_n = 0
         critic = self.critic is not None and learner.agent == 0
         critic_v6 = critic and self.critic.obs >= 6
+        critic_align = critic_v6 and cfg.critic_dist_align > 0.0
         warming = critic and self.warmup > 0
         use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
         use_board = learner.model.board_aux is not None and not warming and cfg.board_aux_coef > 0
@@ -2208,7 +2360,22 @@ class Trainer:
                         w = len(part_i) / total_steps
                         rows_p = [flat[i][0] for i in part_i]
                         ret = mx.array([flat[i][4] for i in part_i], dtype=mx.float32)
-                        vf_c, g_c = self._critic_chunk()(*collate_critic(rows_p, v6=critic_v6), ret)
+                        c_args = collate_critic(rows_p, v6=critic_v6)
+                        if critic_align:
+                            vps_np = np.zeros((len(part_i), 5), np.float32)
+                            win_np = np.full((len(part_i),), 5, np.int32)
+                            has_np = np.zeros((len(part_i),), np.float32)
+                            for kk, i in enumerate(part_i):
+                                oc = flat[i][9]
+                                if oc is not None:
+                                    vps_np[kk] = oc[0]
+                                    win_np[kk] = oc[1]
+                                    has_np[kk] = 1.0
+                            vf_c, g_c = self._critic_chunk()(
+                                *c_args, ret, mx.array(vps_np), mx.array(win_np), mx.array(has_np)
+                            )
+                        else:
+                            vf_c, g_c = self._critic_chunk()(*c_args, ret)
                         w_mx = mx.array(w, dtype=mx.float32)
                         acc_c = (
                             tree_map(lambda y: w_mx * y, g_c)
@@ -2298,10 +2465,11 @@ class Trainer:
                         logp = mx.take_along_axis(logp_all, a[:, None], axis=1).squeeze(1)
                         ratio = mx.exp(logp - old)
                         vf = ((values - ret) ** 2).mean()
-                        valid_o = mx.arange(o_w)[None, :] < batch_c["opt_n"][:, None]
+                        valid_o = (mx.arange(o_w)[None, :] < batch_c["opt_n"][:, None]) & (bias > -1e8)
+                        unmasked_n = valid_o.astype(mx.float32).sum(axis=-1)
                         ent_row = -mx.where(valid_o, mx.exp(logp_all) * logp_all, 0.0).sum(axis=-1)
                         ent = (
-                            (ent_row / mx.log(mx.maximum(batch_c["opt_n"].astype(mx.float32), 2.0))).mean()
+                            (ent_row / mx.log(mx.maximum(unmasked_n, 2.0))).mean()
                             if cfg.norm_entropy
                             else ent_row.mean()
                         )
@@ -2316,6 +2484,9 @@ class Trainer:
                                 loss = loss + cfg.ema_kl_coef * ema_kl
                             if not critic:
                                 loss = loss + cfg.value_coef * vf
+                        if cfg.z_loss_coef > 0.0:
+                            lse = mx.logsumexp(logits, axis=-1)
+                            loss = loss + cfg.z_loss_coef * (lse * lse).mean()
                         closs = mx.array(0.0, dtype=mx.float32)
                         if combat_pred is not None and ci_count > 0:
                             pred = mx.take_along_axis(combat_pred, a[:, None, None], axis=1).squeeze(1)
@@ -2350,7 +2521,22 @@ class Trainer:
                         else tree_map(lambda x, y: x + w_mx * y, acc_p, g_p)
                     )
                     if critic:
-                        vf_c, g_c = self._critic_chunk()(*collate_critic(rows_c, v6=critic_v6), ret)
+                        c_args = collate_critic(rows_c, v6=critic_v6)
+                        if critic_align:
+                            vps_np = np.zeros((len(flat_items), 5), np.float32)
+                            win_np = np.full((len(flat_items),), 5, np.int32)
+                            has_np = np.zeros((len(flat_items),), np.float32)
+                            for kk, s_item in enumerate(flat_items):
+                                oc = s_item[9]
+                                if oc is not None:
+                                    vps_np[kk] = oc[0]
+                                    win_np[kk] = oc[1]
+                                    has_np[kk] = 1.0
+                            vf_c, g_c = self._critic_chunk()(
+                                *c_args, ret, mx.array(vps_np), mx.array(win_np), mx.array(has_np)
+                            )
+                        else:
+                            vf_c, g_c = self._critic_chunk()(*c_args, ret)
                         acc_c = (
                             tree_map(lambda y: w_mx * y, g_c)
                             if acc_c is None
@@ -2405,8 +2591,9 @@ class Trainer:
         chosen), and how often it is the policy's favourite."""
         rows_p = [r for r, _ in pairs]
         b = collate(rows_p)
+        bias = collate_bias(rows_p, b["opt_ids"].shape[1])
         logits, _ = forward(model, b, dtype=self.compute_dtype)
-        logits = logits + collate_bias(rows_p, logits.shape[1])
+        logits = logits + bias
         chosen = mx.array([c for _, c in pairs], dtype=mx.int32)
         logp = nn.log_softmax(logits, axis=-1)
         nll = -mx.take_along_axis(logp, chosen[:, None], axis=1).squeeze(1).mean()
@@ -2417,7 +2604,7 @@ class Trainer:
         """The held-out human choices' loss and agreement (and the trained
         ones', on as many), the policy in eval mode."""
         out = {}
-        for name, pairs in (("bc_val", self.bc_held), ("bc_fit", self.bc[: len(self.bc_held) or 512])):
+        for name, pairs in (("bc_val", self.bc_held), ("bc_fit", self.bc[: min(len(self.bc_held), 1024) or 512])):
             if not pairs:
                 continue
             n, nll, acc = 0, 0.0, 0.0
@@ -2514,11 +2701,17 @@ class Trainer:
         }
         return out | ({"by_start": {str(k): by_start[k] for k in sorted(by_start)}} if by_start else {})
 
-    def _update_ema(self):
+    def _update_ema(self, it=0):
         if self.ema_model is None:
             return
-        d = float(self.cfg.ema_decay)
+        sync_every = int(self.cfg.ema_sync_every)
         cur = state_dict(self.model)
+        if sync_every > 0:
+            if it > 0 and it % sync_every == 0:
+                load_state_dict(self.ema_model, {k: mx.array(v) for k, v in cur.items()})
+                mx.eval(self.ema_model.parameters())
+            return
+        d = float(self.cfg.ema_decay)
         old = state_dict(self.ema_model)
         load_state_dict(self.ema_model, {k: d * old[k] + (1.0 - d) * cur[k] for k in old})
         mx.eval(self.ema_model.parameters())
@@ -2593,9 +2786,9 @@ class Trainer:
             if self.sidecar_enabled:
                 metrics.update(self.update_sidecar(warming))
             if not warming:
-                self._update_ema()
+                self._update_ema(it)
             self.release()
-            if self.bc:
+            if self.bc and (it % cfg.eval_every == 0 or it == cfg.iterations):
                 metrics.update(self.imitation_check())
             t2 = time.perf_counter()
             self.warmup = max(0, self.warmup - 1)
@@ -2666,14 +2859,21 @@ class Trainer:
                     snap = f"net:{self.league.latest()}"
                     row["vs_snapshot"] = self.evaluate([snap] * 4, cfg.eval_games)
                     row["pfsp"] = {label(k): round(v, 2) for k, v in sorted(self.league.p.items())}
-                score = selection(*first, cfg.gw_weight)
+                w2 = float(cfg.best_2v2_weight) if frozen else 0.0
+                e2_first = row.get("vs_2v2") if w2 > 0.0 else None
+                score = selection(*first, cfg.gw_weight, e2=e2_first, w2=w2)
                 better = False
                 if score > self.best - cfg.best_margin:
                     scores_list = [score]
                     for k in range(1, cfg.best_seeds):
                         b4 = self.evaluate(sel[0], cfg.eval_games, seed=k)
                         b5 = self.evaluate(sel[1], cfg.eval_games, seed=k)
-                        scores_list.append(selection(b4, b5, cfg.gw_weight))
+                        b2 = (
+                            self.evaluate_2v2(frozen[0], max(4, cfg.eval_games // 2), seed=k)
+                            if w2 > 0.0
+                            else None
+                        )
+                        scores_list.append(selection(b4, b5, cfg.gw_weight, e2=b2, w2=w2))
                     mean = float(np.mean(scores_list))
                     row["frozen_mean" if frozen else "bots_mean"] = round(mean, 3)
                     better = mean > self.best

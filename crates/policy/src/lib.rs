@@ -221,6 +221,8 @@ pub struct Net {
     gru: Option<Gru>,
     /// Optional exported public distributional value head (`obs >= 6`).
     public_value: Option<PublicValue>,
+    /// Optional soft logit cap `C * tanh(z / C)` (`0.0` = uncapped).
+    logit_cap: f32,
     /// Coalition-aware Pareto politics (`B4`): policy scores Pareto terms
     /// packages instead of deterministic `politics::terms_choice`.
     pub coalition_politics: bool,
@@ -304,6 +306,7 @@ impl Net {
             return Err("not a zvp 1 file".into());
         }
         let mut meta: HashMap<&str, usize> = HashMap::new();
+        let mut logit_cap: f32 = 0.0;
         let mut keys: Vec<&str> = Vec::new();
         let mut tensors: HashMap<&str, (Vec<usize>, Vec<f32>)> = HashMap::new();
         for line in lines {
@@ -313,6 +316,9 @@ impl Net {
             match kind {
                 "d" | "layers" | "heads" | "obs" | "coalition_politics" | "nudges" => {
                     meta.insert(kind, rest.parse().map_err(|_| format!("bad line: {line}"))?);
+                }
+                "logit_cap" => {
+                    logit_cap = rest.parse().map_err(|_| format!("bad line: {line}"))?;
                 }
                 "vocab" => keys.push(rest),
                 "tensor" => {
@@ -667,6 +673,7 @@ impl Net {
             opt_attn,
             gru,
             public_value,
+            logit_cap,
             coalition_politics,
         })
     }
@@ -1276,7 +1283,11 @@ impl Net {
         s_hid.iter_mut().for_each(|v| *v = gelu(*v));
         let mut logits = vec![0f32; n_opts];
         for oi in 0..n_opts {
-            logits[oi] = dot(&self.score.out.0, &s_hid[oi * d..(oi + 1) * d]) + self.score.out.1[0];
+            let mut z = dot(&self.score.out.0, &s_hid[oi * d..(oi + 1) * d]) + self.score.out.1[0];
+            if self.logit_cap > 0.0 {
+                z = self.logit_cap * (z / self.logit_cap).tanh();
+            }
+            logits[oi] = z;
         }
 
         let mut glob = Vec::with_capacity(2 * d);

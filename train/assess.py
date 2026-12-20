@@ -42,7 +42,11 @@ def load(path):
     mm = zvtes_py.mode_mech() if (use_mech and obs >= 6) else None
     ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
     ug = bool(cfg.get("gru") or "gru.weight_ih" in saved["model"])
-    policy = Policy(schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug, obs=obs, mode_mech=mm)
+    lcap = float(cfg.get("logit_cap", 0.0))
+    policy = Policy(
+        schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug, obs=obs, mode_mech=mm,
+        logit_cap=lcap,
+    )
     load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
     critic = None
     if "critic" in saved:
