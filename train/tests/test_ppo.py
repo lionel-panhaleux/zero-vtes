@@ -1579,3 +1579,40 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
             Trainer(Config(**FAST, obs=7, starts=str(sdir), start_tables=1.0, start_opponent="deadbeef", out=str(tmp_path / "st_no")))
 
 
+def test_eval_chunks_and_shaped_trim_wide_options():
+    from train.ppo import _eval_chunks, act, shaped
+
+    obs = {
+        "tok_n": np.array([12, 16, 20, 18, 24, 14], dtype=np.int32),
+        "opt_n": np.array([4, 8, 2000, 6, 5, 10], dtype=np.int32),
+        "deck_n": np.array([0, 0, 0, 0, 0, 0], dtype=np.int32),
+        "tok_ids": np.zeros((6, 128, 3), dtype=np.int32),
+        "tok_f": np.zeros((6, 128, 4), dtype=np.float32),
+        "opt_ids": np.zeros((6, 2048, 4), dtype=np.int32),
+        "opt_f": np.zeros((6, 2048, 4), dtype=np.float32),
+        "deck_ids": np.zeros((6, 0, 2), dtype=np.int32),
+        "deck_f": np.zeros((6, 0, 2), dtype=np.float32),
+        "ctx": np.zeros((6, 8), dtype=np.float32),
+    }
+    chunks = _eval_chunks(obs, np.arange(6), budget=1_200_000)
+    # The single 2000-option outlier isolates into its own tail chunk while
+    # the 5 normal rows trim down to OPT_BUCKETS[0]=16 instead of 2048.
+    assert len(chunks) == 2
+    assert list(chunks[1]) == [2]
+    assert set(chunks[0].tolist()) == {0, 1, 3, 4, 5}
+    part_small = shaped(obs, chunks[0])
+    assert part_small["opt_ids"].shape[1] == 16
+    assert part_small["tok_ids"].shape[1] == 64
+
+    # Budget-chunked `act` matches unchunked `act` on values.
+    schema = json.loads(zvtes_py.schema())
+    pool = zvtes_py.GamePool(8, ["net:0"] * 4, decks=[0, 1, 2, 3], obs=7)
+    real_obs = pool.observe()
+    net = Policy(schema, d=32, layers=1, obs=7, cross_attn=True).eval()
+    mx.eval(net.parameters())
+    _, _, v_full = act({0: net}, real_obs, np.random.default_rng(7), budget=None)
+    _, _, v_chunk = act({0: net}, real_obs, np.random.default_rng(7), budget=1)
+    assert np.allclose(v_full, v_chunk, atol=1e-5)
+
+
+

@@ -18,6 +18,7 @@ import hashlib
 import itertools
 import json
 import math
+import sys
 import time
 from functools import partial
 from pathlib import Path
@@ -316,8 +317,9 @@ def bucket_of(n, ladder, step=128):
 
 
 def shaped(obs, idx):
-    """Rows `idx` of a pool observation padded to fixed `(B, T, O, K, A)` buckets
-    (rows repeat the first; tokens/options/deck/ash zero-pad past counts)."""
+    """Rows `idx` of a pool observation trimmed to their live max lengths and
+    padded to fixed `(B, T, O, K, A)` buckets (rows repeat the first;
+    tokens/options/deck/ash zero-pad past counts)."""
     b = bucket_of(len(idx), ROW_BUCKETS, step=512)
     idx = np.concatenate([idx, np.full(b - len(idx), idx[0])])
     out = {}
@@ -327,14 +329,19 @@ def shaped(obs, idx):
             if "seat_ctx" in k or "obs_mech" in k:
                 out[k] = v
                 continue
+            prefix = "critic_" if k.startswith("critic_") else ""
             if k.startswith("opt"):
-                ladder = OPT_BUCKETS
+                ladder, cnt_key, floor = OPT_BUCKETS, "opt_n", 1
             elif "deck" in k:
-                ladder = DECK_BUCKETS
+                ladder, cnt_key, floor = DECK_BUCKETS, f"{prefix}deck_n", 0
             elif "ash" in k:
-                ladder = ASH_BUCKETS
+                ladder, cnt_key, floor = ASH_BUCKETS, f"{prefix}ash_n", 0
             else:
-                ladder = TOK_BUCKETS
+                ladder, cnt_key, floor = TOK_BUCKETS, f"{prefix}tok_n", 1
+            if cnt_key in obs:
+                live = max(floor, int(obs[cnt_key][idx].max()))
+                if live < v.shape[1]:
+                    v = v[:, :live, :]
             target = bucket_of(v.shape[1], ladder)
             if target > v.shape[1]:
                 v = np.pad(v, ((0, 0), (0, target - v.shape[1]), (0, 0)))
@@ -650,51 +657,87 @@ def eval_tables(opponents, games):
     return out
 
 
-def act(nets, obs, rng, temperature=None, h_state=None, dtype=mx.float32):
+def _eval_chunks(obs, idx, budget, tok_key="tok_n", opt_key="opt_n"):
+    """Partition `idx` into chunks within `budget` (sorting by option/token
+    count so rare wide windows isolate into small tail chunks)."""
+    if len(idx) == 0:
+        return []
+    if not budget or budget <= 0:
+        return [idx]
+    tn = obs[tok_key][idx]
+    on = obs[opt_key][idx] if opt_key and opt_key in obs else None
+    order = np.lexsort((tn, on)) if on is not None else np.argsort(tn, kind="stable")
+    ordered = idx[order]
+    tn_s = tn[order]
+    on_s = on[order] if on is not None else None
+    out = []
+    start = 0
+    n = len(ordered)
+    while start < n:
+        end = start + 1
+        t_max = int(tn_s[start])
+        o_max = int(on_s[start]) if on_s is not None else 0
+        while end < n:
+            nt = max(t_max, int(tn_s[end]))
+            no = max(o_max, int(on_s[end])) if on_s is not None else 0
+            t_b = bucket_of(max(1, nt), TOK_BUCKETS)
+            o_b = bucket_of(max(1, no), OPT_BUCKETS) if on_s is not None else 0
+            b_b = bucket_of(end - start + 1, ROW_BUCKETS, step=512)
+            if b_b * max(t_b * t_b, o_b * t_b, o_b * 128) > budget:
+                break
+            t_max, o_max = nt, no
+            end += 1
+        out.append(ordered[start:end])
+        start = end
+    return out
+
+
+def act(nets, obs, rng, temperature=None, h_state=None, dtype=mx.float32, budget=None):
     """Sample every row's option from its network (`obs["agent"]` → `nets`),
     at its `temperature` ({agent: t}, 1 for one not named; after the nudges,
     as `NetAgent`): actions, their log-probabilities and the values. Updates
     `h_state[(game_id, seat)]` in place for `B3` GRU networks."""
     b = len(obs["tok_n"])
     actions, logp, values = np.zeros(b, np.int64), np.zeros(b), np.zeros(b, np.float32)
-    o_raw = obs["opt_ids"].shape[1]
     for agent in np.unique(obs["agent"]):
         idx = np.nonzero(obs["agent"] == agent)[0]
         net = nets[int(agent)]
         keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
         if net.obs >= 6:
             keys += ("ash_ids", "seat_ctx", "obs_mech")
-        part = shaped({k: obs[k] for k in keys}, idx)
-        args = eval_args(net, batch_of(part))
-        if net.gru is not None and h_state is not None:
-            hkeys = [(int(obs["decision_key"][i, 0]), int(obs["seat"][i])) for i in idx]
-            h_in = np.zeros((len(part["tok_n"]), net.d), np.float32)
-            for k, key in enumerate(hkeys):
-                if key in h_state:
-                    h_in[k] = h_state[key]
-            logits, v, h_new = net.compiled_eval(dtype=dtype, return_h=True)(*args, mx.array(h_in))
-        else:
-            logits, v = net.compiled_eval(dtype=dtype, return_h=False)(*args)
-            h_new = None
-        logits = logits[: len(idx), :o_raw] + mx.array(obs["opt_bias"][idx].astype(np.float32, copy=False))
-        v = v[: len(idx)]
-        if temperature:
-            logits = logits / float(temperature.get(int(agent), 1.0))
-        probs_mx = mx.softmax(logits, axis=-1)
-        if h_new is not None:
-            h_slice = h_new[: len(idx)]
-            mx.eval(probs_mx, v, h_slice)
-            h_np = np.asarray(h_slice, dtype=np.float32)
-            for k, key in enumerate(hkeys):
-                h_state[key] = h_np[k]
-        else:
-            mx.eval(probs_mx, v)
-        probs = np.asarray(probs_mx, dtype=np.float64)
-        probs /= probs.sum(1, keepdims=True)
-        a = np.array([rng.choice(len(p), p=p) for p in probs])
-        actions[idx] = a
-        logp[idx] = np.log(probs[np.arange(len(a)), a] + 1e-12)
-        values[idx] = np.asarray(v, dtype=np.float32)
+        for sub in _eval_chunks(obs, idx, budget):
+            o_sub = max(1, int(obs["opt_n"][sub].max()))
+            part = shaped({k: obs[k] for k in keys}, sub)
+            args = eval_args(net, batch_of(part))
+            if net.gru is not None and h_state is not None:
+                hkeys = [(int(obs["decision_key"][i, 0]), int(obs["seat"][i])) for i in sub]
+                h_in = np.zeros((len(part["tok_n"]), net.d), np.float32)
+                for k, key in enumerate(hkeys):
+                    if key in h_state:
+                        h_in[k] = h_state[key]
+                logits, v, h_new = net.compiled_eval(dtype=dtype, return_h=True)(*args, mx.array(h_in))
+            else:
+                logits, v = net.compiled_eval(dtype=dtype, return_h=False)(*args)
+                h_new = None
+            logits = logits[: len(sub), :o_sub] + mx.array(obs["opt_bias"][sub, :o_sub].astype(np.float32, copy=False))
+            v = v[: len(sub)]
+            if temperature:
+                logits = logits / float(temperature.get(int(agent), 1.0))
+            probs_mx = mx.softmax(logits, axis=-1)
+            if h_new is not None:
+                h_slice = h_new[: len(sub)]
+                mx.eval(probs_mx, v, h_slice)
+                h_np = np.asarray(h_slice, dtype=np.float32)
+                for k, key in enumerate(hkeys):
+                    h_state[key] = h_np[k]
+            else:
+                mx.eval(probs_mx, v)
+            probs = np.asarray(probs_mx, dtype=np.float64)
+            probs /= probs.sum(1, keepdims=True)
+            a = np.array([rng.choice(len(p), p=p) for p in probs])
+            actions[sub] = a
+            logp[sub] = np.log(probs[np.arange(len(a)), a] + 1e-12)
+            values[sub] = np.asarray(v, dtype=np.float32)
     return actions, logp, values
 
 
@@ -997,6 +1040,10 @@ class Trainer:
         self.cfg = cfg
         self.device = device_of(cfg.device)
         mx.set_default_device(self.device)
+        if self.device == mx.gpu and sys.platform == "linux":
+            # Cap CUDA's free cache so multi-shape bucket pools reclaim before
+            # `cudaMallocAsync` hits VRAM exhaustion.
+            mx.set_cache_limit(min(4 * 1024**3, mx.get_memory_limit() // 4))
         self.compute_dtype = mx.bfloat16 if (cfg.bf16 and self.device == mx.gpu) else mx.float32
         self.schema = json.loads(zvtes_py.schema())
         mx.random.seed(cfg.seed)
@@ -1412,40 +1459,42 @@ class Trainer:
                 t_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
                 if self.teacher.obs >= 6:
                     t_keys += ("ash_ids", "seat_ctx", "obs_mech")
-                part = shaped({k: t_obs[k] for k in t_keys}, np.arange(n_t))
-                t_logits, _ = self.teacher.compiled_eval(dtype=self.compute_dtype)(*eval_args(self.teacher, batch_of(part)))
-                o_t = t_obs["opt_ids"].shape[1]
-                t_raw = t_logits[:n_t, :o_t]
                 t_cap = float(self.cfg.teacher_logit_cap)
-                if t_cap > 0.0:
-                    valid_t = mx.arange(o_t)[None, :] < mx.array(t_obs["opt_n"], dtype=mx.int32)[:, None]
-                    t_raw = mx.where(valid_t, t_cap * mx.tanh(t_raw / t_cap), mx.array(-1e9, dtype=mx.float32))
-                t_lp = nn.log_softmax(
-                    t_raw + mx.array(t_obs["opt_bias"].astype(np.float32, copy=False)), axis=-1
-                )
-                mx.eval(t_lp)
-                t_f32 = np.asarray(t_lp, dtype=np.float32)
-                for j, slot in enumerate(slots):
-                    n_o = int(t_obs["opt_n"][j])
-                    out[int(slot)] = np.clip(t_f32[j, :n_o], -60000.0, 0.0).astype(np.float16)
+                for sub in _eval_chunks(t_obs, np.arange(n_t), self.cfg.attention_budget):
+                    o_sub = max(1, int(t_obs["opt_n"][sub].max()))
+                    part = shaped({k: t_obs[k] for k in t_keys}, sub)
+                    t_logits, _ = self.teacher.compiled_eval(dtype=self.compute_dtype)(*eval_args(self.teacher, batch_of(part)))
+                    t_raw = t_logits[: len(sub), :o_sub]
+                    if t_cap > 0.0:
+                        valid_t = mx.arange(o_sub)[None, :] < mx.array(t_obs["opt_n"][sub], dtype=mx.int32)[:, None]
+                        t_raw = mx.where(valid_t, t_cap * mx.tanh(t_raw / t_cap), mx.array(-1e9, dtype=mx.float32))
+                    t_lp = nn.log_softmax(
+                        t_raw + mx.array(t_obs["opt_bias"][sub, :o_sub].astype(np.float32, copy=False)), axis=-1
+                    )
+                    mx.eval(t_lp)
+                    t_f32 = np.asarray(t_lp, dtype=np.float32)
+                    for k_row, j in enumerate(sub):
+                        n_o = int(t_obs["opt_n"][j])
+                        out[int(slots[j])] = np.clip(t_f32[k_row, :n_o], -60000.0, 0.0).astype(np.float16)
         elif self.ema_model is not None:
             idx0 = np.nonzero(obs["agent"] == 0)[0]
             if len(idx0) > 0:
-                o_raw = obs["opt_ids"].shape[1]
-                bias0 = mx.array(obs["opt_bias"][idx0].astype(np.float32, copy=False))
                 e_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
                 if self.ema_model.obs >= 6:
                     e_keys += ("ash_ids", "seat_ctx", "obs_mech")
-                part = shaped({k: obs[k] for k in e_keys}, idx0)
-                e_logits, _ = self.ema_model.compiled_eval(dtype=self.compute_dtype)(
-                    *eval_args(self.ema_model, batch_of(part))
-                )
-                e_lp = nn.log_softmax(e_logits[: len(idx0), :o_raw] + bias0, axis=-1)
-                mx.eval(e_lp)
-                e_f32 = np.asarray(e_lp, dtype=np.float32)
-                for j, slot in enumerate(idx0):
-                    n_o = int(obs["opt_n"][slot])
-                    out[int(slot)] = np.clip(e_f32[j, :n_o], -60000.0, 0.0).astype(np.float16)
+                for sub in _eval_chunks(obs, idx0, self.cfg.attention_budget):
+                    o_sub = max(1, int(obs["opt_n"][sub].max()))
+                    bias0 = mx.array(obs["opt_bias"][sub, :o_sub].astype(np.float32, copy=False))
+                    part = shaped({k: obs[k] for k in e_keys}, sub)
+                    e_logits, _ = self.ema_model.compiled_eval(dtype=self.compute_dtype)(
+                        *eval_args(self.ema_model, batch_of(part))
+                    )
+                    e_lp = nn.log_softmax(e_logits[: len(sub), :o_sub] + bias0, axis=-1)
+                    mx.eval(e_lp)
+                    e_f32 = np.asarray(e_lp, dtype=np.float32)
+                    for k_row, slot in enumerate(sub):
+                        n_o = int(obs["opt_n"][slot])
+                        out[int(slot)] = np.clip(e_f32[k_row, :n_o], -60000.0, 0.0).astype(np.float16)
         return out
 
     def rollout(self):
@@ -1474,7 +1523,8 @@ class Trainer:
                         self.league.ensure(a, self.model)
                     nets = self.nets()
             actions, logp, values = act(
-                nets, obs, self.rng, self.temperatures(False), self.h_state, dtype=self.compute_dtype
+                nets, obs, self.rng, self.temperatures(False), self.h_state, dtype=self.compute_dtype,
+                budget=self.cfg.attention_budget,
             )
             if self.critic is not None:
                 values = self.critic_values(obs, values)
@@ -1637,20 +1687,21 @@ class Trainer:
                 keys = base_keys + ["critic_ash_ids", "critic_seat_ctx", "critic_obs_mech"]
             else:
                 keys = base_keys + ["ctx"]
-            part = shaped({k: obs[k] for k in keys}, idx)
-            args = [
-                mx.array(
-                    part[k].astype(
-                        np.float32 if k.endswith(("_f", "ctx", "obs_mech")) else np.int32,
-                        copy=False,
-                    )
-                )
-                for k in keys
-            ]
-            v = target.compiled_eval(dtype=self.compute_dtype)(*args)[: len(idx)]
-            mx.eval(v)
             values = values.copy()
-            values[idx] = np.asarray(v, dtype=np.float32)
+            for sub in _eval_chunks(obs, idx, self.cfg.attention_budget, tok_key="critic_tok_n", opt_key=None):
+                part = shaped({k: obs[k] for k in keys}, sub)
+                args = [
+                    mx.array(
+                        part[k].astype(
+                            np.float32 if k.endswith(("_f", "ctx", "obs_mech")) else np.int32,
+                            copy=False,
+                        )
+                    )
+                    for k in keys
+                ]
+                v = target.compiled_eval(dtype=self.compute_dtype)(*args)[: len(sub)]
+                mx.eval(v)
+                values[sub] = np.asarray(v, dtype=np.float32)
         return values
 
     def board_score(self, row):
@@ -1740,12 +1791,14 @@ class Trainer:
         return [batches[i] for i in self.rng.permutation(len(batches))]
 
     def chunks(self, samples, idx):
-        """`idx` cut so that each chunk's attention maps (rows × tokens²) stay
-        within `attention_budget`, halving to power-of-two chunk sizes."""
+        """`idx` cut so that each chunk's attention maps (rows × tokens²,
+        options × tokens) stay within `attention_budget`, halving to
+        power-of-two chunk sizes."""
         width = C_TOK if samples[0][0][C_TOK] is not None else TOK
         t = bucket_of(max(samples[i][0][width].shape[0] for i in idx), TOK_BUCKETS)
+        o = bucket_of(max(samples[i][0][OPT].shape[0] for i in idx), OPT_BUCKETS)
         size = len(idx)
-        while size > 1 and size * t * t > self.cfg.attention_budget:
+        while size > 1 and size * max(t * t, o * t, o * 128) > self.cfg.attention_budget:
             size = -(-size // 2)
         return [idx[k : k + size] for k in range(0, len(idx), size)]
 
@@ -2673,7 +2726,8 @@ class Trainer:
         eval_h = {}
         while done < games:
             actions, _, _ = act(
-                self.nets(), pool.observe(), rng, self.temperatures(True), eval_h, dtype=self.compute_dtype
+                self.nets(), pool.observe(), rng, self.temperatures(True), eval_h, dtype=self.compute_dtype,
+                budget=self.cfg.attention_budget,
             )
             for ep in pool.act(actions.tolist()):
                 for s in range(len(ep["seats"])):

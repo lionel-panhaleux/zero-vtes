@@ -72,9 +72,16 @@ parse_remote() {
 
 if [ -n "$SYNC_TO" ]; then
   parse_remote "$SYNC_TO"
+  SSH_CMD=(ssh)
+  RSYNC_SSH="ssh"
+  if [ -n "${SSH_OPTS:-}" ]; then
+    # shellcheck disable=SC2206
+    SSH_CMD+=(${SSH_OPTS})
+    RSYNC_SSH="ssh ${SSH_OPTS}"
+  fi
   echo "=== Syncing zero-vtes Stage 3 assets to ${REMOTE_HOST}:${REMOTE_DIR} ==="
-  run_cmd ssh "$REMOTE_HOST" "mkdir -p '${REMOTE_DIR}/runs' '${REMOTE_DIR}/data'"
-  run_cmd rsync -az --delete \
+  run_cmd "${SSH_CMD[@]}" "$REMOTE_HOST" "mkdir -p '${REMOTE_DIR}/runs' '${REMOTE_DIR}/data'"
+  run_cmd rsync -az --delete -e "$RSYNC_SSH" \
     --exclude '.git' \
     --exclude '.DS_Store' \
     --exclude 'target' \
@@ -86,32 +93,36 @@ if [ -n "$SYNC_TO" ]; then
     --exclude 'sdk' \
     --exclude 'data/server-records' \
     ./ "${REMOTE_HOST}:${REMOTE_DIR}/"
-  run_cmd rsync -az \
+  run_cmd rsync -az -e "$RSYNC_SSH" \
     runs/served-p22.safetensors \
     runs/served-p21.safetensors \
     "${REMOTE_HOST}:${REMOTE_DIR}/runs/"
-  run_cmd rsync -az --delete \
+  run_cmd rsync -az --delete -e "$RSYNC_SSH" \
     --exclude 'reports/' \
     data/server-records/ \
     "${REMOTE_HOST}:${REMOTE_DIR}/data/server-records/"
   echo "Sync complete. Launch on remote inside tmux:"
-  echo "  ssh ${REMOTE_HOST}"
+  echo "  ${RSYNC_SSH} ${REMOTE_HOST}"
   echo "  tmux new -s p23 'cd ${REMOTE_DIR} && scripts/stage3_p23.sh 2>&1 | tee p23.log'"
   exit 0
 fi
 
 if [ -n "$PULL_FROM" ]; then
   parse_remote "$PULL_FROM"
+  RSYNC_SSH="ssh"
+  if [ -n "${SSH_OPTS:-}" ]; then
+    RSYNC_SSH="ssh ${SSH_OPTS}"
+  fi
   echo "=== Pulling Stage 3 outputs from ${REMOTE_HOST}:${REMOTE_DIR} ==="
   run_cmd mkdir -p runs/d23 runs/p23
-  run_cmd rsync -az "${REMOTE_HOST}:${REMOTE_DIR}/runs/d23/metrics.jsonl" runs/d23/ || true
-  run_cmd rsync -az \
+  run_cmd rsync -az -e "$RSYNC_SSH" "${REMOTE_HOST}:${REMOTE_DIR}/runs/d23/metrics.jsonl" runs/d23/ || true
+  run_cmd rsync -az -e "$RSYNC_SSH" \
     "${REMOTE_HOST}:${REMOTE_DIR}/runs/p23/best.safetensors" \
     "${REMOTE_HOST}:${REMOTE_DIR}/runs/p23/best.zvp" \
     "${REMOTE_HOST}:${REMOTE_DIR}/runs/p23/model.safetensors" \
     "${REMOTE_HOST}:${REMOTE_DIR}/runs/p23/metrics.jsonl" \
     runs/p23/
-  run_cmd rsync -az "${REMOTE_HOST}:${REMOTE_DIR}/p23.log" runs/p23.log || true
+  run_cmd rsync -az -e "$RSYNC_SSH" "${REMOTE_HOST}:${REMOTE_DIR}/p23.log" runs/p23.log || true
   exit 0
 fi
 
@@ -168,7 +179,7 @@ else
   GAMES="${GAMES:-2048}"
   MINIBATCH="${MINIBATCH:-2048}"
   if [ "${VRAM_MB:-0}" -gt 0 ] && [ "$VRAM_MB" -lt 40000 ]; then
-    ATTENTION_BUDGET="${ATTENTION_BUDGET:-48000000}"
+    ATTENTION_BUDGET="${ATTENTION_BUDGET:-16000000}"
   else
     ATTENTION_BUDGET="${ATTENTION_BUDGET:-64000000}"
   fi
@@ -258,12 +269,20 @@ if [ "$SKIP_SETUP" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
   fi
   if [ "$(uname -s)" = "Linux" ]; then
     nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
-    uv sync --extra cuda12
+    CUDA_EXTRA="${CUDA_EXTRA:-}"
+    if [ -z "$CUDA_EXTRA" ]; then
+      if [ -x /usr/local/cuda/bin/nvcc ] && /usr/local/cuda/bin/nvcc --version | grep -q "release 13\."; then
+        CUDA_EXTRA="cuda13"
+      else
+        CUDA_EXTRA="cuda12"
+      fi
+    fi
+    uv sync --extra "$CUDA_EXTRA"
   else
     uv sync
   fi
   uv run maturin develop --uv --release -m crates/py/Cargo.toml
-  "${PY_CMD[@]}" -c "import mlx.core as mx; assert mx.default_device().type == mx.DeviceType.gpu, f'GPU unavailable: {mx.default_device()}'; print('MLX:', mx.__version__, mx.default_device(), mx.device_info())"
+  "${PY_CMD[@]}" -c "import mlx.core as mx; assert mx.default_device().type == mx.DeviceType.gpu, f'GPU unavailable: {mx.default_device()}'; x = mx.ones((4, 8)); y = mx.take(x, mx.array([0, 2], dtype=mx.int32), axis=0) @ x.T; mx.eval(y); print('MLX:', mx.__version__, mx.default_device(), mx.device_info())"
 fi
 
 if [ "$DRY_RUN" -eq 0 ]; then
