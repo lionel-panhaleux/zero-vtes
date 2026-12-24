@@ -201,6 +201,7 @@ class Config:
     hybrid_snapshots: bool = False
     snapshot_every: int = 10
     opponents_kept: int = 4
+    max_opponents_per_rollout: int = 4
     learner_seats: int = 1
     partner_rate: float = 0.0
     bot_seats: float = 0.6
@@ -321,13 +322,12 @@ def shaped(obs, idx):
     padded to fixed `(B, T, O, K, A)` buckets (rows repeat the first;
     tokens/options/deck/ash zero-pad past counts)."""
     b = bucket_of(len(idx), ROW_BUCKETS, step=512)
-    idx = np.concatenate([idx, np.full(b - len(idx), idx[0])])
+    idx_p = np.concatenate([idx, np.full(b - len(idx), idx[0])]) if b > len(idx) else idx
     out = {}
     for k, v in obs.items():
-        v = v[idx]
         if v.ndim == 3:
             if "seat_ctx" in k or "obs_mech" in k:
-                out[k] = v
+                out[k] = v[idx_p]
                 continue
             prefix = "critic_" if k.startswith("critic_") else ""
             if k.startswith("opt"):
@@ -338,14 +338,17 @@ def shaped(obs, idx):
                 ladder, cnt_key, floor = ASH_BUCKETS, f"{prefix}ash_n", 0
             else:
                 ladder, cnt_key, floor = TOK_BUCKETS, f"{prefix}tok_n", 1
-            if cnt_key in obs:
-                live = max(floor, int(obs[cnt_key][idx].max()))
-                if live < v.shape[1]:
-                    v = v[:, :live, :]
-            target = bucket_of(v.shape[1], ladder)
-            if target > v.shape[1]:
-                v = np.pad(v, ((0, 0), (0, target - v.shape[1]), (0, 0)))
-        out[k] = v
+            live = min(v.shape[1], max(floor, int(obs[cnt_key][idx].max()))) if cnt_key in obs else v.shape[1]
+            target = bucket_of(live, ladder)
+            if target > live:
+                buf = np.zeros((b, target, v.shape[2]), v.dtype)
+                if live > 0:
+                    buf[:, :live] = v[idx_p, :live]
+                out[k] = buf
+            else:
+                out[k] = v[idx_p, :live]
+        else:
+            out[k] = v[idx_p]
     return out
 
 
@@ -363,14 +366,14 @@ def decision_row(d, bias=None):
     return base + v6 + cv6
 
 
-def rows(obs):
-    """Per-game observations, trimmed to their token and option counts:
-    tuples of the items `TOK` … `C_OBS_MECH`."""
+def rows(obs, indices=None):
+    """Per-game observations for `indices` (all rows when `None`), trimmed to
+    their token and option counts: tuples of the items `TOK` … `C_OBS_MECH`."""
     out = []
     critic = "critic_tok_n" in obs
     has_v6 = "seat_ctx" in obs and obs["seat_ctx"].shape[1] > 0
     has_cv6 = critic and "critic_seat_ctx" in obs and obs["critic_seat_ctx"].shape[1] > 0
-    for i in range(len(obs["tok_n"])):
+    for i in range(len(obs["tok_n"])) if indices is None else indices:
         t, o, k = obs["tok_n"][i], obs["opt_n"][i], obs["deck_n"][i]
         row = (
             obs["tok_ids"][i, :t],
@@ -705,6 +708,8 @@ def act(nets, obs, rng, temperature=None, h_state=None, dtype=mx.float32, budget
         keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
         if net.obs >= 6:
             keys += ("ash_ids", "seat_ctx", "obs_mech")
+            if "ash_n" in obs:
+                keys += ("ash_n",)
         for sub in _eval_chunks(obs, idx, budget):
             o_sub = max(1, int(obs["opt_n"][sub].max()))
             part = shaped({k: obs[k] for k in keys}, sub)
@@ -723,20 +728,21 @@ def act(nets, obs, rng, temperature=None, h_state=None, dtype=mx.float32, budget
             v = v[: len(sub)]
             if temperature:
                 logits = logits / float(temperature.get(int(agent), 1.0))
-            probs_mx = mx.softmax(logits, axis=-1)
+            log_probs = nn.log_softmax(logits, axis=-1)
+            a_mx = mx.random.categorical(
+                log_probs, axis=-1, key=mx.random.key(int(rng.integers(0, 2**32)))
+            ).astype(mx.int32)
+            lp_mx = mx.take_along_axis(log_probs, a_mx[:, None], axis=-1).squeeze(-1)
             if h_new is not None:
                 h_slice = h_new[: len(sub)]
-                mx.eval(probs_mx, v, h_slice)
+                mx.eval(a_mx, lp_mx, v, h_slice)
                 h_np = np.asarray(h_slice, dtype=np.float32)
                 for k, key in enumerate(hkeys):
                     h_state[key] = h_np[k]
             else:
-                mx.eval(probs_mx, v)
-            probs = np.asarray(probs_mx, dtype=np.float64)
-            probs /= probs.sum(1, keepdims=True)
-            a = np.array([rng.choice(len(p), p=p) for p in probs])
-            actions[sub] = a
-            logp[sub] = np.log(probs[np.arange(len(a)), a] + 1e-12)
+                mx.eval(a_mx, lp_mx, v)
+            actions[sub] = np.asarray(a_mx, dtype=np.int64)
+            logp[sub] = np.asarray(lp_mx, dtype=np.float64)
             values[sub] = np.asarray(v, dtype=np.float32)
     return actions, logp, values
 
@@ -1345,6 +1351,9 @@ class Trainer:
         self.sidecar_enabled = cfg.sidecar_per_game > 0 and (cfg.obs >= 6 or (cfg.critic and self.critic_obs >= 6))
         self.sidecar_open = {}
         self.sidecar_queue = []
+        self._rollout_count = 0
+        if self.league is not None:
+            self.league.begin_rollout(cfg.max_opponents_per_rollout)
         self.pool = zvtes_py.GamePool(
             cfg.games,
             ["net:0"] * 4,
@@ -1459,6 +1468,8 @@ class Trainer:
                 t_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
                 if self.teacher.obs >= 6:
                     t_keys += ("ash_ids", "seat_ctx", "obs_mech")
+                    if "ash_n" in t_obs:
+                        t_keys += ("ash_n",)
                 t_cap = float(self.cfg.teacher_logit_cap)
                 for sub in _eval_chunks(t_obs, np.arange(n_t), self.cfg.attention_budget):
                     o_sub = max(1, int(t_obs["opt_n"][sub].max()))
@@ -1482,6 +1493,8 @@ class Trainer:
                 e_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")
                 if self.ema_model.obs >= 6:
                     e_keys += ("ash_ids", "seat_ctx", "obs_mech")
+                    if "ash_n" in obs:
+                        e_keys += ("ash_n",)
                 for sub in _eval_chunks(obs, idx0, self.cfg.attention_budget):
                     o_sub = max(1, int(obs["opt_n"][sub].max()))
                     bias0 = mx.array(obs["opt_bias"][sub, :o_sub].astype(np.float32, copy=False))
@@ -1503,7 +1516,14 @@ class Trainer:
         stats = {"episodes": 0, "truncated": 0, "turns": 0, "starts": 0, "start_won": 0, "panics": 0}
         by_agent = {lr.agent: lr for lr in self.learners()}
         closed = {a: [] for a in by_agent}
+        learner_agents = tuple(by_agent)
         iter_sidecar = []
+        if self.league is not None:
+            if (self._rollout_count > 0 and self._rollout_count % 4 == 0) or (
+                self.league._rollout_nets is None and self.cfg.max_opponents_per_rollout > 0
+            ):
+                self.league.begin_rollout(self.cfg.max_opponents_per_rollout)
+            self._rollout_count += 1
         self.pool.queue([self.spec() for _ in range(self.cfg.games)])
         for _ in range(self.cfg.steps):
             obs = self.pool.observe()
@@ -1529,13 +1549,16 @@ class Trainer:
             if self.critic is not None:
                 values = self.critic_values(obs, values)
             phi = self.potentials(obs)
-            row_list = rows(obs)
+            learner_idx = (
+                np.nonzero(obs["agent"] == learner_agents[0])[0]
+                if len(learner_agents) == 1
+                else np.nonzero(np.isin(obs["agent"], learner_agents))[0]
+            )
+            row_list = rows(obs, learner_idx)
             accepted_sidecar = []
-            for i, row in enumerate(row_list):
+            for i, row in zip(learner_idx.tolist(), row_list):
                 agent_i = int(obs["agent"][i])
-                learner = by_agent.get(agent_i)
-                if learner is None:
-                    continue
+                learner = by_agent[agent_i]
                 if self.sidecar_enabled and agent_i == 0:
                     res = self.sidecar_open.setdefault(i, {"seen": 0, "items": []})
                     res["seen"] += 1
@@ -1685,11 +1708,13 @@ class Trainer:
             base_keys = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")]
             if target.obs >= 6:
                 keys = base_keys + ["critic_ash_ids", "critic_seat_ctx", "critic_obs_mech"]
+                shape_keys = keys + (["critic_ash_n"] if "critic_ash_n" in obs else [])
             else:
                 keys = base_keys + ["ctx"]
+                shape_keys = keys
             values = values.copy()
             for sub in _eval_chunks(obs, idx, self.cfg.attention_budget, tok_key="critic_tok_n", opt_key=None):
-                part = shaped({k: obs[k] for k in keys}, sub)
+                part = shaped({k: obs[k] for k in shape_keys}, sub)
                 args = [
                     mx.array(
                         part[k].astype(

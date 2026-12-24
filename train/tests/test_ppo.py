@@ -1615,4 +1615,79 @@ def test_eval_chunks_and_shaped_trim_wide_options():
     assert np.allclose(v_full, v_chunk, atol=1e-5)
 
 
+def test_rows_filtered_matches_full():
+    from train.ppo import rows
+
+    pool = zvtes_py.GamePool(8, ["net:0"] * 4, decks=[0, 1, 2, 3], obs=7, critic=True)
+    obs = pool.observe()
+    full = rows(obs)
+    idx = np.array([1, 4, 7], dtype=np.int64)
+    filtered = rows(obs, idx)
+    assert len(filtered) == len(idx)
+    for got, want in zip(filtered, [full[int(i)] for i in idx]):
+        assert len(got) == len(want)
+        for a, b in zip(got, want):
+            if a is None:
+                assert b is None
+            else:
+                assert a.dtype == b.dtype and np.array_equal(a, b)
+    assert rows(obs, np.array([], dtype=np.int64)) == []
+
+
+def test_act_on_device_sampling_logp_exact():
+    schema = json.loads(zvtes_py.schema())
+    pool = zvtes_py.GamePool(8, ["net:0"] * 4, decks=[0, 1, 2, 3], obs=7)
+    obs = pool.observe()
+    net = Policy(schema, d=32, layers=1, obs=7, cross_attn=True).eval()
+    mx.eval(net.parameters())
+
+    keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx", "ash_ids", "ash_n", "seat_ctx", "obs_mech")
+    b_len = len(obs["tok_n"])
+    o_max = max(1, int(obs["opt_n"].max()))
+    part = shaped({k: obs[k] for k in keys}, np.arange(b_len))
+    raw_logits, _ = forward(net, batch_of(part), drop_ids=False)
+    raw_logits = raw_logits[:b_len, :o_max] + mx.array(obs["opt_bias"][:, :o_max].astype(np.float32))
+    mx.eval(raw_logits)
+
+    for temp in (None, {0: 0.5}):
+        a1, lp1, v1 = act({0: net}, obs, np.random.default_rng(123), temperature=temp)
+        a2, lp2, v2 = act({0: net}, obs, np.random.default_rng(123), temperature=temp)
+        assert np.array_equal(a1, a2) and np.array_equal(lp1, lp2) and np.array_equal(v1, v2)
+        scaled = raw_logits / float(temp[0]) if temp else raw_logits
+        want_lp = np.asarray(nn.log_softmax(scaled, axis=-1), dtype=np.float64)
+        for i in range(b_len):
+            assert 0 <= int(a1[i]) < int(obs["opt_n"][i])
+            assert obs["opt_bias"][i, int(a1[i])] > -1e8
+            assert lp1[i] == pytest.approx(want_lp[i, int(a1[i])], abs=1e-5)
+
+
+def test_league_max_opponents_per_rollout(tmp_path):
+    cfg = Config(bot_seats=0.0, opponents_kept=4, hybrid_snapshots=True)
+    league = League(cfg, np.random.default_rng(0), tmp_path)
+    league.frozen = {FROZEN + k: None for k in range(3)}
+    league.snapshots = {10: None, 20: None, 30: None, 40: None}
+    assert len(league.opponents()) == 7
+
+    chosen = league.begin_rollout(3)
+    assert len(chosen) == 3 and len(set(chosen)) == 3
+    seen = set()
+    for _ in range(100):
+        for s in league.spec()["seats"]:
+            if s != "net:0":
+                seen.add(s)
+    assert seen <= set(chosen) and len(seen) <= 3
+
+    eval_seen = set()
+    for _ in range(100):
+        for s in league.spec(evaluation=True)["seats"]:
+            if s != "net:0":
+                eval_seen.add(s)
+    assert eval_seen == set(league.candidates())
+
+    assert league.begin_rollout(0) is None
+    uncapped = {s for _ in range(200) for s in league.spec()["seats"] if s != "net:0"}
+    assert len(uncapped) > 3
+
+
+
 

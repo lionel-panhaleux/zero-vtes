@@ -35,12 +35,15 @@ dropped, and waiting is not exemption from that verdict.
 
 - **When**: Daily after the harvest report updates, until a newer run replaces
   `p23` (`8f34b9930352`).
-- **Check**: Human win rate and VP per seat against `p23` beside `p22`
-  (`51de4a97ba34`) in `data/server-records/reports/total.md`.
+- **Check**: Human win rate, VP per seat, game length / timeout rate against
+  `p23` beside `p22` (`51de4a97ba34`) in `data/server-records/reports/total.md`,
+  and player feedback for passivity ([bot-v2](docs/bot-v2.md) §7.7).
 - **Fired**: If `p23` degrades beyond the report's small-sample mark, escalate
   to the owner to consider rolling back to
-  `runs/served-prev-2026-12-24-p22.zvp`. Delete this item when a new checkpoint
-  replaces `p23`.
+  `runs/served-prev-2026-12-24-p22.zvp`. If player feedback or harvest confirms
+  excessive passivity, send the `p24` timeout-`0.5`-VP / `gw_weight` reward
+  ablation ([bot-v2](docs/bot-v2.md) §7.7) through `/intake`. Delete this item
+  when a new checkpoint replaces `p23`.
 
 ## Daily — Player feedback and GitHub activity
 

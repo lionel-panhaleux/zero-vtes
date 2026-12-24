@@ -112,6 +112,7 @@ class League:
         self.frozen_labels = []
         self.frozen_versions = {}  # net id -> the encoding it reads
         self.frozen_configs = {}  # net id -> saved config dict
+        self._rollout_nets = None
 
     def load_opponents(self, make, vocab):
         """The `opponents` checkpoints, each into a network `make(config)`
@@ -211,6 +212,22 @@ class League:
             return self.exploiter_decks[self.generation % len(self.exploiter_decks)]
         return self.decks_of.get(k)
 
+    def begin_rollout(self, max_opponents):
+        """Pin at most `max_opponents` distinct non-bot net candidates via PFSP
+        without replacement (`<= 0` or fewer candidates leaves all uncapped)."""
+        if not max_opponents or max_opponents <= 0:
+            self._rollout_nets = None
+            return None
+        nets = [n for n in self.opponents() if n not in BOTS]
+        if len(nets) <= max_opponents:
+            self._rollout_nets = None
+            return nets
+        w = np.array([(1 - self.p.get(n, 0.5)) ** 2 + 0.02 for n in nets], dtype=np.float64)
+        pick = self.rng.choice(len(nets), size=max_opponents, replace=False, p=w / w.sum())
+        chosen = [nets[int(i)] for i in pick]
+        self._rollout_nets = set(chosen)
+        return chosen
+
     def draw(self, bots_ok=True, evaluation=False):
         """An opponent: a bot with probability `bot_seats` (else a
         snapshot, when there is one; always one once `bots_ok` is off),
@@ -219,6 +236,10 @@ class League:
         names = self.candidates() if evaluation else self.opponents()
         bots = [n for n in names if n in BOTS]
         nets = [n for n in names if n not in BOTS]
+        if not evaluation and self._rollout_nets is not None:
+            active = [n for n in nets if n in self._rollout_nets]
+            if active:
+                nets = active
         if nets and (not bots_ok or self.rng.random() >= self.cfg.bot_seats):
             names = nets
         elif bots:

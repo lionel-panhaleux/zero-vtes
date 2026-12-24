@@ -716,8 +716,49 @@ Darby playtest feedback, 2026-12-18..19):
   in [`../DESIGN.md`](../DESIGN.md) §11.2). Hardware takeaway for `p24+`: L4
   (`300 GB/s`) was only ~15–20% faster per sample than the local M6 because
   `~52%` of wall-clock (`~115s` rollout) sat in single-threaded Python
-  batching (`BOARD.md` rollout speedup line); rent only high-bandwidth GPUs
-  (`L40S`/`5090`/`H100`) after shipping that speedup.
+  batching; rent only high-bandwidth GPUs (`L40S`/`5090`/`H100`) now that the
+  rollout throughput pass below has landed.
+- **Rollout & batching throughput (`p24` prep, 2026-12-24)**: controlled local
+  M6 GPU bench (`d=256, L=4, obs=7`, 3 frozen opponents + rolling snapshots,
+  1 warmup + 3 timed iters, `games=512, steps=64, minibatch=512, budget=16M`):
+  - **Kept** — learner-only `rows(obs, indices)` (`6.79ms -> 0.59ms/step`,
+    `11.5×`), pre-sliced `shaped(obs, idx)` + `ash_n`/`critic_ash_n` trim
+    (`1.89ms -> 0.57ms` on wide `opt_n` outliers, `3.3×`), on-device
+    `nn.log_softmax` + `mx.random.categorical` + `mx.take_along_axis` in
+    `act()` (removing `[B, O]` `float64` host copies and Python `rng.choice`),
+    and `Config.max_opponents_per_rollout=4` (`League.begin_rollout()`,
+    rotating every 4 rollouts). Controlled `512`-game delta: `rollout_s`
+    `10.84s -> 10.24s` (`-5.5%`), `update_s` `9.40s -> 8.27s`, total
+    `20.24s -> 18.51s` (`-8.5%`, peak `6.73 -> 6.81 GB`); mid-game
+    `1024`-game 7-opponent steady-state delta from `max_opponents_per_rollout=4`
+    alone: `14.37s -> 13.34s` (`-7.2%`).
+  - **Rejected** — `pad_rows()` float16 staging + GPU cast (`0.73ms -> 2.21ms`,
+    `3×` slower than NumPy float32), `attention_budget=17.5M` vs `16M`
+    (`update_s` `17.05s -> 17.17s` at `games=1024` with `+1.44 GB` peak VRAM,
+    `53.91s -> 53.71s` noise at `minibatch=512`), and dual-half `2×512`
+    CPU/GPU overlap (`13.41s -> 14.81s`, `+10.4%` slower due to halved GPU
+    batch occupancy vs `~1.4s` `pool.act`).
+- **Post-`p23` passivity watch & `p24` reward-shaping candidate (2026-12-24)**:
+  initial owner playtest found `p23` clearly stronger than `p22` but somewhat
+  passive — matching rollout game length drifting `43.3 -> 53.4` turns across
+  `p23` (`p22`: `39.7 -> 45.7`), well above real human-played full games to
+  `last_standing` on `engine.krcg.org` (`data/server-records/` through
+  2026-12-20, `TURN_LIMIT = 100`, excluding early `humans_ousted` stops:
+  **4p** `n=213` mean `35.3` / med `34.0` / p90 `45.0` / p95 `48.0` / max `67`,
+  `8.8` rounds; **5p** `n=107` mean `47.3` / med `45.0` / p90 `59.4` / p95
+  `61.0` / max `85`, `9.5` rounds; **0** games reached `100`). Waiting for
+  wider player feedback (`WATCH.md`); if confirmed, ablate on M6 before `p24`
+  — preserving a non-zero survival floor over getting ousted (`0.0`) so behind
+  bots still defend rather than folding, while making pool-hoarding for
+  `0.5 VP` clearly dominated by investing pool into influence/board power to
+  oust (today `1 VP` is only `2×` a `0.5 VP` timeout survival under linear
+  `vps + 5*gw`). Candidate convex VP schedule from owner: `0 -> 0`,
+  `0.5 -> 0.1`, `1 -> 1`, `2 -> 4`, `3 -> 9`, `4 -> 10`, `5 -> 11` (convex
+  `VP²` up to the 3-VP GW lock, then `+1`/VP, with half-VPs and `2`/`2.5`-VP
+  GW bonus handled cleanly; maps directly onto the distributional Critic's
+  existing 11-bin VP head as `sum_b p(b) * R[b]`, leaving real VTES scoring
+  intact for evals), optionally paired with table-size-scaled `time_limits`
+  (~`12–15` rounds) rather than flat `(60, 90)`.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)
