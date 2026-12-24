@@ -74,6 +74,7 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
         | EventKind::Markers { .. }
         | EventKind::Traits { .. }
         | EventKind::Disciplines { .. }
+        | EventKind::MinionStats { .. }
         | EventKind::VictoryPoints { .. }
         | EventKind::CardMoves { .. }
         | EventKind::CombatState { .. }
@@ -543,6 +544,7 @@ mod tests {
             minion: None,
             effect: false,
             owner: None,
+            mode: None,
         });
         assert_eq!(n.minion(9), "Torn Signpost");
     }
@@ -565,6 +567,7 @@ mod tests {
             minion: Some(MinionKind::Vampire),
             effect: false,
             owner: None,
+            mode: None,
         });
         let leaves = |to| {
             let e = EventKind::LeavesPlay {
@@ -605,6 +608,7 @@ mod tests {
             minion: Some(MinionKind::Vampire),
             effect: false,
             owner: None,
+            mode: None,
         });
         let hands = Strike {
             kind: StrikeKind::Hand,
@@ -674,6 +678,7 @@ mod tests {
             minion: Some(MinionKind::Vampire),
             effect: false,
             owner: None,
+            mode: None,
         });
         let told = |e: EventKind| super::event(&e, &n).expect("told");
         assert_eq!(
@@ -684,6 +689,7 @@ mod tests {
                 minion: None,
                 effect: true,
                 owner: None,
+                mode: None,
             }),
             "Torn Signpost's effect begins on Lucian"
         );
@@ -715,6 +721,7 @@ mod tests {
                 minion: None,
                 effect: false,
                 owner: None,
+                mode: None,
             }),
             "Torn Signpost comes into play on Lucian"
         );

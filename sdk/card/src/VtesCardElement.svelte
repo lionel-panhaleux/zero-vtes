@@ -16,6 +16,9 @@
       card: { type: 'Object' },
       disciplines: { type: 'Array' },
       capacity: { type: 'Number' },
+      activeModeLine: { attribute: 'active-mode-line', type: 'Number' },
+      strength: { type: 'Number' },
+      bleed: { type: 'Number' },
       assets: { type: 'Object' },
     },
   }}
@@ -49,6 +52,9 @@
     card?: KrcgCard | null
     disciplines?: readonly CardDiscipline[] | null
     capacity?: number | null
+    activeModeLine?: number | null
+    strength?: number | null
+    bleed?: number | null
     assets?: Partial<CardAssetConfig> | null
   }
 
@@ -66,6 +72,9 @@
     card = null,
     disciplines = null,
     capacity = null,
+    activeModeLine = null,
+    strength = null,
+    bleed = null,
     assets = null,
   }: Props = $props()
 
@@ -127,6 +136,9 @@
   catalog={resolvedCatalog}
   capacityOverride={capacity}
   disciplinesOverride={disciplines}
+  {activeModeLine}
+  strengthOverride={strength}
+  bleedOverride={bleed}
   footer={resolvedFooter}
 >
   {#snippet overlay()}

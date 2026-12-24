@@ -7,6 +7,22 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.16.0
+
+Additive live minion stats and entered-play mode fields (no field or id
+removed):
+
+- Add optional `strength`, `bleed` (live base stats when differing from
+  printed), and `mode` (`Mode`, recruited version of multi-mode allies) to
+  `MinionView`, plus optional `mode` to `InPlayView` and `EventKind::EntersPlay`
+  for multi-mode cards/retainers entering play.
+- Add `EventKind::MinionStats` (`"minion_stats"`: `minion`, optional
+  `strength`, optional `bleed`) to synchronize overridden live base stats in
+  event-reduced clients (`docs/protocol.md` §9).
+- Suppress spurious post-resolution `strike_declared` (`no strike`) events
+  after `resolve_strikes` clears resolved strikes while keeping
+  `chosen == true`.
+
 ## 3.15.0
 
 Additive optional `cause` on `EventKind::Draw` (no field or id removed):

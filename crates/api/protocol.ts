@@ -1,6 +1,6 @@
-/* zvtes protocol 3.15.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.16.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.15.0'
+export const PROTOCOL_VERSION = '3.16.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1231,6 +1231,8 @@ type EventEntersPlay = {
     kind: 'enters_play'
     /** A minion, of this kind (not a card on the table). */
     minion?: MinionKind | null
+    /** Entered-play mode of a multi-mode ally or card in play. */
+    mode?: Mode | null
     on?: number | null
     /**
      * A minion's owner, when not its controller (a vampire banished to
@@ -1379,6 +1381,17 @@ type EventDisciplines = {
     disciplines: DisciplineLevel[]
     kind: 'disciplines'
     minion: number
+}
+
+/**
+ * A minion's overridden live base strength and/or bleed now (the view's
+ * `strength`/`bleed`, absent when matching printed), told on change.
+ */
+type EventMinionStats = {
+    bleed?: number | null
+    kind: 'minion_stats'
+    minion: number
+    strength?: number | null
 }
 
 /**
@@ -1617,6 +1630,7 @@ export type Event = {
     | EventMarkers
     | EventTraits
     | EventDisciplines
+    | EventMinionStats
     | EventVictoryPoints
     | EventTitle
     | EventSect
@@ -1664,6 +1678,11 @@ export type InPlayView = {
     controller: number
     counters?: number
     locked: boolean
+    /**
+     * Mode in which this multi-mode card entered play (e.g., superior vs
+     * inferior retainer), absent for single-mode cards or while contested.
+     */
+    mode?: Mode | null
     /** Cards stored on it (face down ones hidden to others), top last. */
     stored?: Card[]
     /** Vandal counters (Dominique), apart from its own. */
@@ -1734,6 +1753,11 @@ export type MinionKind = 'vampire' | 'ally' | 'token' | 'created' | 'imbued' | '
 
 /** A minion: named by its card's copy everywhere (options, events). */
 export type MinionView = {
+    /**
+     * Live base bleed when differing from printed (superior ally version or
+     * life-scaled bleed), absent while contested.
+     */
+    bleed?: number | null
     /** Blood (a vampire) or life (an ally). */
     blood: number
     capacity?: number | null
@@ -1748,6 +1772,11 @@ export type MinionView = {
     kind: MinionKind
     locked: boolean
     markers?: Marker[]
+    /**
+     * Recruited version of a multi-mode ally card (`None` for single-mode
+     * cards, non-allies, or while contested).
+     */
+    mode?: Mode | null
     name: string
     /** The Methuselah whose ash heap it goes to, when not its controller. */
     owner?: number | null
@@ -1758,6 +1787,12 @@ export type MinionView = {
     sect?: Sect | null
     /** Cards stored on it face down (Hukros), hidden to others, top last. */
     stored?: Card[]
+    /**
+     * Live base strength when differing from printed (superior ally version,
+     * base-strength overrides, or life-scaled strength), absent while
+     * contested.
+     */
+    strength?: number | null
     title?: Title | null
     /** Its traits as they stand (Black Hand gained included). */
     traits?: Trait[]

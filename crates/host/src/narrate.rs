@@ -358,8 +358,18 @@ impl Mark {
             ledger: e.table(),
             faces: faces(e),
             action: e.action().map(ActionFact::of),
+            // Only read declared strikes before `resolve_strikes` clears
+            // `Side::strike` while leaving `chosen == true`.
             strikes: e
                 .combat()
+                .filter(|c| {
+                    matches!(
+                        c.step,
+                        zvtes::combat::Step::ChooseStrike(_)
+                            | zvtes::combat::Step::BetweenStrikes
+                            | zvtes::combat::Step::BeforeResolution
+                    )
+                })
                 .map(|c| {
                     let mut strikes: Vec<_> = (0..2)
                         .map(|i| {
@@ -395,10 +405,14 @@ impl Mark {
     }
 
     /// The strikes declared since (the acting minion's first: the
-    /// blocker chooses knowing it), each told once.
-    pub(crate) fn strikes(&self, now: &Mark, out: &mut Vec<Told>) {
+    /// blocker chooses knowing it), each told once, skipping a pair already
+    /// resolved (`resolved`: `(round, pair)`).
+    pub(crate) fn strikes(&self, now: &Mark, resolved: Option<(u8, u8)>, out: &mut Vec<Told>) {
         for &(m, round, pair, declared) in &now.strikes {
             let Some(d) = declared else { continue };
+            if resolved == Some((round, pair)) {
+                continue;
+            }
             let told = self
                 .strikes
                 .iter()

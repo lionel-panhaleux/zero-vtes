@@ -142,6 +142,7 @@ export type InlineToken =
 export interface CardTextParagraph {
   style: 'requirement' | 'inferior' | 'superior' | 'normal'
   tokens: InlineToken[]
+  modeLine?: number
 }
 
 export interface CardTextMetrics {
@@ -260,6 +261,7 @@ export function parseCardText(
 
   const rawLines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const paragraphs: CardTextParagraph[] = []
+  let nextModeLine = 0
 
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i]!
@@ -280,6 +282,7 @@ export function parseCardText(
 
     const leadingDisc = line.match(/^((?:\[[A-Za-z]{3}\]\s*)+)/)
     let style: CardTextParagraph['style'] = 'normal'
+    let modeLine: number | undefined
 
     if (leadingDisc) {
       const tags = leadingDisc[1]!.match(/\[([A-Za-z]{3})\]/g) ?? []
@@ -290,13 +293,18 @@ export function parseCardText(
           return inner === inner.toUpperCase() && inner !== inner.toLowerCase()
         })
       style = allSup ? 'superior' : 'inferior'
+      modeLine = nextModeLine++
     } else if (i === 0 && rawLines.length > 1 && !line.startsWith('[')) {
       style = 'requirement'
     } else if (i === 0 && REQUIREMENT_PREFIX.test(line)) {
       style = 'requirement'
     }
 
-    paragraphs.push({ style, tokens: tokenizeInline(line, false) })
+    paragraphs.push(
+      modeLine !== undefined
+        ? { style, tokens: tokenizeInline(line, false), modeLine }
+        : { style, tokens: tokenizeInline(line, false) },
+    )
   }
 
   return paragraphs

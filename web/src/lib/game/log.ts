@@ -1884,6 +1884,7 @@ export function appendEventsToLog(
       case 'markers':
       case 'traits':
       case 'disciplines':
+      case 'minion_stats':
       case 'victory_points':
       case 'title':
       case 'sect':

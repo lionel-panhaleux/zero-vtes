@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.15.0**. The types: the models of the [API
+Version **3.16.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -410,7 +410,14 @@ the previous one, never the engine's state.
   `disciplines[]` (`{discipline, superior}`: live effective Disciplines and
   virtues — printed, gained, granted, or lent; omitted while contested),
   `stored[]` (cards stored on it face down, Hukros, or on an ally's card,
-  Shadow Court Satyr: hidden to the other seats, top last).
+  Shadow Court Satyr: hidden to the other seats, top last), `strength` and
+  `bleed` (live base strength / bleed when differing from printed, e.g.
+  superior ally versions, base-strength overrides, or life-scaled stats;
+  omitted when matching printed or while contested), `mode` (`Mode`, recruited
+  version of a multi-mode ally card; omitted for single-mode cards, non-allies,
+  or while contested). An in-play card (`InPlayView`) also carries optional
+  `mode` when a multi-mode card (e.g. a multi-level retainer) is uncontested
+  and not on a contested minion.
 - `action`: `seat`, `acting`, `kind` (`bleed`, `hunt`, …, `card`), `step`
   (`announced`, `open`, `attempt`, `declined`, `would_succeed`,
   `blocked`, `after_combat`, `resolved`, `diablerie`: the cards played
@@ -806,7 +813,7 @@ Additionally:
 | `canceled` | `seat`, `card`: a card played canceled (still played: to the ash heap) |
 | `pool` | `seat`, `delta`, `pool`, `cause`? |
 | `blood` | `minion`, `delta`, `blood` (an ally's life), `cause`? |
-| `enters_play` | `card`, `seat` (its controller), `on`?, `minion`? (its kind, for a minion), `effect`?, `owner`? (a minion's owner when not its controller: a vampire banished to its last controller's region, Banishment, and influenced back) |
+| `enters_play` | `card`, `seat` (its controller), `on`?, `minion`? (its kind, for a minion), `effect`?, `owner`? (a minion's owner when not its controller: a vampire banished to its last controller's region, Banishment, and influenced back), `mode`? (entered-play `Mode` of a multi-mode ally or in-play card) |
 | `moves` | `card`, `on`?, `effect`? |
 | `card_moves` | `card` (as the recipient may know it: a back, `{}`, where neither place shows it), `from`, `to` (`{seat, zone, on?}`: `zone` a §6 place, `stored` on a card or a minion (Hukros), `training`; `on` the card or minion it is stored on, the minion it is on, a banished vampire's slot its cards are with, the minion a merged vampire's card is now): every card's move between places, in play included (drawn, discarded, played into limbo, entering or leaving play, a card on a minion moved to another, a card or minion changing hands (the cards stored on a card with it, their faces to its new controller: Storage Annex), a merge: the base card onto its minion, in no view's list; a vampire moved within its uncontrolled region, a reshuffle's); `seat` the place's holder as it moved (a zone's seat, a card's controller, a minion's, the minion's for a card on it); `slot`, in an uncontrolled region: `from`'s which of its cards left (a face-down one's too), `to`'s where it goes, each from the first, the moves told before applied; `face_down`? (into an uncontrolled region face down, a new vampire there with nothing kept: from play, The Capuchin, Anarch Convert burned; or a banished vampire back face down within it, Kaymakli Nightmares) |
 | `leaves_play` | `card`, `to`? (the zone it went to), `minion`? (its kind), `contested`? (into a contest: a vampire, a unique card, or the cards on a contested minion with it, each told `enters_play` again as the contest resolves in its favor; with no `to` and not contested, out of play with its minion: Descent into Darkness, its `out_of_play` marker, `enters_play` again on return), `effect`?, `seat`? (an effect on no minion, Deploy the Hand's target counter: the seat whose `in_play` it leaves) |
@@ -821,6 +828,7 @@ Additionally:
 | `markers` | `minion`, `markers` (§6's): a minion's markers now, told when they changed since the last view, or as it returns to play (a Red List mark, a counter of a kind; a lasting effect, its card told entering play too) |
 | `traits` | `minion`, `traits` (§6's): a minion's traits now, told when they changed since the last view, or as it returns to play (Black Hand gained, made Red List or infernal) |
 | `disciplines` | `minion`, `disciplines` (§6's): a minion's live effective Disciplines and virtues now, told when they changed since the last view, or as it returns to play |
+| `minion_stats` | `minion`, `strength`?, `bleed`?: a minion's overridden live base strength and/or bleed now (absent when matching printed), told when they changed since the last view, or as it enters/returns to play |
 | `victory_points` | `seat`, `vp_halves`: a Methuselah's victory points now, told when they changed since the last view (an oust's predator, as the table stood before the Methuselahs ousted at once; the last standing; a survivor at the time limit) |
 | `ousted` | `seat` |
 | `withdrawal_announced` | `seat`: a withdrawal announced (§1) |
@@ -895,30 +903,33 @@ tests hold every view to it. What it applies:
   blood, else nothing; unlocked; a card its place's holder as controller, a
   card back its counters), then each difference told after its move:
   `blood`, `locked`, `counters`, `controller`, and a minion's `capacity`,
-  `title`, `sect`, `markers`, `traits` and `disciplines` as the view finds them
-  (its name is its card's, none for a nameless `token`: Absimiliard's Army; its
-  kind its `enters_play`'s, or the `leaves_play`'s of one into a contest at
-  once, its `numbered` its move's or its `enters_play`'s);
+  `title`, `sect`, `markers`, `traits`, `disciplines`, and `minion_stats` as
+  the view finds them (its name is its card's, none for a nameless `token`:
+  Absimiliard's Army; its kind and `mode` its `enters_play`'s, or the
+  `leaves_play`'s of one into a contest at once, its `numbered` its move's or
+  its `enters_play`'s);
 - a contest: `leaves_play` `contested` puts a minion out of play there (no
-  title, sect, capacity, traits nor disciplines while it lasts) or a card in
-  its own contest (`contested`; the cards on a contested minion are out of play
-  with it, unmarked: one in its own contest told so as its minion goes, its own
-  contest over), told after its move when it comes into the contest at once (a
-  second copy influenced out, a unique card played, a card back with its minion
-  into a contest of its own); `enters_play` ends it;
+  title, sect, capacity, traits, disciplines, mode, strength nor bleed while
+  it lasts) or a card in its own contest (`contested`; the cards on a
+  contested minion are out of play with it, unmarked: one in its own contest
+  told so as its minion goes, its own contest over; `mode` is omitted while
+  contested, including on a contested minion), told after its move when it
+  comes into the contest at once (a second copy influenced out, a unique card
+  played, a card back with its minion into a contest of its own);
+  `enters_play` ends it;
 - the rest by the event of its field: `pool`, `blood`, `torpor` (ready or in
   torpor), `incapacitated` (ready or incapacitated), `locked` (a card or
   minion in a contest too), `counters` (a card's, in training too; a slot by
   its place), `vandal_counters` (a location's `vandal`), `controller` (a card
   in a contest on a minion taken too), `capacity`, `title`, `sect`, `markers`,
-  `traits`, `disciplines`, `hand` (a hand turned face up or down for the
-  viewer), `victory_points`, `edge`, `turn` (its unlock phase), `turn_order` and
-  `phase`, `transfers` (none once a phase begins), a decision's number
-  after `decided` and `auto_passed` (which may trail `view.decision` by
-  suppressed hidden-hand silent passes of other seats), and the action,
-  combat and referendum under way: `*_state` to set it, `action_ends`,
-  `combat_ends`, `referendum_ends` to end it; `over`'s view the phase
-  `over`;
+  `traits`, `disciplines`, `minion_stats`, `hand` (a hand turned face up or
+  down for the viewer), `victory_points`, `edge`, `turn` (its unlock phase),
+  `turn_order` and `phase`, `transfers` (none once a phase begins), a
+  decision's number after `decided` and `auto_passed` (which may trail
+  `view.decision` by suppressed hidden-hand silent passes of other seats),
+  and the action, combat and referendum under way: `*_state` to set it,
+  `action_ends`, `combat_ends`, `referendum_ends` to end it; `over`'s view
+  the phase `over`;
 - what follows from other events: prey and predator from the seats
   `ousted` or `withdrew` (each seat's next still in the game, a gone
   one's too), every card of a seat `ousted` or `withdrew` gone from its
@@ -932,18 +943,18 @@ out of torpor, a card come into play); so are the cards a search shows
 its seat in its library (the decision's, §6). A card is numbered as the
 next view numbers it (one that went out of sight and back between two
 views keeps its number, §3). The `*_state` events, `sect`, `markers`,
-`traits`, `disciplines`, `victory_points`, training counters and a minion's
-state as it comes into play are told as a view finds them (after the events of
-that moved them; none against the view an `undone` drops): their values
-are computed (a stealth, an intercept, the votes), not moved by one
-change. A client animating from events resyncs on the next view. The
-host's tests also hold their order: an action told announced before a
-view shows it and before its acting minion's `locked`, `action_blocked`
-before the blocker's `locked` (after the pair locks on a Coterie Tactics
-joint block) and before `combat_begins`, and ended before the next is
-announced; a combat begun, its strikes, then ended; every card `resolved`
-or `canceled` told played (`card_moves` into limbo, the copy the play
-took).
+`traits`, `disciplines`, `minion_stats`, `victory_points`, training
+counters and a minion's state as it comes into play are told as a view finds
+them (after the events of that moved them; none against the view an `undone`
+drops): their values are computed (a stealth, an intercept, the votes), not
+moved by one change. A client animating from events resyncs on the next
+view. The host's tests also hold their order: an action told announced
+before a view shows it and before its acting minion's `locked`,
+`action_blocked` before the blocker's `locked` (after the pair locks on a
+Coterie Tactics joint block) and before `combat_begins`, and ended before
+the next is announced; a combat begun, its strikes, then ended; every card
+`resolved` or `canceled` told played (`card_moves` into limbo, the copy the
+play took).
 
 ## 10. Transports
 

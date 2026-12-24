@@ -6,10 +6,11 @@
     getCard,
     getLocalizedCard,
     resolveEffectiveDisciplines,
+    type CardDiscipline,
     type KrcgCard,
   } from '@krcg/vtes-card/core'
   import { CardFace, SvgIcon } from '@krcg/vtes-card/svelte'
-  import type { DisciplineLevel, Marker, MinionKind, Sect, Title, Trait } from '@krcg/zvtes-client'
+  import type { DisciplineLevel, Marker, MinionKind, Mode, Sect, Title, Trait } from '@krcg/zvtes-client'
   import { CARD_ASSETS } from '../../lib/config'
   import type { CardRim } from '../../lib/game/interaction'
   import {
@@ -33,6 +34,9 @@
     rim?: CardRim
     blood?: number | null
     capacity?: number | null
+    strength?: number | null
+    bleed?: number | null
+    mode?: Mode | null
     counters?: number | null
     vandal?: number | null
     contested?: boolean
@@ -67,6 +71,9 @@
     rim = 'none',
     blood = null,
     capacity = null,
+    strength = null,
+    bleed = null,
+    mode = null,
     counters = null,
     vandal = null,
     contested = false,
@@ -165,6 +172,28 @@
   })
 
   let activeMarkers = $derived(markers.filter((m) => m.kind !== 'effect').slice(0, 3))
+
+  let capacityTooltip = $derived.by(() => {
+    const live = capacity ?? resolved?.capacity ?? null
+    if (live == null) return null
+    if (capacity != null && resolved?.capacity != null && capacity !== resolved.capacity) {
+      return t('card.capacityModifiedTooltip', { live: capacity, printed: resolved.capacity })
+    }
+    return t('card.capacityTooltip', { n: live })
+  })
+
+  function formatDiscTooltip(d: CardDiscipline): string {
+    const name = formatDiscipline(d.code)
+    const level = d.superior ? t('discipline.superior') : t('discipline.inferior')
+    if (d.upgraded) return t('discipline.titleUpgraded', { name, level })
+    if (d.gained) return t('discipline.titleGained', { name, level })
+    return t('discipline.titleWithLevel', { name, level })
+  }
+
+  let overrideLabels = $derived({
+    strength: t('card.statStrength'),
+    bleed: t('card.statBleed'),
+  })
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -217,7 +246,13 @@
       detail={loupe ? 'full' : 'auto'}
       assets={CARD_ASSETS}
       capacityOverride={capacity}
+      {capacityTooltip}
       disciplinesOverride={cryptDisciplines}
+      disciplineTooltip={formatDiscTooltip}
+      activeModeLine={loupe ? (mode?.line ?? null) : null}
+      strengthOverride={loupe ? strength : null}
+      bleedOverride={loupe ? bleed : null}
+      {overrideLabels}
     />
   {/if}
 
@@ -234,17 +269,15 @@
   {#if liveMinionDisciplines.length > 0}
     <div class="live-minion-discs">
       {#each liveMinionDisciplines as d}
-        <div class="live-minion-disc-item" class:disc-sup={d.superior}>
+        {@const tip = formatDiscTooltip(d)}
+        <div class="live-minion-disc-item" class:disc-sup={d.superior} title={tip}>
           <SvgIcon
             kind="disc"
             code={d.code}
             superior={d.superior}
             backed={true}
             size="100%"
-            title={t('discipline.titleWithLevel', {
-              name: formatDiscipline(d.code),
-              level: d.superior ? t('discipline.superior') : t('discipline.inferior'),
-            })}
+            title={tip}
             assets={CARD_ASSETS}
           />
         </div>
@@ -462,6 +495,7 @@
     align-items: center;
     justify-content: center;
     filter: drop-shadow(0 0 2.5px rgba(242, 185, 80, 0.92));
+    pointer-events: auto;
   }
 
   .created-chip {

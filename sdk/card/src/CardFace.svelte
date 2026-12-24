@@ -40,7 +40,13 @@
     assets?: Partial<CardAssetConfig> | CardAssetConfig | null
     catalog?: CardCatalog | null
     capacityOverride?: number | null
+    capacityTooltip?: string | null
     disciplinesOverride?: readonly CardDiscipline[] | null
+    disciplineTooltip?: ((d: CardDiscipline) => string) | null
+    activeModeLine?: number | null
+    strengthOverride?: number | null
+    bleedOverride?: number | null
+    overrideLabels?: { strength?: string; bleed?: string } | null
     footer?: boolean | string
     overlay?: Snippet
   }
@@ -57,7 +63,13 @@
     assets: assetsProp = null,
     catalog = undefined,
     capacityOverride = null,
+    capacityTooltip = null,
     disciplinesOverride = null,
+    disciplineTooltip = null,
+    activeModeLine = null,
+    strengthOverride = null,
+    bleedOverride = null,
+    overrideLabels = null,
     footer = true,
     overlay,
   }: Props = $props()
@@ -134,6 +146,36 @@
   )
 
   let displayCapacity = $derived(capacityOverride ?? resolved?.capacity ?? null)
+  let capacityModified = $derived(
+    capacityOverride != null &&
+      resolved?.capacity != null &&
+      capacityOverride !== resolved.capacity,
+  )
+  let capacityTitle = $derived.by(() => {
+    if (capacityTooltip) return capacityTooltip
+    if (displayCapacity == null) return ''
+    if (capacityModified && resolved?.capacity != null) {
+      return `Capacity ${displayCapacity} (printed ${resolved.capacity})`
+    }
+    return `Capacity ${displayCapacity}`
+  })
+  let hasMultiModes = $derived(
+    !isCrypt && paragraphs.filter((p) => p.modeLine !== undefined).length >= 2,
+  )
+  let showModeCue = $derived(
+    !isMiniature && activeModeLine != null && hasMultiModes,
+  )
+  let showStatOverride = $derived(
+    !isMiniature && (strengthOverride != null || bleedOverride != null),
+  )
+
+  function discTitle(d: CardDiscipline): string {
+    if (disciplineTooltip) return disciplineTooltip(d)
+    const tag = d.superior ? d.code.toUpperCase() : d.code
+    if (d.upgraded) return `${tag} (upgraded)`
+    if (d.gained) return `${tag} (gained)`
+    return tag
+  }
 
   let groupLabel = $derived.by(() => {
     const g = resolved?.group
@@ -211,6 +253,10 @@
     const cardKey = resolved?.id ?? null
     const textKey = localized.text
     const w = width
+    void activeModeLine
+    void strengthOverride
+    void bleedOverride
+    void overrideLabels
     if (!el || isMiniature || !cardKey || !textKey || w < 150) {
       fittedCryptCqw = null
       fittedLibCqw = null
@@ -351,10 +397,12 @@
               class:discs-compact={cryptDisciplines.length >= 6}
             >
               {#each cryptDisciplines as d}
+                {@const tip = discTitle(d)}
                 <div
                   class="disc-item"
                   class:disc-sup={d.superior}
                   class:disc-gained={Boolean(d.gained)}
+                  title={tip}
                 >
                   <SvgIcon
                     kind="disc"
@@ -362,7 +410,7 @@
                     superior={d.superior}
                     backed={true}
                     size="100%"
-                    title={d.superior ? d.code.toUpperCase() : d.code}
+                    title={tip}
                     {assets}
                   />
                 </div>
@@ -418,13 +466,27 @@
                 {/each}
               </p>
             {/each}
+            {#if showStatOverride}
+              <p class="rules-para crypt-para live-stat-override">
+                {#if strengthOverride != null}
+                  <span class="live-stat-val">{strengthOverride} {overrideLabels?.strength ?? 'strength'}</span>
+                {/if}
+                {#if strengthOverride != null && bleedOverride != null}
+                  <span class="live-stat-sep"> · </span>
+                {/if}
+                {#if bleedOverride != null}
+                  <span class="live-stat-val">{bleedOverride} {overrideLabels?.bleed ?? 'bleed'}</span>
+                {/if}
+              </p>
+            {/if}
           </div>
 
           {#if displayCapacity != null}
             <div
               class="capacity-num-slot"
               class:is-imbued={isImbued}
-              title={`Capacity ${displayCapacity}`}
+              class:is-modified={capacityModified}
+              title={capacityTitle}
             >
               <span class="capacity-num">{displayCapacity}</span>
             </div>
@@ -556,6 +618,8 @@
                 class:para-req={para.style === 'requirement'}
                 class:para-inf={para.style === 'inferior'}
                 class:para-sup={para.style === 'superior'}
+                class:para-mode-active={showModeCue && para.modeLine === activeModeLine}
+                class:para-mode-inactive={showModeCue && para.modeLine !== undefined && para.modeLine !== activeModeLine}
               >
                 {#each para.tokens as tok}
                   {#if tok.kind === 'directed'}
@@ -593,6 +657,19 @@
                 {/each}
               </p>
             {/each}
+            {#if showStatOverride}
+              <p class="rules-para lib-para live-stat-override">
+                {#if strengthOverride != null}
+                  <span class="live-stat-val">{strengthOverride} {overrideLabels?.strength ?? 'strength'}</span>
+                {/if}
+                {#if strengthOverride != null && bleedOverride != null}
+                  <span class="live-stat-sep"> · </span>
+                {/if}
+                {#if bleedOverride != null}
+                  <span class="live-stat-val">{bleedOverride} {overrideLabels?.bleed ?? 'bleed'}</span>
+                {/if}
+              </p>
+            {/if}
           </div>
         {/if}
 
@@ -836,6 +913,7 @@
 
   .disc-item.disc-gained {
     filter: drop-shadow(0 0 2.5px rgba(242, 185, 80, 0.92));
+    pointer-events: auto;
   }
 
   .crypt-textbox {
@@ -883,6 +961,17 @@
   .capacity-num-slot.is-imbued {
     left: 87.0%;
     top: 90.3%;
+  }
+
+  .capacity-num-slot.is-modified {
+    pointer-events: auto;
+  }
+
+  .capacity-num-slot.is-modified .capacity-num {
+    color: #f2b950;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.98),
+      0 0 4px rgba(242, 185, 80, 0.72);
   }
 
   .capacity-num {
@@ -1108,6 +1197,30 @@
   .rules-para em {
     font-style: italic;
     font-weight: 500;
+  }
+
+  .rules-para.para-mode-active {
+    border-left: 2px solid #f2b950;
+    padding-left: 2.2cqw;
+    background: rgba(242, 185, 80, 0.14);
+    border-radius: 0 2px 2px 0;
+    text-align: left;
+    box-sizing: border-box;
+  }
+
+  .rules-para.para-mode-inactive {
+    opacity: 0.45;
+  }
+
+  .rules-para.live-stat-override {
+    color: #8a5200;
+    font-weight: 700;
+    border-left: 2px solid #f2b950;
+    padding-left: 2.2cqw;
+    background: rgba(242, 185, 80, 0.14);
+    border-radius: 0 2px 2px 0;
+    text-align: left;
+    box-sizing: border-box;
   }
 
   .card-footer {

@@ -184,6 +184,19 @@ pub struct MinionView {
     /// Cards stored on it face down (Hukros), hidden to others, top last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stored: Vec<Card>,
+    /// Live base strength when differing from printed (superior ally version,
+    /// base-strength overrides, or life-scaled strength), absent while
+    /// contested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<u8>,
+    /// Live base bleed when differing from printed (superior ally version or
+    /// life-scaled bleed), absent while contested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bleed: Option<u8>,
+    /// Recruited version of a multi-mode ally card (`None` for single-mode
+    /// cards, non-allies, or while contested).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
 }
 
 /// A vampire's title.
@@ -241,6 +254,10 @@ pub struct InPlayView {
     /// Cards stored on it (face down ones hidden to others), top last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stored: Vec<Card>,
+    /// Mode in which this multi-mode card entered play (e.g., superior vs
+    /// inferior retainer), absent for single-mode cards or while contested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
 }
 
 fn is_zero(n: &u8) -> bool {

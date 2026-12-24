@@ -300,6 +300,12 @@ impl Namer<'_> {
             },
             Fact::MinionEnters { minion } => {
                 let m = &st.minions[minion.index()];
+                let mode = match m.kind {
+                    zvtes::state::MinionKind::Ally { card, id: cid, .. } if !m.contested => {
+                        crate::view::card_mode(card, st.cards[cid.index()].mode)
+                    }
+                    _ => None,
+                };
                 EventKind::EntersPlay {
                     card: self.minion_named(minion),
                     seat: m.owner.0,
@@ -307,6 +313,7 @@ impl Namer<'_> {
                     minion: Some(self.minion_kind(minion)),
                     effect: false,
                     owner: Some(m.owner_seat().0).filter(|&o| o != m.owner.0),
+                    mode,
                 }
             }
             Fact::MinionLeaves {
@@ -423,14 +430,24 @@ impl Namer<'_> {
                 minion: self.minion(minion),
                 title: crate::view::title(title),
             },
-            Fact::CardEnters { card, on } => EventKind::EntersPlay {
-                card: self.in_play(card),
-                seat: st.cards[card.index()].controller.0,
-                on: on.map(|m| self.minion(m)),
-                minion: None,
-                effect: st.cards[card.index()].effect_only,
-                owner: None,
-            },
+            Fact::CardEnters { card, on } => {
+                let c = &st.cards[card.index()];
+                let mode = (!c.effect_only
+                    && !c.contested
+                    && c.in_play
+                    && !c.host.is_some_and(|h| st.minions[h.index()].contested))
+                .then(|| crate::view::card_mode(c.card, c.mode))
+                .flatten();
+                EventKind::EntersPlay {
+                    card: self.in_play(card),
+                    seat: c.controller.0,
+                    on: on.map(|m| self.minion(m)),
+                    minion: None,
+                    effect: c.effect_only,
+                    owner: None,
+                    mode,
+                }
+            }
             Fact::CardLeaves {
                 card,
                 to,

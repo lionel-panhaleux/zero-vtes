@@ -569,7 +569,14 @@ Predator on RIGHT**.
      `@krcg/vtes-card` (`<vtes-card>` Web Component + `vtes-card.css`),
      defaulting to `https://static.krcg.org` with `VITE_KRCG_STATIC`,
      `VITE_FRAME_BASE_URL`, `VITE_ICON_BASE_URL`, and `VITE_ART_BASE_URL`
-     overrides in `web/src/lib/config.ts` for local/offline dev.
+     overrides in `web/src/lib/config.ts` for local/offline dev. All dynamic
+     `CardFace` overrides share one consistent warm-amber (`#f2b950`) cue:
+     tinted capacity numeral + printed-vs-live tooltip for modified capacity,
+     warm-amber halo + gained/upgraded tooltip for dynamic disciplines, and
+     Loupe-only (`detail="full"`) active-mode hairline + inactive-line muting
+     plus inline dark-amber (`#8a5200`) overridden `strength`/`bleed` for
+     multi-mode allies/retainers and modified base stats (zero extra tabletop
+     badges).
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
    - Live at `https://zero.krcg.org` (backed by `https://engine.krcg.org`):
      wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`) and `@krcg/vtes-card`

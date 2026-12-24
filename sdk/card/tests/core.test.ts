@@ -175,9 +175,9 @@ describe('@krcg/vtes-card/core text, disciplines, i18n, and svgCache', () => {
         ],
       ),
     ).toEqual([
-      { code: 'obf', superior: false, gained: true },
-      { code: 'aus', superior: true, gained: true },
-      { code: 'cel', superior: true, gained: false },
+      { code: 'obf', superior: false, gained: true, upgraded: false },
+      { code: 'aus', superior: true, gained: true, upgraded: true },
+      { code: 'cel', superior: true, gained: false, upgraded: false },
     ])
 
     // Non-crypt minion (e.g. The Great Beast) with chosen disciplines.
@@ -187,14 +187,14 @@ describe('@krcg/vtes-card/core text, disciplines, i18n, and svgCache', () => {
         { discipline: 'ani', superior: false },
       ]),
     ).toEqual([
-      { code: 'ani', superior: false, gained: true },
-      { code: 'pot', superior: false, gained: true },
+      { code: 'ani', superior: false, gained: true, upgraded: false },
+      { code: 'pot', superior: false, gained: true, upgraded: false },
     ])
 
     // Contested vampire falls back to printed disciplines.
     expect(resolveEffectiveDisciplines(['CEL', 'aus'], [], true)).toEqual([
-      { code: 'aus', superior: false, gained: false },
-      { code: 'cel', superior: true, gained: false },
+      { code: 'aus', superior: false, gained: false, upgraded: false },
+      { code: 'cel', superior: true, gained: false, upgraded: false },
     ])
   })
 

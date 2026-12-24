@@ -503,8 +503,9 @@ impl Session {
                     Fact::Looked(l.clone())
                 }
                 Note::Combat(c) => {
-                    if matches!(c, CombatNote::Strikes { .. }) {
-                        self.struck = Some(*c);
+                    match c {
+                        CombatNote::Strikes { .. } => self.struck = Some(*c),
+                        CombatNote::Begins { .. } | CombatNote::Ends { .. } => self.struck = None,
                     }
                     Fact::Combat(*c)
                 }
@@ -513,7 +514,15 @@ impl Session {
         }
         // The strikes declared in the combat still under way.
         if let Some(before) = &self.mark {
-            before.strikes(&now, &mut told);
+            let resolved = self
+                .engine
+                .waiting_strikes()
+                .or(self.struck.as_ref())
+                .and_then(|n| match *n {
+                    CombatNote::Strikes { round, pair, .. } => Some((round, pair)),
+                    _ => None,
+                });
+            before.strikes(&now, resolved, &mut told);
         }
         // A card revealed or a hand looked at: no undo back past it (it
         // would be known and its place restored), but against bots.
@@ -909,15 +918,17 @@ impl Session {
                     }
                 }
                 // The strikes the view shows resolved, as replayed.
-                self.struck = engine
-                    .take_notes()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .rev()
-                    .find_map(|n| match n {
-                        Note::Combat(c @ CombatNote::Strikes { .. }) => Some(c),
-                        _ => None,
-                    });
+                self.struck = None;
+                for n in engine.take_notes().unwrap_or_default().into_iter().rev() {
+                    match n {
+                        Note::Combat(c @ CombatNote::Strikes { .. }) => {
+                            self.struck = Some(c);
+                            break;
+                        }
+                        Note::Combat(CombatNote::Begins { .. } | CombatNote::Ends { .. }) => break,
+                        _ => {}
+                    }
+                }
                 engine
             }
         };

@@ -55,12 +55,14 @@ export interface CardDiscipline {
   code: string
   superior: boolean
   gained?: boolean
+  upgraded?: boolean
 }
 
 export interface EffectiveDiscipline {
   code: string
   superior: boolean
   gained: boolean
+  upgraded: boolean
 }
 
 export interface LoadCatalogOptions {
@@ -259,7 +261,7 @@ export function resolveEffectiveDisciplines(
   contested = false,
 ): EffectiveDiscipline[] {
   if (!live || contested) {
-    return sortCryptDisciplines(printed).map((d) => ({ ...d, gained: false }))
+    return sortCryptDisciplines(printed).map((d) => ({ ...d, gained: false, upgraded: false }))
   }
   const printedLevels = new Map<string, number>()
   for (const raw of printed ?? []) {
@@ -273,8 +275,10 @@ export function resolveEffectiveDisciplines(
   for (const d of live) {
     const code = d.discipline.toLowerCase()
     const level = d.superior ? 2 : 1
-    const gained = level > (printedLevels.get(code) ?? 0)
-    const entry: EffectiveDiscipline = { code, superior: d.superior, gained }
+    const printedLevel = printedLevels.get(code) ?? 0
+    const gained = level > printedLevel
+    const upgraded = printedLevel === 1 && level === 2
+    const entry: EffectiveDiscipline = { code, superior: d.superior, gained, upgraded }
     if (d.superior) {
       sup.push(entry)
     } else {

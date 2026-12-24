@@ -244,4 +244,77 @@ describe('<vtes-card> custom element', () => {
     expect(sideLines()).toEqual(['POLITICAL', 'ACTION'])
     expect(voteSub()).toBe('1 Vote')
   })
+
+  it('renders unified warm-amber cues for modified capacity, gained/upgraded disciplines, and Loupe-only ally mode/stat overrides', async () => {
+    const stray: KrcgCard = {
+      id: 102065,
+      printed_name: 'Underbridge Stray',
+      kind: 'Library',
+      url: 'https://static.krcg.org/card/underbridgestray.jpg',
+      types: ['Ally'],
+      cost: { type: 'Blood', value: 1 },
+      discipline_requirement: { type: 'Mono', disciplines: ['ani'] },
+      text: '[ani] Animal with 1 life. 0 strength, 0 bleed.\n[ANI] As above, but this ally has 2 life and 1 strength.',
+    }
+
+    const vampEl = document.createElement('vtes-card') as HTMLElement & {
+      card: KrcgCard | null
+      capacity: number | null
+      disciplines: Array<{ code: string; superior: boolean; gained?: boolean; upgraded?: boolean }> | null
+    }
+    vampEl.setAttribute('width', '244')
+    vampEl.card = THEO_BELL
+    document.body.appendChild(vampEl)
+    await tick()
+
+    const vShadow = vampEl.shadowRoot!
+    expect(vShadow.querySelector('.capacity-num-slot.is-modified')).toBeNull()
+    expect(vShadow.querySelector('.capacity-num-slot')?.getAttribute('title')).toBe('Capacity 7')
+
+    vampEl.capacity = 9
+    vampEl.disciplines = [
+      { code: 'cel', superior: false, gained: false, upgraded: false },
+      { code: 'pot', superior: true, gained: true, upgraded: true },
+      { code: 'for', superior: false, gained: true, upgraded: false },
+    ]
+    await tick()
+    const capSlot = vShadow.querySelector('.capacity-num-slot')
+    expect(capSlot?.classList.contains('is-modified')).toBe(true)
+    expect(capSlot?.getAttribute('title')).toBe('Capacity 9 (printed 7)')
+    const gainedItems = Array.from(vShadow.querySelectorAll('.disc-item.disc-gained'))
+    expect(gainedItems).toHaveLength(2)
+    expect(gainedItems.map((n) => n.getAttribute('title'))).toEqual([
+      'POT (upgraded)',
+      'for (gained)',
+    ])
+
+    const strayEl = document.createElement('vtes-card') as HTMLElement & {
+      card: KrcgCard | null
+      activeModeLine: number | null
+      strength: number | null
+      bleed: number | null
+    }
+    strayEl.setAttribute('width', '244')
+    strayEl.setAttribute('detail', 'full')
+    strayEl.card = stray
+    strayEl.activeModeLine = 1
+    strayEl.strength = 1
+    document.body.appendChild(strayEl)
+    await tick()
+
+    const sShadow = strayEl.shadowRoot!
+    const paras = Array.from(sShadow.querySelectorAll('.lib-para:not(.live-stat-override)'))
+    expect(paras).toHaveLength(2)
+    expect(paras[0]?.classList.contains('para-mode-inactive')).toBe(true)
+    expect(paras[1]?.classList.contains('para-mode-active')).toBe(true)
+    const statLine = sShadow.querySelector('.live-stat-override')
+    expect(statLine?.textContent?.trim()).toBe('1 strength')
+
+    // Miniature tabletop cards never show mode muting or inline stat overrides.
+    strayEl.setAttribute('detail', 'miniature')
+    await tick()
+    expect(sShadow.querySelector('.para-mode-active')).toBeNull()
+    expect(sShadow.querySelector('.para-mode-inactive')).toBeNull()
+    expect(sShadow.querySelector('.live-stat-override')).toBeNull()
+  })
 })

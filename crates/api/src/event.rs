@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{
     ActionKind, CopyId, DecisionNo, MinionKind, Phase, Range, Seat, Sect, Trait, Window, Zone,
 };
-use crate::option::{DisciplineLevel, OptionView, SlotRef};
+use crate::option::{DisciplineLevel, Mode, OptionView, SlotRef};
 use crate::view::{ActionView, Card, CombatView, Marker, ReferendumView, Strike, Target, Title};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -154,6 +154,9 @@ pub enum EventKind {
         /// region it came from, as the view's `owner`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         owner: Option<Seat>,
+        /// Entered-play mode of a multi-mode ally or card in play.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<Mode>,
     },
     /// A card moves from a place to another: drawn, discarded, played
     /// into limbo, burned from a library, stored on a card, into play or
@@ -260,6 +263,15 @@ pub enum EventKind {
     Disciplines {
         minion: CopyId,
         disciplines: Vec<DisciplineLevel>,
+    },
+    /// A minion's overridden live base strength and/or bleed now (the view's
+    /// `strength`/`bleed`, absent when matching printed), told on change.
+    MinionStats {
+        minion: CopyId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        strength: Option<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bleed: Option<u8>,
     },
     /// A Methuselah's victory points now, in halves (the view's
     /// `vp_halves`), told when they changed since the last view: an oust's

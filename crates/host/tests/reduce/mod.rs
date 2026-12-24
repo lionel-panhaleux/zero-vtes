@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use zvtes_api::event::{EventKind, ZoneRef};
 use zvtes_api::ids::{MinionKind, Phase, Zone};
+use zvtes_api::option::Mode;
 use zvtes_api::view::{Card, InPlayView, MinionView, SlotView, TableView};
 
 /// A card as it sits in its place: a slot keeps its counters, a card in
@@ -34,6 +35,8 @@ pub struct Table {
     /// Each minion's kind and name's number, as its `enters_play` told
     /// them (docs/protocol.md §3: `numbered` on a minion entering play).
     kinds: HashMap<u32, (MinionKind, Option<u8>, Option<u8>)>,
+    /// Entered-play mode of a multi-mode ally or card in play.
+    modes: HashMap<u32, Mode>,
     /// Cards told onto a minion or a banished vampire not on the table
     /// yet (it comes next in the same step).
     waiting: HashMap<u32, Vec<Item>>,
@@ -82,6 +85,7 @@ impl Table {
         Table {
             v,
             kinds: HashMap::new(),
+            modes: HashMap::new(),
             waiting: HashMap::new(),
             open,
             into_open: 0,
@@ -238,6 +242,7 @@ impl Table {
                 vandal: 0,
                 contested: false,
                 stored: vec![],
+                mode: card.copy.and_then(|c| self.modes.get(&c).cloned()),
             },
         };
         match (r.zone, r.on) {
@@ -299,6 +304,9 @@ impl Table {
                             traits: vec![],
                             disciplines: vec![],
                             stored: vec![],
+                            strength: None,
+                            bleed: None,
+                            mode: card.copy.and_then(|c| self.modes.get(&c).cloned()),
                         }
                     }
                 };
@@ -346,7 +354,8 @@ impl Table {
                 }
             }
             (Zone::Training, _) => {
-                let c = in_play(item);
+                let mut c = in_play(item);
+                c.mode = None;
                 self.v.seats[s].training.push(c);
             }
             (Zone::Stored, Some(on)) => {
@@ -486,26 +495,40 @@ impl Table {
                 card,
                 minion: Some(kind),
                 owner,
+                mode,
                 ..
             } => {
                 if let Some(c) = card.copy {
                     self.kinds.insert(c, (*kind, card.numbered, *owner));
+                    if let Some(md) = mode {
+                        self.modes.insert(c, md.clone());
+                    } else {
+                        self.modes.remove(&c);
+                    }
                     // Back from a contest: unlocked, else told so.
                     if let Some(m) = self.minion_mut(c) {
                         m.kind = *kind;
                         m.card.numbered = card.numbered;
                         m.contested = false;
                         m.locked = false;
+                        m.mode = mode.clone();
                     }
                 }
             }
             EventKind::EntersPlay {
                 card: Card { copy: Some(c), .. },
                 effect: false,
+                mode,
                 ..
             } => {
+                if let Some(md) = mode {
+                    self.modes.insert(*c, md.clone());
+                } else {
+                    self.modes.remove(c);
+                }
                 if let Some(x) = self.in_play_mut(*c) {
                     (x.contested, x.locked) = (false, false);
+                    x.mode = mode.clone();
                 }
             }
             // A lasting effect on no minion (Deploy the Hand's target
@@ -524,6 +547,7 @@ impl Table {
                 vandal: 0,
                 contested: false,
                 stored: vec![],
+                mode: None,
             }),
             EventKind::LeavesPlay {
                 card: Card { copy: None, id, .. },
@@ -549,6 +573,13 @@ impl Table {
                 let item = self.take(from, card).filter(|_| !face_down);
                 self.put(from, to, *card, item);
             }
+            EventKind::LeavesPlay {
+                card: Card { copy: Some(c), .. },
+                contested: false,
+                ..
+            } => {
+                self.modes.remove(c);
+            }
             // Out of play in a contest: a minion with no title, a card on
             // a contested minion with it (`contested` its own contest's).
             EventKind::LeavesPlay {
@@ -573,10 +604,14 @@ impl Table {
                     m.capacity = None;
                     m.traits.clear();
                     m.disciplines.clear();
+                    m.strength = None;
+                    m.bleed = None;
+                    m.mode = None;
                     m.card.numbered = card.numbered;
                 } else if let Some(x) = self.in_play_mut(*c) {
                     // With its minion, unmarked: its own contest over.
                     x.contested = !on_contested;
+                    x.mode = None;
                 }
             }
             EventKind::Torpor { minion, enters } => {
@@ -677,6 +712,16 @@ impl Table {
             } => {
                 if let Some(m) = self.minion_mut(*minion) {
                     m.disciplines = disciplines.clone();
+                }
+            }
+            EventKind::MinionStats {
+                minion,
+                strength,
+                bleed,
+            } => {
+                if let Some(m) = self.minion_mut(*minion) {
+                    m.strength = *strength;
+                    m.bleed = *bleed;
                 }
             }
             EventKind::VictoryPoints { seat, vp_halves } => {

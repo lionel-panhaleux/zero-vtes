@@ -610,6 +610,12 @@ impl Build<'_> {
             vandal: c.vandal.0,
             contested: c.contested,
             stored: self.pile(&c.stored, false),
+            mode: (!c.effect_only
+                && !c.contested
+                && c.in_play
+                && !c.host.is_some_and(|h| st.minions[h.index()].contested))
+            .then(|| card_mode(c.card, c.mode))
+            .flatten(),
         }
     }
 
@@ -723,6 +729,23 @@ impl Build<'_> {
                 ..marker(MarkerKind::Effect, 0)
             });
         }
+        let (printed_str, printed_bld) = match m.kind {
+            zvtes::state::MinionKind::Ally { card, body, .. } => LIBRARY[card as usize]
+                .body
+                .map_or((body.strength, body.bleed), |b| (b.strength, b.bleed)),
+            zvtes::state::MinionKind::GreatBeast { .. } => (4, 3),
+            zvtes::state::MinionKind::Represented { of, .. } => (of.strength, of.bleed),
+            zvtes::state::MinionKind::Token { body, .. } => (body.strength, body.bleed),
+            _ => (1, 1),
+        };
+        let live_str = st.base_strength(id);
+        let live_bld = st.base_bleed(id);
+        let recruited_mode = match m.kind {
+            zvtes::state::MinionKind::Ally { card, id: cid, .. } if !m.contested => {
+                card_mode(card, st.cards[cid.index()].mode)
+            }
+            _ => None,
+        };
         MinionView {
             card: self.minion_card(m, minion_copy(st, i), card, crypt, kind),
             kind,
@@ -767,6 +790,9 @@ impl Build<'_> {
                         .flat_map(|c| self.pile(&st.cards[c].stored, false)),
                 )
                 .collect(),
+            strength: (!m.contested && live_str != printed_str).then_some(live_str),
+            bleed: (!m.contested && live_bld != printed_bld).then_some(live_bld),
+            mode: recruited_mode,
         }
     }
 }
@@ -1064,6 +1090,10 @@ const CARD_TYPES: [(&str, &str); 8] = [
     ("POLITICAL", "political_action"),
     ("POLITICAL ACTION", "political_action"),
 ];
+
+pub(crate) fn card_mode(card: u16, m: u8) -> Option<Mode> {
+    (LIBRARY[card as usize].modes.len() > 1).then(|| mode(card, m))
+}
 
 /// A play's mode: its printed line's Disciplines (level by case) and type.
 pub fn mode(card: u16, mode: u8) -> Mode {

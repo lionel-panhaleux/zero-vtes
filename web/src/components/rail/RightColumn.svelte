@@ -194,6 +194,9 @@
           loupe={true}
           blood={displayedLoupe.minion?.blood ?? null}
           capacity={displayedLoupe.minion?.capacity ?? null}
+          strength={displayedLoupe.minion?.strength ?? null}
+          bleed={displayedLoupe.minion?.bleed ?? null}
+          mode={displayedLoupe.minion?.mode ?? displayedLoupe.inPlay?.mode ?? null}
           counters={displayedLoupe.inPlay && (displayedLoupe.inPlay.counters ?? 0) > 0
             ? displayedLoupe.inPlay.counters
             : null}
@@ -489,6 +492,9 @@
         loupe={true}
         blood={zoomed.minion?.blood ?? null}
         capacity={zoomed.minion?.capacity ?? null}
+        strength={zoomed.minion?.strength ?? null}
+        bleed={zoomed.minion?.bleed ?? null}
+        mode={zoomed.minion?.mode ?? zoomed.inPlay?.mode ?? null}
         counters={zoomed.inPlay && (zoomed.inPlay.counters ?? 0) > 0
           ? zoomed.inPlay.counters
           : null}

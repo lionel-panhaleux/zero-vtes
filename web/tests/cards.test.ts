@@ -1,6 +1,9 @@
-import { artUrlForCard, cardBackUrl, createCardAssets, frameUrlForCard } from '@krcg/vtes-card/core'
+import { artUrlForCard, cardBackUrl, createCardAssets, frameUrlForCard, type KrcgCard } from '@krcg/vtes-card/core'
+import { render } from 'svelte/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import Card from '../src/components/cards/Card.svelte'
 import { CARD_ASSETS, ENGINE_SERVER_URL } from '../src/lib/config'
+import { setLocale } from '../src/lib/i18n'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -62,5 +65,113 @@ describe('zvtes-web card asset configuration', () => {
       url: 'https://static.krcg.org/card/theobellg2.jpg',
       preCropped: false,
     })
+  })
+})
+
+describe('Card.svelte unified live-override styling', () => {
+  afterEach(() => {
+    setLocale('en', { persist: false })
+  })
+
+  const THEO: KrcgCard = {
+    id: 201362,
+    printed_name: 'Theo Bell',
+    kind: 'Crypt',
+    url: 'https://static.krcg.org/card/theobellg2.jpg',
+    types: ['Vampire'],
+    clan: 'Brujah',
+    capacity: 7,
+    group: '2',
+    disciplines: ['cel', 'dom', 'POT', 'pre'],
+    text: 'Camarilla. +1 strength.',
+  }
+
+  const STRAY: KrcgCard = {
+    id: 102065,
+    printed_name: 'Underbridge Stray',
+    kind: 'Library',
+    url: 'https://static.krcg.org/card/underbridgestray.jpg',
+    types: ['Ally'],
+    cost: { type: 'Blood', value: 1 },
+    discipline_requirement: { type: 'Mono', disciplines: ['ani'] },
+    text: '[ani] Animal with 1 life. 0 strength, 0 bleed.\n[ANI] As above, but this ally has 2 life and 1 strength.',
+  }
+
+  it('renders localized modified-capacity and gained/upgraded-discipline tooltips', () => {
+    setLocale('en', { persist: false })
+    const enHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 244,
+        loupe: true,
+        capacity: 9,
+        disciplines: [
+          { discipline: 'cel', superior: true },
+          { discipline: 'dom', superior: false },
+          { discipline: 'for', superior: false },
+          { discipline: 'pot', superior: true },
+          { discipline: 'pre', superior: false },
+        ],
+      },
+    }).body
+    expect(enHtml).toContain('is-modified')
+    expect(enHtml).toContain('title="Capacity 9 (printed 7)"')
+    expect(enHtml).toContain('title="Celerity (Superior, upgraded)"')
+    expect(enHtml).toContain('title="Fortitude (Inferior, gained)"')
+
+    setLocale('fr', { persist: false })
+    const frHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 244,
+        loupe: true,
+        capacity: 9,
+        disciplines: [
+          { discipline: 'cel', superior: true },
+          { discipline: 'for', superior: false },
+        ],
+      },
+    }).body
+    expect(frHtml).toContain('title="Capacité 9 (imprimée 7)"')
+    expect(frHtml).toContain('title="Célérité (Supérieure, améliorée)"')
+    expect(frHtml).toContain(`title="Force d'âme (Inférieure, gagnée)"`)
+  })
+
+  it('renders [ANI] Underbridge Stray active-mode cue and inline strength override in Loupe only', () => {
+    const supMode = {
+      index: 1,
+      line: 1,
+      disciplines: [{ discipline: 'ani', superior: true }],
+    }
+
+    setLocale('en', { persist: false })
+    const loupeHtml = render(Card, {
+      props: {
+        card: STRAY,
+        width: 244,
+        loupe: true,
+        blood: 2,
+        strength: 1,
+        mode: supMode,
+      },
+    }).body
+    expect(loupeHtml).toContain('para-mode-active')
+    expect(loupeHtml).toContain('para-mode-inactive')
+    expect(loupeHtml).toContain('live-stat-override')
+    expect(loupeHtml).toContain('1 strength')
+
+    const tableHtml = render(Card, {
+      props: {
+        card: STRAY,
+        width: 96,
+        loupe: false,
+        blood: 2,
+        strength: 1,
+        mode: supMode,
+      },
+    }).body
+    expect(tableHtml).not.toContain('para-mode-active')
+    expect(tableHtml).not.toContain('para-mode-inactive')
+    expect(tableHtml).not.toContain('live-stat-override')
   })
 })

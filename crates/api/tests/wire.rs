@@ -228,6 +228,7 @@ fn events_are_tagged_by_kind() {
             minion: Some(MinionKind::Vampire),
             effect: false,
             owner: None,
+            mode: None,
         },
         text: None,
     };
