@@ -576,7 +576,13 @@ Predator on RIGHT**.
      Loupe-only (`detail="full"`) active-mode hairline + inactive-line muting
      plus inline dark-amber (`#8a5200`) overridden `strength`/`bleed` for
      multi-mode allies/retainers and modified base stats (zero extra tabletop
-     badges).
+     badges). On tabletop minion cards (ready, torpor, and incapacitated),
+     counted `MinionView.markers` (`nightmare`, `corruption`, `hostage`,
+     `torture`, `pact`, `taint`, `burn_counters`, `seduction_counters`, etc.;
+     excluding `effect` and uncounted flags) render as compact dark-charcoal
+     amber-bordered pills stacked directly below `.live-blood` (up to two
+     grouped badges plus a `+N` overflow pill) with localized hover tooltips
+     including per-seat breakdowns.
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
    - Live at `https://zero.krcg.org` (backed by `https://engine.krcg.org`):
      wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`) and `@krcg/vtes-card`

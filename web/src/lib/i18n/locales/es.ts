@@ -194,6 +194,8 @@ export const es: Messages = {
   'card.countersTooltip': 'Contadores: {n}',
   'card.vandalTooltip': 'Contadores de vándalo: {n}',
   'card.vandalBadge': 'V{n}',
+  'card.markerTooltip': '{label}: {n}',
+  'card.markerSeatTooltip': '{label} ({seat}): {n}',
   'card.contested': 'DISPUTADA',
   'card.target': 'OBJETIVO',
   'card.capacityTooltip': 'Capacidad {n}',

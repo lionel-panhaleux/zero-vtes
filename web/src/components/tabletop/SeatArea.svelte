@@ -345,6 +345,7 @@
                         minionKind={m.kind}
                         sect={m.sect ?? null}
                         disciplines={m.disciplines ?? null}
+                        markers={m.markers}
                         numbered={m.card.numbered}
                         onclick={(e) => onMinionClick(m, e)}
                         onmouseenter={() => {
@@ -441,6 +442,7 @@
                       rim={rimForCopy(m.card.copy)}
                       blood={m.blood}
                       minionKind={m.kind}
+                      markers={m.markers}
                       onclick={(e) => onMinionClick(m, e)}
                       onmouseenter={() => {
                         controller.hovered = { cardId: m.card.id ?? null, minion: m, hoverSource: 'board' }

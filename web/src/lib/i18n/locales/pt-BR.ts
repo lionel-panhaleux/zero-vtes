@@ -195,6 +195,8 @@ export const ptBR: Messages = {
   'card.countersTooltip': 'Contadores: {n}',
   'card.vandalTooltip': 'Contadores de vandalismo: {n}',
   'card.vandalBadge': 'V{n}',
+  'card.markerTooltip': '{label}: {n}',
+  'card.markerSeatTooltip': '{label} ({seat}): {n}',
   'card.contested': 'CONTESTADO',
   'card.target': 'ALVO',
   'card.capacityTooltip': 'Capacidade {n}',

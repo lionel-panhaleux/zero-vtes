@@ -13,6 +13,7 @@
   import type { DisciplineLevel, Marker, MinionKind, Mode, Sect, Title, Trait } from '@krcg/zvtes-client'
   import { CARD_ASSETS } from '../../lib/config'
   import type { CardRim } from '../../lib/game/interaction'
+  import { seatLetter } from '../../lib/game/seating'
   import {
     formatCardType,
     formatDiscipline,
@@ -171,7 +172,50 @@
     })
   })
 
+  interface TabletopMarkerBadge {
+    kind: Marker['kind']
+    label: string
+    total: number
+    tooltip: string
+  }
+
+  const MAX_TABLETOP_MARKER_BADGES = 2
+
   let activeMarkers = $derived(markers.filter((m) => m.kind !== 'effect').slice(0, 3))
+
+  let countedMarkers = $derived.by((): TabletopMarkerBadge[] => {
+    if (loupe || faceDown || markers.length === 0) return []
+    const groups = new Map<Marker['kind'], { total: number; bySeat: Map<number, number> }>()
+    for (const mk of markers) {
+      if (mk.kind === 'effect' || mk.n == null || mk.n <= 0) continue
+      let g = groups.get(mk.kind)
+      if (!g) {
+        g = { total: 0, bySeat: new Map() }
+        groups.set(mk.kind, g)
+      }
+      g.total += mk.n
+      if (mk.seat != null) {
+        g.bySeat.set(mk.seat, (g.bySeat.get(mk.seat) ?? 0) + mk.n)
+      }
+    }
+    const out: TabletopMarkerBadge[] = []
+    for (const [kind, g] of groups) {
+      const label = formatMarkerKind(kind)
+      const tooltip =
+        g.bySeat.size > 0
+          ? [...g.bySeat.entries()]
+              .map(([seat, n]) =>
+                t('card.markerSeatTooltip', { label, seat: seatLetter(seat), n }),
+              )
+              .join(' · ')
+          : t('card.markerTooltip', { label, n: g.total })
+      out.push({ kind, label, total: g.total, tooltip })
+    }
+    return out
+  })
+
+  let visibleCountedMarkers = $derived(countedMarkers.slice(0, MAX_TABLETOP_MARKER_BADGES))
+  let overflowCountedMarkers = $derived(countedMarkers.slice(MAX_TABLETOP_MARKER_BADGES))
 
   let capacityTooltip = $derived.by(() => {
     const live = capacity ?? resolved?.capacity ?? null
@@ -297,6 +341,25 @@
         : t('card.bloodTooltip', { n: blood })}
     >
       {blood}
+    </div>
+  {/if}
+
+  {#if visibleCountedMarkers.length > 0}
+    <div class="live-marker-counters">
+      {#each visibleCountedMarkers as mk (mk.kind)}
+        <div class="live-marker-badge" data-marker={mk.kind} title={mk.tooltip}>
+          <span class="live-marker-label">{mk.label}</span>
+          <span class="live-marker-count">{mk.total}</span>
+        </div>
+      {/each}
+      {#if overflowCountedMarkers.length > 0}
+        <div
+          class="live-marker-badge live-marker-more"
+          title={overflowCountedMarkers.map((m) => m.tooltip).join(' · ')}
+        >
+          +{overflowCountedMarkers.length}
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -542,6 +605,53 @@
     align-items: center;
     justify-content: center;
     line-height: 1;
+  }
+
+  .live-marker-counters {
+    position: absolute;
+    right: 4%;
+    top: calc(11% + max(20px, 26cqw) + 3px);
+    max-width: 78%;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    pointer-events: none;
+  }
+
+  .live-marker-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 2.5px;
+    max-width: 100%;
+    padding: 1.5px 4px;
+    border-radius: 3px;
+    background: rgba(20, 16, 14, 0.94);
+    border: 1px solid #f2b950;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    color: #f8dfa6;
+    font-family: var(--font-body);
+    font-size: clamp(8px, 8.2cqw, 11px);
+    font-weight: 700;
+    line-height: 1.15;
+    pointer-events: auto;
+  }
+
+  .live-marker-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .live-marker-count,
+  .live-marker-more {
+    flex-shrink: 0;
+    color: #f2b950;
+    font-family: var(--font-number);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
   }
 
   .live-counters {

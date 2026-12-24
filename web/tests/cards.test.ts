@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { artUrlForCard, cardBackUrl, createCardAssets, frameUrlForCard, type KrcgCard } from '@krcg/vtes-card/core'
 import { render } from 'svelte/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -173,5 +175,111 @@ describe('Card.svelte unified live-override styling', () => {
     expect(tableHtml).not.toContain('para-mode-active')
     expect(tableHtml).not.toContain('para-mode-inactive')
     expect(tableHtml).not.toContain('live-stat-override')
+  })
+
+  it('renders tabletop counter badges for Nightmare and sibling counted markers with localized tooltips', () => {
+    setLocale('en', { persist: false })
+    const enHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 96,
+        loupe: false,
+        blood: 5,
+        minionKind: 'vampire',
+        markers: [
+          { kind: 'nightmare', n: 2 },
+          { kind: 'corruption', seat: 0, n: 2 },
+          { kind: 'corruption', seat: 1, n: 1 },
+          { kind: 'disease' },
+          { kind: 'effect', n: 3 },
+        ],
+      },
+    }).body
+    expect(enHtml).toContain('class="live-blood')
+    expect(enHtml).toContain('class="live-marker-counters')
+    expect(enHtml).toContain('data-marker="nightmare"')
+    expect(enHtml).toContain('title="Nightmare: 2"')
+    expect(enHtml).toContain('data-marker="corruption"')
+    expect(enHtml).toContain('title="Corruption (A): 2 · Corruption (B): 1"')
+    expect(enHtml).toContain('>3</span>')
+    expect(enHtml).not.toContain('data-marker="disease"')
+    expect(enHtml).not.toContain('data-marker="effect"')
+    expect(enHtml).not.toContain('live-marker-more')
+
+    setLocale('fr', { persist: false })
+    const frHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 72,
+        loupe: false,
+        blood: 4,
+        minionKind: 'vampire',
+        markers: [
+          { kind: 'nightmare', n: 1 },
+          { kind: 'burn_counters', n: 2 },
+          { kind: 'hostage', n: 1 },
+          { kind: 'seduction_counters', n: 3 },
+        ],
+      },
+    }).body
+    expect(frHtml).toContain('title="Cauchemar\u00a0: 1"')
+    expect(frHtml).toContain('title="Compteurs brûlure\u00a0: 2"')
+    expect(frHtml).toContain('live-marker-more')
+    expect(frHtml).toContain('+2')
+    expect(frHtml).toContain('title="Otage\u00a0: 1 · Compteurs séduction\u00a0: 3"')
+  })
+
+  it('omits tabletop marker badges in Loupe, face-down, or for uncounted/zero markers and stays clear of .live-blood', () => {
+    setLocale('en', { persist: false })
+    const loupeHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 244,
+        loupe: true,
+        blood: 5,
+        markers: [{ kind: 'nightmare', n: 2 }],
+      },
+    }).body
+    expect(loupeHtml).not.toContain('live-marker-counters')
+    expect(loupeHtml).toContain('loupe-badges')
+    expect(loupeHtml).toContain('Nightmare 2')
+
+    const faceDownHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 96,
+        faceDown: true,
+        markers: [{ kind: 'nightmare', n: 2 }],
+      },
+    }).body
+    expect(faceDownHtml).not.toContain('live-marker-counters')
+
+    const uncountedHtml = render(Card, {
+      props: {
+        card: THEO,
+        width: 96,
+        blood: 5,
+        markers: [
+          { kind: 'red_list_mark', seat: 1 },
+          { kind: 'torture', n: 0 },
+          { kind: 'effect', n: 2 },
+        ],
+      },
+    }).body
+    expect(uncountedHtml).not.toContain('live-marker-counters')
+
+    const cardSource = readFileSync(
+      fileURLToPath(new URL('../src/components/cards/Card.svelte', import.meta.url)),
+      'utf8',
+    )
+    const bloodBlock = cardSource.match(/\.live-blood\s*\{[^}]+\}/)?.[0] ?? ''
+    const markersBlock = cardSource.match(/\.live-marker-counters\s*\{[^}]+\}/)?.[0] ?? ''
+    const badgeBlock = cardSource.match(/\.live-marker-badge\s*\{[^}]+\}/)?.[0] ?? ''
+    expect(bloodBlock).toContain('top: 11%;')
+    expect(bloodBlock).toContain('height: max(20px, 26cqw);')
+    expect(bloodBlock).toContain('border-radius: 999px;')
+    expect(markersBlock).toContain('top: calc(11% + max(20px, 26cqw) + 3px);')
+    expect(badgeBlock).toContain('border-radius: 3px;')
+    expect(badgeBlock).toContain('border: 1px solid #f2b950;')
   })
 })

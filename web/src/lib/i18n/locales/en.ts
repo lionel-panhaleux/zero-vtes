@@ -200,6 +200,8 @@ export const en = {
   'card.countersTooltip': 'Counters: {n}',
   'card.vandalTooltip': 'Vandal counters: {n}',
   'card.vandalBadge': 'V{n}',
+  'card.markerTooltip': '{label}: {n}',
+  'card.markerSeatTooltip': '{label} ({seat}): {n}',
   'card.contested': 'CONTESTED',
   'card.target': 'TARGET',
   'card.capacityTooltip': 'Capacity {n}',

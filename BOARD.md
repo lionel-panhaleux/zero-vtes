@@ -25,4 +25,3 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
-- **Render tabletop counter badges on minion cards for Nightmare and other counted `MinionView.markers`**: in `web/src/components/cards/Card.svelte`, surface counted minion markers (`nightmare`, `corruption`, `hostage`, `torture`, `pact`, `taint`, `burn_counters`, `seduction_counters`, etc. — currently Loupe-only) as compact tabletop badge(s) visually distinct from `.live-blood` with localized hover tooltips, keeping the layout uncluttered across tabletop sizes. **Done when**: Vitest tests cover tabletop rendering and tooltips for Nightmare and sibling counted minion markers without overlapping `.live-blood`, and `mise run web-check` + `mise run web-test` + `mise run lint-check` + `mise run stale` are green. Docs: `docs/web-ui.md`.

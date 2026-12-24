@@ -202,6 +202,8 @@ export const it: Messages = {
   'card.countersTooltip': 'Segnalini: {n}',
   'card.vandalTooltip': 'Segnalini vandalo: {n}',
   'card.vandalBadge': 'V{n}',
+  'card.markerTooltip': '{label}: {n}',
+  'card.markerSeatTooltip': '{label} ({seat}): {n}',
   'card.contested': 'CONTESO',
   'card.target': 'BERSAGLIO',
   'card.capacityTooltip': 'Capacità {n}',
