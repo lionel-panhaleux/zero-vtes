@@ -85,14 +85,3 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Through `/intake` — regenerate `crates/engine/src/crypt.rs` via
   `scripts/gen_crypt.py` and re-verify Sargon's definition; escalate to the
   owner if the PR is closed unmerged.
-
-## Open beta launch and online bot A/B
-
-- **When**: The owner opens the platform to players beyond the initial testers
-  ([roadmap](docs/roadmap.md)) and a newer Bot v2 candidate (`p23+`,
-  [bot-v2](docs/bot-v2.md)) passes offline gates.
-- **Check**: Owner's decision to open the beta and availability of a measured
-  candidate `.zvp`.
-- **Fired**: Through `/intake` — add random per-game weight assignment on
-  `zvtes-server` and per-arm human win-rate / VP comparison in
-  `scripts/games_report.py`, then delete this item.

@@ -510,15 +510,47 @@ Predator on RIGHT**.
   `Update available — Reload` pill in the lobby header on tab focus, while
   suppressing all checks and reloads during an active game.
 
-### Scoped future milestones (out of v1)
+### Scoped post-v1 milestones (Open Beta live since `p22`)
 
-- **Multi-human tables**: mixed 2–5 seats, **Copy Invite Link** (avoiding
-  "Claim" in user-facing copy), **Action Clock + Game Clock**, and **Live
-  Spectators** with zero delay.
-- **Replay and `train.assess` inspector**: reuses the real 2-lane tabletop
-  above a turn/decision scrubber (`Entry::Checkpoint` and `imputed` markers),
-  an `All` vs. `A`–`E` perspective toggle, and a `244–320px` right-column Policy
-  softmax vs. Chosen move + VP-share readout.
+- **Player clarity & explanations (priority #1, zero tabletop clutter)**:
+  engine-backed `UnplayableReason` (strictly public/viewer-known facts) on
+  hover in the Loupe hint strip (visually quiet at rest, or faint cue only on
+  near-miss same-window cards), live source-attributed stat & restriction
+  breakdowns on Loupe / Stage hover, collapsible official KRCG rulings inside
+  the `Z` Zoom Loupe, toggleable Smart Pass transparency and cause-card hover
+  in the Log, an on-demand `Active Effects` tab in `?`, and factual rulebook
+  timing `?` tooltips on Stage headers.
+- **Official formats — 2-player Open Test & Official V5** (no 3-player tables;
+  3 humans add 1 bot for a 4p table): 2p FrontDoor/tabletop wired to VEKN's 2p
+  catalog and card list, Official V5 format validation, and curated non-precon
+  bot decks for V5 and 2p.
+- **Replay, Branching, Turning Points & Tactical Spots**: reuses the real
+  2-lane tabletop above a turn/decision scrubber (`Entry::Checkpoint`,
+  `imputed`, and top Critic turning-point markers), an `All` vs. `A`–`E`
+  perspective toggle, live **what-if branching** from any decision (unrecorded,
+  exact deal or reshuffle, selectable seat), shareable turning-point tactical
+  puzzles, and a `244–320px` right-column Policy softmax vs. Chosen move +
+  VP-share readout.
+- **Multi-human tables (table-wide invite links) & Structured Negotiation**:
+  mixed 2/4/5 seats behind a single **Copy Invite Link** per table where
+  invitees join as Player or Live Spectator (zero delay), live spectators can
+  claim an open seat or replace a dropped player (leak-free via
+  `public_view()`, blocking seat-switching by a player who already saw another
+  seat's hand), structured deal/intent/question signalling (also usable with
+  bots and *Monocle of Clarity* queries), plus **Action Clock + Game Clock**.
+- **Archon Tournament Mode & Judge Mode**: sign in with an **Archon** account
+  to auto-load round seating and locked registered decklists (zero decklist
+  tampering), with audit-logged omniscient **Judge Mode** (`judge_token`) plus
+  clock pause/resume, seat replacement, and judge-approved rewind.
+- **Empirical Deck Evaluation & Matchup Lab** (front-end companion to the
+  bot/MCP optimizer): test a deckbuilder link against Meta / V5 / 2p or custom
+  archetype pods, inspect card-level dead/drawn telemetry, and open worst-loss
+  replays to branch directly.
+- **Observability & Community Observatory**: anonymous, cookie-free coarse UI
+  feature-usage counters (Prometheus/Grafana — guiding pruning of unused
+  FrontDoor/tabletop controls, including any experimental short-loop drills)
+  and a public aggregate *Zero vs. Humans / Teach the Bot* stats view (zero
+  accounts or ELO).
 
 ## 7. Stage 2A implementation and validation
 

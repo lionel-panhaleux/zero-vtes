@@ -6,7 +6,9 @@ lionel-panhaleux/succubus-club) plays engine games against
 `engine.krcg.org`. Agreed with Thomas (owner, 2026-10-21): the fork is
 its own platform, bots only for now, served at `https://sc-bot.krcg.org`
 (human-play.md "Running the fork"): the engine game and decks, the rest
-of SC removed; bounded upstream pass planned in Stage 2A (`roadmap.md`).
+of SC removed. The upstream engine integration (PR #285) has since been handed
+off to Thomas, who is using it, taking ownership, and refactoring it upstream
+(`roadmap.md`).
 Before an engine game its notice (`EngineNotice.vue`, until "Don't show
 again") says where the game runs, that it is recorded, anonymously, for
 two years, and where to send feedback (the fork's GitHub issues); in
@@ -186,7 +188,7 @@ The open ones; what the closed taught is in "How he reviews".
 
 | # | Branch | State | Asked of Thomas | Reactions |
 |---|---|---|---|---|
-| 285 | engine-game | open on `dev` (minimal re-cut pushed at `c8833e19` onto `origin/dev` `16d50570`, PR updated 2026-12-01) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChipsGO/>`; hooks only via `useEngineMode()` / `useUIFeatures`; zero layout/log changes, smart proposals only | tried the original cut (CORS fixed same day); settled outside the PR that the fork goes out on its own (2026-10-21) |
+| 285 | engine-game | handed off / Thomas owns upstream (minimal re-cut pushed at `c8833e19` onto `origin/dev` `16d50570`, 2026-12-01) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChipsGO/>`; hooks only via `useEngineMode()` / `useUIFeatures`; zero layout/log changes, smart proposals only | Thomas is using the engine integration, taking ownership, and refactoring it directly upstream (owner, 2026-12-24) |
 
 The re-cut's 6 commits carry `Co-Authored-By` trailers; nothing is pushed or
 posted to PR #285 without the owner's word.

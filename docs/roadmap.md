@@ -21,44 +21,123 @@ Round 37 (`coverage.py` at 100% across all 51 KRCG v5 sets: `1,820` crypt and
 `2,372` library cards; 18-month TWDA window 536/536 in pool). Newly released
 sets enter incrementally via the `add-cards` skill.
 
-## Sequencing: focused enablers first, then Bot v2 and `zvtes-web` v1
+## Sequencing: Open Beta live (`p22`+), post-v1 priorities
 
-Near-term milestone (owner alignment, 2026-12-01): **make the single `network`
-bot genuinely strong (`Bot v2`) and ship the first-party 4p/5p solo-vs-bots web
-table (`zvtes-web` v1)**, keeping `Stage 1` trimmed to the exact enablers those
-two and the bounded Succubus Club upstream pass depend on:
+**Open Beta is live** (`zero.krcg.org` backed by `engine.krcg.org` since `p22`
+began serving; now serving `p23`). Stage 2A v1 (4p/5p solo-vs-bots `zvtes-web`
+with the 4-layer VTES card compositor) and Stage 2B (`p21`–`p23`) are shipped;
+the Succubus Club upstream integration is done and handed off to Thomas Wajs,
+who has taken ownership and is refactoring it directly upstream. Stage 1.1
+(KISS & rulings audit) completed Pass 1 prior to `p23`, with a second pass
+worth scheduling once the current card/engine queue clears.
 
-1. **Immediate queue (`BOARD.md`, in order)**:
-   - Bounded Succubus Club upstream re-cut & PR to Thomas (owner approval
-     before opening the PR).
-2. **Stage 2A + 2B in parallel**:
-   - **Stage 2A (`zvtes-web` v1)**: 4p/5p solo-vs-bots table with the authentic
-     4-layer VTES card compositor (`static.krcg.org` cropped art + V5 frames +
-     vector icons/text; [`web-ui.md`](web-ui.md)).
-   - **Stage 2B (`Bot v2`, `< €100` cap)**: local Apple M6 5-archetype
-     ablations (`B1`–`B4`, plus `B5` combat micro-search kept only if it beats
-     pure neural beyond `2 SE` within `< 10 ms`), then rented RTX 5090 / L40S
-     full-pool runs (`p21`–`p23`, `~€50–€70`) toward the 35–45% human win-rate
-     Proof Gate ([`bot-v2.md`](bot-v2.md)).
-3. **Deferred (on the roadmap, off `BOARD.md` until explicitly pulled in)**:
-   - Multi-human `3.x` table controls (action timers, consent undo
-     `propose_undo`, `replace_seat_with_bot`, and stateless REST/webhook async
-     play).
-   - Developer/LLM extras: single-game Python/Rust `Game` SDK + scenario
-     builder, and `zvtes` MCP server.
-   - `zvtes-web` post-v1 milestones: 2p/3p tables, multi-human invite rooms,
-     Replay + `train.assess` inspector, and (only if the owner pivots
-     `zvtes-web` later) chat/lobby/tournament layers.
-   - Persisting unclaimed `claim` codes across server reboots (claimed seat
-     tokens already persist in Postgres; unclaimed codes only matter if
-     slow-start/async invites are added later).
+Active short-term asks sit on [`../BOARD.md`](../BOARD.md) (player-reported
+rules/UI fixes and `p24` bot upgrades). Beyond that, **post-v1 priorities**
+(in order, pulled onto `BOARD.md` via `/intake` when ready):
+
+1. **Player clarity & anti-misinterpretation (`zvtes-web` + additive `3.x`)**:
+   reduce false bug reports and board misreadings while keeping the tabletop
+   crisp and respecting the *Quiet optionality* rule ([`web-ui.md`](web-ui.md)
+   §2):
+   - Engine-backed `UnplayableReason` (reusing `plays/options.rs` predicates,
+     strictly public/viewer-known facts so hidden zones never leak): surfaced
+     on hover in the Loupe hint strip (visually quiet at rest, or at most a
+     faint cue on near-miss same-window cards — e.g. *Giant's Blood* already
+     played by Seat X, missing `[DOM]`, wrong combat range, 0 incoming damage,
+     no MPA/pool).
+   - Live stat & restriction breakdowns on hover in the Loupe and Action/Combat
+     Stage (`Bleed 3 = 1 base + 2 Govern [dom]`, `Stealth 2 vs Intercept 1`,
+     source of bars/restrictions from `GameState::layers`).
+   - Official KRCG rulings (`vtes.json`) collapsible inside the `Z` Zoom Loupe.
+   - Toggleable Smart Pass transparency in the Log (`auto_passed` reason),
+     log cause-card hover focus, an on-demand `Active Effects` tab inside `?`,
+     and factual rulebook timing `?` tooltips on Stage headers.
+2. **Official formats — 2-player Open Test & Official V5**:
+   - **2-player Open Test**: wire `zvtes-web` to the existing VEKN 2p rules,
+     validator (`POST /decks/check?seats=2`), and catalog
+     (`GET /catalog?seats=2`), and curate strong non-precon 2p bot decks.
+   - **Official V5 format**: add V5-only card pool validation and curate
+     non-precon V5 bot decks so the bot plays beyond stock precons.
+   - **No 3-player tables**: 3p is not an official VTES format; 3 humans simply
+     add a bot to play a proper 4-player table.
+3. **Interactive Replay, Branching, Turning Points & Tactical Spots**:
+   - Post-game timeline scrubber (`All` omniscient vs. `A`–`E` perspective,
+     `Entry::Checkpoint` and `imputed` markers) on the real 2-lane tabletop,
+     paired with live **what-if branching** from any decision (unrecorded so
+     training harvest stays clean; exact deal or reshuffle; selectable seat).
+   - **Turning Points (`train.assess` inspector)**: mark top Critic value
+     swings on the scrubber alongside Policy softmax vs. chosen move and
+     VP-share readouts, plus shareable turning-point tactical puzzle links.
+   - **Experimental Short-Loop Practice Drills** (opening-3-turn drill and
+     combat/referendum spots): try only if kept off the default FrontDoor
+     clutter budget and retain only if usage telemetry proves they are used.
+4. **Empirical Deck Evaluation, Pre-Release Balance Sandbox & MCP surface**:
+   - Fast Rust/policy paired-deal (**Common Random Numbers**, exploiting
+     per-`(seat, zone)` `ChaCha8` streams) deck evaluation and iterative card
+     refinement loop with card-level telemetry (dead-card/jam rate,
+     VP-when-drawn/played delta, tempo/transfer efficiency, oust-cause
+     breakdown), multi-fidelity Critic control variates, custom pod/matchup
+     testing, and explicit bot-competence / untrained-card (`*`) warnings.
+   - **Pre-release Card / Erratum Balance & Fuzz Sandbox**: draft card
+     definition overrides on top of `B1` (`vocab_mech` zero-shot mechanical
+     generalization) and paired meta simulations so VEKN / Black Chantry
+     designers and playtesters can measure VP-share balance shifts and fuzz
+     rules edge cases before print.
+   - Expose via the single-game Python/Rust `Game` SDK + scenario builder and
+     the **`zvtes` MCP server** (LLM + `primogen` proposes swaps, `zero-vtes`
+     verifies empirically and returns worst-loss replays) — also usable to
+     build and tune non-precon V5 and 2p bot decks.
+5. **Multi-human tables (table-wide invite links), Structured Negotiation &
+   Archon Tournament / Judge Mode**:
+   - **Table-wide invite links**: one shareable link per table (replacing
+     seat-by-seat claim links in UX); invitees choose to join as a Player
+     (taking an open seat) or Spectator, live spectators can promote into an
+     open seat or replace a dropped player (leak-free since spectators see
+     `public_view()`, while preventing a player who already saw Seat A's hand
+     from switching to Seat B), alongside Action + Game clocks, `propose_undo`,
+     `replace_seat_with_bot`, and persisting unclaimed invites across reboots.
+   - **Structured Deal / Intent / Question Protocol**: compact structured table
+     signalling (deals, vote/block intents, and targeted yes/no questions such
+     as *"do you have a bounce?"*, *"do you have a wake?"*, or *"do you have
+     card X in hand?"*) — enabling both human-bot negotiation training and
+     playable *Monocle of Clarity* queries against bots (evolving
+     `rules-qa 68.11`), without requiring a global lobby or stored free-text
+     chat.
+   - **Archon Tournament Mode + Judge Mode** (once multi-human play is active):
+     authenticate players via **Archon** OAuth2 (keeping `engine.krcg.org`
+     account-free), automatically bind round seating and registered Archon
+     decklists with zero editing/cheating surface (and optional result
+     reporting back to Archon), plus **Judge Mode** (`ViewerKind::Omniscient`
+     over an audit-logged `judge_token`) with clock pause/resume, seat
+     replacement, and judge-approved rewind (`undo_to`).
+6. **Observability & Public Community Loop**:
+   - **Anonymous, cookie-free UI usage telemetry**: strict allowlist of coarse
+     feature-usage Prometheus counters (no PII, no cookies, no user/session
+     IDs, zero Postgres growth — scraped by Alloy into Grafana) so unused UI
+     controls on the FrontDoor and tabletop can be measured and pruned.
+   - **Anonymous Public "Zero vs. Humans / Teach the Bot" Observatory**: public
+     aggregate Open Beta stats (human vs. bot win rate per checkpoint, weakest
+     *Teach the Bot* archetypes needing human teachers, top card/window
+     surprises) with zero accounts or ELO ratings.
+7. **Deferred / unlikely unless triggered**:
+   - **Online bot A/B testing**: possible, but unlikely — offline evaluation
+     gates (`decks`, `humanset`, `waste`, `1v3`/`2v2`) and daily harvest are
+     normally sufficient to pick the stronger checkpoint.
+   - **Stateless REST/webhook async play** (held until an async platform like
+     JOL commits) and **chat / public lobby** (kept out unless `zvtes-web`
+     pivots away from invite/Archon tables).
+   - **Stage 1.1 KISS & rulings audit — Pass 2**: second compression & suspect-
+     arbitration pass after the current rulings fixes land.
 
 ## Explicit non-goals and guardrails
 
 Do not build any of the following without an explicit owner decision:
 
 - **No accounts, login, matchmaking, or ELO/ratings on `engine.krcg.org`**:
-  the engine server stays anonymous; external platforms own accounts/lobbies.
+  the engine server stays anonymous; external platforms (including Archon for
+  Tournament Mode) own accounts, lobbies, and event rosters.
+- **No 3-player tables in `zvtes-web`**: 3p is not an official VTES format; 3
+  humans fill the fourth seat with a bot (2p Open Test, 4p, and 5p only).
 - **No bot difficulty tiers or artificially weakened bots**: single strongest
   `network` bot only (plus the built-in scripted profiles).
 - **No mobile/phone layout or built-in deckbuilder in `zvtes-web`**: desktop
@@ -76,7 +155,7 @@ Do not build any of the following without an explicit owner decision:
 | Topic | Decision | Rationale |
 |---|---|---|
 | Lean 4 formal proofs | Dropped permanently | Proving 4,200 English card defs lacks an independent spec; property sweeps (`fuzz`, `elision`, `events`, `rulings-v5.csv`) cover invariants pragmatically. |
-| Frontend strategy | Dual-track (minimal SC upstream + flagship first-party WoD client) | Free-move sandboxes cannot match engine-native UX, yet upstream SC bot support stays valuable with minimal hook-only touch. |
+| Frontend strategy | Dual-track (SC upstream handed off + flagship first-party WoD client) | Free-move sandboxes cannot match engine-native UX; Thomas took ownership of SC's upstream engine integration while `zvtes-web` leads engine-native UX. |
 | Shared engine commons | Open Engine-as-a-Service (`engine.krcg.org`) | One rules-correct oracle any platform (SC, `zvtes-web`, Elysium, Meia Lua, JOL) can host games on. |
 | Bots in SC human rooms | Engine-backed room (`>= 1` bot runs state on `engine.krcg.org`) | Bots cannot parse un-refereed free-drag mutations; SC keeps Lobby, Presence, and Chat while `engine.krcg.org` runs the table. |
 | Shuffling policy | 100% pure unbiased Fisher-Yates (no hand smoother) | Hand smoothing warps 60-vs-90 VTES deck math; keep uniform permutations backed by statistical verification tests. |
@@ -92,6 +171,9 @@ Do not build any of the following without an explicit owner decision:
 ## Stage 1: Core engine, rulings audit, replay resilience, and API
 
 ### 1.1 KISS and rulings consistency audit ("code smell <-> ruling smell")
+
+Pass 1 completed prior to `p23`; schedule a periodic Pass 2 once the current
+card/engine queue clears:
 
 - Mechanically inventory every `Effect`, `Requirement`, `Window`, `Interrupt`,
   and `Seat`/`Minion` field in `crates/engine/src/cards/`,
@@ -141,10 +223,12 @@ Do not build any of the following without an explicit owner decision:
   - **Shipped (`3.1.0`, bundled with `3.0.0` at deploy)**: seat
     connect/disconnect/reconnect `presence` notifications and
     `joined.seats[].connected`.
-  - **Deferred (when multi-human / async play is pulled in)**: optional action
-    timers, multiplayer consent undo (`propose_undo`), host/timeout recovery
-    (`replace_seat_with_bot`), and optional stateless REST/webhook hooks for
-    async play.
+  - **Deferred (when multi-human / tournament / async play is pulled in)**:
+    table-wide invite links + spectator-to-seat / drop-and-replace lifecycle,
+    optional action/game timers, multiplayer consent undo (`propose_undo`),
+    host/timeout recovery (`replace_seat_with_bot`), judge omniscient
+    inspection + rewind (`undo_to`) for Archon tournaments, and optional
+    stateless REST/webhook hooks for async play.
 - **Developer and LLM surfaces**:
   1. **Shipped**: canonical card AST export (`data/defs.json` +
      `data/defs.schema.json`, generated and `--check`ed via
@@ -155,19 +239,18 @@ Do not build any of the following without an explicit owner decision:
      (`@krcg/vtes-card`: headless `/core`, native Svelte 5 `/svelte`, and
      `<vtes-card>` Web Component mirrored with its open static assets onto
      `static.krcg.org`).
-  3. **Deferred**: single-game Python/Rust SDK (`Game` wrapper with `.clone()`,
-     `.step()`, and YAML/dict scenario builder) alongside `GamePool`, and
-     `zvtes` MCP server.
+  3. **Post-v1**: single-game Python/Rust SDK (`Game` wrapper with `.clone()`,
+     `.step()`, and YAML/dict scenario builder) alongside `GamePool`, fast
+     paired-deal empirical deck evaluator/optimizer with card-level telemetry,
+     and the `zvtes` MCP server.
 
-## Stage 2A: Succubus Club upstream pass and first-party WoD web client
+## Stage 2A: Succubus Club upstream handoff and first-party WoD web client
 
-### 2A.1 Bounded Succubus Club upstream pass
+### 2A.1 Succubus Club upstream (done / handed off)
 
-- Re-cut cleanly onto SC `origin/dev` (`docs/platforms/sc.md`): extract
-  `CardGO.vue` chip lines into `<EngineCardChips/>`, replace inline
-  `GameType.Engine` checks with `useEngineMode()` / `useUIFeatures`, honor
-  Thomas's `AGENTS.md` strictly, and pitch optional *Solo vs. Bots /
-  Engine-Backed Bot Seat* support (tracked in `WATCH.md`).
+- Minimal hook-only re-cut (`engine-game`, PR #285) delivered onto SC
+  `origin/dev` ([`platforms/sc.md`](platforms/sc.md)); Thomas Wajs has taken
+  ownership of the integration upstream and is refactoring it directly.
 
 ### 2A.2 First-party adaptive WoD web client (`zvtes-web`)
 
@@ -189,11 +272,13 @@ Detailed in [`web-ui.md`](web-ui.md):
   flat crowding escalation (shingled stacks -> elastic growth -> uniform scale),
   global `A`–`E` seat letters, physical Edge token, flush peeking Hand dock,
   and a flush `244–320px` Loupe / SVG-Log / Stage / Pass right column.
-- **v1 launch and follow-ons**: bots-only v1 (`Zero VTES`) with auto-refreshing
-  deckbuilder links, Teach the Bot, Precons, bot supertype/deck selection,
-  `Report` feedback, and a `1366x768`–`1920x1080` Stress-Fixture Harness;
-  multi-human invite rooms (Action + Game clocks, live zero-delay spectators)
-  and the Replay + `train.assess` inspector follow on the same tabletop shell.
+- **Open Beta (live since `p22`) and post-v1 follow-ons**: bots-only v1
+  (`Zero VTES`) is live in Open Beta with auto-refreshing deckbuilder links,
+  Teach the Bot, Precons, bot supertype/deck selection, `Report` feedback, and
+  a `1366x768`–`1920x1080` Stress-Fixture Harness; **Player clarity &
+  explanations**, **2-player Open Test + Official V5**, **Replay / Branching /
+  Turning Points**, **Multi-human table-wide invite rooms**, and **Archon
+  Tournament + Judge Mode** follow on the same tabletop shell.
 
 ## Stage 2B: Bot v2 R&D (`< €100` cap)
 

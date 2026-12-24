@@ -27,8 +27,9 @@ them:
 4. **Game records in Postgres** on frankfurt, backed up nightly.
 5. **Retention**: games kept 2 years for training, as the client's
    notice says; the server purges older ones.
-6. **Succubus Club**: the fork is its own platform, bots only for now,
-   agreed with SC's author (2026-10-21); the upstream PR deferred.
+6. **Succubus Club**: the fork is served as its own bots-only platform; the
+   upstream integration (PR #285) is handed off to Thomas Wajs, who owns its
+   upstream refactoring (2026-12-24).
 7. **Copies per viewer** (no information leak), cards in hidden places
    unnumbered; face-up cards labelled `nth` ("Embrace #2"); the engine's
    copy ids underneath.
@@ -214,7 +215,7 @@ pyinfra command, the weights served, who deploys.
 
 The fork is served as its own platform, bots only; its working log is
 [`platforms/sc.md`](platforms/sc.md) (its integration's shape, branches,
-the deferred upstream PR #285 and its re-cut). Holding for the fork and
+and the upstream PR #285 handoff to Thomas). Holding for the fork and
 for any upstream PR: engine code in `src/client/engine/` and `Engine*.vue`
 components; client types from the schema (`protocol.ts`); the server
 client the only engine host; the notice saying games are recorded for 2
