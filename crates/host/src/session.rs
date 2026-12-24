@@ -5492,4 +5492,191 @@ mod tests {
             assert!(saw_coerced);
         }
     }
+
+    /// Under `PromptMode::Smart`, `The Rumor Mill` and `Marciana Giovanni`
+    /// auto-pass in `ActionState::Open` and `ActionBlocksDeclined` (still
+    /// shown in `PromptMode::All`) and prompt on a short `ActionState::Attempt`
+    /// targeting the attempting vampire.
+    #[test]
+    fn smart_pass_pure_intercept_abilities_only_on_short_attempt() {
+        let mill = find_library("Rumor Mill, Tabloid Newspaper, The");
+        let marciana = find_card("Marciana Giovanni, Investigator");
+        let shroud = find_library("Lost in Crowds");
+        for use_marciana in [false, true] {
+            for mode in [PromptMode::Smart, PromptMode::All] {
+                let (mut s, _) = session();
+                let mut e = Engine::bare(2);
+                let obf = (0..zvtes::crypt::CRYPT.len() as u16)
+                    .find(|&i| {
+                        zvtes::crypt::CRYPT[i as usize]
+                            .disciplines
+                            .iter()
+                            .any(|&d| d.eq_ignore_ascii_case("obf"))
+                            && zvtes::crypt::CRYPT[i as usize].capacity >= 4
+                    })
+                    .expect("obf vampire");
+                let a = e.add_minion(SeatId(0), obf, 4, false);
+                let b = e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+                if use_marciana {
+                    e.add_minion(SeatId(0), marciana, 5, false);
+                    e.add_minion(SeatId(1), marciana, 5, true);
+                } else {
+                    for seat in [SeatId(0), SeatId(1)] {
+                        e.state
+                            .cards
+                            .push(CardInPlay::entering(mill, CopyId::NONE, seat, None, 0));
+                    }
+                }
+                e.state.seats[0].hand.put(shroud, CopyId::NONE);
+                e.notes = Some(Vec::new());
+                s.engine = e;
+                s.set_seat_settings(SeatId(0), mode, std::collections::BTreeMap::new());
+                s.set_seat_settings(SeatId(1), mode, std::collections::BTreeMap::new());
+
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("minion phase");
+                };
+                let req = s.request().expect("decision").clone();
+                let bleed = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        *o == Choice::TakeAction {
+                            minion: a,
+                            action: ActionKind::Bleed,
+                            target: None,
+                        }
+                    })
+                    .expect("bleed");
+                let t = s.human();
+                s.take(bleed, t);
+
+                let mut saw_seat0_open = false;
+                let mut saw_seat0_declined = false;
+                let mut declared = false;
+                let mut played_stealth = false;
+                let mut saw_seat1_short = false;
+                for _ in 0..30 {
+                    let next = s.advance();
+                    let Some(req) = s.request().cloned() else {
+                        break;
+                    };
+                    if req.seat == SeatId(0)
+                        && req.window == WindowLabel::ActionBlock
+                        && !declared
+                        && !saw_seat0_open
+                    {
+                        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                        if mode == PromptMode::Smart {
+                            assert!(
+                                matches!(next, Next::Take { index, taken: Taken::Passed } if index == pass),
+                                "seat 0 open auto-passes in Smart (use_marciana={use_marciana})"
+                            );
+                        } else {
+                            assert!(matches!(next, Next::Ask { .. }));
+                        }
+                        saw_seat0_open = true;
+                        let t = s.human();
+                        s.take(pass, t);
+                        continue;
+                    }
+                    if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock && !declared
+                    {
+                        let blk = req
+                            .options
+                            .iter()
+                            .position(|o| *o == Choice::DeclareBlock { minion: b })
+                            .expect("declare block");
+                        declared = true;
+                        let t = s.human();
+                        s.take(blk, t);
+                        continue;
+                    }
+                    if req.seat == SeatId(0)
+                        && req.window == WindowLabel::ActionBlock
+                        && declared
+                        && !played_stealth
+                    {
+                        if let Some(p) = req
+                            .options
+                            .iter()
+                            .position(|o| matches!(o, Choice::Play { .. }))
+                        {
+                            played_stealth = true;
+                            let t = s.human();
+                            s.take(p, t);
+                            continue;
+                        }
+                    }
+                    if req.seat == SeatId(1)
+                        && req.window == WindowLabel::ActionBlock
+                        && declared
+                        && played_stealth
+                        && !saw_seat1_short
+                    {
+                        let on_b = req
+                            .options
+                            .iter()
+                            .position(|o| {
+                                matches!(
+                                    o,
+                                    Choice::UseAbility {
+                                        target: Target::Minion(m),
+                                        ..
+                                    } if *m == b
+                                )
+                            })
+                            .expect("ability on blocker");
+                        let Next::Ask { shown, .. } = next else {
+                            panic!(
+                                "expected prompt on short attempt (use_marciana={use_marciana} mode={mode:?})"
+                            );
+                        };
+                        assert!(shown.contains(&on_b));
+                        if mode == PromptMode::Smart {
+                            assert_eq!(shown.len(), 2, "only Pass + blocker target in Smart");
+                        }
+                        saw_seat1_short = true;
+                        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                        let t = s.human();
+                        s.take(pass, t);
+                        continue;
+                    }
+                    if req.seat == SeatId(0)
+                        && req.window == WindowLabel::ActionBlocksDeclined
+                        && !saw_seat0_declined
+                    {
+                        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                        if mode == PromptMode::Smart {
+                            assert!(
+                                matches!(next, Next::Take { index, taken: Taken::Passed } if index == pass),
+                                "seat 0 declined auto-passes in Smart (use_marciana={use_marciana})"
+                            );
+                        } else {
+                            assert!(matches!(next, Next::Ask { .. }));
+                        }
+                        saw_seat0_declined = true;
+                        break;
+                    }
+                    match next {
+                        Next::Take { index, taken } => s.take(index, taken),
+                        Next::Ask { shown, .. } => {
+                            let pass = shown
+                                .iter()
+                                .copied()
+                                .find(|&i| req.options[i] == Choice::Pass)
+                                .unwrap_or(shown[0]);
+                            let t = s.human();
+                            s.take(pass, t);
+                        }
+                        Next::Over => break,
+                    }
+                }
+                assert!(
+                    saw_seat0_open && saw_seat1_short && saw_seat0_declined,
+                    "use_marciana={use_marciana} mode={mode:?}"
+                );
+            }
+        }
+    }
 }

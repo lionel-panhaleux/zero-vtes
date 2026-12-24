@@ -32,6 +32,8 @@ pub enum NoiseReason {
     OutOfMomentAnyTime,
     /// Pure block denial or stealth reduction when not needed.
     UnneededDenial,
+    /// Pure positive intercept ability outside a short matching block attempt.
+    UnneededIntercept,
     /// Acting-seat option during a short block attempt (rules-qa 82.1).
     UnmatchedAttempt,
     /// Pure non-cycling bleed-reduction ability offered before blocks are
@@ -93,6 +95,16 @@ fn is_pure_bleed_reduction(mode: &ModeDef) -> bool {
                     | Effect::HostBurnBlood(_)
                     | Effect::BurnTargetConviction(_)
                     | Effect::RemoveCountersX
+            )
+        })
+}
+
+fn is_pure_intercept_ability(mode: &ModeDef) -> bool {
+    mode.effects.contains(&Effect::TargetBurnsBloodForIntercept)
+        && mode.effects.iter().all(|f| {
+            matches!(
+                f,
+                Effect::TargetBurnsBloodForIntercept | Effect::LockSelf | Effect::LockHost
             )
         })
 }
@@ -284,6 +296,9 @@ impl Engine {
             return OptionRelevance::Noise(reason);
         }
         if let Some(reason) = self.stealth_reduction_noise(req, mode) {
+            return OptionRelevance::Noise(reason);
+        }
+        if let Some(reason) = self.pure_intercept_noise(c, mode, is_play) {
             return OptionRelevance::Noise(reason);
         }
         OptionRelevance::Relevant
@@ -872,6 +887,46 @@ impl Engine {
             _ => false,
         };
         (!needed).then_some(NoiseReason::UnneededDenial)
+    }
+
+    fn pure_intercept_noise(
+        &self,
+        c: &Choice,
+        mode: &ModeDef,
+        is_play: bool,
+    ) -> Option<NoiseReason> {
+        if is_play
+            || !mode
+                .windows
+                .iter()
+                .any(|w| matches!(w, Window::ActionDuring | Window::ReactionDuringAction))
+            || !is_pure_intercept_ability(mode)
+        {
+            return None;
+        }
+        let a = self.action()?;
+        let ActionState::Attempt(x) = a.state else {
+            return Some(NoiseReason::UnneededIntercept);
+        };
+        let st = &self.state;
+        if a.intercept_of(st, x) >= a.stealth(st) {
+            return Some(NoiseReason::UnneededIntercept);
+        }
+        if let Choice::UseAbility {
+            target: Target::Minion(t),
+            ..
+        } = *c
+        {
+            if t != x {
+                return Some(NoiseReason::UnneededIntercept);
+            }
+            let granted = a.burn_for_intercept.iter().filter(|&&m| m == t).count()
+                + usize::from(a.printed_burn_open(st, t));
+            if st.minions[t.index()].blood as usize <= granted {
+                return Some(NoiseReason::UnneededIntercept);
+            }
+        }
+        None
     }
 
     fn any_time_moment(

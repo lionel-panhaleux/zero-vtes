@@ -3041,3 +3041,239 @@ fn angel_of_berlin_equip_prompts_at_predator_discard_impulse() {
         .expect("Emergency Preparations mode 1 offered in own MinionPhase");
     assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
 }
+
+/// Pure-intercept abilities in `ActionDuring` / `ReactionDuringAction`
+/// (`The Rumor Mill`, `Marciana Giovanni`) are `UnneededIntercept` noise in
+/// `ActionState::Open` (own or opponent action), `ActionBlocksDeclined`,
+/// non-matching `Attempt` targets, 0-blood targets, and already-met attempts,
+/// and `Relevant` only on a short `ActionState::Attempt(x)` targeting `x`
+/// with blood to burn.
+#[test]
+fn pure_intercept_abilities_prompt_only_on_short_matching_attempt() {
+    let mill_card = find_library("Rumor Mill, Tabloid Newspaper, The");
+    let marciana_card = find_card("Marciana Giovanni, Investigator");
+    let shroud = find_library("Lost in Crowds");
+
+    // 1. Own action with no blocker (Open) and ActionBlocksDeclined:
+    //    both The Rumor Mill and Marciana Giovanni auto-pass.
+    for use_marciana in [false, true] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        if use_marciana {
+            e.add_minion(SeatId(0), marciana_card, 5, false);
+        } else {
+            e.state.cards.push(CardInPlay::entering(
+                mill_card,
+                CopyId::NONE,
+                SeatId(0),
+                None,
+                0,
+            ));
+        }
+        let Step::Decision(req) = e.run() else {
+            panic!("minion phase");
+        };
+        let bleed = req
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            })
+            .expect("bleed");
+        e.choose(bleed);
+
+        let mut saw_open = false;
+        let mut saw_declined = false;
+        for _ in 0..20 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.seat == SeatId(0)
+                && matches!(
+                    req.window,
+                    WindowLabel::ActionBlock | WindowLabel::ActionBlocksDeclined
+                )
+            {
+                let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                let uses: Vec<usize> = req
+                    .options
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, o)| matches!(o, Choice::UseAbility { .. }).then_some(i))
+                    .collect();
+                assert!(!uses.is_empty(), "offered in {:?}", req.window);
+                for i in uses {
+                    assert_eq!(
+                        e.classify_option(&req, i),
+                        OptionRelevance::Noise(NoiseReason::UnneededIntercept)
+                    );
+                }
+                assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+                if req.window == WindowLabel::ActionBlock {
+                    saw_open = true;
+                } else {
+                    saw_declined = true;
+                    break;
+                }
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pick);
+            let _ = b;
+        }
+        assert!(saw_open && saw_declined, "use_marciana={use_marciana}");
+    }
+
+    // 2. Short ActionState::Attempt(blocker) vs 1 stealth (Lost in Crowds):
+    //    defender with blood gets prompted ONLY for blocker; 0 blood or
+    //    already-met stealth is UnneededIntercept noise.
+    for (use_marciana, blocker_blood, stealth_card, expect_relevant) in [
+        (false, 2, true, true),
+        (true, 2, true, true),
+        (false, 0, true, false),
+        (true, 0, true, false),
+        (false, 2, false, false),
+        (true, 2, false, false),
+    ] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), vampire_with("obf", 0), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Brujah", 0), blocker_blood, false);
+        if use_marciana {
+            // Marciana's ability works in torpor too (LSJ 20010813-2);
+            // torpor isolates her ability from DeclareBlock.
+            e.add_minion(SeatId(1), marciana_card, 5, true);
+        } else {
+            e.state.cards.push(CardInPlay::entering(
+                mill_card,
+                CopyId::NONE,
+                SeatId(1),
+                None,
+                0,
+            ));
+        }
+        if stealth_card {
+            e.state.seats[0].hand.put(shroud, CopyId::NONE);
+        }
+        let Step::Decision(req) = e.run() else {
+            panic!("minion phase");
+        };
+        let bleed = req
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::TakeAction {
+                    minion: a,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            })
+            .expect("bleed");
+        e.choose(bleed);
+
+        let mut played_stealth = false;
+        let mut declared_block = false;
+        let mut saw_attempt = false;
+        for _ in 0..30 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock && !declared_block {
+                if let Some(blk) = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::DeclareBlock { minion: b })
+                {
+                    declared_block = true;
+                    e.choose(blk);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(0)
+                && req.window == WindowLabel::ActionBlock
+                && declared_block
+                && stealth_card
+                && !played_stealth
+            {
+                if let Some(p) = req
+                    .options
+                    .iter()
+                    .position(|o| matches!(o, Choice::Play { .. }))
+                {
+                    played_stealth = true;
+                    e.choose(p);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && declared_block
+                && (!stealth_card || played_stealth)
+            {
+                let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                let on_b = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(
+                            o,
+                            Choice::UseAbility {
+                                target: Target::Minion(t),
+                                ..
+                            } if *t == b
+                        )
+                    })
+                    .expect("ability targeting blocker offered");
+                let on_a = req.options.iter().position(|o| {
+                    matches!(
+                        o,
+                        Choice::UseAbility {
+                            target: Target::Minion(t),
+                            ..
+                        } if *t == a
+                    )
+                });
+                if let Some(idx_a) = on_a {
+                    assert_eq!(
+                        e.classify_option(&req, idx_a),
+                        OptionRelevance::Noise(NoiseReason::UnneededIntercept)
+                    );
+                }
+                if expect_relevant {
+                    assert_eq!(e.classify_option(&req, on_b), OptionRelevance::Relevant);
+                    assert_eq!(
+                        e.smart_filter(&req),
+                        SmartDecision::Ask(vec![pass, on_b]),
+                        "options={:?}",
+                        req.options
+                    );
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, on_b),
+                        OptionRelevance::Noise(NoiseReason::UnneededIntercept)
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+                }
+                saw_attempt = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(
+            saw_attempt,
+            "use_marciana={use_marciana} blood={blocker_blood} stealth={stealth_card}"
+        );
+    }
+}

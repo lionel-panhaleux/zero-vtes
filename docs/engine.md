@@ -927,8 +927,11 @@ CryptAlly}`.
   — exempting side-effect modes such as `Scobax` `[STR]` / `Divine Image` and
   `AsAnnounced` plays such as `Car Bomb` — once blocks are declined, outside
   `block_moment` while open, or during an attempt already meeting stealth),
-  `UnmatchedAttempt` (acting-seat options during a short block attempt except
-  side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction` (pure
+  `UnneededIntercept` (`Effect::TargetBurnsBloodForIntercept` abilities in
+  `ActionDuring` / `ReactionDuringAction` outside a short
+  `ActionState::Attempt(x)` targeting `x` with spendable blood beyond existing
+  grants), `UnmatchedAttempt` (acting-seat options during a short block attempt
+  except side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction` (pure
   non-cycling bleed-reduction abilities before `ActionBlocksDeclined`, keeping
   hand plays and discard-cycling abilities relevant during `ActionBlock` and at
   0 bleed in `ActionBlocksDeclined` for cycling), and `EarlyCombatEffect`
