@@ -17,8 +17,10 @@
     filterTeachBotDecks,
     formatBotSupertype,
     loadSavedLinks,
+    loadSeatCountPref,
     persistSavedLinks,
     pickDeckForSupertype,
+    saveSeatCountPref,
     type BotSupertype,
     type SavedDeckLink,
   } from '../../lib/game/decks'
@@ -39,7 +41,11 @@
 
   let { controller, updateAvailable = false, onReloadUpdate, onGameStarted }: Props = $props()
 
-  let seatCount = $state<4 | 5>(4)
+  let seatCount = $state<4 | 5>(loadSeatCountPref())
+  function setSeatCount(next: 4 | 5): void {
+    seatCount = next
+    saveSeatCountPref(next)
+  }
   let deckTab = $state<'link' | 'taught' | 'precon'>('link')
 
   let serverVersion = $state<ServerVersion | null>(null)
@@ -84,7 +90,7 @@
   function applyBeginnerPreset(): void {
     const preset = buildV5BeginnerPreset(catalogDecks, 4)
     if (!preset) return
-    seatCount = preset.seatCount
+    setSeatCount(preset.seatCount)
     deckTab = 'precon'
     deckSearch = ''
     selectedPreconName = preset.humanDeck.name
@@ -518,7 +524,7 @@
             type="button"
             class="toggle-btn"
             class:is-active={seatCount === 4}
-            onclick={() => { seatCount = 4 }}
+            onclick={() => setSeatCount(4)}
           >
             {t('frontdoor.playersCount', { n: 4 })}
           </button>
@@ -526,7 +532,7 @@
             type="button"
             class="toggle-btn"
             class:is-active={seatCount === 5}
-            onclick={() => { seatCount = 5 }}
+            onclick={() => setSeatCount(5)}
           >
             {t('frontdoor.playersCount', { n: 5 })}
           </button>

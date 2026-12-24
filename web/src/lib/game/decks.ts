@@ -642,3 +642,23 @@ export function buildV5BeginnerPreset(
   }
   return { seatCount, humanDeck, botDecks }
 }
+
+export const SEAT_COUNT_PREF_KEY = 'zvtes.web.seatCount'
+
+export function loadSeatCountPref(): 4 | 5 {
+  if (typeof localStorage === 'undefined') return 4
+  try {
+    return localStorage.getItem(SEAT_COUNT_PREF_KEY) === '5' ? 5 : 4
+  } catch {
+    return 4
+  }
+}
+
+export function saveSeatCountPref(next: 4 | 5): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(SEAT_COUNT_PREF_KEY, String(next))
+  } catch {
+    // Storage unavailable (private mode or quota); ignore.
+  }
+}
