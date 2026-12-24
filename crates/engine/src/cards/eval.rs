@@ -7,8 +7,8 @@ use super::{
     is_melee_weapon, is_weapon, library_mode, lookup, mask_capable, mode_redirects_bleed,
     mortal_hire, plain_equipment, played_action_card_at, played_action_card_targets,
     played_tags_require, pool_cost, regular_strike_damage, uses_counters, AbilitySource, AsVampire,
-    CardFilter, CostSource, Effect, LibraryOf, MetKey, MinionCounter, Modifier, PlayCtx,
-    Requirement, Stat, StrikeKind, Target,
+    CardFilter, CostSource, Effect, LibraryOf, MetKey, MinionCounter, PlayCtx, Requirement, Stat,
+    StrikeKind, Target,
 };
 use crate::actions::{ActionCtx, ActionState};
 use crate::combat::{CombatCtx, Range, Step};
@@ -916,13 +916,7 @@ pub fn holds(
         Requirement::ActorUnlocked | Requirement::ActorUnlockedToLock => {
             actor.is_some_and(|m| !st.minions[m.index()].locked)
         }
-        Requirement::ActorMayUseEquipment => actor.is_some_and(|m| {
-            !st.no_equipment(m)
-                && !st.bears(m, Modifier::BearerCannotUseEquipment)
-                && combat
-                    .and_then(|c| c.side_of_minion(m).map(|i| !c.sides[i].equipment_barred()))
-                    .unwrap_or(true)
-        }),
+        Requirement::ActorMayUseEquipment => actor.is_some_and(|m| !st.equipment_unusable(m)),
         Requirement::InflictedMoreThisRound => {
             combat.zip(side).is_some_and(|(c, i)| c.inflicted_more(i))
         }

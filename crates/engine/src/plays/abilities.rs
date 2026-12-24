@@ -606,11 +606,19 @@ impl Engine {
         }
         if let (Some(id), Some(host)) = (card, u.host) {
             let c = &st.cards[id.index()];
+            // Barred bearer cannot use equipment; other minions may still act
+            // on it, except an opposing barred steal strike (LSJ 20090220).
+            let bearer_use = c.bearer() == u.actor
+                && !ability
+                    .effects
+                    .contains(&Effect::DeclareAction(ActionKind::BurnCard));
+            let opposing_steal = ability.actor == Actor::OpposingCombatant
+                && ability
+                    .effects
+                    .contains(&Effect::Strike(crate::cards::StrikeKind::StealEquipment));
             if (cards::is_equipment_in_play(c.card) || cards::becomes_weapon(c.card))
-                && (self.combat.as_ref().is_some_and(|cb| {
-                    cb.side_of_minion(host)
-                        .is_some_and(|i| cb.sides[i].equipment_barred())
-                }) || st.bears(host, cards::Modifier::BearerCannotUseEquipment))
+                && (bearer_use || opposing_steal)
+                && st.equipment_unusable(host)
             {
                 return None;
             }

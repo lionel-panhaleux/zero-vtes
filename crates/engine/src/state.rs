@@ -2919,18 +2919,11 @@ impl GameState {
 
     fn granted_level(&self, m: MinionId, d: &str, printed: u8) -> u8 {
         let level = self.granted_level_without_upgrade(m, d, printed);
-        // Prior level read without self; superior bonus is lost if equipment is
-        // barred (RTR 20010711).
-        let barred = self.equipment_unusable(m);
         let upgraded =
             level == 1 && self.minions[m.index()].is_vampire() && self.layers.iter().any(|l| {
                 matches!(l.modifier, Modifier::BearerSuperiorIfHas(g) if g.eq_ignore_ascii_case(d))
                     && self.layer_active(l)
                     && self.cards[l.source.index()].host == Some(m)
-                    && (!barred
-                        || LIBRARY[self.cards[l.source.index()].card as usize]
-                            .labels
-                            .contains(&crate::library::Label::Location))
             });
         if upgraded {
             2
@@ -2953,14 +2946,6 @@ impl GameState {
         ) {
             return 2;
         }
-        let barred = self.equipment_unusable(m);
-        // Locquipment in play is a location, not barred as equipment
-        // (adv. 1.3.1; LSJ 20050315).
-        let location = |l: &Layer| {
-            LIBRARY[self.cards[l.source.index()].card as usize]
-                .labels
-                .contains(&crate::library::Label::Location)
-        };
         // Applies to every vampire of the clan, any controller (D11).
         let clan = self.minions[m.index()].clan();
         if clan.is_some() && self.layers.iter().any(|l| {
@@ -2982,7 +2967,6 @@ impl GameState {
                     _ => None,
                 };
                 g.is_some_and(|g| g.eq_ignore_ascii_case(d))
-                    && (!barred || location(l))
                     && self.layer_active(l)
                     && self.cards[l.source.index()].host == Some(m)
             })
@@ -3035,15 +3019,7 @@ impl GameState {
                     _ => None,
                 };
                 g.is_some_and(|g| {
-                    // Barred with equipment only when the granting card is
-                    // equipment.
-                    let equipment = || {
-                        LIBRARY[self.cards[l.source.index()].card as usize]
-                            .types
-                            .contains(&CardType::Equipment)
-                    };
-                    !(barred && equipment())
-                        && self.layer_active(l)
+                    self.layer_active(l)
                         && g.eq_ignore_ascii_case(d)
                         && self.cards[l.source.index()].host == Some(m)
                         && self.minions[m.index()].is_vampire()
@@ -3074,8 +3050,7 @@ impl GameState {
             .iter()
             .map(|l| match l.modifier {
                 Modifier::BearerCounterLevels(order)
-                    if !barred
-                        && self.layer_active(l)
+                    if self.layer_active(l)
                         && self.cards[l.source.index()].host == Some(m)
                         && self.minions[m.index()].is_vampire() =>
                 {
@@ -3173,16 +3148,12 @@ impl GameState {
             .collect()
     }
 
-    /// Borne or printed frenzy immunity (combat's own is on combat); equipment
-    /// immunity is lost if equipment is barred (LSJ 20030607; RTR 20010711).
+    /// Borne or printed frenzy immunity (combat's own is on combat); barred
+    /// equipment layers are suppressed in `layer_active` (LSJ 20030607).
     pub fn frenzy_immune(&self, m: MinionId) -> bool {
-        let barred = self.equipment_unusable(m);
         self.borne(m).any(|l| match l.modifier {
             Modifier::BearerFrenzyImmune { capacity_at_least } => {
-                let lib = &LIBRARY[self.cards[l.source.index()].card as usize];
-                let equipment = lib.types.contains(&CardType::Equipment)
-                    && !lib.labels.contains(&crate::library::Label::Location);
-                !(barred && equipment) && self.capacity_of(m).unwrap_or(0) >= capacity_at_least
+                self.capacity_of(m).unwrap_or(0) >= capacity_at_least
             }
             _ => false,
         }) || self.printed_mod(m, Stat::FrenzyImmune, PrintedCtx::default()) > 0
@@ -4464,17 +4435,16 @@ impl GameState {
                 || cards::lookup(card)
                     .and_then(|d| d.modes.get(mode as usize))
                     .is_some_and(|md| md.windows.iter().all(|w| w.is_combat())));
-        let equip_off: u8 =
-            if as_combat && self.minions[m.index()].is_vampire() && !self.equipment_unusable(m) {
-                self.borne(m)
-                    .map(|l| match l.modifier {
-                        Modifier::BearerCombatCostOff(k) => k,
-                        _ => 0,
-                    })
-                    .sum()
-            } else {
-                0
-            };
+        let equip_off: u8 = if as_combat && self.minions[m.index()].is_vampire() {
+            self.borne(m)
+                .map(|l| match l.modifier {
+                    Modifier::BearerCombatCostOff(k) => k,
+                    _ => 0,
+                })
+                .sum()
+        } else {
+            0
+        };
         off.blood += half + equip_off;
         off
     }
@@ -6445,9 +6415,7 @@ impl GameState {
             } if s == stat
                 && self.cards[l.source.index()].bearer() == Some(m)
                 && during_reads(during)
-                && who.is(self, m)
-                && !(cards::is_equipment_in_play(self.cards[l.source.index()].card)
-                    && self.bears(m, Modifier::BearerCannotUseEquipment)) =>
+                && who.is(self, m) =>
             {
                 Some((self.cards[l.source.index()].card, n as i32))
             }
@@ -6584,15 +6552,25 @@ impl GameState {
         }
     }
 
-    /// Optional presses for `m` against `opponent` (printed,
-    /// borne, and choosing).
+    /// Optional non-equipment presses for `m` against `opponent` (printed,
+    /// borne, and choosing); equipment presses are read live.
     pub fn combat_presses_of(&self, m: MinionId, opponent: MinionId) -> u8 {
         let ctx = PrintedCtx {
             opponent: Some(opponent),
             ..PrintedCtx::default()
         };
         let printed = self.printed_mod(m, Stat::CombatPress, ctx).max(0) as u8;
-        let hosted: u8 = sum_n!(self.borne(m), Modifier::HostCombatPress);
+        let hosted: u8 = self
+            .borne(m)
+            .map(|l| match l.modifier {
+                Modifier::HostCombatPress(n)
+                    if !cards::is_equipment_in_play(self.cards[l.source.index()].card) =>
+                {
+                    n
+                }
+                _ => 0,
+            })
+            .sum();
         let chosen: u8 = self
             .in_play_layers()
             .map(|l| match l.modifier {
@@ -6611,6 +6589,21 @@ impl GameState {
         printed + hosted + vs + chosen
     }
 
+    /// Optional presses from borne equipment, read live so mid-combat bars
+    /// suppress them immediately (LSJ 20050204).
+    pub fn equipment_combat_presses_of(&self, m: MinionId) -> u8 {
+        self.borne(m)
+            .map(|l| match l.modifier {
+                Modifier::HostCombatPress(n)
+                    if cards::is_equipment_in_play(self.cards[l.source.index()].card) =>
+                {
+                    n
+                }
+                _ => 0,
+            })
+            .sum()
+    }
+
     pub fn continue_presses_vs(&self, opponent: MinionId) -> u8 {
         self.borne(opponent)
             .map(|l| match l.modifier {
@@ -6625,6 +6618,13 @@ impl GameState {
     /// Mandatory presses usable only to continue in round 1.
     pub fn first_round_presses_of(&self, m: MinionId) -> u8 {
         sum_n!(self.hosted(m), Modifier::HostFirstRoundMandatoryPress)
+    }
+
+    /// Optional end presses usable only in round 1.
+    pub fn first_round_end_presses_of(&self, m: MinionId) -> u8 {
+        self.borne(m)
+            .filter(|l| l.modifier == Modifier::BearerFirstRoundEndPress)
+            .count() as u8
     }
 
     /// Legal view for `viewer` (DESIGN §5): hides private zones with `HIDDEN`,
@@ -6891,13 +6891,10 @@ impl GameState {
             return Vec::new();
         }
         let basic = tag.len() == 3 && tag.chars().all(|c| c.is_ascii_lowercase());
-        let barred = self.equipment_unusable(m);
         let borne = self.borne(m).filter_map(|l| match l.modifier {
             Modifier::BearerPlaysMissingAsBasic if basic => Some((GrantPayer::Card(l.source), 0)),
             Modifier::BearerPaysToPlayAsBasic { discipline, blood }
-                if !barred
-                    && discipline == tag
-                    && self.cards[l.source.index()].spent_turn != self.turn =>
+                if discipline == tag && self.cards[l.source.index()].spent_turn != self.turn =>
             {
                 Some((GrantPayer::Card(l.source), blood))
             }
@@ -7886,7 +7883,11 @@ impl GameState {
                         .then_some(s);
                     }
                     let c = &self.cards[id.index()];
-                    (c.present() && c.bearer() == Some(m)).then_some(s)
+                    (c.present()
+                        && c.bearer() == Some(m)
+                        && !self.text_suppressed(id)
+                        && !(cards::is_equipment_in_play(c.card) && self.equipment_unusable(m)))
+                    .then_some(s)
                 })
             })
     }
@@ -8150,12 +8151,74 @@ impl GameState {
             .collect()
     }
 
-    /// Active if action-scoped, or uncontested and not an unusable weapon.
+    /// Active if action-scoped, or uncontested, not an unusable weapon, and not
+    /// a passive benefit of barred equipment (RTR 20010711; LSJ 20050204).
     pub fn layer_active(&self, l: &Layer) -> bool {
         l.scope == Scope::Action
             || (self.cards[l.source.index()].present()
                 && !self.text_suppressed(l.source)
-                && !self.weapon_unusable(l.source))
+                && !self.weapon_unusable(l.source)
+                && !self.equipment_layer_suppressed(l))
+    }
+
+    /// Suppresses passive benefits on barred equipment while keeping
+    /// drawbacks, restrictions, and non-bearer effects active (LSJ 20050204).
+    fn equipment_layer_suppressed(&self, l: &Layer) -> bool {
+        let c = &self.cards[l.source.index()];
+        if !(cards::is_equipment_in_play(c.card) || cards::becomes_weapon(c.card))
+            || cards::became(c.card, c.mode)
+        {
+            return false;
+        }
+        let Some(m) = c.bearer() else {
+            return false;
+        };
+        if matches!(l.modifier, Modifier::Bearer { n, .. } if n < 0)
+            || matches!(
+                l.modifier,
+                Modifier::YoungerInterceptAgainstBearer { n, .. } if n > 0
+            )
+            || matches!(
+                l.modifier,
+                Modifier::HostCannotHunt
+                    | Modifier::HostDoesNotUnlock
+                    | Modifier::HostCapacityDown(_)
+                    | Modifier::BearerInfernal
+                    | Modifier::BearerNoManeuverToLong
+                    | Modifier::BearerBlocksAndReactsOnlyWhenTargeted
+                    | Modifier::BearerShunsRequiring { .. }
+                    | Modifier::BackfiresAtLong(_)
+                    | Modifier::ByInterceptVsBearer(_)
+                    | Modifier::TitledNonAnarchStrengthVsBearer(_)
+                    | Modifier::MendingCost(_)
+                    | Modifier::HandSize(_)
+                    | Modifier::HandSizeWhileBearer { .. }
+                    | Modifier::ExtraDrawOnReplace
+                    | Modifier::LabelPoolSurcharge { .. }
+            )
+        {
+            return false;
+        }
+        self.equipment_unusable(m)
+    }
+
+    /// Cannot use equipment (combat bar, borne bar, or no-equipment; RTR
+    /// 20010711, LSJ 20050204). Scans `layers` directly to avoid recursing.
+    pub fn equipment_unusable(&self, m: MinionId) -> bool {
+        self.equipment_barred.contains(&m)
+            || self.layers.iter().any(|l| {
+                matches!(
+                    l.modifier,
+                    Modifier::BearerCannotUseEquipment
+                        | Modifier::NoEquipmentHeld
+                        | Modifier::NoEquipmentOrRetainers
+                ) && l.scope == Scope::InPlay
+                    && self.cards[l.source.index()].present()
+                    && self.cards[l.source.index()].bearer() == Some(m)
+                    && !self.text_suppressed(l.source)
+            })
+            || self.printed_mod(m, Stat::NoEquipment, PrintedCtx::default()) > 0
+            || self.printed_mod(m, Stat::NoEquipmentOrRetainers, PrintedCtx::default()) > 0
     }
 
     /// Unusable weapon: strikes/abilities/layers disabled, riders still fire
@@ -8478,10 +8541,6 @@ impl GameState {
 
     pub fn bears(&self, m: MinionId, modifier: Modifier) -> bool {
         self.borne(m).any(|l| l.modifier == modifier)
-    }
-
-    pub fn equipment_unusable(&self, m: MinionId) -> bool {
-        self.equipment_barred.contains(&m) || self.bears(m, Modifier::BearerCannotUseEquipment)
     }
 
     /// Burnable card letting `m` play a card as a prince while keeping its

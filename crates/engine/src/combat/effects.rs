@@ -445,6 +445,8 @@ impl Engine {
                 s.no_close_maneuver = false;
                 s.no_continue_press = false;
                 s.frenzy_no_equipment = false;
+                s.no_equipment_round = false;
+                s.no_end_press_round = false;
                 if !s.no_equipment {
                     let m = s.minion;
                     self.state.equipment_barred.retain(|&b| b != m);

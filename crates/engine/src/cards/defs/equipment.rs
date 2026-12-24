@@ -657,7 +657,7 @@ pub static SHILMULO_TAROT: CardDef = CardDef {
 /// from your hand to the bottom of your library." The number is picked as
 /// the ability is used and capped by the library as it resolves; the cards
 /// moved back are chosen one at a time, the last one chosen the bottom
-/// card.
+/// card. Controller draws even if bearer cannot use equipment (PIB 20110928).
 pub static HEART_OF_NIZCHETUS: CardDef = CardDef {
     name: "Heart of Nizchetus",
     modes: &[EQUIP],
@@ -665,7 +665,7 @@ pub static HEART_OF_NIZCHETUS: CardDef = CardDef {
         terms: Some(Terms::Count { min: 1, max: 3 }),
         ..mode_of(
             &[Window::UnlockPhaseOwn],
-            Actor::Host,
+            Actor::Controller,
             &[Requirement::HostReady],
             &[Effect::DrawThenBottom],
         )

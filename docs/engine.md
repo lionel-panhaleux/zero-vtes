@@ -198,12 +198,14 @@ Noah's employ) unlocks its minion as `next_turn` sweeps it.
 
 **Layers.** `Layer { scope: InPlay | Action, modifier, source }` in
 `GameState::layers`, pushed by `Effect::Layer` / `Effect::ActionLayer` and
-`push_mode_layers`; `GameState::layer_active` suspends a contested card's, and a
-weapon's its bearer cannot use (`weapon_unusable`). Stats are read live through
-them (`in_play_layers`, `global`). Printed vampire text is not layered:
-`GameState::printed_mod` reads it live (§6.12), beside the text a card gives
-its bearer as printed (`Modifier::BearerPrints`: Imperator's), read with its
-card present, never `layer_active` (which reads printed text: a loop).
+`push_mode_layers`; `GameState::layer_active` suspends a contested card's, a
+weapon's its bearer cannot use (`weapon_unusable`), and passive benefit layers
+of barred equipment (`equipment_unusable`, `RTR 20010711`, `LSJ 20050204`) while
+keeping restrictions, drawbacks, and non-bearer effects active. Stats are read
+live through them (`in_play_layers`, `global`). Printed vampire text is not
+layered: `GameState::printed_mod` reads it live (§6.12), beside the text a card
+gives its bearer as printed (`Modifier::BearerPrints`: Imperator's), read with
+its card present, never `layer_active` (which reads printed text: a loop).
 
 ## 3. Enforced and conventional
 
@@ -746,8 +748,11 @@ CryptAlly}`.
   (`LSJ 20060222`).
 - `GameState::can_hold` enforces unique limits (`"only one vehicle"`, etc.) and
   equipment bars (locquipments are locations once in play, `LSJ 20050315`).
-  `GameState::weapon_unusable` bars both strikes/abilities and layers of
-  unusable weapons (`LSJ 20040608`).
+  `GameState::weapon_unusable` bars strikes/abilities and layers of unusable
+  weapons (`LSJ 20040608`), and `GameState::equipment_unusable` bars abilities
+  and passive benefit layers of barred equipment while keeping drawbacks,
+  restrictions, and non-bearer effects active (`LSJ 20050204`, `ANK 20231122`,
+  `RTR 20010711`).
 
 ### 6.14 Replacement, hand size, draws, searches
 

@@ -258,7 +258,9 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         strength_option,
         end_option,
         mandatory_press,
-        first_round_press,
+        first_round_press_used,
+        first_round_end_press_used,
+        equip_combat_press_used,
         strength_mods,
         strength_growth,
         strength_minus,
@@ -629,7 +631,9 @@ pub struct Side {
     /// Mandatory press to continue; controller cannot pass press while usable
     /// (spec §4.8).
     pub mandatory_press: u8,
-    pub first_round_press: u8,
+    pub first_round_press_used: u8,
+    pub first_round_end_press_used: u8,
+    pub equip_combat_press_used: u8,
     pub strength_mods: u8,
     pub strength_growth: u8,
     pub strength_minus: u8,
@@ -1003,12 +1007,8 @@ impl Side {
         self.strike_prevented(pa, pn);
     }
 
-    pub fn equipment_barred(&self) -> bool {
-        self.no_equipment || self.frenzy_no_equipment || self.no_equipment_round
-    }
-
     /// Bar equipment this combat (`frenzy` is liftable) and register in
-    /// `equipment_barred` so equipment Disciplines lapse (RTR 20010711).
+    /// `equipment_barred` so equipment benefit layers lapse (RTR 20010711).
     pub(crate) fn bar_equipment(&mut self, st: &mut GameState, frenzy: bool) {
         if frenzy {
             self.frenzy_no_equipment = true;
@@ -1144,6 +1144,7 @@ impl Side {
             combat_maneuvers: self.combat_maneuvers,
             once_strike_taken: self.once_strike_taken,
             combat_presses: self.combat_presses,
+            equip_combat_press_used: self.equip_combat_press_used,
             persisting: self.persisting,
             maneuver_or_press: self.maneuver_or_press,
             diablerie_round: self.diablerie_round,

@@ -156,14 +156,6 @@ impl Engine {
             }
             self.state.vampire_block_combat_turn = Some(self.state.turn);
         }
-        for s in &mut sides {
-            if self
-                .state
-                .bears(s.minion, crate::cards::Modifier::BearerCannotUseEquipment)
-            {
-                s.bar_equipment(&mut self.state, false);
-            }
-        }
         let ring = self.state.clockwise_from(sides[0].seat);
         let order = poll(&sides, &ring);
         self.state.combatants = Some([first, second]);
@@ -1173,23 +1165,27 @@ impl Engine {
                             && !c.end_press_barred(&self.state, i)
                             && (c.sides[i].presses > 0
                                 || c.sides[i].combat_presses > 0
+                                || c.equip_combat_press(&self.state, i) > 0
                                 || c.sides[i].maneuver_or_press > 0
                                 || self.round_maneuver_or_press(c, i) > 0
                                 || ((c.sides[i].continue_presses > 0
                                     || c.sides[i].combat_continue_presses > 0
                                     || c.sides[i].mandatory_press > 0
-                                    || c.first_round_press(i) > 0)
+                                    || c.first_round_press(&self.state, i) > 0)
                                     && !c.press_continue)
                                 || (c.sides[i].continue_press_blood > 0
                                     && !c.press_continue
                                     && self.state.minions[c.sides[i].minion.index()].blood
                                         >= c.sides[i].continue_press_blood)
-                                || (c.sides[i].end_presses > 0 && c.press_continue)) =>
+                                || ((c.sides[i].end_presses > 0
+                                    || c.first_round_end_press(&self.state, i) > 0)
+                                    && c.press_continue)) =>
                     {
                         options.push(Choice::UsePress);
                         // Mandatory only while it can be used: to continue,
                         // with both combatants ready (spec §4.8).
-                        mandatory = (c.sides[i].mandatory_press > 0 || c.first_round_press(i) > 0)
+                        mandatory = (c.sides[i].mandatory_press > 0
+                            || c.first_round_press(&self.state, i) > 0)
                             && !c.press_continue
                             && c.both_ready(&self.state);
                     }
@@ -1529,20 +1525,24 @@ impl Engine {
                 if let Some(only) = only {
                     let b = c.spared_bank(i, false, only).expect("offered hobbled");
                     c.sides[i].spend(b, Some(only));
-                } else if !c.press_continue && c.first_round_press(i) > 0 {
-                    c.sides[i].first_round_press -= 1;
+                } else if !c.press_continue && c.first_round_press(&self.state, i) > 0 {
+                    c.sides[i].first_round_press_used += 1;
                 } else if !c.press_continue && c.sides[i].mandatory_press > 0 {
                     c.sides[i].mandatory_press -= 1;
                 } else if !c.press_continue && c.sides[i].continue_presses > 0 {
                     c.sides[i].spend(Bank::ContinuePresses, None);
                 } else if !c.press_continue && c.sides[i].combat_continue_presses > 0 {
                     c.sides[i].spend(Bank::CombatContinuePresses, None);
+                } else if c.press_continue && c.first_round_end_press(&self.state, i) > 0 {
+                    c.sides[i].first_round_end_press_used += 1;
                 } else if c.press_continue && c.sides[i].end_presses > 0 {
                     c.sides[i].spend(Bank::EndPresses, None);
                 } else if c.sides[i].presses > 0 {
                     c.sides[i].spend(Bank::Presses, None);
                 } else if c.sides[i].combat_presses > 0 {
                     c.sides[i].spend(Bank::CombatPresses, None);
+                } else if c.equip_combat_press(&self.state, i) > 0 {
+                    c.sides[i].equip_combat_press_used += 1;
                 } else if c.sides[i].round_maneuver_or_press > 0 {
                     c.sides[i].round_maneuver_or_press -= 1;
                 } else if c.sides[i].maneuver_or_press > 0 {

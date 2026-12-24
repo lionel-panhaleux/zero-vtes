@@ -1317,12 +1317,27 @@ impl CombatCtx {
             && self.default_range.is_none()
     }
 
-    pub(crate) fn first_round_press(&self, side: usize) -> u8 {
+    pub(crate) fn first_round_press(&self, st: &GameState, side: usize) -> u8 {
         if self.round == 1 {
-            self.sides[side].first_round_press
+            st.first_round_presses_of(self.sides[side].minion)
+                .saturating_sub(self.sides[side].first_round_press_used)
         } else {
             0
         }
+    }
+
+    pub(crate) fn first_round_end_press(&self, st: &GameState, side: usize) -> u8 {
+        if self.round == 1 {
+            st.first_round_end_presses_of(self.sides[side].minion)
+                .saturating_sub(self.sides[side].first_round_end_press_used)
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn equip_combat_press(&self, st: &GameState, side: usize) -> u8 {
+        st.equipment_combat_presses_of(self.sides[side].minion)
+            .saturating_sub(self.sides[side].equip_combat_press_used)
     }
 
     pub(crate) fn may_press(&self, side: usize) -> bool {
@@ -1713,11 +1728,6 @@ pub(super) fn init_side(
     if !first_round {
         return;
     }
-    s.first_round_press = st.first_round_presses_of(s.minion);
-    s.end_presses += st
-        .borne(s.minion)
-        .filter(|l| l.modifier == crate::cards::Modifier::BearerFirstRoundEndPress)
-        .count() as u8;
     s.presses += st
         .printed_mod(
             s.minion,

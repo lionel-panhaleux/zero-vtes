@@ -516,7 +516,12 @@ pub(crate) fn store_allows_actor(
         Effect::BearerUsesStoredAsIf { .. } => Some(cards::Bearer::Vampire),
         _ => None,
     }) {
-        return actor.is_some() && actor == c.bearer().filter(|&b| who.is(st, b));
+        return actor.is_some()
+            && actor
+                == c.bearer().filter(|&b| {
+                    who.is(st, b)
+                        && !(cards::is_equipment_in_play(c.card) && st.equipment_unusable(b))
+                });
     }
     if store_lend(st, from).is_some() {
         return actor.is_some_and(|m| {

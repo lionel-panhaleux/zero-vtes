@@ -6611,6 +6611,301 @@ fn vial_of_garou_blood_strengthens_and_bars_equipment() {
     assert_eq!(blood(&e, a), 4 - 1);
 }
 
+/// LSJ 2005-02-04 / ANK 2023-11-22: burning Vial of Garou Blood suppresses
+/// Eye of Hazimel's passive +1 strength, [POT]/[CHI], and -1 combat cost,
+/// while keeping Eye's non-bearer "cannot be stolen" protection. Sasha
+/// Miklos + Week of Nightmares (+1) + Vial (+1) strikes twice for 3, not 4.
+#[test]
+fn vial_of_garou_blood_suppresses_eye_of_hazimel_passive_bonuses() {
+    let mut e = game(2);
+    let sasha = e.add_minion(SeatId(0), crypt_card("Sasha Miklos", false), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), textless(|c| c.capacity >= 8, 0), 8, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    in_play_mode(&mut e, 0, "Week of Nightmares", None, 0);
+    let eye = equipped(&mut e, "Eye of Hazimel", sasha);
+    let vial = equipped(&mut e, "Vial of Garou Blood", sasha);
+    let combat_card = find_library("Weighted Walking Stick");
+    assert_eq!(
+        e.state.bearer_mod(sasha, Stat::Strength, ActionKind::Bleed),
+        2
+    );
+    assert!(e.state.has_discipline(sasha, "POT"));
+    assert_eq!(e.state.printed_cost_off(sasha, combat_card, 0).blood, 1);
+
+    bleed_blocked(&mut e, sasha, x);
+    pick_when(&mut e, weapon(vial, 0));
+    assert!(e.state.equipment_unusable(sasha));
+    assert_eq!(
+        e.state.bearer_mod(sasha, Stat::Strength, ActionKind::Bleed),
+        1,
+        "Week of Nightmares stays, Eye of Hazimel +1 strength suppressed"
+    );
+    assert!(!e.state.has_discipline(sasha, "POT"));
+    assert_eq!(e.state.printed_cost_off(sasha, combat_card, 0).blood, 0);
+    assert!(
+        e.state.pinned(eye),
+        "Eye stays unstealable (LSJ 2005-02-04)"
+    );
+
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, x), 8 - 3 - 3, "two hand strikes at strength 3");
+}
+
+/// LSJ 2005-02-04 / RTR 20010711: every equipment-barring source suppresses
+/// passive equipment benefits without suppressing drawbacks, restrictions,
+/// or Methuselah-level effects.
+#[test]
+fn equipment_barring_suppresses_passive_benefits_and_keeps_drawbacks() {
+    // 1. The Wildebeest: suppresses positive bonuses, keeps drawbacks.
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), of_clan("Ahrimane", 4..=11, 0), 4, false);
+    e.state.minions[a.index()].sect_override = Some(Sect::Anarch);
+    let x = e.add_minion(SeatId(1), textless(|c| c.capacity >= 5, 0), 5, false);
+    e.state.minions[x.index()].granted_title = Some(Title::Prince("London"));
+    in_play_mode(&mut e, 0, "Wildebeest, The", Some(a), 0);
+    equipped(&mut e, "Eye of Hazimel", a);
+    equipped(&mut e, "Sport Bike", a);
+    equipped(&mut e, "Codex of the Edenic Groundskeepers", a);
+    equipped(&mut e, "Banshee Ironwail", a);
+    equipped(&mut e, "Textbook Damnation, The", a);
+    in_play_mode(&mut e, 1, "Shackles of Enkidu", Some(a), 1);
+    in_play_mode(&mut e, 1, "Bloodstone", Some(a), 0);
+    equipped(&mut e, "Anarch Manifesto, An", a);
+    equipped(&mut e, "Shaal Fragment", a);
+    equipped(&mut e, "Learjet", a);
+    let writ = equipped(&mut e, "Writ of Acceptance", a);
+    e.state.minions[a.index()]
+        .considered
+        .0
+        .push((Sect::Camarilla, writ));
+    assert!(e.state.equipment_unusable(a));
+    // Wildebeest (+1 strength, -1 stealth) stays; Eye (+1 strength/bleed)
+    // and Sport Bike (+1 intercept) suppressed; Codex (-2 bleed stealth)
+    // and Banshee (-1 stealth) kept.
+    assert_eq!(e.state.bearer_mod(a, Stat::Strength, ActionKind::Bleed), 1);
+    assert_eq!(e.state.bearer_mod(a, Stat::Bleed, ActionKind::Bleed), 0);
+    assert_eq!(e.state.bearer_mod(a, Stat::Intercept, ActionKind::Bleed), 0);
+    assert_eq!(
+        e.state.bearer_mod(a, Stat::Stealth, ActionKind::Bleed),
+        -1 - 2 - 1
+    );
+    assert!(e.state.is_infernal(a), "Textbook Damnation infernal kept");
+    assert!(!e.state.has_discipline(a, "DAI"), "Textbook DAI suppressed");
+    assert!(
+        e.state.bears(a, zvtes::cards::Modifier::HostDoesNotUnlock),
+        "Shackles of Enkidu restriction kept"
+    );
+    assert!(
+        e.state
+            .bears(a, zvtes::cards::Modifier::ByInterceptVsBearer(2)),
+        "Bloodstone opponent intercept kept"
+    );
+    assert!(
+        !e.state
+            .bears(a, zvtes::cards::Modifier::StealthOnAnarchActions(1)),
+        "Anarch Manifesto +1 stealth suppressed"
+    );
+    assert!(
+        e.state.bears(
+            a,
+            zvtes::cards::Modifier::TitledNonAnarchStrengthVsBearer(1)
+        ),
+        "Anarch Manifesto opponent +1 strength kept"
+    );
+    assert_eq!(e.state.hand_size(SeatId(0)), 9, "Shaal Fragment +2 kept");
+    assert!(
+        e.state.bears(a, zvtes::cards::Modifier::ExtraDrawOnReplace),
+        "Learjet controller extra draw kept (LSJ 20050204)"
+    );
+    assert_eq!(
+        e.state.sect_of(a),
+        Some(Sect::Anarch),
+        "Writ of Acceptance sect override suppressed when barred"
+    );
+
+    // 2. Drawing Out the Beast: suppresses Talbot's Chainsaw mandatory press,
+    // Hawg combat press, Highway Haven: RV end press, and Sword of Troile
+    // forced weapon strike while keeping Sword of Troile's no-maneuver-to-long.
+    let (mut e, a, x) = duel(&["ani"], &["cel"]);
+    e.state.minions[a.index()].blood = 6;
+    e.state.minions[x.index()].blood = 6;
+    equipped(&mut e, "Talbot's Chainsaw", x);
+    equipped(&mut e, "Hawg", x);
+    equipped(&mut e, "Highway Haven: RV", x);
+    equipped(&mut e, "Sword of Troile", x);
+    hand(&mut e, 0, &["Drawing Out the Beast"]);
+    hand(&mut e, 1, &["Flash"]);
+    bleed_blocked(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a));
+    let _ = request(&mut e);
+    assert!(e.state.equipment_unusable(x));
+    assert_eq!(e.state.first_round_presses_of(x), 0);
+    assert_eq!(e.state.equipment_combat_presses_of(x), 0);
+    assert_eq!(e.state.first_round_end_presses_of(x), 0);
+    assert!(
+        e.state
+            .bears(x, zvtes::cards::Modifier::BearerNoManeuverToLong),
+        "Sword of Troile no-maneuver-to-long kept"
+    );
+    assert!(
+        !e.state
+            .bears(x, zvtes::cards::Modifier::CloseStrikesWithThis),
+        "Sword of Troile close-strike lock suppressed when unusable"
+    );
+    // X is not trapped by Sword of Troile (auto hand strike) and combat ends
+    // in 1 round with no UsePress offered from Chainsaw / Hawg / Highway Haven.
+    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+        *o == Choice::UsePress
+    });
+    assert_eq!(blood(&e, a), 6 - 2, "one round: X's 1 + DotB +1 = 2");
+
+    // 3. Form of the Bat, Terror Frenzy, Frenzy (no_equipment_round +
+    // FrenzyShield), and Enkidu (Stat::NoEquipment).
+    let (mut e, a, x) = duel(&["pro"], &[]);
+    equipped(&mut e, "Eye of Hazimel", a);
+    equipped(&mut e, "Sport Bike", x);
+    hand(&mut e, 0, &["Form of the Bat"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 0, a));
+    let _ = expect(&mut e, SeatId(0), WindowLabel::CombatDetermineRange);
+    assert_eq!(e.state.bearer_mod(a, Stat::Strength, ActionKind::Bleed), 0);
+
+    let (mut e, a, x) = duel(&["ani"], &["val"]);
+    equipped(&mut e, "Eye of Hazimel", x);
+    hand(&mut e, 0, &["Terror Frenzy"]);
+    hand(&mut e, 1, &["Armor of Caine's Fury"]);
+    bleed_blocked(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a));
+    let _ = expect(&mut e, SeatId(1), WindowLabel::CombatBeforeRange);
+    assert_eq!(e.state.bearer_mod(x, Stat::Strength, ActionKind::Bleed), 0);
+
+    // Out-of-turn Frenzy sets no_equipment_round; Armor of Caine's Fury lifts
+    // it cleanly (and without shield it suppresses Eye for that round).
+    let (mut e, a, x) = duel(&["val"], &[]);
+    equipped(&mut e, "Eye of Hazimel", a);
+    hand(&mut e, 0, &["Armor of Caine's Fury"]);
+    hand(&mut e, 1, &["Frenzy"]);
+    bleed_blocked(&mut e, a, x);
+    pick_when(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: None,
+            target: Target::Minion(a),
+        },
+    );
+    let _ = request(&mut e);
+    assert_eq!(e.state.bearer_mod(a, Stat::Strength, ActionKind::Bleed), 0);
+    pick_when(&mut e, play(0, 1, a)); // A plays [val] Armor of Caine's Fury
+    let _ = request(&mut e);
+    assert_eq!(
+        e.state.bearer_mod(a, Stat::Strength, ActionKind::Bleed),
+        1,
+        "FrenzyShield lifts Frenzy's round equipment bar"
+    );
+
+    let mut e = game(2);
+    let enkidu = e.add_minion(SeatId(0), crypt_card("Enkidu, The Noah", false), 6, false);
+    assert!(e.state.equipment_unusable(enkidu));
+
+    // 4. Non-bearer actions on a barred bearer's equipment stay offered
+    // (LSJ 2005-02-04): stealing Shaal Fragment and burning Shackles of
+    // Enkidu off a Wildebeest bearer, and opposing [pot] destroying Meat Hook
+    // while barred; opposing barred steal of Kaymakli Fragment stays blocked
+    // (LSJ 2009-02-20).
+    let mut e = game(2);
+    let b = e.add_minion(SeatId(0), of_clan("Ahrimane", 4..=11, 0), 4, false);
+    let v = e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 0), 4, false);
+    in_play_mode(&mut e, 0, "Wildebeest, The", Some(b), 0);
+    let shaal = equipped(&mut e, "Shaal Fragment", b);
+    let shackles = in_play_mode(&mut e, 1, "Shackles of Enkidu", Some(b), 1);
+    let req = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert!(
+        req.options.iter().any(|o| matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                actor: Some(m),
+                ..
+            } if *c == shaal && *m == v
+        )),
+        "other minion may steal Shaal Fragment from a barred bearer"
+    );
+    assert!(
+        req.options.iter().any(|o| matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                actor: Some(m),
+                ..
+            } if *c == shackles && *m == v
+        )),
+        "other minion may burn Shackles of Enkidu on a barred bearer"
+    );
+
+    let (mut e, a, x) = duel(&["ani"], &["pot"]);
+    let hook = equipped(&mut e, "Meat Hook", a);
+    let kaymakli = equipped(&mut e, "Kaymakli Fragment", a);
+    hand(&mut e, 0, &["Drawing Out the Beast"]);
+    bleed_blocked(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a));
+    let req = until(&mut e, SeatId(1), WindowLabel::CombatStrike);
+    assert!(
+        req.options.iter().any(|o| matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                ..
+            } if *c == hook
+        )),
+        "barred opponent with [pot] may still destroy Meat Hook"
+    );
+    assert!(
+        !req.options.iter().any(|o| matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                ..
+            } if *c == kaymakli
+        )),
+        "barred opponent cannot use Kaymakli Fragment steal strike (LSJ 20090220)"
+    );
+
+    // 5. Cards stored on equipment cannot be played by a barred bearer
+    // (LSJ 2005-02-04): Light Intensifying Goggles holding Target Vitals.
+    let (mut e, a, x) = duel(&[], &[]);
+    let goggles = equipped(&mut e, "Light Intensifying Goggles", a);
+    e.state.cards[goggles.index()].stored = vec![find_library("Target Vitals")].into();
+    let vial = equipped(&mut e, "Vial of Garou Blood", a);
+    bleed_blocked(&mut e, a, x);
+    pick_when(&mut e, weapon(vial, 0));
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, a));
+    assert_eq!(e.state.cards[goggles.index()].stored.len(), 1);
+
+    // 6. Heart of Nizchetus is used by the controller during unlock phase, so
+    // it stays offered even when the bearer has The Wildebeest (PIB 20110928).
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), of_clan("Ahrimane", 4..=11, 0), 4, false);
+    e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 0), 4, false);
+    in_play_mode(&mut e, 0, "Wildebeest, The", Some(a), 0);
+    let heart = equipped(&mut e, "Heart of Nizchetus", a);
+    e.state.seats[0].library = vec![find_library("Kevlar Vest"); 4].into();
+    let req = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
+    assert!(
+        req.options.iter().any(|o| matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                ..
+            } if *c == heart
+        )),
+        "Heart of Nizchetus still offered under The Wildebeest (PIB 20110928)"
+    );
+}
+
 /// White Phosphorus Grenade: "2R aggravated damage each strike. If White
 /// Phosphorus Grenade is used at close range, the minion with this
 /// equipment takes 1 aggravated damage. Burn after use." "Damage done to

@@ -123,31 +123,25 @@ impl Engine {
     pub(crate) fn diablerie_burns(&mut self, diablerist: MinionId, victim: MinionId) {
         let taken = self.state.minions[victim.index()].blood;
         let older = self.state.younger_than(diablerist, victim);
-        // Check usable equipment on diablerist and younger allies before burn
-        // (RTR 20010711).
-        let borne = |e: &Self, stat| {
-            if e.state.equipment_unusable(diablerist) {
-                0
-            } else {
-                e.state.bearer_always(diablerist, stat)
-            }
-        };
         let seat = self.state.minions[diablerist.index()].owner;
-        let taught: Vec<MinionId> =
-            if borne(self, cards::Stat::OwnYoungerVampiresMasterOnDiablerie) > 0 {
-                self.state
-                    .minions_of(seat)
-                    .filter(|&m| {
-                        let v = &self.state.minions[m.index()];
-                        m != diablerist
-                            && v.ready()
-                            && v.is_vampire()
-                            && self.state.younger_than(m, victim)
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
+        let taught: Vec<MinionId> = if self
+            .state
+            .bearer_always(diablerist, cards::Stat::OwnYoungerVampiresMasterOnDiablerie)
+            > 0
+        {
+            self.state
+                .minions_of(seat)
+                .filter(|&m| {
+                    let v = &self.state.minions[m.index()];
+                    m != diablerist
+                        && v.ready()
+                        && v.is_vampire()
+                        && self.state.younger_than(m, victim)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let victim_seat = self.state.minions[victim.index()].owner;
         let (turn, clan) = (self.state.turn, self.state.minions[victim.index()].clan());
         self.state.minions[diablerist.index()]
@@ -199,7 +193,9 @@ impl Engine {
             diablerist,
             cards::Stat::OwnReadyVampiresGainOnDiablerie,
             crate::state::PrintedCtx::default(),
-        ) + borne(self, cards::Stat::OwnReadyVampiresGainOnDiablerie);
+        ) + self
+            .state
+            .bearer_always(diablerist, cards::Stat::OwnReadyVampiresGainOnDiablerie);
         if n > 0 {
             let fed: Vec<MinionId> = self
                 .state
