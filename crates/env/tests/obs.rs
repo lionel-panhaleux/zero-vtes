@@ -930,5 +930,48 @@ fn v7_exposes_roles_bleed_lethality_bounce_unlocked_and_open_block_reach() {
         "seat 0 is cross-table to seat 2"
     );
     assert_eq!(bcf[67], 0.0, "5 bleed vs 10 pool not lethal");
-    assert!((bcf[68] - 0.5).abs() < 1e-6, "bleed / pool = 5 / 10");
+    assert!((bcf[68] - 0.5).abs() < 1e-6, "5 bleed / 10 pool = 0.5");
+}
+
+#[test]
+fn encode_critic_as_rotates_viewer_without_panicking() {
+    use common::{hand, until};
+    use zvtes::decision::WindowLabel;
+    use zvtes::ids::SeatId;
+    use zvtes::state::find_card;
+    use zvtes_env::obs::encode_critic_as;
+
+    let mut e = Engine::bare(4);
+    e.state.turn = 4;
+    e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    e.add_minion(SeatId(2), find_card("Theo Bell"), 6, false);
+    hand(&mut e, 0, &["Govern the Unaligned", "Bum's Rush"]);
+    hand(&mut e, 2, &["Deflection"]);
+    let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+
+    assert_eq!(
+        encode_critic_as(&e, &req, req.seat, Version::V7),
+        encode_critic(&e, &req, Version::V7)
+    );
+    for s in 0..4u8 {
+        let viewer = SeatId(s);
+        let obs = encode_critic_as(&e, &req, viewer, Version::V7);
+        if viewer != req.seat {
+            assert!(obs.opt_ids.is_empty(), "non-deciding viewer skips options");
+        }
+        assert_eq!(obs.tok_ids[0][0], T_SEAT);
+        assert_eq!(obs.tok_f[0][0], 1.0, "T_SEAT[0] has rel=0");
+        assert_eq!(
+            obs.tok_f[0][14],
+            if e.state.active == viewer { 1.0 } else { 0.0 },
+            "F_ACTIVE matches rotated viewer"
+        );
+        let rel0_hand = obs
+            .tok_ids
+            .iter()
+            .zip(&obs.tok_f)
+            .filter(|(t, f)| t[0] == T_HAND && f[0] == 1.0)
+            .count();
+        assert_eq!(rel0_hand, e.virtual_hand(viewer).len());
+    }
 }

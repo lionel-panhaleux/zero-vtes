@@ -533,7 +533,7 @@ fn push_deck_rows(o: &mut Obs, st: &GameState, seat: SeatId, rel_seat: usize, v:
 
 /// Encode `req` as `req.seat` sees it.
 pub fn encode(e: &Engine, req: &DecisionRequest, v: Version) -> Obs {
-    encode_as(e, req, v, false)
+    encode_as(e, req, req.seat, v, false)
 }
 
 /// The omniscient critic's encoding (training only, DESIGN §5 "asymmetric
@@ -541,12 +541,23 @@ pub fn encode(e: &Engine, req: &DecisionRequest, v: Version) -> Obs {
 /// tokens of their relative seat) and face-down uncontrolled vampires face
 /// up. The policy never sees it.
 pub fn encode_critic(e: &Engine, req: &DecisionRequest, v: Version) -> Obs {
-    encode_as(e, req, v, true)
+    encode_as(e, req, req.seat, v, true)
 }
 
-fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) -> Obs {
+/// Omniscient critic encoding rotated to an arbitrary `viewer` seat (for
+/// perspective randomization on sidecar snapshots).
+pub fn encode_critic_as(e: &Engine, req: &DecisionRequest, viewer: SeatId, v: Version) -> Obs {
+    encode_as(e, req, viewer, v, true)
+}
+
+fn encode_as(
+    e: &Engine,
+    req: &DecisionRequest,
+    viewer: SeatId,
+    v: Version,
+    omniscient: bool,
+) -> Obs {
     let st = &e.state;
-    let viewer = req.seat;
     let clans = zvtes::referendum::clans();
     let political = e
         .referendum()
@@ -1053,23 +1064,25 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
     let window = V_WINDOW + req.window as i32;
     push(&mut o, [T_CONTEXT, window, a_ptr, b_ptr], f);
 
-    for choice in &req.options {
-        let (ids, f) = option(
-            e,
-            viewer,
-            &ix,
-            &clans,
-            choice,
-            None,
-            v,
-            false,
-            viewer_unlocked,
-        );
-        o.opt_ids.push(ids);
-        o.opt_f.push(f);
+    if !omniscient || viewer == req.seat {
+        for choice in &req.options {
+            let (ids, f) = option(
+                e,
+                viewer,
+                &ix,
+                &clans,
+                choice,
+                None,
+                v,
+                false,
+                viewer_unlocked,
+            );
+            o.opt_ids.push(ids);
+            o.opt_f.push(f);
+        }
     }
-    // Public: the critic reads the policy's (`ctx`), its own left empty.
-    if !omniscient {
+    // Public: the critic reads the policy's (`ctx`) when `viewer == req.seat`.
+    if !omniscient || (viewer != req.seat && v < Version::V6) {
         o.ctx = crate::context::features(e, viewer);
     }
     if v >= Version::V6 {

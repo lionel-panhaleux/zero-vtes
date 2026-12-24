@@ -230,7 +230,6 @@ COMMON_ARGS=(
   --sidecar-iters 3
   --sidecar-batch 256
   --sidecar-every 4
-  --sidecar-critic-steps 4
   --dist-critic-coef 0.5
   --aux-deck-coef 0.1
   --aux-oust-coef 0.1

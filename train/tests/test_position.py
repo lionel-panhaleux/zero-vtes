@@ -123,3 +123,22 @@ def test_a_shaped_critic_is_read_with_its_potential():
     assert unshaped(t, None) is t
     _, back, *_ = unshaped(t, {"weights": w.tolist(), "intercept": b, "coef": coef})
     assert np.allclose(back, y)
+
+
+def test_exact_perspective_bias_and_live_seat_gw_bias():
+    from train.position import critic_values, exact_perspective_bias
+
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(0)
+    schema = json.loads(zvtes_py.schema())
+    pol = Policy(schema, d=8, layers=1, heads=2, obs=7).eval()
+    crit = Critic(schema, d=8, layers=1, heads=2, obs=7).eval()
+    cfg = {"obs": 7, "decks": "3"}
+    pb = exact_perspective_bias(pol, crit, cfg, games=4, steps=6, samples=6, seed=1, device=mx.cpu)
+    assert pb is not None and pb["n"] > 0 and np.isfinite(pb["exact_rel0_bias"])
+
+    game = zvtes_py.replay_decisions(json.dumps(record(spec(11), [0] * 12)), 7)
+    decs = [d for d in game["decisions"] if d["chosen"] is not None][:6]
+    vals, gb = critic_values(crit, decs, return_gw_bias=True)
+    assert len(vals) == len(decs) and gb["n"] == len(decs) and np.isfinite(gb["rel0_bias"])
+

@@ -383,3 +383,21 @@ def test_v6_mixed_obs_net_nudges_critic_obs_teacher_and_sidecar():
             break
         cpool.act(random_actions(cobs, crng))
     assert seen_critic_ash > 0, "ash cards appeared and were pooled into critic_ash_ids"
+
+
+def test_sidecar_targets_randomize_critic_rotates_live_viewers():
+    pool = zvtes_py.GamePool(8, ["net:0"] * 4, seed=23, obs=7, critic=True)
+    obs = pool.observe()
+    seen_non_deciding = 0
+    for _ in range(12):
+        tgts = pool.sidecar_targets(list(range(8)), randomize_critic=True)
+        assert tgts["critic_seat"].shape == (8,)
+        assert tgts["critic_tok_ids"].shape[0] == 8
+        assert tgts["critic_seat_ctx"].shape == (8, 5, 73)
+        assert tgts["critic_obs_mech"].shape == (8, 5, 108)
+        for j in range(8):
+            cs = int(tgts["critic_seat"][j])
+            assert 0 <= cs < int(obs["n_seats"][j])
+            if cs != int(obs["seat"][j]):
+                seen_non_deciding += 1
+    assert seen_non_deciding > 0, "randomize_critic rotates viewers beyond req.seat"

@@ -771,6 +771,40 @@ Darby playtest feedback, 2026-12-18..19):
     Note: enabling `combat_gate=True` directly on `served-p23` drops its trained
     non-combat `combat_in` residual at step 0, so `p24` should introduce
     `combat_gate=True` during `d24` warm-start distillation rather than mid-PPO.
+- **Debiased omniscient Critic (`p24` prep, 2026-12-24)**:
+  - Added `encode_critic_as(e, req, viewer, v)` in `crates/env/src/obs.rs` and
+    `GamePool.sidecar_targets(slots, randomize_critic=True)` so every sidecar
+    Critic snapshot rotates `viewer` uniformly across live seats `0..N-1`
+    (independent of learner seat and deciding seat).
+  - Replaced flat sidecar reservoir sampling with quarter-stratified turn
+    buckets (`sidecar_bucket`: `<=12 / <=24 / <=40 / >40`, `q_cap = k // 4`)
+    and folded sidecar Critic updates directly into `Trainer.update()`'s epoch
+    loop (removing post-epoch `update_sidecar()` MC jerk and clipping `acc_c`
+    and `g_c_side` independently to `1.0`).
+  - Kept `GamePool` `time_limits=(60, 90)` unchanged per the owner call and
+    human game-length audit below (`4p` p95 `48t`, `5p` p95 `61t`, `0` games
+    reached `100t`; widening would worsen timeout passivity).
+  - Added `exact_perspective_bias` and live-seat-only `return_gw_bias` to
+    `train/position.py`, and ablated `sidecar_human_rate` (`load_human_critic`
+    quarter-stratified, perspective-randomized snapshots from completed
+    non-holdout human games) over 50 Critic-only warmup iterations from
+    `served-p23` (`games=256, steps=64, sidecar_every=4, dist_critic_coef=0.5,
+    sidecar_iters=8, critic_dist_align=0.0`, `time_limits=(60, 90)`):
+
+    | Arm | Exact same-state `rel=0` GW bias | Self-play $R^2$ (`Q1 / Q2 / Q3 / Q4`, `96g`) | Held-out human $R^2$ (`Q1 / Q2 / Q3 / Q4`, `24g`) |
+    |---|---|---|---|
+    | `served-p23` (base) | `-5.56pp` | `0.318 / 0.335 / 0.566 / 0.838` | `-0.019 / -0.098 / -0.146 / +0.179` |
+    | `sp-only` (`0%` human) | `+2.81pp` | `0.166 / 0.256 / 0.500 / 0.829` | `-0.062 / -0.090 / -0.082 / +0.351` |
+    | **`human10` (`10%` human)** | **`+0.30pp`** | **`0.225 / 0.272 / 0.541 / 0.877`** | **`+0.198 / +0.154 / +0.125 / +0.486`** |
+
+    **Verdict**: keep `sidecar_human_rate` (`0.10` recommended for `p24`,
+    `0.0` default) and set `critic_dist_align=0.0` on `p24` (leaving
+    learner-perspective `critic_dist_align=0.5` on re-introduced `+2.91pp`
+    perspective bias vs `-0.91pp` without it). `human10` eliminated same-state
+    `rel=0` GW bias (`-5.56pp -> +0.30pp`), raised held-out `24g` human Q1/Q2
+    $R^2$ from `-0.019 / -0.098` (full-corpus `p23`: `-0.066 / -0.087`) to
+    `+0.198 / +0.154`, and beat `sp-only` on every self-play quarter while
+    lifting Q4 `0.838 -> 0.877`.
 - **Post-`p23` passivity watch & `p24` reward-shaping candidate (2026-12-24)**:
   initial owner playtest found `p23` clearly stronger than `p22` but somewhat
   passive — matching rollout game length drifting `43.3 -> 53.4` turns across

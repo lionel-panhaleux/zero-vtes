@@ -1847,6 +1847,41 @@ def test_league_pfsp_habits_margin_and_labels(tmp_path, ckpts):
     assert len(seats4) == 4 and seats4.count("net:0") == 1
 
 
+def test_sidecar_quarter_stratified_in_loop_critic_and_human_mix(tmp_path):
+    from train.ppo import load_human_critic, sidecar_bucket
+
+    assert [sidecar_bucket(t) for t in (1, 12, 13, 24, 25, 40, 41, 90)] == [0, 0, 1, 1, 2, 2, 3, 3]
+    cfg = Config(
+        **{**FAST, "games": 8, "steps": 32}, obs=7, mech=True, cross_attn=True,
+        critic=True, critic_warmup=1, sidecar_per_game=8, sidecar_every=1, sidecar_batch=4,
+        sidecar_human_rate=0.5, bc=",".join(WON_WHOLE), bc_coef=0.0,
+        bc_held_games="2026-10-05T06-24", out=str(tmp_path),
+    )
+    tr = Trainer(cfg)
+    assert not hasattr(tr, "update_sidecar"), "sidecar Critic updates are folded into update()"
+    assert tr.human_critic_items, "non-holdout human games loaded into human_critic_items"
+    held_only = load_human_critic(load_replays(WON_WHOLE[1]), 7, 0, ["2026-10-05T06-24"])
+    assert held_only == [], "held-out human games are excluded from human_critic_items"
+
+    samples, _ = tr.rollout()
+    for open_res in tr.sidecar_open.values():
+        assert len(open_res["buckets"]) == 4
+        for bkt in open_res["buckets"]:
+            assert len(bkt) <= 2
+            for item in bkt:
+                if item is not None:
+                    assert "critic_row" in item and "critic_seat" in item
+
+    before_c = snapshot_params(tr.critic)
+    before_p = snapshot_params(tr.model)
+    tr.critic.train()
+    m = tr.update(tr.learner, samples[0], bc_coef=0.0)
+    assert "dist_critic" in m and np.isfinite(m["dist_critic"])
+    assert params_changed(before_c, tr.critic)
+    assert not params_changed(before_p, tr.model), "critic_warmup freezes policy while updating Critic"
+
+
+
 
 
 

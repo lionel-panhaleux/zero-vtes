@@ -147,13 +147,13 @@ class Config:
     ema_kl_coef: float = 0.0
     ema_decay: float = 0.995
     ema_sync_every: int = 0
-    # Subsampled full-game episode sidecar (`obs >= 6`): reservoir size per
-    # game, sliding window in iterations, distributional Critic & `T_SEAT` aux.
+    # Subsampled full-game episode sidecar (`obs >= 6`): quarter-stratified
+    # reservoir per game, sliding window, distributional Critic & `T_SEAT` aux.
     sidecar_per_game: int = 24
     sidecar_iters: int = 3
     sidecar_batch: int = 256
     sidecar_every: int = 4
-    sidecar_critic_steps: int = 4
+    sidecar_human_rate: float = 0.0
     dist_critic_coef: float = 0.5
     aux_deck_coef: float = 0.1
     aux_oust_coef: float = 0.1
@@ -365,6 +365,110 @@ def decision_row(d, bias=None):
         else (None, None, None)
     )
     return base + v6 + cv6
+
+
+def sidecar_bucket(turn):
+    """Quarter-stratified turn bucket (`0..3`) for the episode sidecar reservoir."""
+    if turn <= 12:
+        return 0
+    if turn <= 24:
+        return 1
+    if turn <= 40:
+        return 2
+    return 3
+
+
+def critic_sidecar_row(tgts, j):
+    """Pack row `j` of randomized-viewer `sidecar_targets` into a `collate_critic` tuple."""
+    c, ck = int(tgts["critic_tok_n"][j]), int(tgts["critic_deck_n"][j])
+    ca = int(tgts["critic_ash_n"][j]) if "critic_ash_n" in tgts else 0
+    has_cv6 = "critic_seat_ctx" in tgts and tgts["critic_seat_ctx"].shape[1] > 0
+    return (None,) * C_TOK + (
+        tgts["critic_tok_ids"][j, :c].copy(),
+        tgts["critic_tok_f"][j, :c].astype(np.float16),
+        tgts["critic_deck_ids"][j, :ck].copy(),
+        tgts["critic_deck_f"][j, :ck].astype(np.float16),
+        None,
+        None,
+        None,
+        None,
+        None,
+        tgts["critic_ash_ids"][j, :ca].copy() if has_cv6 else None,
+        tgts["critic_seat_ctx"][j].astype(np.float16) if has_cv6 else None,
+        tgts["critic_obs_mech"][j].astype(np.float16) if has_cv6 else None,
+    )
+
+
+def load_human_critic(replays, obs, holdout, games=(), per_game=24, seed=0):
+    """Quarter-stratified, perspective-randomized Critic sidecar items from
+    completed non-holdout human games."""
+    q_cap = max(1, per_game // 4)
+    rng = np.random.default_rng(seed)
+    items = []
+    for g, (path, text, _) in enumerate(replays):
+        if games:
+            is_held = any(part in path.name for part in games)
+        else:
+            is_held = bool(holdout and g % holdout == holdout - 1)
+        if is_held:
+            continue
+        record = json.loads(text)
+        if not players_game(record):
+            continue
+        try:
+            game = zvtes_py.replay_decisions(text, obs, winner_only=False, critic_viewer_seed=seed + g + 1)
+        except ValueError:
+            continue
+        if "over" not in game or "stopped" in game:
+            continue
+        vps = np.array(game["over"]["vps"], np.float32)
+        ep = {"half_vps": (vps * 2).astype(int).tolist()}
+        vps_f, wins = scores(ep)
+        winner_abs = int(np.nonzero(wins)[0][0]) if wins.any() else -1
+        n_s = len(vps_f)
+        seen = [0, 0, 0, 0]
+        buckets = [[], [], [], []]
+        for d in game["decisions"]:
+            if d["chosen"] is None or "critic_tok_ids" not in d:
+                continue
+            q = sidecar_bucket(int(d["turn"]))
+            seen[q] += 1
+            if len(buckets[q]) < q_cap:
+                pos = len(buckets[q])
+                buckets[q].append(None)
+            else:
+                j_pick = int(rng.integers(seen[q]))
+                if j_pick >= q_cap:
+                    continue
+                pos = j_pick
+            c_seat = int(d.get("critic_seat", d["seat"]))
+            vps_rel = np.zeros(5, np.float32)
+            for k_abs in range(min(n_s, 5)):
+                vps_rel[(k_abs - c_seat) % n_s] = float(vps_f[k_abs])
+            winner_rel = (winner_abs - c_seat) % n_s if winner_abs >= 0 else 5
+            has_cv6 = "critic_seat_ctx" in d and d["critic_seat_ctx"].shape[0] > 0
+            c_row = (None,) * C_TOK + (
+                d["critic_tok_ids"].astype(np.int32),
+                d["critic_tok_f"].astype(np.float16),
+                d["critic_deck_ids"].astype(np.int32),
+                d["critic_deck_f"].astype(np.float16),
+                None,
+                None,
+                None,
+                None,
+                None,
+                d["critic_ash_ids"].astype(np.int32) if has_cv6 else None,
+                d["critic_seat_ctx"].astype(np.float16) if has_cv6 else None,
+                d["critic_obs_mech"].astype(np.float16) if has_cv6 else None,
+            )
+            buckets[q][pos] = {
+                "critic_row": c_row,
+                "critic_vps_rel": vps_rel,
+                "critic_winner_rel": int(winner_rel),
+            }
+        for bkt in buckets:
+            items.extend(x for x in bkt if x is not None)
+    return items
 
 
 def rows(obs, indices=None):
@@ -1364,6 +1468,18 @@ class Trainer:
         self.sidecar_enabled = cfg.sidecar_per_game > 0 and (cfg.obs >= 6 or (cfg.critic and self.critic_obs >= 6))
         self.sidecar_open = {}
         self.sidecar_queue = []
+        self.human_critic_items = (
+            load_human_critic(
+                load_replays(cfg.bc),
+                self.critic_obs,
+                cfg.bc_holdout,
+                held_parts,
+                per_game=cfg.sidecar_per_game,
+                seed=cfg.seed,
+            )
+            if (cfg.sidecar_human_rate > 0.0 and cfg.bc and self.critic is not None and self.critic.obs >= 6)
+            else []
+        )
         self._rollout_count = 0
         if self.league is not None:
             self.league.begin_rollout(cfg.max_opponents_per_rollout)
@@ -1569,21 +1685,23 @@ class Trainer:
             )
             row_list = rows(obs, learner_idx)
             accepted_sidecar = []
+            q_cap = max(1, self.cfg.sidecar_per_game // 4)
             for i, row in zip(learner_idx.tolist(), row_list):
                 agent_i = int(obs["agent"][i])
                 learner = by_agent[agent_i]
                 if self.sidecar_enabled and agent_i == 0:
-                    res = self.sidecar_open.setdefault(i, {"seen": 0, "items": []})
-                    res["seen"] += 1
-                    k_cap = self.cfg.sidecar_per_game
-                    if len(res["items"]) < k_cap:
-                        pos = len(res["items"])
-                        res["items"].append(None)
-                        accepted_sidecar.append((i, pos, row))
+                    res = self.sidecar_open.setdefault(i, {"seen": [0, 0, 0, 0], "buckets": [[], [], [], []]})
+                    q = sidecar_bucket(int(obs["turn"][i]))
+                    res["seen"][q] += 1
+                    bkt = res["buckets"][q]
+                    if len(bkt) < q_cap:
+                        pos = len(bkt)
+                        bkt.append(None)
+                        accepted_sidecar.append((i, q, pos, row))
                     else:
-                        j_pick = int(self.rng.integers(res["seen"]))
-                        if j_pick < k_cap:
-                            accepted_sidecar.append((i, j_pick, row))
+                        j_pick = int(self.rng.integers(res["seen"][q]))
+                        if j_pick < q_cap:
+                            accepted_sidecar.append((i, q, j_pick, row))
                 chain = learner.chains.setdefault((i, int(obs["seat"][i])), [])
                 dkey = (int(obs["decision_key"][i, 0]), int(obs["seat"][i]), int(obs["decision_key"][i, 1]))
                 step(
@@ -1604,9 +1722,13 @@ class Trainer:
                     self.cfg,
                 )
             if accepted_sidecar:
-                tgts = self.pool.sidecar_targets([slot for slot, _, _ in accepted_sidecar])
-                for j, (slot, pos, row) in enumerate(accepted_sidecar):
-                    self.sidecar_open[slot]["items"][pos] = {
+                rand_critic = self.critic is not None and self.critic.obs >= 6
+                tgts = self.pool.sidecar_targets(
+                    [slot for slot, _, _, _ in accepted_sidecar],
+                    randomize_critic=rand_critic,
+                )
+                for j, (slot, q, pos, row) in enumerate(accepted_sidecar):
+                    item = {
                         "row": row,
                         "seat": int(obs["seat"][slot]),
                         "n_seats": int(obs["n_seats"][slot]),
@@ -1615,6 +1737,10 @@ class Trainer:
                         "opp_hand": tgts["opp_hand"][j].astype(np.uint8, copy=True),
                         "seat_alive": tgts["seat_alive"][j].astype(np.uint8, copy=True),
                     }
+                    if rand_critic:
+                        item["critic_row"] = critic_sidecar_row(tgts, j)
+                        item["critic_seat"] = int(tgts["critic_seat"][j])
+                    self.sidecar_open[slot]["buckets"][q][pos] = item
             for ep in self.pool.act(actions.tolist()):
                 for s in range(len(ep["seats"])):
                     self.h_state.pop((ep["game"], s), None)
@@ -1633,22 +1759,30 @@ class Trainer:
                 vps, wins = scores(ep)
                 if self.league:
                     self.league.record(ep, vps)
-                if self.sidecar_enabled and not ep["truncated"] and sidecar_res and sidecar_res["items"]:
+                if self.sidecar_enabled and not ep["truncated"] and sidecar_res:
                     winner_abs = int(np.nonzero(wins)[0][0]) if wins.any() else -1
                     oust_order = ep.get("oust_order") or []
-                    for item in sidecar_res["items"]:
-                        if item is None:
-                            continue
-                        s_me, n_s, epoch = item["seat"], item["n_seats"], item["oust_epoch"]
-                        vps_rel = np.zeros(5, np.float32)
-                        for k_abs in range(min(n_s, len(vps))):
-                            vps_rel[(k_abs - s_me) % n_s] = float(vps[k_abs])
-                        winner_rel = (winner_abs - s_me) % n_s if winner_abs >= 0 else 5
-                        next_oust_rel = (int(oust_order[epoch]) - s_me) % n_s if epoch < len(oust_order) else -1
-                        item["vps_rel"] = vps_rel
-                        item["winner_rel"] = int(winner_rel)
-                        item["next_oust_rel"] = int(next_oust_rel)
-                        iter_sidecar.append(item)
+                    for bkt in sidecar_res["buckets"]:
+                        for item in bkt:
+                            if item is None:
+                                continue
+                            s_me, n_s, epoch = item["seat"], item["n_seats"], item["oust_epoch"]
+                            vps_rel = np.zeros(5, np.float32)
+                            for k_abs in range(min(n_s, len(vps))):
+                                vps_rel[(k_abs - s_me) % n_s] = float(vps[k_abs])
+                            winner_rel = (winner_abs - s_me) % n_s if winner_abs >= 0 else 5
+                            next_oust_rel = (int(oust_order[epoch]) - s_me) % n_s if epoch < len(oust_order) else -1
+                            item["vps_rel"] = vps_rel
+                            item["winner_rel"] = int(winner_rel)
+                            item["next_oust_rel"] = int(next_oust_rel)
+                            if "critic_seat" in item:
+                                cs = item["critic_seat"]
+                                c_vps_rel = np.zeros(5, np.float32)
+                                for k_abs in range(min(n_s, len(vps))):
+                                    c_vps_rel[(k_abs - cs) % n_s] = float(vps[k_abs])
+                                item["critic_vps_rel"] = c_vps_rel
+                                item["critic_winner_rel"] = int((winner_abs - cs) % n_s if winner_abs >= 0 else 5)
+                            iter_sidecar.append(item)
                 r = rewards(ep, self.cfg.gw_weight)
                 winner_abs = int(np.nonzero(wins)[0][0]) if wins.any() else -1
                 n_ep_seats = len(ep["seats"])
@@ -2004,7 +2138,6 @@ class Trainer:
 
             @partial(mx.compile, inputs=state, outputs=state)
             def _step(g):
-                g, _ = optim.clip_grad_norm(g, 1.0)
                 self.critic_opt.update(self.critic, g)
 
             self._critic_step_fn = _step
@@ -2031,10 +2164,20 @@ class Trainer:
             @partial(mx.compile, inputs=[critic.state], outputs=[critic.state])
             def compiled(*args):
                 (_, dloss), grads = vg(*args)
+                grads, _ = optim.clip_grad_norm(grads, 1.0)
                 return dloss, grads
 
             self._sidecar_critic_fn = compiled
         return self._sidecar_critic_fn
+
+    def _sidecar_critic_step_grads(self, part):
+        """Compute distributional Critic gradients for a minibatch of
+        perspective-randomized completed sidecar items (folded into `acc_c`)."""
+        rows_c = [x.get("critic_row", x.get("row")) for x in part]
+        vps_mx = mx.array(np.stack([x.get("critic_vps_rel", x.get("vps_rel")) for x in part]), dtype=mx.float32)
+        win_mx = mx.array([x.get("critic_winner_rel", x.get("winner_rel")) for x in part], dtype=mx.int32)
+        c_args = collate_critic(rows_c, v6=True)
+        return self._sidecar_critic_grad_fn()(*c_args, vps_mx, win_mx)
 
     def _sidecar_aux_grad_fn(self):
         if self._sidecar_aux_fn is None:
@@ -2115,38 +2258,20 @@ class Trainer:
             opp_deck, opp_hand, alive, vps_mx, win_mx, next_oust,
         )
 
-    def update_sidecar(self, warming):
-        """Train `obs >= 6` distributional Critic on up to `sidecar_critic_steps`
-        minibatches from the completed-episode reservoir queue (Policy `T_SEAT`
-        aux gradients are folded into `update()`'s `acc_p` to prevent drift)."""
-        items = [x for batch in self.sidecar_queue for x in batch]
-        if not items:
-            return {}
-        cfg = self.cfg
-        do_critic = self.critic is not None and self.critic.obs >= 6 and cfg.dist_critic_coef > 0.0
-        if not do_critic:
-            return {"sidecar_n": len(items)}
-        order = self.rng.permutation(len(items))
-        mb = max(1, cfg.sidecar_batch)
-        cap = max(1, cfg.sidecar_critic_steps) * mb if cfg.sidecar_critic_steps > 0 else len(order)
-        order = order[:cap]
-        crit_losses = []
-        self.critic.train()
-        for k in range(0, len(order), mb):
-            part = [items[i] for i in order[k : k + mb]]
-            rows_p = [x["row"] for x in part]
-            vps_mx = mx.array(np.stack([x["vps_rel"] for x in part]), dtype=mx.float32)
-            win_mx = mx.array([x["winner_rel"] for x in part], dtype=mx.int32)
-            c_args = collate_critic(rows_p, v6=True)
-            dloss, g_c = self._sidecar_critic_grad_fn()(*c_args, vps_mx, win_mx)
-            mx.eval(dloss, g_c)
-            self._apply_critic_grads(g_c)
-            crit_losses.append(float(dloss.item()))
-        self.critic.eval()
-        out = {"sidecar_n": len(items)}
-        if crit_losses:
-            out["dist_critic"] = float(np.mean(crit_losses))
-        return out
+    def _sample_critic_sidecar(self, sidecar_all):
+        mb = max(1, self.cfg.sidecar_batch)
+        h_items = self.human_critic_items
+        h_rate = float(self.cfg.sidecar_human_rate) if h_items else 0.0
+        n_h = min(len(h_items), int(round(mb * h_rate))) if h_rate > 0.0 else 0
+        n_s = min(len(sidecar_all), mb - n_h)
+        part = []
+        if n_s > 0:
+            pick = self.rng.choice(len(sidecar_all), n_s, replace=False)
+            part.extend(sidecar_all[int(i)] for i in pick)
+        if n_h > 0:
+            hpick = self.rng.choice(len(h_items), n_h, replace=False)
+            part.extend(h_items[int(i)] for i in hpick)
+        return part
 
     def _bc_grad_fn(self, learner):
         is_v6 = learner.model.obs >= 6
@@ -2229,7 +2354,7 @@ class Trainer:
             return self.update_gru(learner, samples, bc_coef=bc_coef)
         adv = np.array([s[3] for s in samples], np.float32)
         adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-        losses, bc, combat_losses, ema_kls, aux_vals = [], [], [], [], []
+        losses, bc, combat_losses, ema_kls, aux_vals, dist_crit = [], [], [], [], [], []
         combat_n = 0
         critic = self.critic is not None and learner.agent == 0
         critic_v6 = critic and self.critic.obs >= 6
@@ -2237,17 +2362,18 @@ class Trainer:
         warming = critic and self.warmup > 0
         use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
         use_ref = (self.teacher is not None) or (self.ema_model is not None and learner.agent == 0)
+        sidecar_all = [x for b in self.sidecar_queue for x in b] if (self.sidecar_enabled and learner.agent == 0) else []
         sidecar_items = (
-            [x for b in self.sidecar_queue for x in b]
+            sidecar_all
             if (
-                self.sidecar_enabled
-                and learner.agent == 0
+                sidecar_all
                 and not warming
                 and learner.model.obs >= 6
                 and (cfg.aux_deck_coef > 0 or cfg.aux_oust_coef > 0 or cfg.aux_return_coef > 0 or cfg.aux_hand_coef > 0)
             )
             else []
         )
+        do_sidecar_critic = critic_v6 and cfg.dist_critic_coef > 0.0 and (bool(sidecar_all) or bool(self.human_critic_items))
         sidecar_every = max(1, cfg.sidecar_every)
         ent_coef_mx = mx.array(self.entropy_coef, dtype=mx.float32)
         for _ in range(cfg.epochs):
@@ -2382,6 +2508,8 @@ class Trainer:
 
                 if acc_p is not None:
                     acc_p, _ = optim.clip_grad_norm(acc_p, 1.0)
+                if acc_c is not None:
+                    acc_c, _ = optim.clip_grad_norm(acc_c, 1.0)
 
                 if self.bc and learner.agent == 0 and not warming and bc_coef > 0 and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
@@ -2400,6 +2528,14 @@ class Trainer:
                     acc_p = g_aux if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_aux)
                     mx.eval(sv_aux, acc_p, mx.random.state)
                     aux_vals.append(np.asarray(sv_aux, dtype=np.float64))
+
+                if do_sidecar_critic and len(losses) % sidecar_every == 0:
+                    cpart = self._sample_critic_sidecar(sidecar_all)
+                    if cpart:
+                        dloss, g_c_side = self._sidecar_critic_step_grads(cpart)
+                        acc_c = g_c_side if acc_c is None else tree_map(lambda x, y: x + y, acc_c, g_c_side)
+                        mx.eval(dloss, acc_c)
+                        dist_crit.append(float(dloss.item()))
 
                 if not warming and acc_p is not None:
                     learner.apply_grads(acc_p)
@@ -2422,6 +2558,10 @@ class Trainer:
             out["aux_oust"] = float(m[1])
             out["aux_return"] = float(m[2])
             out["aux_hand"] = float(m[3])
+        if sidecar_all:
+            out["sidecar_n"] = len(sidecar_all)
+        if dist_crit:
+            out["dist_critic"] = float(np.mean(dist_crit))
         return out
 
     def update_gru(self, learner, segments, bc_coef=None):
@@ -2481,6 +2621,7 @@ class Trainer:
                         mx.eval(vf_c, acc_c)
                         totals += w * np.array([0.0, float(vf_c.item()), 0.0, 0.0, 0.0])
                     if acc_c is not None:
+                        acc_c, _ = optim.clip_grad_norm(acc_c, 1.0)
                         self._apply_critic_grads(acc_c)
                     losses.append(totals)
                     continue
@@ -2653,6 +2794,8 @@ class Trainer:
                         board_losses.append(float(sv[6]))
                 if acc_p is not None:
                     acc_p, _ = optim.clip_grad_norm(acc_p, 1.0)
+                if acc_c is not None:
+                    acc_c, _ = optim.clip_grad_norm(acc_c, 1.0)
                 if self.bc and learner.agent == 0 and bc_coef > 0 and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
                         len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
@@ -2882,8 +3025,6 @@ class Trainer:
                 learner.model.eval()
                 if learner.agent == 0 and self.critic is not None:
                     self.critic.eval()
-            if self.sidecar_enabled:
-                metrics.update(self.update_sidecar(warming))
             if not warming:
                 self._update_ema(it)
             self.release()

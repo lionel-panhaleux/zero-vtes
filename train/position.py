@@ -25,9 +25,13 @@ import zvtes_py
 from train.assess import load
 from train.league import deck_list
 from train.model import load_checkpoint
-from train.ppo import C_TOK, Config, act, collate_critic, device_of, nudges, rewards, shaped
+from train.ppo import (
+    C_TOK, Config, act, collate_critic, critic_sidecar_row, device_of, nudges, rewards, shaped,
+)
 
 STAGES = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
+T_SEAT = 1
+F_OUSTED = 7
 CRITIC_KEYS = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + ["ctx"]
 CRITIC_KEYS_V6 = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + [
     "critic_ash_ids",
@@ -181,11 +185,12 @@ def record_paths(spec):
     )
 
 
-def from_records(critic, cfg, paths, obs_override=None):
+def from_records(critic, cfg, paths, obs_override=None, return_gw_bias=False):
     """The records' decisions read whole: (game, seat, features, critic
     value), and per game its turns and per-seat targets."""
     obs_v = obs_override or getattr(critic, "obs", cfg.get("obs", 1))
     out, over = [], {}
+    rel0_gws, other_gws = [], []
     for g, path in enumerate(paths):
         try:
             game = zvtes_py.replay_decisions(open(path).read(), obs_v)
@@ -198,12 +203,40 @@ def from_records(critic, cfg, paths, obs_override=None):
         decisions = game["decisions"]
         turns = max(d["turn"] for d in decisions)
         over[g] = (turns, rewards(ep, cfg.get("gw_weight", Config.gw_weight)))
-        values = critic_values(critic, decisions)
+        if return_gw_bias and getattr(critic, "obs", 5) >= 6:
+            values, gb = critic_values(critic, decisions, return_gw_bias=True)
+            if gb["n"] > 0:
+                rel0_gws.append((gb["rel0_gw"], gb["n"]))
+                other_gws.append((gb["other_gw"], gb["n"]))
+        else:
+            values = critic_values(critic, decisions)
         out += [(g, d["seat"], np.array(d["position"], np.float32), v) for d, v in zip(decisions, values)]
+    if return_gw_bias:
+        tot = sum(n for _, n in rel0_gws)
+        if tot > 0:
+            r0 = sum(v * n for v, n in rel0_gws) / tot
+            ro = sum(v * n for v, n in other_gws) / tot
+            bias = {"rel0_gw": round(r0, 4), "other_gw": round(ro, 4), "rel0_bias": round(r0 - ro, 4), "n": tot}
+        else:
+            bias = None
+        return out, over, bias
     return out, over
 
 
-def critic_values(critic, decisions, batch=64):
+def _append_live_gw_pairs(rel0_gws, other_gws, p_gw, seat_mask, tok_pairs):
+    for row_p, row_m, (tok_ids, tok_f) in zip(
+        np.asarray(p_gw, dtype=np.float64),
+        np.asarray(seat_mask, dtype=bool),
+        tok_pairs,
+    ):
+        ousted = tok_f[tok_ids[:, 0] == T_SEAT, F_OUSTED] > 0.5
+        live_others = [k for k in range(1, min(len(ousted), int(row_m.sum()))) if not ousted[k]]
+        if live_others and not ousted[0]:
+            rel0_gws.append(float(row_p[0]))
+            other_gws.append(float(np.mean([row_p[k] for k in live_others])))
+
+
+def critic_values(critic, decisions, batch=64, return_gw_bias=False):
     keys = ("critic_tok_ids", "critic_tok_f", "critic_deck_ids", "critic_deck_f", "ctx")
     v6 = getattr(critic, "obs", 5) >= 6
     rows = [
@@ -216,11 +249,73 @@ def critic_values(critic, decisions, batch=64):
         for d in decisions
     ]
     values = []
+    rel0_gws, other_gws = [], []
     for i in range(0, len(rows), batch):
-        v = critic.compiled_eval()(*collate_critic(rows[i : i + batch], v6=v6))
-        mx.eval(v)
+        c_args = collate_critic(rows[i : i + batch], v6=v6)
+        if v6 and return_gw_bias:
+            v, gw_logits, _, seat_mask = critic(
+                c_args[0], c_args[1], c_args[2], c_args[3], c_args[4], c_args[5], None,
+                ash_ids=c_args[6], seat_ctx=c_args[7], obs_mech=c_args[8], return_dist=True,
+            )
+            p_gw = mx.softmax(gw_logits, axis=-1)
+            mx.eval(v, p_gw, seat_mask)
+            _append_live_gw_pairs(
+                rel0_gws,
+                other_gws,
+                p_gw,
+                seat_mask,
+                [(d["critic_tok_ids"], d["critic_tok_f"]) for d in decisions[i : i + batch]],
+            )
+        else:
+            v = critic.compiled_eval()(*c_args)
+            mx.eval(v)
         values += np.asarray(v, dtype=np.float32).tolist()
+    if return_gw_bias:
+        r0 = float(np.mean(rel0_gws)) if rel0_gws else float("nan")
+        ro = float(np.mean(other_gws)) if other_gws else float("nan")
+        return values, {"rel0_gw": round(r0, 4), "other_gw": round(ro, 4), "rel0_bias": round(r0 - ro, 4), "n": len(rel0_gws)}
     return values
+
+
+def exact_perspective_bias(policy, critic, cfg, games=32, steps=40, samples=12, seed=99, device=None):
+    """Same-state `rel=0` vs `r>0` perspective bias for `obs >= 6` Critics:
+    mean `p_gw(viewer=s)[0] - mean_{s'!=s} p_gw(viewer=s')[(s - s') % N]` on
+    identical mid-game board states."""
+    if critic is None or getattr(critic, "obs", 5) < 6:
+        return None
+    dt = mx.bfloat16 if (device or mx.default_device()) == mx.gpu else mx.float32
+    pool = trained_pool(cfg, games, 0, seed, 20_000)
+    rng = np.random.default_rng(seed)
+    for _ in range(steps):
+        o = pool.observe()
+        a, *_ = act({0: policy}, o, rng, dtype=dt)
+        pool.act(a.tolist())
+    slots = list(range(games))
+    by_slot = {}
+    for _ in range(samples):
+        tgts = pool.sidecar_targets(slots, randomize_critic=True)
+        rows = [critic_sidecar_row(tgts, j) for j in range(games)]
+        c_args = collate_critic(rows, v6=True)
+        _, gw_logits, _, seat_mask = critic(
+            c_args[0], c_args[1], c_args[2], c_args[3], c_args[4], c_args[5], None,
+            ash_ids=c_args[6], seat_ctx=c_args[7], obs_mech=c_args[8], return_dist=True, dtype=dt,
+        )
+        p_gw = mx.softmax(gw_logits, axis=-1)
+        mx.eval(p_gw, seat_mask)
+        p_np, m_np = np.asarray(p_gw, dtype=np.float64), np.asarray(seat_mask, dtype=bool)
+        for j in range(games):
+            v_seat = int(tgts["critic_seat"][j])
+            n_s = int(m_np[j].sum())
+            by_slot.setdefault(j, {})[v_seat] = {((v_seat + k) % n_s): float(p_np[j, k]) for k in range(n_s)}
+    diffs = []
+    for views in by_slot.values():
+        for v_seat, abs_p in views.items():
+            others = [views[ov][v_seat] for ov in views if ov != v_seat]
+            if others:
+                diffs.append(abs_p[v_seat] - float(np.mean(others)))
+    if not diffs:
+        return None
+    return {"exact_rel0_bias": round(float(np.mean(diffs)), 4), "n": len(diffs)}
 
 
 def table(samples, over):
@@ -330,12 +425,20 @@ def main():
     held = set(games[: len(games) * 3 // 10])
     train, test = split(t, held)
     tests = {"self-play (held out)": test}
+    gw_bias = {}
+    pb = exact_perspective_bias(policy, critic, cfg, device=device_of(a.device))
+    if pb is not None:
+        gw_bias["exact_perspective"] = pb
     if a.records:
         paths = record_paths(a.records)
-        rs, ro = from_records(critic, cfg, paths)
+        rs, ro, h_gb = from_records(critic, cfg, paths, return_gw_bias=True)
         if rs:
             tests["human records"] = unshaped(table(rs, ro), shaping)
+        if h_gb is not None:
+            gw_bias["human records"] = h_gb
     report = {"checkpoint": a.checkpoint, "games": len(over), "dropped": dropped, "decisions": len(samples)}
+    if gw_bias:
+        report["gw_bias"] = gw_bias
     report |= measure(train, tests)
     print(json.dumps(report, indent=1))
     if a.out:

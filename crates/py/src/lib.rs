@@ -29,7 +29,7 @@ use zvtes_env::bots::{Scripted, Style};
 use zvtes_env::context::{SEAT_CTX_LEN, SLOTS};
 use zvtes_env::mech::{MECH_DIM, MECH_DIM_V5, OPP_DECK_DIM, OPP_HAND_DIM};
 use zvtes_env::obs::{
-    encode, encode_critic, Obs, Version, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS,
+    encode, encode_critic, encode_critic_as, Obs, Version, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS,
 };
 use zvtes_env::{habits, politics};
 use zvtes_host::start::Start;
@@ -245,7 +245,7 @@ impl Game {
         let Some(outcomes) = self.engine.combat_outcomes.as_mut() else {
             return;
         };
-        let drained: Vec<_> = outcomes.drain(..).collect();
+        let drained: Vec<_> = std::mem::take(outcomes);
         for o in drained {
             let mut i = 0;
             while i < self.pending_combats.len() {
@@ -1241,16 +1241,29 @@ impl GamePool {
 
     /// Ground-truth opponent-deck (`[M, 5, 40]`), opponent-hand (`[M, 5, 8]`),
     /// and live-seat (`[M, 5]`) sidecar targets in relative seat order for
-    /// selected pending game `slots` (`docs/bot-v2.md` §7.4).
+    /// selected pending game `slots` (`docs/bot-v2.md` §7.4). When
+    /// `randomize_critic` is true and the pool tracks a critic, also returns
+    /// `critic_seat` (`[M]`) and `critic_*` tensors encoded from a uniformly
+    /// sampled live seat's perspective via `encode_critic_as`.
+    #[pyo3(signature = (slots, randomize_critic=false))]
     fn sidecar_targets<'py>(
-        &self,
+        &mut self,
         py: Python<'py>,
         slots: Vec<usize>,
+        randomize_critic: bool,
     ) -> PyResult<Bound<'py, PyDict>> {
         let m = slots.len();
         let mut opp_deck = vec![0f32; m * SLOTS * OPP_DECK_DIM];
         let mut opp_hand = vec![0f32; m * SLOTS * OPP_HAND_DIM];
         let mut seat_alive = vec![0i32; m * SLOTS];
+        let mut critic_seats: Vec<i32> = Vec::new();
+        let mut critic_obs_list: Vec<Obs> = Vec::new();
+        let do_critic = randomize_critic && self.critic;
+        if do_critic {
+            critic_seats.reserve(m);
+            critic_obs_list.reserve(m);
+        }
+        let cv = self.critic_obs.unwrap_or(self.versions.obs);
         for (row_i, &slot) in slots.iter().enumerate() {
             let g = self
                 .games
@@ -1260,6 +1273,7 @@ impl GamePool {
             let st = &g.engine.state;
             let n = st.seats.len();
             let viewer = req.seat.index();
+            let mut live_seats: Vec<usize> = Vec::with_capacity(n);
             for k in 0..n.min(SLOTS) {
                 let s = (viewer + k) % n;
                 let seat = &st.seats[s];
@@ -1267,6 +1281,7 @@ impl GamePool {
                 if seat.ousted {
                     continue;
                 }
+                live_seats.push(s);
                 let mut unseen: Vec<u16> = Vec::with_capacity(seat.library.len() + seat.hand.len());
                 unseen.extend(seat.library.iter().copied());
                 unseen.extend(seat.hand.iter().copied());
@@ -1277,6 +1292,15 @@ impl GamePool {
                 let hb = zvtes_env::mech::opp_hand_bits(&hand_vec);
                 let at_h = (row_i * SLOTS + k) * OPP_HAND_DIM;
                 opp_hand[at_h..at_h + OPP_HAND_DIM].copy_from_slice(&hb);
+            }
+            if do_critic {
+                let c_viewer = if live_seats.is_empty() {
+                    req.seat
+                } else {
+                    zvtes::ids::SeatId(live_seats[self.rng.below(live_seats.len())] as u8)
+                };
+                critic_seats.push(c_viewer.index() as i32);
+                critic_obs_list.push(encode_critic_as(&g.engine, req, c_viewer, cv));
             }
         }
         let d = PyDict::new(py);
@@ -1292,6 +1316,13 @@ impl GamePool {
             "seat_alive",
             PyArray1::from_vec(py, seat_alive).reshape([m, SLOTS])?,
         )?;
+        if do_critic {
+            let refs: Vec<&Obs> = critic_obs_list.iter().collect();
+            d.set_item("critic_seat", PyArray1::from_vec(py, critic_seats))?;
+            padded(py, &d, "critic_tok", &refs, |o| (&o.tok_ids, &o.tok_f))?;
+            padded(py, &d, "critic_deck", &refs, |o| (&o.deck_ids, &o.deck_f))?;
+            pack_v6(py, &d, "critic_", &refs)?;
+        }
         Ok(d)
     }
 

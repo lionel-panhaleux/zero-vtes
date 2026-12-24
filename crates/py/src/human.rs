@@ -11,12 +11,15 @@ use pyo3::types::PyDict;
 use zvtes::crypt::CRYPT;
 use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
+use zvtes::ids::SeatId;
 use zvtes::library::LIBRARY;
 use zvtes_api::record::GameRecord;
 use zvtes_env::context::SEAT_CTX_LEN;
 use zvtes_env::habits;
 use zvtes_env::mech::MECH_DIM;
-use zvtes_env::obs::{encode, encode_critic, Obs, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS};
+use zvtes_env::obs::{
+    encode, encode_critic, encode_critic_as, Obs, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS,
+};
 use zvtes_host::replay::{Read, Replayer, Step};
 
 use crate::{all_decks, version};
@@ -102,8 +105,11 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// construction, no critic/position encoding) and emits policy encodings only
 /// for non-imputed chosen decisions of the human winner seat, while still
 /// running full replay/resync and reporting `stopped` / `over` identically.
+/// When `critic_viewer_seed` is set (and `winner_only` is false), encodes
+/// `critic_*` from a deterministically sampled live seat (`critic_seat`)
+/// via `encode_critic_as`.
 #[pyfunction]
-#[pyo3(signature = (record, obs=1, winner_only=false, coalition_politics=false, chores=true))]
+#[pyo3(signature = (record, obs=1, winner_only=false, coalition_politics=false, chores=true, critic_viewer_seed=None))]
 pub fn replay_decisions<'py>(
     py: Python<'py>,
     record: &str,
@@ -111,6 +117,7 @@ pub fn replay_decisions<'py>(
     winner_only: bool,
     coalition_politics: bool,
     chores: bool,
+    critic_viewer_seed: Option<u64>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let v = version(obs)?;
     let record: GameRecord =
@@ -153,7 +160,31 @@ pub fn replay_decisions<'py>(
             x.set_item("before", d.before.clone())?;
             x.set_item("options", d.options.clone())?;
             x.set_item("cards", d.cards.clone())?;
-            put(py, &x, "critic_", encode_critic(r.engine(), req, v), false)?;
+            if let Some(seed) = critic_viewer_seed {
+                let st = &r.engine().state;
+                let live: Vec<usize> = (0..st.seats.len())
+                    .filter(|&s| !st.seats[s].ousted)
+                    .collect();
+                let mut h = seed ^ d.decision.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                h ^= h >> 30;
+                h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                h ^= h >> 27;
+                let c_viewer = if live.is_empty() {
+                    req.seat
+                } else {
+                    SeatId(live[(h as usize) % live.len()] as u8)
+                };
+                x.set_item("critic_seat", c_viewer.index())?;
+                put(
+                    py,
+                    &x,
+                    "critic_",
+                    encode_critic_as(r.engine(), req, c_viewer, v),
+                    false,
+                )?;
+            } else {
+                put(py, &x, "critic_", encode_critic(r.engine(), req, v), false)?;
+            }
             x.set_item(
                 "position",
                 zvtes_env::position::features(&r.engine().state, req.seat),
