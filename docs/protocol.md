@@ -969,6 +969,13 @@ mounted at both `/v3/...` and `/...`):
 | `GET /admin/games/{game}/record` | any game's record, as far as it went (the operator's) |
 | `GET /admin/feedback?since=&limit=` | the players' feedback, oldest first: `game`, `engine`, `at` (Unix ms), `decision`, `text` (the operator's) |
 
+**Bot weights**: `engine.krcg.org` also serves the exported `.zvp` policy
+weights statically at host root (unprefixed, not under `/v3/`):
+`GET https://engine.krcg.org/weights/latest.zvp` (current served weights) and
+`GET https://engine.krcg.org/weights/<sha256>.zvp` (any archived weights
+matching `GET /version`'s `weights` hash or a game record's `bots[*].weights`,
+immutable).
+
 No account: the token is the seat, never in a URL. Any page may play
 (`engine.krcg.org` allows every origin, the WebSocket's too): the
 token is the gate, no cookie or credential rides a request.

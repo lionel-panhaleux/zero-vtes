@@ -69,9 +69,17 @@ ZVTES_LISTEN=127.0.0.1:8040 cargo run --release -p zvtes-server
 node crates/server/tests/client.mjs http://127.0.0.1:8040   # smoke-test a full game (Node 22+)
 ```
 
-To serve the neural bot locally, pass a `.zvp` weights file in `ZVTES_POLICY`
-(for example `ZVTES_POLICY=runs/served-p22.zvp`); without weights, the server
-offers scripted bots only. To run the web table against your local server:
+To serve the neural bot locally, download the served `.zvp` weights from
+`engine.krcg.org` (or fetch any archived weights hash from `GET /version` or a
+game record at `https://engine.krcg.org/weights/<sha256>.zvp`) and pass it in
+`ZVTES_POLICY`; without weights, the server offers scripted bots only:
+
+```sh
+curl -fLO https://engine.krcg.org/weights/latest.zvp
+ZVTES_POLICY=latest.zvp ZVTES_LISTEN=127.0.0.1:8040 cargo run --release -p zvtes-server
+```
+
+To run the web table against your local server:
 
 ```sh
 mise run web-serve                        # http://127.0.0.1:5173 -> http://127.0.0.1:8040

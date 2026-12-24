@@ -55,3 +55,17 @@ def test_blue_green_locations_routing_and_failover():
     assert "[0-9a-f]+" not in cfg_a
     assert cfg_a.count("error_page 502 503 = @zvtes_active;") == 1
     assert cfg_a.count("error_page 503 = @zvtes_other;") == 1
+
+
+def test_blue_green_locations_serves_zvp_weights_only():
+    cfg = blue_green_locations("a", {"a": 8040, "b": 8041}, weights_dir="/opt/zvtes/weights/")
+    assert "location = /weights/latest.zvp {" in cfg
+    assert "alias /opt/zvtes/weights/latest.zvp;" in cfg
+    assert r"location ~ ^/weights/([0-9a-f]{64})\.zvp$ {" in cfg
+    assert "alias /opt/zvtes/weights/$1.zvp;" in cfg
+    assert 'add_header Cache-Control             "no-cache";' in cfg
+    assert 'add_header Cache-Control             "public, max-age=31536000, immutable";' in cfg
+    assert cfg.count('Strict-Transport-Security "max-age=31536000" always;') == 2
+    assert cfg.count('X-Content-Type-Options    "nosniff" always;') == 2
+    assert cfg.count('Access-Control-Allow-Origin "*" always;') == 2
+    assert "safetensors" not in cfg

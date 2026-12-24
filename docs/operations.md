@@ -15,6 +15,9 @@
   - `https://engine.krcg.org`: `crates/server` in blue-green draining slots
     (`zvtes-a` `:8040`, `zvtes-b` `:8041`, `MemoryMax` 3G, `CPUQuota` 400%,
     30 s WS ping), every game logged to shared Postgres and kept two years;
+    nginx also serves `.zvp` policy weights statically at `/weights/latest.zvp`
+    and `/weights/<sha256>.zvp` (`.zvp` only, never `.safetensors` checkpoints
+    or directory listings);
   - `https://sc-bot.krcg.org`: the Succubus Club fork, built on the box and
     served as a static SPA (`deploy/sc_bot.py`,
     [`human-play.md`](human-play.md));
@@ -175,7 +178,9 @@ Pushes, tags, and deploys happen on the owner's word:
   in-process wire shims required.
 - Served weights (`ZVTES_WEIGHTS`, passed as `deploy-server`'s optional second
   arg) ship automatically alongside `<name>.decks.json` (`ZVTES_DECKS`, served
-  at `GET /catalog/taught`) and archive `<sha>.safetensors` in
+  at `GET /catalog/taught`), flip `/opt/zvtes/weights/latest.zvp -> <sha>.zvp`
+  on cutover (served statically at `https://engine.krcg.org/weights/latest.zvp`
+  and `/weights/<sha>.zvp`), and archive `<sha>.safetensors` in
   `/opt/zvtes/weights/` (`training` skill).
 - First-party web SPA (`zero.krcg.org`, static site on `frankfurt` via
   `deploy/web.py`): builds `web/dist/` locally, uploads a deterministic tarball

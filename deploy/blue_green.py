@@ -66,13 +66,32 @@ def _proxy_directives(port: int, *, fallback: tuple[str, str] | None = None) -> 
     return "\n".join(lines)
 
 
+def _weights_directives(alias_path: str, cache_control: str) -> str:
+    # Repeating HSTS and nosniff preserves the server-level headers dropped by
+    # nginx whenever a location defines its own `add_header`.
+    return "\n".join(
+        [
+            f"        alias {alias_path};",
+            "        types { }",
+            "        default_type application/octet-stream;",
+            "        gzip off;",
+            '        add_header Strict-Transport-Security "max-age=31536000" always;',
+            '        add_header X-Content-Type-Options    "nosniff" always;',
+            '        add_header Access-Control-Allow-Origin "*" always;',
+            f'        add_header Cache-Control             "{cache_control}";',
+        ]
+    )
+
+
 def blue_green_locations(
     active_slot: Slot,
     ports: dict[Slot, int],
     *,
     legacy_active: bool = False,
+    weights_dir: str = "/opt/zvtes/weights",
 ) -> str:
-    """Render nginx `extra_locations` pinning `a-`/`b-` game WS & claim routes.
+    """Render nginx `extra_locations` pinning `a-`/`b-` game WS & claim routes
+    and serving `.zvp` policy weights statically.
 
     All other routes (`POST /games`, `/games/{id}/record`, `/version`,
     `/catalog`, `/docs`, `/admin/*`) — both unprefixed and under `/v<major>/` —
@@ -83,6 +102,10 @@ def blue_green_locations(
     still live on the draining sibling slot. Neither named location carries
     `error_page`, so internal redirection is strictly single-hop.
 
+    Policy weights (`.zvp` only, never `.safetensors` or directory listings) are
+    served straight from `weights_dir` at `/weights/latest.zvp` (revalidated)
+    and `/weights/<sha256>.zvp` (immutable).
+
     Multi-major routing: when a future breaking major (`v4`) ships, mount the
     frozen previous major (`zvtes-v3` on its own port, e.g. `:8042`) with a
     `location ^~ /v3/` block (preceding the `^(?:/v4)?/games/...` regexes) so
@@ -92,9 +115,16 @@ def blue_green_locations(
     other_slot: Slot = "b" if active_slot == "a" else "a"
     active_port = ports[active_slot]
     other_port = ports[other_slot]
+    wdir = weights_dir.rstrip("/")
     blocks = [
         f"    location @zvtes_active {{\n{_proxy_directives(active_port)}\n    }}",
         f"    location @zvtes_other {{\n{_proxy_directives(other_port)}\n    }}",
+        f"    location = /weights/latest.zvp {{\n"
+        f"{_weights_directives(f'{wdir}/latest.zvp', 'no-cache')}\n"
+        "    }",
+        f"    location ~ ^/weights/([0-9a-f]{{64}})\\.zvp$ {{\n"
+        f"{_weights_directives(f'{wdir}/$1.zvp', 'public, max-age=31536000, immutable')}\n"
+        "    }",
     ]
     for slot in ("a", "b"):
         port = ports[slot]

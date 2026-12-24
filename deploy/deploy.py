@@ -233,6 +233,14 @@ server.shell(
     ],
 )
 
+files.link(
+    name="Latest policy weights",
+    path=f"{opt}/weights/latest.zvp",
+    target=f"{digest}.zvp",
+    user="root",
+    group=name,
+)
+
 nginx_site(
     site=name,
     domain=d.domain,
@@ -243,6 +251,7 @@ nginx_site(
         target_slot,
         PORTS,
         legacy_active=(legacy_active and target_slot == "b"),
+        weights_dir=f"{opt}/weights",
     ),
 )
 

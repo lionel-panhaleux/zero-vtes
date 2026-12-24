@@ -15,6 +15,7 @@ Zero VTES (`zvtes-web`) lets players play 4- and 5-player Vampire: The Eternal S
 
 - [Zero VTES Web Client](https://zero.krcg.org/): Play VTES against AI bots in the browser
 - [Zero VTES Engine Server](https://engine.krcg.org): Authoritative game server and wire API
+- [Bot Policy Weights](https://engine.krcg.org/weights/latest.zvp): Latest exported `.zvp` neural policy weights (archived weights by SHA-256 at `https://engine.krcg.org/weights/<sha256>.zvp`)
 - [KRCG Static Data](https://static.krcg.org): VTES card database, vector discipline/clan icons, and card artwork
 - [KRCG](https://krcg.org/): Vampire: The Eternal Struggle developer ecosystem
 
