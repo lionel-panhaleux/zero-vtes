@@ -1258,7 +1258,8 @@ impl Engine {
                         cards::AbilitySource::Vampire(m) => self.state.minions[m.index()].present(),
                     }
                 }
-                (None, None) => unreachable!("a referendum named with the card"),
+                // Scrubbed in `rollout_clone`.
+                (None, None) => true,
             };
             if gone {
                 self.mark_resolved(a.acting, a.kind);
@@ -2864,7 +2865,10 @@ impl Engine {
                                 return;
                             }
                             Effect::ExchangeHandForAsh(_) => {
-                                self.exchange_named(seat, exchange.expect("named cards"))
+                                // `None` when scrubbed in `rollout_clone`.
+                                if let Some(named) = exchange {
+                                    self.exchange_named(seat, named);
+                                }
                             }
                             // Named ally still in ash heap (`ability_void`
                             // fizzles unpaid if gone, ANK 20210124).
@@ -3677,6 +3681,8 @@ impl Engine {
                         let (_, cost, used) = self.reduced_cost_with(&a, 0, 0);
                         (src.mode(&self.state, ability), (cost, 0, used))
                     }
+                    // Scrubbed in `rollout_clone`.
+                    (None, None) if a.lobby.is_some() => return self.fizzle(a),
                     (None, None) => unreachable!("political action without a source"),
                 };
                 let acting = a.acting;

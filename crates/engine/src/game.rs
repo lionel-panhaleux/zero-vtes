@@ -886,6 +886,52 @@ impl Engine {
         sim.held_at = None;
         sim.notes_drained = 0;
         sim.combat_outcomes = Some(Vec::new());
+        // Scrub unplayed hidden hand cards outside `GameState::legal_view`.
+        let hidden_hand =
+            |seat: SeatId| seat != viewer && !self.state.hand_visible_to(seat, viewer);
+        if let Some(a) = &mut sim.action {
+            if hidden_hand(a.seat) {
+                a.exchange = None;
+                if a.lobby.is_some() && !a.named_played {
+                    a.card = None;
+                } else if let Some(p) = &mut a.card {
+                    p.named = None;
+                }
+                if let Some(l) = &mut a.lobby {
+                    if !a.named_played {
+                        l.named = None;
+                    }
+                }
+            }
+        }
+        if let Some(p) = &mut sim.opening {
+            if hidden_hand(p.seat) {
+                p.named = None;
+            }
+        }
+        fn scrub_flow(flow: &mut Flow, state: &GameState, viewer: SeatId) {
+            match flow {
+                Flow::PlayTerms { ctx, resume } | Flow::CostTerms { ctx, resume, .. } => {
+                    if ctx.seat != viewer && !state.hand_visible_to(ctx.seat, viewer) {
+                        ctx.named = None;
+                    }
+                    scrub_flow(resume, state, viewer);
+                }
+                Flow::AsPlayed { stack, resume } => {
+                    for p in stack {
+                        if p.ctx.seat != viewer && !state.hand_visible_to(p.ctx.seat, viewer) {
+                            p.ctx.named = None;
+                        }
+                    }
+                    scrub_flow(resume, state, viewer);
+                }
+                Flow::AbilityTerms { resume, .. }
+                | Flow::PhaseRotation { resume, .. }
+                | Flow::RiderTerms { resume, .. } => scrub_flow(resume, state, viewer),
+                _ => {}
+            }
+        }
+        scrub_flow(&mut sim.flow, &self.state, viewer);
         #[cfg(feature = "snapshot")]
         {
             sim.capture_checkpoints = false;
@@ -6475,5 +6521,182 @@ mod tests {
         // Not offered again.
         let req = expect(&mut e, SeatId(1), WindowLabel::UnlockAbilities);
         assert!(!req.options.contains(&Choice::BurnEdge));
+    }
+
+    #[test]
+    fn rollout_clone_redacts_hidden_action_and_play_cards() {
+        use crate::cards::Target;
+        use crate::state::find_library;
+        let lobby = find_library("Charming Lobby");
+        let krc = find_library("Kine Resources Contested");
+        let ash = find_library("Blood Doll");
+        let held = find_library("Deflection");
+        let weapon = find_library(".44 Magnum");
+        let disguised = find_library("Disguised Weapon");
+
+        // 1. Charming Lobby pre-resolution (`a.card.named`) and post-lobby
+        //    unplayed (`a.card` + `a.lobby.named`), plus `a.exchange` held
+        //    card and `opening.named` / `Flow::PlayTerms` `ctx.named`.
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+        e.add_minion(SeatId(1), find_card("Theo Bell"), 6, false);
+        e.state.seats[0].hand.push(lobby);
+        e.state.seats[0].hand.push(krc);
+        e.state.seats[0].hand.push(held);
+        e.state.seats[0].ash.push(ash);
+        let play_lobby = PlayCtx {
+            named: Some((krc, 0)),
+            ..PlayCtx::new(SeatId(0), lobby, 0, Some(a), Target::None, 0)
+        };
+        let mut act = ActionCtx {
+            seat: SeatId(0),
+            acting: a,
+            kind: ActionKind::Political,
+            card: Some(play_lobby),
+            exchange: Some((ash, held)),
+            ..ActionCtx::default()
+        };
+        e.action = Some(act.clone());
+        e.opening = Some(PlayCtx {
+            named: Some((weapon, 0)),
+            ..PlayCtx::new(SeatId(0), disguised, 0, Some(a), Target::None, 0)
+        });
+        e.flow = Flow::PlayTerms {
+            ctx: PlayCtx {
+                named: Some((weapon, 0)),
+                ..PlayCtx::new(SeatId(0), disguised, 0, Some(a), Target::None, 0)
+            },
+            resume: Box::new(Flow::Action),
+        };
+
+        let other = e.rollout_clone(SeatId(1), 7);
+        let oa = other.action.as_ref().expect("action");
+        assert_eq!(oa.card.expect("card").named, None);
+        assert_eq!(oa.exchange, None);
+        assert_eq!(other.opening.expect("opening").named, None);
+        assert_eq!(other.play_terms().expect("flow ctx").named, None);
+
+        // Acting seat keeps its own hidden cards.
+        let own = e.rollout_clone(SeatId(0), 7);
+        let sa = own.action.as_ref().expect("action");
+        assert_eq!(sa.card.expect("card").named, Some((krc, 0)));
+        assert_eq!(sa.exchange, Some((ash, held)));
+        assert_eq!(own.opening.expect("opening").named, Some((weapon, 0)));
+        assert_eq!(own.play_terms().expect("flow ctx").named, Some((weapon, 0)));
+
+        // Post-lobby substitution before `named_played`: clear `a.card` too.
+        act.lobby = Some(play_lobby);
+        act.card = Some(PlayCtx::new(SeatId(0), krc, 0, Some(a), Target::None, 0));
+        act.named_played = false;
+        e.action = Some(act);
+        let post = e.rollout_clone(SeatId(1), 7);
+        let pa = post.action.as_ref().expect("action");
+        assert_eq!(pa.card, None);
+        assert_eq!(pa.lobby.expect("lobby").named, None);
+
+        // Once `named_played` is true, the referendum card is public.
+        e.action.as_mut().expect("action").named_played = true;
+        let pub_sim = e.rollout_clone(SeatId(1), 7);
+        assert_eq!(
+            pub_sim
+                .action
+                .as_ref()
+                .expect("action")
+                .card
+                .expect("card")
+                .card,
+            krc
+        );
+    }
+
+    #[test]
+    fn rollout_clone_redacted_charming_lobby_resolves_without_panic() {
+        use crate::state::find_library;
+        let lobby = find_library("Charming Lobby");
+        let krc = find_library("Kine Resources Contested");
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+        e.add_minion(SeatId(1), find_card("Theo Bell"), 6, false);
+        e.state.seats[0].hand.push(lobby);
+        e.state.seats[0].hand.push(krc);
+        let req = expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let play = req
+            .options
+            .iter()
+            .position(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == a))
+            .expect("play Charming Lobby");
+        e.choose(play);
+        // Only one political action card in hand: PlayTerms elides directly
+        // to ActionBlock with KRC named on `a.card`.
+        let _ = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+        assert_eq!(
+            e.action.as_ref().expect("action").card.expect("card").named,
+            Some((krc, 0))
+        );
+        let mut sim = e.rollout_clone(SeatId(1), 42);
+        assert_eq!(
+            sim.action
+                .as_ref()
+                .expect("action")
+                .card
+                .expect("card")
+                .named,
+            None
+        );
+        // Passing through unblocked resolution fizzles cleanly, never panics.
+        for _ in 0..16 {
+            let Step::Decision(r) = sim.run() else {
+                break;
+            };
+            if sim.action.is_none() {
+                break;
+            }
+            let pass = r
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            sim.choose(pass);
+        }
+        assert!(sim.action.is_none());
+
+        // Redacted EquipNamed (Disguised Weapon) in Flow::AsPlayed resolves
+        // without panicking when stepped from `rollout_clone`.
+        let mut e2 = Engine::bare(2);
+        let a2 = e2.add_minion(SeatId(0), find_card("Arika"), 11, false);
+        e2.add_minion(SeatId(1), find_card("Theo Bell"), 6, false);
+        let disguised = find_library("Disguised Weapon");
+        let magnum = find_library(".44 Magnum");
+        e2.state.seats[0].hand.push(disguised);
+        e2.state.seats[0].hand.push(magnum);
+        let ctx = PlayCtx {
+            named: Some((magnum, 0)),
+            ..PlayCtx::new(
+                SeatId(0),
+                disguised,
+                0,
+                Some(a2),
+                crate::cards::Target::None,
+                0,
+            )
+        };
+        e2.flow = Flow::AsPlayed {
+            stack: vec![crate::plays::PendingPlay {
+                ctx,
+                window: crate::window::OrderedWindow::new(vec![SeatId(1)]),
+                canceled: false,
+                cost_paid: true,
+            }],
+            resume: Box::new(Flow::MinionPhase),
+        };
+        let mut sim2 = e2.rollout_clone(SeatId(1), 99);
+        assert_eq!(sim2.in_flight()[0].named, None);
+        let Step::Decision(r) = sim2.run() else {
+            panic!("as-played decision");
+        };
+        let pass = r.options.iter().position(|o| *o == Choice::Pass).unwrap();
+        sim2.choose(pass);
+        let _ = sim2.run();
+        assert!(sim2.in_flight().is_empty());
     }
 }

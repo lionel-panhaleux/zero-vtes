@@ -435,6 +435,7 @@ fn run_one(
                 if !has_combat
                     && sim.action().is_none()
                     && sim.combat().is_none()
+                    && sim.referendum().is_none()
                     && sim.in_flight().is_empty()
                     && sim.ability_terms().is_none()
                 {
@@ -563,16 +564,17 @@ pub fn adjust_logits(
         .collect();
     combat_opts.truncate(MAX_CANDIDATES);
 
-    // On ActionBlock against a rush targeting our minion or a bleed aimed at
-    // us, also roll out `Pass` so blocking compares directly against taking
-    // the combat or bleed (and potential oust).
+    // On ActionBlock against undirected actions or directed rushes/bleeds
+    // aimed at us, also roll out `Pass` so blocking compares against letting
+    // the action resolve instead of 0.
     if is_block_window {
-        let targets_us = engine.action().is_some_and(|a| {
-            a.bleed_target == Some(req.seat)
+        let roll_pass = engine.action().is_some_and(|a| {
+            a.directed_seat(&engine.state).is_none()
+                || a.bleed_target == Some(req.seat)
                 || a.combat_target(&engine.state)
                     .is_some_and(|t| engine.state.minions[t.index()].owner == req.seat)
         });
-        if targets_us {
+        if roll_pass {
             if let Some(pass_i) = req
                 .options
                 .iter()
@@ -1003,6 +1005,64 @@ mod tests {
         assert!(
             l1.iter().any(|&v| v != 0.0),
             "B5 ΔV produced non-zero delta"
+        );
+    }
+
+    #[test]
+    fn search_evaluates_pass_on_undirected_action_block() {
+        let net = Arc::new(crate::tests::uniform_net());
+        let mut e = Engine::bare(2);
+        // Seat 0 calls Kine Resources Contested (undirected political action)
+        // with Arika (Inner Circle, 4 votes) while seat 1 has 2 pool and an
+        // untitled blocker: passing lets KRC pass and oust/drain seat 1.
+        let arika = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+        let blocker = e.add_minion(SeatId(1), find_card("Theo Bell"), 6, false);
+        e.state.seats[1].pool = 2;
+        let krc = find_library("Kine Resources Contested");
+        e.state.seats[0].hand.push(krc);
+        let Step::Decision(req0) = e.run() else {
+            panic!("expected minion phase");
+        };
+        let play = req0
+            .options
+            .iter()
+            .position(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == arika))
+            .expect("play KRC");
+        e.choose(play);
+        let Step::Decision(req1) = e.run() else {
+            panic!("expected ActionBlock");
+        };
+        assert_eq!(req1.window, WindowLabel::ActionBlock);
+        assert_eq!(req1.seat, SeatId(1));
+        assert_eq!(e.action().expect("action").directed_seat(&e.state), None);
+        let i_block = req1
+            .options
+            .iter()
+            .position(|o| *o == Choice::DeclareBlock { minion: blocker })
+            .expect("blocker offered");
+        let i_pass = req1
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .expect("pass offered");
+        let mut logits = vec![0.0f32; req1.options.len()];
+        let cfg = SearchCfg {
+            net: &net,
+            temperature: 1.0,
+            nudges: Nudges::default(),
+            chores: true,
+            rollouts: 16,
+            parallel: false,
+            viewer_h: &[],
+            dv_scale: 0.0,
+        };
+        let mut rng = Rng::new(19);
+        adjust_logits(&e, &req1, None, &mut logits, &cfg, &mut rng);
+        assert!(
+            logits[i_pass] < -0.1,
+            "undirected KRC Pass must be rolled out and penalized (got {:.3}, block {:.3})",
+            logits[i_pass],
+            logits[i_block]
         );
     }
 }

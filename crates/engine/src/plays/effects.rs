@@ -2237,8 +2237,9 @@ impl Engine {
             // Named strike resolves without as-played cancel window
             // (rules-qa 131.5).
             Effect::PlayStrikeFromHandAsRanged(d) => {
+                // Scrubbed in `rollout_clone`.
                 let Some((card, mode)) = ctx.named else {
-                    unreachable!("a ranged strike without its named card");
+                    return;
                 };
                 let actor = ctx.actor.expect("actor");
                 let inner_target = ctx.chosen_card.map_or(Target::None, Target::Card);
@@ -2322,8 +2323,9 @@ impl Engine {
             }
             // Named retainer from hand if still there/payable; not an action.
             Effect::EmployNamed => {
+                // Scrubbed in `rollout_clone`.
                 let (Some((card, mode)), Some(m)) = (ctx.named, ctx.actor) else {
-                    unreachable!("an employ without its named card");
+                    return;
                 };
                 let employ = |t: &Option<Terms>| {
                     matches!(
@@ -5884,9 +5886,8 @@ impl Engine {
         extra_counters: &[(CardId, u8)],
     ) -> Option<CardId> {
         let s = ctx.seat;
-        let Some((card, mode)) = ctx.named else {
-            unreachable!("an equip without its named card");
-        };
+        // Scrubbed in `rollout_clone`.
+        let (card, mode) = ctx.named?;
         let m = equip_bearer(ctx);
         let equip = |t: &Option<Terms>| matches!(t, Some(Terms::EquipFromHand { .. }));
         let terms = match (ctx.card != u16::MAX).then(|| cards::lookup(ctx.card)) {
