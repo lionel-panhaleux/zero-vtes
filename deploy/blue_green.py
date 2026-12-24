@@ -122,7 +122,8 @@ def blue_green_locations(
         f"    location = /weights/latest.zvp {{\n"
         f"{_weights_directives(f'{wdir}/latest.zvp', 'no-cache')}\n"
         "    }",
-        f"    location ~ ^/weights/([0-9a-f]{{64}})\\.zvp$ {{\n"
+        # Quote regexes with `{n}`: unquoted `{` starts an nginx block.
+        f'    location ~ "^/weights/([0-9a-f]{{64}})\\.zvp$" {{\n'
         f"{_weights_directives(f'{wdir}/$1.zvp', 'public, max-age=31536000, immutable')}\n"
         "    }",
     ]

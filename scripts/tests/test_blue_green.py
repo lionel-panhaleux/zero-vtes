@@ -61,7 +61,7 @@ def test_blue_green_locations_serves_zvp_weights_only():
     cfg = blue_green_locations("a", {"a": 8040, "b": 8041}, weights_dir="/opt/zvtes/weights/")
     assert "location = /weights/latest.zvp {" in cfg
     assert "alias /opt/zvtes/weights/latest.zvp;" in cfg
-    assert r"location ~ ^/weights/([0-9a-f]{64})\.zvp$ {" in cfg
+    assert r'location ~ "^/weights/([0-9a-f]{64})\.zvp$" {' in cfg
     assert "alias /opt/zvtes/weights/$1.zvp;" in cfg
     assert 'add_header Cache-Control             "no-cache";' in cfg
     assert 'add_header Cache-Control             "public, max-age=31536000, immutable";' in cfg
