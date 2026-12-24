@@ -1661,9 +1661,9 @@ export const fr: Messages = {
   'purpose.moveClot': 'Déplacer un compteur caillot sur {minion}\u00a0?',
   'purpose.reductionAtResolution': '{minion}\u00a0: payer 1 sang de moins\u00a0?',
   'purpose.moveBetweenFrom':
-    "Choisir le vampire recevant du sang, de l'équipement ou des compagnons de {minion}",
+    "Choisir le vampire avec qui déplacer du sang, de l'équipement ou des compagnons ({minion})",
   'purpose.moveBetween':
-    "Choisir le vampire recevant du sang, de l'équipement ou des compagnons",
+    "Choisir le vampire avec qui déplacer du sang, de l'équipement ou des compagnons",
   'purpose.moveBetweenBlood':
     'Déplacer du sang de {from} vers {to} (équipement/compagnons suivent)',
   'purpose.moveBetweenBloodGeneric': 'Déplacer du sang (équipement/compagnons suivent)',

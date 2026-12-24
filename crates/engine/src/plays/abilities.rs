@@ -4797,11 +4797,14 @@ impl Engine {
                 }
                 Effect::MoveBetweenVampires(how) => {
                     if let Target::Minion(from) = target {
+                        self.move_between_moved.clear();
                         self.interrupts.push(Interrupt::MoveBetween {
                             seat: ctx.seat,
                             from,
                             to: None,
                             blood_done: false,
+                            second: false,
+                            other_blood: 0,
                             how,
                         });
                     }

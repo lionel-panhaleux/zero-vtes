@@ -1648,8 +1648,8 @@ export const it: Messages = {
   'purpose.moveClot': 'Spostare un segnalino coagulo su {minion}?',
   'purpose.reductionAtResolution': '{minion}: pagare 1 sangue in meno?',
   'purpose.moveBetweenFrom':
-    'Scegli il vampiro che riceve sangue, equipaggiamento o seguaci da {minion}',
-  'purpose.moveBetween': 'Scegli il vampiro che riceve sangue, equipaggiamento o seguaci',
+    'Scegli il vampiro con cui spostare sangue, equipaggiamento o seguaci ({minion})',
+  'purpose.moveBetween': 'Scegli il vampiro con cui spostare sangue, equipaggiamento o seguaci',
   'purpose.moveBetweenBlood':
     'Sposta sangue da {from} a {to} (equipaggiamento e seguaci seguono)',
   'purpose.moveBetweenBloodGeneric': 'Sposta sangue (equipaggiamento e seguaci seguono)',

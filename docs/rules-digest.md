@@ -361,7 +361,6 @@ Equipping from another minion is an equip action (`LSJ 20060222`).
   `Jerry`/`Redistribution` move one pair at a time (68.10).
 - Laibon: `Orun`/`Aye` over capacity let controller pick which burns first
   (109.2); `Aye` counts strike and directed/burn-card action burns (109.6).
-- `Heidelberg Castle, Germany` moves one direction per lock (57.7).
 
 ### 14.5 Allies
 
@@ -445,11 +444,11 @@ Intentional engine UX/modeling boundaries (not VTES rules changes): `17.4`
 (legal no-ops offered), `48.4` (`Slam [POT]` maneuver-only), `48.6` (no
 unchanged failed block retry), `48.7` (zero-effect self-unlock pruning), `49.6`
 (`Enkil Cog` non-own-turn/legal-action pruning), `53.5`/`55.6` (bot auto-take
-options), `57.7` (one-way `Heidelberg Castle`), `59.10` (`Lodin`
-aggravated-first), `68.1` (`New Blood` circle-of-one scope), `68.11` (`Monocle
-of Clarity`), `73.8` (engine offers futile blocks, bots mask), `81.1`
-(diablerie Discipline search first), `118.4` (`Life Boon` mid-effect limit),
-`122.215` (`Spiritual Guidance`/`Reality Mirror` ash-heap playability gate).
+options), `59.10` (`Lodin` aggravated-first), `68.1` (`New Blood` circle-of-one
+scope), `68.11` (`Monocle of Clarity`), `73.8` (engine offers futile blocks,
+bots mask), `81.1` (diablerie Discipline search first), `118.4` (`Life Boon`
+mid-effect limit), `122.215` (`Spiritual Guidance`/`Reality Mirror` ash-heap
+playability gate).
 
 ## 23. Active overrides and open Rules Director questions
 
@@ -469,7 +468,7 @@ of Clarity`), `73.8` (engine offers futile blocks, bots mask), `81.1`
 ## 25. Index of rules-qa items
 
 Every kept `docs/rules-qa.md` item, by batch, with the digest sections citing
-it (105 items, Batches 2–132). Derived by `python3 scripts/digest_index.py`;
+it (104 items, Batches 2–132). Derived by `python3 scripts/digest_index.py`;
 `--check` fails on a stale index, an uncited item, or any dangling `rules-qa`
 citation in the repository.
 
@@ -492,7 +491,6 @@ citation in the repository.
 - **49** — 49.5 §2,§4.4; 49.6 §6,§22; 49.7 §6
 - **53** — 53.5 §16,§22
 - **55** — 55.6 §14.5,§16,§22
-- **57** — 57.7 §14,§22
 - **59** — 59.10 §12.7,§22
 - **62** — 62.1 §12; 62.21 §3.12,§23
 - **67** — 67.4 §7

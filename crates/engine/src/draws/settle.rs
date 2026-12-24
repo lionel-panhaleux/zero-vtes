@@ -1339,23 +1339,58 @@ impl Engine {
                     from,
                     to,
                     blood_done,
+                    second,
+                    other_blood,
                     how,
                 } => match to {
-                    _ if !self.state.minions[from.index()].ready() => false,
-                    None => !self.move_recipients(seat, from, how).is_empty(),
-                    Some(to) if !self.state.minions[to.index()].ready() => false,
-                    Some(_) if !blood_done && self.state.minions[from.index()].blood == 0 => {
-                        self.interrupts[0] = Interrupt::MoveBetween {
-                            seat,
-                            from,
-                            to,
-                            blood_done: true,
-                            how,
-                        };
-                        continue;
+                    _ if !self.state.minions[from.index()].ready() => {
+                        self.move_between_moved.clear();
+                        false
                     }
-                    Some(_) if !blood_done => true,
-                    Some(to) => !self.movable_cards(from, to, how).is_empty(),
+                    None => !self.move_recipients(seat, from, how).is_empty(),
+                    Some(to) if !self.state.minions[to.index()].ready() => {
+                        self.move_between_moved.clear();
+                        false
+                    }
+                    Some(_) if !blood_done => {
+                        let cap = if second {
+                            other_blood.min(self.state.minions[from.index()].blood)
+                        } else {
+                            self.state.minions[from.index()].blood
+                        };
+                        if cap == 0 {
+                            self.interrupts[0] = Interrupt::MoveBetween {
+                                seat,
+                                from,
+                                to,
+                                blood_done: true,
+                                second,
+                                other_blood,
+                                how,
+                            };
+                            continue;
+                        }
+                        true
+                    }
+                    Some(to) => {
+                        if !self.movable_cards(from, to, how).is_empty() {
+                            true
+                        } else if !second {
+                            self.interrupts[0] = Interrupt::MoveBetween {
+                                seat,
+                                from: to,
+                                to: Some(from),
+                                blood_done: false,
+                                second: true,
+                                other_blood,
+                                how,
+                            };
+                            continue;
+                        } else {
+                            self.move_between_moved.clear();
+                            false
+                        }
+                    }
                 },
                 Interrupt::PayOrBurn { card, .. } => self.state.cards[card.index()].present(),
                 Interrupt::BloodOrBurned {

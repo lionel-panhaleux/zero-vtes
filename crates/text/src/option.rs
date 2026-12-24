@@ -533,7 +533,7 @@ fn asked(
             n.own(has(EffectKind::Keep)?.copy?)
         ),
         (P::DiablerieEquipment, K::ChooseCard) => role("moves")?,
-        (P::MoveBetween, K::ChooseMinion) => role("receives")?,
+        (P::MoveBetween, K::ChooseMinion) => role("exchanges")?,
         (P::DualFormKept, K::ChooseMinion) => verb("Choose ", "Keep ")?,
         (P::RedirectFirst, K::ChooseMinion) => format!("{}'s first", verb("Choose ", "")?),
         (P::MoveBetween, K::ChooseCard) => role("moves")?,

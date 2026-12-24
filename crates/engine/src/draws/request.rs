@@ -183,6 +183,8 @@ impl Engine {
                 from,
                 to,
                 blood_done,
+                second,
+                other_blood,
                 how,
             } => (
                 WindowLabel::ResolutionChoice,
@@ -192,9 +194,14 @@ impl Engine {
                         .into_iter()
                         .map(Choice::ChooseMinion)
                         .collect(),
-                    Some(_) if !blood_done => (0..=st.minions[from.index()].blood)
-                        .map(Choice::SetX)
-                        .collect(),
+                    Some(_) if !blood_done => {
+                        let cap = if second {
+                            other_blood.min(st.minions[from.index()].blood)
+                        } else {
+                            st.minions[from.index()].blood
+                        };
+                        (0..=cap).map(Choice::SetX).collect()
+                    }
                     Some(to) => {
                         let mut options = vec![Choice::Pass];
                         options.extend(
@@ -2415,6 +2422,7 @@ impl Engine {
             return Vec::new();
         }
         let mut out = self.holdable_equipment(from, to);
+        out.retain(|id| !self.move_between_moved.contains(id));
         if !how.retainers || self.state.no_retainers(to) {
             return out;
         }
@@ -2424,7 +2432,13 @@ impl Engine {
                 .iter()
                 .enumerate()
                 .filter(|(i, c)| {
-                    c.present() && c.host == Some(from) && self.state.is_retainer(CardId(*i as u32))
+                    let id = CardId(*i as u32);
+                    c.present()
+                        && c.host == Some(from)
+                        && self.state.is_retainer(id)
+                        && !self.move_between_moved.contains(&id)
+                        && !self.state.pinned(id)
+                        && self.state.can_hold(to, c.card, &[])
                 })
                 .map(|(i, _)| CardId(i as u32)),
         );

@@ -5549,17 +5549,27 @@ impl GameState {
             .filter_map(|mode| mode.target)
             .flat_map(|t| t.filter.iter())
             .any(|r| matches!(*r, Requirement::TargetNotSuperior(d) if self.discipline_level(m, d) >= 2));
+        let retainer = LIBRARY[card as usize].types.contains(&CardType::Retainer);
+        let without = |h| !self.holds_a(m, h) && !with.iter().any(|&w| holding_matches(w, h));
         !superior_barred
             && def
                 .modes
                 .iter()
                 .flat_map(|mode| mode.requires.iter())
                 .all(|r| match *r {
-                    Requirement::ActorWithout(h) => {
-                        !self.holds_a(m, h) && !with.iter().any(|&w| holding_matches(w, h))
-                    }
+                    Requirement::ActorWithout(h) => without(h),
                     _ => true,
                 })
+            && (!retainer
+                || def
+                    .modes
+                    .iter()
+                    .filter_map(|mode| mode.target)
+                    .flat_map(|t| t.filter.iter())
+                    .all(|r| match *r {
+                        Requirement::TargetWithout(h) => without(h),
+                        _ => true,
+                    }))
     }
 
     pub fn equipped_off_action_with(&self, m: MinionId, l: crate::library::Label) -> bool {

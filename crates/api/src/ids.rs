@@ -459,11 +459,11 @@ ids!(
         /// Blood Trade: 1 blood from `from` to a vampire of another
         /// Methuselah's, the player's choice.
         GiveBlood,
-        /// Heidelberg Castle: `seat` moves from `from` to another ready
-        /// vampire of theirs — chosen first (`to`), then the blood (any
-        /// amount, the excess to the bank: ANK 20170804), then equipment and
-        /// retainers one at a time, each one `to` could hold (LSJ 19980831),
-        /// until done.
+        /// Heidelberg Castle / Communal Haven: Cathedral: `seat` picks a
+        /// second ready vampire (`to`), then moves blood (excess to the bank:
+        /// ANK 20170804) and holdable cards (LSJ 19980831) from `from` to
+        /// `to`, followed by a return leg from `to` to `from` excluding
+        /// blood and cards moved on the first leg.
         MoveBetween,
         /// Diablerie: `seat`'s diablerist (`to`) takes the victim's
         /// (`minion`) equipment, one card at a time, each one it could

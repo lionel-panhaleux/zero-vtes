@@ -95,7 +95,7 @@ impl Prompt<'_> {
             ),
             P::MoveBetween => match self.detail() {
                 None => format!(
-                    "Choose the vampire who receives blood, equipment and retainers from {}",
+                    "Choose the vampire to move blood, equipment and retainers with {}",
                     self.minion()?
                 ),
                 Some("blood") => format!(

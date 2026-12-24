@@ -2531,9 +2531,9 @@ pub static CURSED_ABATTOIR: CardDef = CardDef {
 /// 20050111); between two actions of another Methuselah's turn too (ANK
 /// 20210608); not during an action, its blood hunt and after-resolution
 /// damage included (ANK 20171124, LSJ 20090722-2, LSJ 20030618), nor
-/// between an action's combats (ANK 20170918-2). From one vampire to the
-/// other each use; more blood than the receiver can hold goes to the bank
-/// (ANK 20170804); no card onto a vampire barred from it (LSJ 19980831).
+/// between an action's combats (ANK 20170918-2). Both directions per use;
+/// more blood than the receiver can hold goes to the bank (ANK 20170804);
+/// no card onto a vampire barred from it (LSJ 19980831).
 pub static HEIDELBERG_CASTLE: CardDef = CardDef {
     name: "Heidelberg Castle, Germany",
     modes: &[LOCATION],
@@ -4073,8 +4073,8 @@ pub static THE_ADMONITIONS: CardDef = CardDef {
 
 /// "Master: location. You may lock this card during your master phase to
 /// transfer equipment and/or move blood between any two ready Sabbat
-/// vampires you control." (1 pool.) From one to the other each use, as
-/// Heidelberg Castle's; more blood than the receiver holds to the bank.
+/// vampires you control." (1 pool.) Both directions per use, as Heidelberg
+/// Castle's; more blood than the receiver holds to the bank (ANK 20170804).
 pub static COMMUNAL_HAVEN_CATHEDRAL: CardDef = CardDef {
     name: "Communal Haven: Cathedral",
     modes: &[LOCATION],

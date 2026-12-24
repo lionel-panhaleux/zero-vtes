@@ -3576,7 +3576,7 @@
           "const": "SacrificeTarget"
         },
         {
-          "description": "Move blood and cards from target to another own ready vampire\n(`Interrupt::MoveBetween`).",
+          "description": "Move blood and cards in both directions between target and another own\nready vampire (`Interrupt::MoveBetween`).",
           "type": "object",
           "properties": {
             "MoveBetweenVampires": {

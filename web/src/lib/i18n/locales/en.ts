@@ -1636,8 +1636,8 @@ export const en = {
   'purpose.takeChosen': '{minion} takes {card}, or burn it?',
   'purpose.moveClot': 'Move a clot counter to {minion}?',
   'purpose.reductionAtResolution': '{minion}: pay 1 blood less?',
-  'purpose.moveBetweenFrom': 'Choose vampire receiving blood, equipment, or retainers from {minion}',
-  'purpose.moveBetween': 'Choose vampire receiving blood, equipment, or retainers',
+  'purpose.moveBetweenFrom': 'Choose vampire to move blood, equipment, or retainers with {minion}',
+  'purpose.moveBetween': 'Choose vampire to move blood, equipment, or retainers',
   'purpose.moveBetweenBlood':
     'Move blood from {from} to {to} (equipment/retainers follow)',
   'purpose.moveBetweenBloodGeneric': 'Move blood (equipment/retainers follow)',

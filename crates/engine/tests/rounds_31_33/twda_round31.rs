@@ -9456,7 +9456,7 @@ fn recruitment_and_coroners_contact_need_a_crypt_to_search() {
 
 /// Sermon of Caine: from one ready vampire to the others, one move at a
 /// time, each recipient once (rules-qa 68.10); a torpid one not; the excess
-/// over capacity to the bank (rules-qa 57.7).
+/// over capacity to the bank (ANK 20170804).
 #[test]
 fn sermon_of_caine_spreads_one_vampires_blood_to_the_others() {
     let mut e = game(2);

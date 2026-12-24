@@ -4545,7 +4545,7 @@ describe('move_between prompts, SetX sibling audit, and non-hand play presentati
     }
     const inter1 = computeInteraction(step1, fx.view, {})
     expect(formatDecisionPrompt(step1, fx.view, inter1, 2)).toBe(
-      `Choose vampire receiving blood, equipment, or retainers from ${fanchon.name}`,
+      `Choose vampire to move blood, equipment, or retainers with ${fanchon.name}`,
     )
 
     // Step 2: blood amount (detail: 'blood'), 0 notes equipment/retainers.
@@ -4602,6 +4602,22 @@ describe('move_between prompts, SetX sibling audit, and non-hand play presentati
       label: 'Move nothing more',
       tone: 'default',
     })
+
+    // Return leg (B -> A): prompts swap from/to cleanly.
+    const leg2Blood: Decision = {
+      ...step2,
+      about: { minion: nergalCopy, to: fanchonCopy, detail: 'blood' },
+    }
+    const leg2Cards: Decision = {
+      ...step3,
+      about: { minion: nergalCopy, to: fanchonCopy, detail: 'cards' },
+    }
+    expect(
+      formatDecisionPrompt(leg2Blood, fx.view, computeInteraction(leg2Blood, fx.view, {}), 2),
+    ).toBe(`Move blood from ${nergal.name} to ${fanchon.name} (equipment/retainers follow)`)
+    expect(
+      formatDecisionPrompt(leg2Cards, fx.view, computeInteraction(leg2Cards, fx.view, {}), 2),
+    ).toBe(`Move equipment or retainers from ${nergal.name} to ${fanchon.name}`)
   })
 
   it('formats audited sibling SetX purposes without falling through to raw X = N', () => {

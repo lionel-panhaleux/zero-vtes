@@ -181,12 +181,16 @@ pub enum Interrupt {
         diablerie: bool,
     },
     /// Move blood (excess to bank, ANK 20170804) and holdable cards (LSJ
-    /// 19980831) from `from` to `to`.
+    /// 19980831) in both directions between `from` and `to`.
     MoveBetween {
         seat: SeatId,
         from: MinionId,
         to: Option<MinionId>,
         blood_done: bool,
+        second: bool,
+        /// `to`'s blood before leg 1, capping leg 2 so blood cannot bounce
+        /// back.
+        other_blood: u8,
         how: crate::cards::Moves,
     },
     PayOrBurn {

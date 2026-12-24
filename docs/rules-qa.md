@@ -84,8 +84,6 @@ Conventions:
 
 **55.6** `Cursed Abattoir`: optional counter whenever a zombie ally or zombie retainer you control burns; bots may take it automatically (owner, 2026-10-08).
 
-**57.7** `Heidelberg Castle, Germany` (and `Communal Haven: Cathedral`): each use moves blood/equipment/retainers in one direction (A → B), not bidirectional swaps (engine modeling simplification; owner, 2026-10-09).
-
 **59.10** `Lodin (Olaf Holte)`: prevents opposing strike damage aggravated-first without asking allocation (engine UX simplification; owner, 2026-10-09).
 
 ## Batch 62–79 — Aims, CrimethInc., Blood Brothers, `"During"` sweep

@@ -357,8 +357,8 @@ pub enum Effect {
     /// Burn torpid target (not diablerie): actor may take equipment first, then
     /// gains capacity in blood (`Interrupt::DiablerieEquipment`).
     SacrificeTarget,
-    /// Move blood and cards from target to another own ready vampire
-    /// (`Interrupt::MoveBetween`).
+    /// Move blood and cards in both directions between target and another own
+    /// ready vampire (`Interrupt::MoveBetween`).
     MoveBetweenVampires(Moves),
     /// Take over action keeping modifiers, inherent from new actor
     /// (RTR 19951110); blocker attempting still is (LSJ 19990106).

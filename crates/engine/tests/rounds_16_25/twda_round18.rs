@@ -869,6 +869,55 @@ fn communal_haven_moves_between_sabbat_vampires() {
         .contains(&use_on(haven, 0, None, Target::Minion(from))));
 }
 
+// Communal Haven: Cathedral swaps blood and equipment in both directions in
+// one lock (excess blood to the bank, ANK 20170804) and never moves retainers.
+#[test]
+fn communal_haven_swaps_blood_and_equipment_both_ways() {
+    use zvtes::crypt::Sect;
+    let mut e = game(2);
+    let a = e.add_minion(
+        SeatId(0),
+        textless(|c| c.sect == Some(Sect::Sabbat) && c.capacity == 4, 0),
+        3,
+        false,
+    );
+    let b = e.add_minion(
+        SeatId(0),
+        textless(|c| c.sect == Some(Sect::Sabbat) && c.capacity == 4, 1),
+        3,
+        false,
+    );
+    e.add_minion(SeatId(1), of_clan("Ventrue", 4..=6), 4, false);
+    let haven = in_play(&mut e, 0, "Communal Haven: Cathedral", None);
+    let vest = in_play(&mut e, 0, "Kevlar Vest", Some(a));
+    let winthrop = in_play(&mut e, 0, "Mr. Winthrop", Some(a));
+    let magnum = in_play(&mut e, 0, ".44 Magnum", Some(b));
+    e.at_master_phase();
+    pick(&mut e, use_on(haven, 0, None, Target::Minion(a)));
+    // Leg 1 (A -> B): 2 blood (1 excess to bank), Vest moves, no retainer.
+    pick(&mut e, set_x(2));
+    assert_eq!((blood(&e, a), blood(&e, b)), (1, 4));
+    let req = request(&mut e);
+    assert!(req.options.contains(&Choice::ChooseCard(vest.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(winthrop.0)));
+    pick(&mut e, Choice::ChooseCard(vest.0));
+    // Leg 2 (B -> A): blood capped at B's pre-leg-1 blood (3), Magnum moves.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(req.options, vec![set_x(0), set_x(1), set_x(2), set_x(3)]);
+    e.choose(index_of(&req, set_x(1)));
+    let req = request(&mut e);
+    assert!(req.options.contains(&Choice::ChooseCard(magnum.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(vest.0)));
+    pick(&mut e, Choice::ChooseCard(magnum.0));
+    let req = request(&mut e);
+    assert_eq!(req.window, WindowLabel::MinionPhase);
+    assert_eq!((blood(&e, a), blood(&e, b)), (2, 3));
+    assert_eq!(e.state.cards[vest.index()].host, Some(b));
+    assert_eq!(e.state.cards[magnum.index()].host, Some(a));
+    assert_eq!(e.state.cards[winthrop.index()].host, Some(a));
+    assert!(e.state.cards[haven.index()].locked);
+}
+
 // ---- Combat -------------------------------------------------------------------
 
 // Conflagration: [pot] 2R, [dai] 1R aggravated, [DAI] 2R aggravated — the

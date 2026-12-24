@@ -4860,8 +4860,8 @@ pub static RECRUITMENT: CardDef = CardDef {
 
 /// "Master. Move any amount of blood from one of your ready vampires to any
 /// combination of your other ready vampires." One move at a time, each
-/// recipient once (rules-qa 68.10); the excess over capacity to the bank
-/// (rules-qa 57.7).
+/// recipient once (rules-qa 68.10); excess over capacity to the bank
+/// (ANK 20170804).
 pub static SERMON_OF_CAINE: CardDef = CardDef {
     name: "Sermon of Caine",
     modes: &[ModeDef {

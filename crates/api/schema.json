@@ -5184,7 +5184,7 @@
           "const": "give_blood"
         },
         {
-          "description": "Heidelberg Castle: `seat` moves from `from` to another ready\nvampire of theirs — chosen first (`to`), then the blood (any\namount, the excess to the bank: ANK 20170804), then equipment and\nretainers one at a time, each one `to` could hold (LSJ 19980831),\nuntil done.",
+          "description": "Heidelberg Castle / Communal Haven: Cathedral: `seat` picks a\nsecond ready vampire (`to`), then moves blood (excess to the bank:\nANK 20170804) and holdable cards (LSJ 19980831) from `from` to\n`to`, followed by a return leg from `to` to `from` excluding\nblood and cards moved on the first leg.",
           "type": "string",
           "const": "move_between"
         },

@@ -5302,7 +5302,7 @@
           "may_torture": "The Path of Lilith: `seat` may lock `card` to put a torture counter\non `minion` (`ResolveRider`), or pass.",
           "may_unlock": "Baba Yaga: `minion` may unlock (`resolve_printed`, or pass).",
           "minion_of": "A minion controlled by `of`, chosen as an effect resolves (Break\nthe Bonds [obf], The Platinum Protocol [pro]: \"the target is chosen\nupon resolution\", ANK 20240706): locked, if the player wants to, or\ngiven one of the player's corruption counters.",
-          "move_between": "Heidelberg Castle: `seat` moves from `from` to another ready\nvampire of theirs — chosen first (`to`), then the blood (any\namount, the excess to the bank: ANK 20170804), then equipment and\nretainers one at a time, each one `to` could hold (LSJ 19980831),\nuntil done.",
+          "move_between": "Heidelberg Castle / Communal Haven: Cathedral: `seat` picks a\nsecond ready vampire (`to`), then moves blood (excess to the bank:\nANK 20170804) and holdable cards (LSJ 19980831) from `from` to\n`to`, followed by a return leg from `to` to `from` excluding\nblood and cards moved on the first leg.",
           "move_blood_up_to": "\"Move up to n blood from the acting vampire to this new vampire\"\n(Third Tradition: Progeny): `seat` sets how much, 0 to `max` of\nwhat `minion` has, to `to` (`SetX`).",
           "move_card_to_oldest": "A title card moving on (Osebo Kholo): `seat` picks which of the\noldest ready untitled vampires of its clan and sect gets `card`.",
           "move_card_to_titled": "`seat` moves `card` (Fear of Mekhet) to another justicar or Inner\nCircle member, any Methuselah's, in torpor included (ANK 20210109;\nnot locked by the move); burned if there is none.",

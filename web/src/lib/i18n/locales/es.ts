@@ -1615,8 +1615,8 @@ export const es: Messages = {
   'purpose.moveClot': '¿Mover un contador de coágulo a {minion}?',
   'purpose.reductionAtResolution': '{minion}: ¿pagar 1 de sangre menos?',
   'purpose.moveBetweenFrom':
-    'Elige el vampiro que recibe sangre, equipo o criados de {minion}',
-  'purpose.moveBetween': 'Elige el vampiro que recibe sangre, equipo o criados',
+    'Elige el vampiro para mover sangre, equipo o criados con {minion}',
+  'purpose.moveBetween': 'Elige el vampiro para mover sangre, equipo o criados',
   'purpose.moveBetweenBlood':
     'Mueve sangre de {from} a {to} (equipo/criados acompañan)',
   'purpose.moveBetweenBloodGeneric': 'Mueve sangre (equipo/criados acompañan)',

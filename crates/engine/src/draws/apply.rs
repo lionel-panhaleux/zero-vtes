@@ -2858,20 +2858,25 @@ impl Engine {
                 },
                 Choice::ChooseMinion(to),
             ) => {
+                let other_blood = self.state.minions[to.index()].blood;
                 self.interrupts[0] = Interrupt::MoveBetween {
                     seat,
                     from,
                     to: Some(to),
                     blood_done: false,
+                    second: false,
+                    other_blood,
                     how,
                 };
             }
-            // The excess over what `to` can hold goes to the bank.
+            // Excess over capacity goes to the bank (ANK 20170804).
             (
                 Interrupt::MoveBetween {
                     seat,
                     from,
                     to: Some(to),
+                    second,
+                    other_blood,
                     how,
                     ..
                 },
@@ -2884,6 +2889,8 @@ impl Engine {
                     from,
                     to: Some(to),
                     blood_done: true,
+                    second,
+                    other_blood,
                     how,
                 };
             }
@@ -2902,10 +2909,44 @@ impl Engine {
                 self.interrupts.remove(0);
                 self.taken_from_burns(diablerist, victim, diablerie);
             }
-            (Interrupt::MoveBetween { to: Some(to), .. }, Choice::ChooseCard(c)) => {
-                self.state.set_host(CardId(c), to);
+            (
+                Interrupt::MoveBetween {
+                    to: Some(to),
+                    second,
+                    ..
+                },
+                Choice::ChooseCard(c),
+            ) => {
+                let id = CardId(c);
+                self.state.set_host(id, to);
+                if !second {
+                    self.move_between_moved.push(id);
+                }
+            }
+            (
+                Interrupt::MoveBetween {
+                    seat,
+                    from,
+                    to: Some(to),
+                    second: false,
+                    other_blood,
+                    how,
+                    ..
+                },
+                Choice::Pass,
+            ) => {
+                self.interrupts[0] = Interrupt::MoveBetween {
+                    seat,
+                    from: to,
+                    to: Some(from),
+                    blood_done: false,
+                    second: true,
+                    other_blood,
+                    how,
+                };
             }
             (Interrupt::MoveBetween { .. }, Choice::Pass) => {
+                self.move_between_moved.clear();
                 self.interrupts.remove(0);
             }
             // Immune recipient loses blood to bank (LSJ 20081120-2).

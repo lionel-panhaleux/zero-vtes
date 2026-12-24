@@ -295,6 +295,8 @@ pub struct Engine {
     pub(crate) burns_collected: bool,
     /// Minions picked so far for `Interrupt::PurgePick`, torpored together.
     pub(crate) purge_picks: Vec<MinionId>,
+    /// Cards moved in leg 1 of `Interrupt::MoveBetween`, excluded from leg 2.
+    pub(crate) move_between_moved: Vec<CardId>,
     /// Secret picks for `Interrupt::SecretNumber`, hidden from views.
     pub(crate) secret_numbers: Vec<(SeatId, u8)>,
     /// Guesses for `Interrupt::GuessNumber`: `(target_seat, number)`.
@@ -749,6 +751,7 @@ impl Engine {
             burn_order: None,
             burns_collected: false,
             purge_picks: Vec::new(),
+            move_between_moved: Vec::new(),
             secret_numbers: Vec::new(),
             guesses: Vec::new(),
             rng,
@@ -835,6 +838,7 @@ impl Engine {
             burn_order: None,
             burns_collected: false,
             purge_picks: Vec::new(),
+            move_between_moved: Vec::new(),
             secret_numbers: Vec::new(),
             guesses: Vec::new(),
             rng: snap.rng,

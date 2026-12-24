@@ -633,6 +633,61 @@ fn heidelberg_castle_moves_no_card_its_receiver_cannot_have() {
     assert!(!req.options.contains(&Choice::ChooseCard(vest.0)));
 }
 
+// Heidelberg Castle: bidirectional blood, equipment, and retainer swaps in
+// one lock, excluding leg-1 moved cards/blood from bouncing back and
+// enforcing retainer bans (LSJ 19980831).
+#[test]
+fn heidelberg_castle_swaps_blood_equipment_and_retainers_both_ways() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 3, false);
+    let b = e.add_minion(SeatId(0), plain("Brujah", 1), 2, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let candle = equip(&mut e, "Flaming Candle", a);
+    let winthrop = in_play(&mut e, 0, "Mr. Winthrop", Some(a));
+    let guard_a = in_play(&mut e, 0, "Elephant Guardian", Some(a));
+    let swarm_a = in_play(&mut e, 0, "Swarm", Some(a));
+    let magnum = equip(&mut e, ".44 Magnum", b);
+    let tasha = in_play(&mut e, 0, "Tasha Morgan", Some(b));
+    let guard_b = in_play(&mut e, 0, "Elephant Guardian", Some(b));
+    let swarm_b = in_play(&mut e, 0, "Swarm", Some(b));
+    let castle = in_play(&mut e, 0, "Heidelberg Castle, Germany", None);
+    pick(&mut e, heidelberg(castle, a));
+    // Leg 1 (A -> B): 2 blood, Candle, and Winthrop; duplicates barred.
+    pick(&mut e, set_x(2));
+    let req = request(&mut e);
+    assert!(req.options.contains(&Choice::ChooseCard(candle.0)));
+    assert!(req.options.contains(&Choice::ChooseCard(winthrop.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(guard_a.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(swarm_a.0)));
+    pick(&mut e, Choice::ChooseCard(candle.0));
+    pick(&mut e, Choice::ChooseCard(winthrop.0));
+    // Leg 2 (B -> A): blood capped at B's pre-leg-1 blood (2), not 4.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(req.options, vec![set_x(0), set_x(1), set_x(2)]);
+    e.choose(index_of(&req, set_x(1)));
+    let req = request(&mut e);
+    assert!(req.options.contains(&Choice::ChooseCard(magnum.0)));
+    assert!(req.options.contains(&Choice::ChooseCard(tasha.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(candle.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(winthrop.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(guard_b.0)));
+    assert!(!req.options.contains(&Choice::ChooseCard(swarm_b.0)));
+    pick(&mut e, Choice::ChooseCard(magnum.0));
+    pick(&mut e, Choice::ChooseCard(tasha.0));
+    let req = request(&mut e);
+    assert_eq!(req.window, WindowLabel::MinionPhase);
+    assert_eq!((blood(&e, a), blood(&e, b)), (2, 3));
+    assert_eq!(e.state.cards[candle.index()].host, Some(b));
+    assert_eq!(e.state.cards[winthrop.index()].host, Some(b));
+    assert_eq!(e.state.cards[magnum.index()].host, Some(a));
+    assert_eq!(e.state.cards[tasha.index()].host, Some(a));
+    assert_eq!(e.state.cards[guard_a.index()].host, Some(a));
+    assert_eq!(e.state.cards[guard_b.index()].host, Some(b));
+    assert_eq!(e.state.cards[swarm_a.index()].host, Some(a));
+    assert_eq!(e.state.cards[swarm_b.index()].host, Some(b));
+    assert!(e.state.cards[castle.index()].locked);
+}
+
 // Heidelberg Castle "Cannot be used during an action": [LSJ 20010110] [LSJ
 // 20050111] "May not be locked "in response" to an effect", [ANK 20171124]
 // "Cannot be used before damage is inflicted after action resolution (eg.
