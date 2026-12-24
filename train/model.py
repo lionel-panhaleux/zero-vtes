@@ -284,6 +284,28 @@ def with_ash_v6(net, base, tok_ids, tok_keep, ash_ids, drop_ids=True, dt=mx.floa
     return _add_to_seats(base, apool, tok_ids, tok_keep, net.t_seat)
 
 
+def apply_tok_ptrs(net, base, tok_ids, tok_keep, dt=mx.float32):
+    """Apply entity pointers (`tok_ptr` for `obs <= 7`, asymmetric
+    `tok_ptr_a`/`tok_ptr_b` + `T_CARD -> host` `host_agg` for `obs >= 8`)."""
+    if net.tok_ptr_a is None:
+        return base + _linear(net.tok_ptr, gather(base, tok_ids[..., 2]) + gather(base, tok_ids[..., 3]), dt)
+    out = (
+        base
+        + _linear(net.tok_ptr_a, gather(base, tok_ids[..., 2]), dt)
+        + _linear(net.tok_ptr_b, gather(base, tok_ids[..., 3]), dt)
+    )
+    if net.host_agg is not None:
+        t = tok_ids.shape[1]
+        ar_t = mx.arange(t, dtype=mx.int32)
+        is_card = tok_keep & (tok_ids[..., 0] == net.t_card)
+        w_hm = ((tok_ids[:, None, :, 2] == (ar_t[None, :, None] + 1)) & is_card[:, None, :]).astype(mx.float32)
+        cnt = w_hm.sum(axis=-1, keepdims=True)
+        agg = ((w_hm @ base.astype(mx.float32)) / mx.maximum(cnt, 1.0)).astype(dt)
+        agg = mx.where(cnt > 0.0, agg, mx.array(0.0, dtype=dt))
+        out = out + _linear(net.host_agg, agg, dt)
+    return out
+
+
 def with_seat_ctx_v6(net, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=mx.float32):
     """`obs >= 6`: inject per-seat `SEAT_CTX` (`73d`) and `observed_mech`
     (`108d`) onto `T_SEAT[0..N]`."""
@@ -398,6 +420,7 @@ class Policy(nn.Module):
         self.logit_cap = float(logit_cap)
         self.combat_gate = bool(combat_gate)
         self.t_seat = schema.get("t_seat", 1)
+        self.t_card = schema.get("t_card", 4)
         self.max_seats = schema.get("ctx_slots", 5)
         self.d = d
         self.layers = layers
@@ -405,7 +428,17 @@ class Policy(nn.Module):
         self.vocab = PadEmbedding(schema["vocab"], d)
         self.token_type = PadEmbedding(schema["token_types"], d)
         self.tok_f = nn.Linear(schema["tok_f"], d)
-        self.tok_ptr = nn.Linear(d, d, bias=False)
+        if self.obs >= 8:
+            self.tok_ptr = None
+            self.tok_ptr_a = nn.Linear(d, d, bias=False)
+            self.tok_ptr_b = nn.Linear(d, d, bias=False)
+            self.host_agg = nn.Linear(d, d, bias=False)
+            self.host_agg.weight = mx.zeros_like(self.host_agg.weight)
+        else:
+            self.tok_ptr = nn.Linear(d, d, bias=False)
+            self.tok_ptr_a = None
+            self.tok_ptr_b = None
+            self.host_agg = None
         self.trunk = Trunk(d, layers, heads)
         self.norm = nn.LayerNorm(d)
         if use_gru:
@@ -576,7 +609,7 @@ class Policy(nn.Module):
         else:
             base = with_deck(self, base, tok_n, deck_ids, deck_f, deck_n, drop_ids=drop_ids, dt=dtype)
             base = with_ctx(self, base, tok_n, context, dt=dtype)
-        base = base + _linear(self.tok_ptr, gather(base, tok_ids[..., 2]) + gather(base, tok_ids[..., 3]), dtype)
+        base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
         x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
 
         last = mx.maximum(tok_n - 1, 0)
@@ -681,6 +714,7 @@ class Critic(nn.Module):
         self.obs = int(obs)
         self.gw_weight = float(gw_weight)
         self.t_seat = schema.get("t_seat", 1)
+        self.t_card = schema.get("t_card", 4)
         self.max_seats = schema.get("ctx_slots", 5)
         self.d = d
         self.layers = layers
@@ -688,7 +722,17 @@ class Critic(nn.Module):
         self.vocab = PadEmbedding(schema["vocab"], d)
         self.token_type = PadEmbedding(schema["token_types"], d)
         self.tok_f = nn.Linear(schema["tok_f"], d)
-        self.tok_ptr = nn.Linear(d, d, bias=False)
+        if self.obs >= 8:
+            self.tok_ptr = None
+            self.tok_ptr_a = nn.Linear(d, d, bias=False)
+            self.tok_ptr_b = nn.Linear(d, d, bias=False)
+            self.host_agg = nn.Linear(d, d, bias=False)
+            self.host_agg.weight = mx.zeros_like(self.host_agg.weight)
+        else:
+            self.tok_ptr = nn.Linear(d, d, bias=False)
+            self.tok_ptr_a = None
+            self.tok_ptr_b = None
+            self.host_agg = None
         self.trunk = Trunk(d, layers, heads)
         self.norm = nn.LayerNorm(d)
         if self.obs >= 6:
@@ -764,7 +808,7 @@ class Critic(nn.Module):
         else:
             base = with_deck(self, base, tok_n, deck_ids, deck_f, deck_n, dt=dtype)
             base = with_ctx(self, base, tok_n, context, dt=dtype)
-        base = base + _linear(self.tok_ptr, gather(base, tok_ids[..., 2]) + gather(base, tok_ids[..., 3]), dtype)
+        base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
         x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
         last = mx.maximum(tok_n - 1, 0)
         ctx = x[mx.arange(b), last]
@@ -922,7 +966,11 @@ def remap_vocab(state, old_keys, new_keys, fresh):
     ):
         if key in fresh and key not in state:
             out[key] = mx.array(fresh[key])
-    for key in ("opt_out.weight", "opt_ctx.weight", "combat_in.weight", "gru_out.weight"):
+    if "tok_ptr_a.weight" in fresh and "tok_ptr_a.weight" not in state and "tok_ptr.weight" in state:
+        out["tok_ptr_a.weight"] = mx.array(state["tok_ptr.weight"])
+        out["tok_ptr_b.weight"] = mx.array(state["tok_ptr.weight"])
+        out.pop("tok_ptr.weight", None)
+    for key in ("opt_out.weight", "opt_ctx.weight", "combat_in.weight", "gru_out.weight", "host_agg.weight"):
         if key in fresh and key not in state:
             out[key] = mx.zeros_like(fresh[key])
     # Zero-residual depth expansion: new trunk layers start as exact identity.
@@ -954,7 +1002,10 @@ def load_value(path, schema, vocab, vocab_mech=None):
     `vocab`, in eval mode) and the saved dict (`gw_weight`, `checkpoint`, `obs`)."""
     saved = load_checkpoint(path)
     use_mech = "mech_proj.weight" in saved["value"]
-    obs = saved.get("obs", 6 if "seat_ctx.weight" in saved["value"] else 5)
+    obs = saved.get(
+        "obs",
+        8 if "tok_ptr_a.weight" in saved["value"] else (6 if "seat_ctx.weight" in saved["value"] else 5),
+    )
     if use_mech and vocab_mech is None:
         raise ValueError(f"{path}: B1 value checkpoint requires vocab_mech")
     net = Critic(

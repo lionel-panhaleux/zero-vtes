@@ -583,4 +583,82 @@ def test_combat_gate_exports_and_matches_rust():
     assert saw_non_combat > 0 and saw_combat > 0
 
 
+def test_v8_asymmetric_pointers_host_agg_parity_and_p23_warm_start():
+    """`obs=8` splits `tok_ptr` into asymmetric `tok_ptr_a`/`tok_ptr_b`, adds
+    zero-init `host_agg` (`T_CARD -> host T_MINION`), matches Rust `<= 2e-4`,
+    and warm-starts identically from an `obs=7` (`p23`) Policy and Critic."""
+    from train.model import Critic
+
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(67)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech(8)
+    mm = zvtes_py.mode_mech()
+    keys = zvtes_py.vocab_keys()
+
+    # 1. Rust/Python parity: distinct tok_ptr_a != tok_ptr_b, non-zero host_agg.
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=8, mode_mech=mm, combat_gate=True
+    ).eval()
+    assert not mx.any(model.host_agg.weight != 0).item(), "host_agg starts at zero"
+    randomize_params(model, 0.15)
+    assert mx.any(model.host_agg.weight != 0).item()
+    assert mx.any(model.tok_ptr_a.weight != model.tok_ptr_b.weight).item()
+    data = dump(
+        state_dict(model), keys, 32, 2, obs=8, coalition_politics=True, combat_gate=True
+    )
+    assert b"\nobs 8\n" in data
+    assert b"tensor tok_ptr_a.weight " in data and b"tensor tok_ptr_b.weight " in data
+    assert b"tensor host_agg.weight " in data
+    assert b"tensor tok_ptr.weight " not in data
+    saw_attached = 0
+    for obs in observations(60, seed=71, obs=8):
+        compare(model, data, obs)
+        compare_public_value(model, data, obs)
+        t_card = schema["t_card"]
+        saw_attached += int(((obs["tok_ids"][..., 0] == t_card) & (obs["tok_ids"][..., 2] > 0)).sum())
+    assert saw_attached > 0, "expected attached T_CARD tokens in parity sweep"
+
+    # 2. Exact p23 (obs=7 -> obs=8) step-0 warm-start on Policy and Critic.
+    p7 = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm, combat_gate=True
+    ).eval()
+    c7 = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=7).eval()
+    randomize_params(p7, 0.15)
+    randomize_params(c7, 0.15)
+
+    p8 = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=8, mode_mech=mm, combat_gate=True
+    ).eval()
+    c8 = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=8).eval()
+    p8_sd = remap_vocab(state_dict(p7), keys, keys, state_dict(p8))
+    c8_sd = remap_vocab(state_dict(c7), keys, keys, state_dict(c8))
+    load_state_dict(p8, p8_sd)
+    load_state_dict(c8, c8_sd)
+    assert not mx.any(p8.host_agg.weight != 0).item()
+    assert not mx.any(c8.host_agg.weight != 0).item()
+    np.testing.assert_array_equal(np.asarray(p8.tok_ptr_a.weight), np.asarray(p7.tok_ptr.weight))
+    np.testing.assert_array_equal(np.asarray(p8.tok_ptr_b.weight), np.asarray(p7.tok_ptr.weight))
+    np.testing.assert_array_equal(np.asarray(c8.tok_ptr_a.weight), np.asarray(c7.tok_ptr.weight))
+    np.testing.assert_array_equal(np.asarray(c8.tok_ptr_b.weight), np.asarray(c7.tok_ptr.weight))
+
+    for obs in observations(25, seed=73, obs=7):
+        b = batch_of(obs)
+        l7, v7, aux7 = forward(p7, b, drop_ids=False, return_aux=True)
+        l8, v8, aux8 = forward(p8, b, drop_ids=False, return_aux=True)
+        cv7, gw7, vp7, _ = c7(
+            b["tok_ids"], b["tok_f"], b["tok_n"], b["deck_ids"], b["deck_f"], b["deck_n"], None,
+            ash_ids=b["ash_ids"], seat_ctx=b["seat_ctx"], obs_mech=b["obs_mech"], return_dist=True,
+        )
+        cv8, gw8, vp8, _ = c8(
+            b["tok_ids"], b["tok_f"], b["tok_n"], b["deck_ids"], b["deck_f"], b["deck_n"], None,
+            ash_ids=b["ash_ids"], seat_ctx=b["seat_ctx"], obs_mech=b["obs_mech"], return_dist=True,
+        )
+        mx.eval(l7, v7, l8, v8, aux7[2], aux8[2], cv7, gw7, vp7, cv8, gw8, vp8)
+        np.testing.assert_allclose(np.asarray(l8), np.asarray(l7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(v8), np.asarray(v7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(aux8[2]), np.asarray(aux7[2]), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(cv8), np.asarray(cv7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(gw8), np.asarray(gw7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(vp8), np.asarray(vp7), atol=1e-5)
 

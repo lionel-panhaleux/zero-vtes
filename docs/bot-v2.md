@@ -805,6 +805,41 @@ Darby playtest feedback, 2026-12-18..19):
     $R^2$ from `-0.019 / -0.098` (full-corpus `p23`: `-0.066 / -0.087`) to
     `+0.198 / +0.154`, and beat `sp-only` on every self-play quarter while
     lifting Q4 `0.838 -> 0.877`.
+- **`obs=8` asymmetric entity pointers, `host_agg`, and `obs.rs` fixes (`p24`
+  prep, 2026-12-24)**:
+  - Split symmetric `tok_ptr(ids[2] + ids[3])` into separate `tok_ptr_a` /
+    `tok_ptr_b` projections and added zero-init pre-trunk `host_agg`
+    (`T_CARD -> host T_MINION` mean pool) in `train/model.py` (`Policy` and
+    `Critic`) and `crates/policy/src/lib.rs` (legacy `obs <= 7` `.zvp` files
+    clone `tok_ptr.weight` into both slots with `host_agg = None`; `remap_vocab`
+    copies `tok_ptr.weight` into both `tok_ptr_a`/`tok_ptr_b` and zero-inits
+    `host_agg.weight`, giving exact `0.00e+00` step-0 warm-start equivalence
+    from `runs/served-p23.safetensors` on logits, values, and Critic).
+  - Under `obs::Version::V8` (`TOK_F = 72` unchanged): populated free
+    `T_MINION` slots `M8_IS_SIDE0` (`10`), `M8_IS_SIDE1` (`11`), and
+    `M8_ATTACHMENT_COUNT` (`12`, attachments `/ 4.0`), fixed `T_EVENT`
+    `UseAbility` card-source overwrite (preserving card source alongside
+    target or actor), and tightened `hand_playability` (`H6_PLAYABLE_READY`)
+    with pool affordability (respecting `defer_oust` zero-cost plays),
+    `has_disciplines`, static `ControlsReady*` / `Actor*` mode requirements,
+    and controlled-minion / uncontrolled-slot target checks.
+  - **200-iter M6 controlled bench** (`obs=8` vs `obs=7`, warm-started from
+    `served-p23` iter `2350 -> 2550`, 8-deck bench `2,4,5,8,9,48,113,131`,
+    `games=256, steps=64, minibatch=512, ema_kl_coef=0.04, bc_coef=0.02,
+    sidecar_human_rate=0.10, critic_dist_align=0.0`, `0` panics / `0`
+    truncations across both arms, eval `temp=0.5` vs `served-p23`):
+
+    | Arm | Rust CPU (`3×1,501` dec) / `.zvp` | `1v3` VP (`256g`, `2SE`) / GW | `2v2` VP (`128g`, `2SE`) / GW | Bot-masked `p22-holdout` BC (`nll` / `acc`) | `p22-holdout` `humanset` (`5,182` dec: fav / logp / `<1%`) |
+    |---|---|---|---|---|---|
+    | `obs=7` ctrl | `10.833 ms/dec` / `21.87 MB` | `1.086 ± 0.176` / `22.3%` | `0.941 ± 0.166` / `39.8%` | `0.8861` / `70.13%` | `71.0%` / `-0.868` / `2.0%` |
+    | **`obs=8` cand** | `10.897 ms/dec` (`+0.064 ms`) / `22.39 MB` | **`1.135 ± 0.180`** / **`24.6%`** | `0.938 ± 0.162` / `39.8%` | **`0.8333`** / **`71.08%`** | **`72.2%`** / **`-0.799`** / **`1.6%`** |
+
+    Head-to-head `obs=8` vs `obs=7`: `2v2` `0.996 ± 0.174 VP` / `43.8% GW`,
+    `1v3` `0.959 ± 0.168 VP` / `20.3% GW`; M6 iter wall-clock `15.35s -> 16.57s`
+    (`+7.9%`). **Verdict**: promote `obs=8` for `p24` — cuts held-out BC NLL
+    `-0.0528`, lifts unseen `p22-holdout` `humanset` `+1.2pp` (`<1%` collapse
+    `2.0% -> 1.6%`), adds `+0.049 VP` / `+2.3pp GW` in `1v3` vs `served-p23`,
+    and costs only `+0.064 ms/dec` on CPU (`<< 0.5 ms` budget).
 - **Post-`p23` passivity watch & `p24` reward-shaping candidate (2026-12-24)**:
   initial owner playtest found `p23` clearly stronger than `p22` but somewhat
   passive — matching rollout game length drifting `43.3 -> 53.4` turns across

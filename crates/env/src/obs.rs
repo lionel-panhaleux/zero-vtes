@@ -76,6 +76,10 @@ pub enum Version {
     /// and option target-role / remaining-unlocked / `DeclareBlock` reach on
     /// `OPT_F` (`O7_*`).
     V7,
+    /// `V7` + `T_MINION` combatant-side / attachment-count slots (`M8_*`),
+    /// `T_EVENT` `UseAbility` card-source pointer preservation, and tightened
+    /// `hand_playability`.
+    V8,
 }
 
 /// The vocabulary of `ids[1]`: 0 none, then the crypt, the library, a
@@ -205,11 +209,15 @@ const _: () = assert!(C6_NEAR_TIMEOUT < F_ACTION);
 const _: () = assert!(F_CALLER + SEATS <= C7_BLEED_BOUNCED);
 const _: () = assert!(C7_VIEWER_UNLOCKED < TOK_F);
 
-// `T_MINION` (`6..10` unused)
+// `T_MINION` (`6..13` unused; `M6_*` in `6..10`, `M8_*` in `10..13`).
 const M6_STRENGTH: usize = 6;
 const M6_BLEED: usize = 7;
 const M6_INTERCEPT: usize = 8;
 const M6_VOTES: usize = 9;
+const M8_IS_SIDE0: usize = 10;
+const M8_IS_SIDE1: usize = 11;
+const M8_ATTACHMENT_COUNT: usize = 12;
+const _: () = assert!(M8_ATTACHMENT_COUNT < F_PREY);
 
 // `T_SLOT` (`6..10` unused)
 const S6_DEFICIT: usize = 6;
@@ -329,7 +337,7 @@ fn flag(b: bool) -> f32 {
     b as u8 as f32
 }
 
-fn minion_meets_card(st: &GameState, m: MinionId, c: u16) -> bool {
+fn minion_meets_traits(st: &GameState, m: MinionId, c: u16) -> bool {
     let lib = &LIBRARY[c as usize];
     if !lib.clans.is_empty()
         && !st.minions[m.index()]
@@ -343,6 +351,14 @@ fn minion_meets_card(st: &GameState, m: MinionId, c: u16) -> bool {
             return false;
         }
     }
+    true
+}
+
+fn minion_meets_card(st: &GameState, m: MinionId, c: u16) -> bool {
+    if !minion_meets_traits(st, m, c) {
+        return false;
+    }
+    let lib = &LIBRARY[c as usize];
     if lib.disciplines.is_empty() {
         return true;
     }
@@ -414,11 +430,146 @@ fn crypt_meets_card(crypt_idx: u16, c: u16) -> bool {
     })
 }
 
-fn hand_playability(st: &GameState, seat: SeatId, card: u16) -> (bool, bool) {
+fn static_req_holds(
+    st: &GameState,
+    seat: SeatId,
+    actor: Option<MinionId>,
+    req: zvtes::cards::Requirement,
+) -> bool {
+    use zvtes::cards::Requirement as R;
+    match req {
+        R::AnyOf(alts) => alts
+            .iter()
+            .any(|reqs| reqs.iter().all(|&r| static_req_holds(st, seat, actor, r))),
+        R::ControlsReadyTitled(_)
+        | R::ControlsReadySect(_)
+        | R::ControlsReadyOfSect(_, _)
+        | R::ControlsReadyClan(_, _)
+        | R::ControlsReadyOnPath(_, _)
+        | R::ControlsReadyVampires(_)
+        | R::ControlsReadyImbued
+        | R::ControlsReadyBlackHand
+        | R::ControlsReadySeraph
+        | R::ControlsReadySectCapacityAtLeast(_, _) => {
+            zvtes::cards::holds(req, st, seat, actor, None, None, None, None, true)
+        }
+        R::ActorVampire
+        | R::ActorImbued
+        | R::ActorCryptVampire
+        | R::ActorClan(_)
+        | R::ActorNotClan(_)
+        | R::ActorSectIn(_)
+        | R::ActorTitleIn(_)
+        | R::ActorTitleNotIn(_)
+        | R::ActorClaimsTitleIn(_)
+        | R::ActorUntitled
+        | R::ActorCapacityAtLeast(_)
+        | R::ActorCapacityAtMost(_)
+        | R::ActorBlackHand
+        | R::ActorNotBlackHand
+        | R::ActorSeraph
+        | R::ActorInfernal
+        | R::ActorHasDiscipline(_)
+        | R::ActorHasSuperior
+        | R::ActorAllyOf(_)
+        | R::ActorAllyCard(_)
+        | R::ActorMonster
+        | R::ActorRedList => {
+            actor.is_some()
+                && zvtes::cards::holds(req, st, seat, actor, None, None, None, None, true)
+        }
+        _ => true,
+    }
+}
+
+fn hand_playability(st: &GameState, seat: SeatId, card: u16, v: Version) -> (bool, bool) {
     if (card as usize) >= LIBRARY.len() {
         return (false, false);
     }
     let lib = &LIBRARY[card as usize];
+    let unc_ok = st.seats[seat.index()].uncontrolled.iter().any(|slot| {
+        slot.card != HIDDEN
+            && slot.card != CREATED
+            && (slot.card as usize) < CRYPT.len()
+            && crypt_meets_card(slot.card, card)
+    });
+    if v >= Version::V8 {
+        // Pool <= 0 under `defer_oust` still allows zero-cost cards.
+        let pcost = zvtes::cards::pool_cost(st, seat, card, Target::None);
+        if pcost > 0 && pcost > st.seats[seat.index()].pool {
+            return (false, unc_ok);
+        }
+        if let Some(def) = zvtes::cards::lookup(card) {
+            let has_traits =
+                !lib.clans.is_empty() || !lib.disciplines.is_empty() || lib.path.is_some();
+            let ready_ok = def.modes.iter().enumerate().any(|(mi, md)| {
+                use zvtes::cards::{Actor, Requirement as R, TargetKind};
+                if matches!(md.actor, Actor::Methuselah | Actor::Controller) {
+                    if !md
+                        .requires
+                        .iter()
+                        .all(|&r| static_req_holds(st, seat, None, r))
+                    {
+                        return false;
+                    }
+                    if has_traits
+                        && !st
+                            .minions_of(seat)
+                            .filter(|&m| st.minions[m.index()].ready())
+                            .any(|m| minion_meets_card(st, m, card))
+                    {
+                        return false;
+                    }
+                    if let Some(ts) = md.target {
+                        match ts.kind {
+                            TargetKind::Minion if ts.filter.contains(&R::Controlled) => {
+                                let in_torpor = ts.filter.contains(&R::TargetInTorpor);
+                                let want_ready = ts.filter.contains(&R::ActorReady);
+                                let want_vamp = ts.filter.contains(&R::TargetVampire);
+                                let want_imb = ts.filter.contains(&R::TargetImbued);
+                                if !st.minions_of(seat).any(|m| {
+                                    let mn = &st.minions[m.index()];
+                                    (if in_torpor {
+                                        mn.in_torpor
+                                    } else if want_ready {
+                                        mn.ready()
+                                    } else {
+                                        true
+                                    }) && (!want_vamp || mn.is_vampire())
+                                        && (!want_imb || mn.is_imbued())
+                                }) {
+                                    return false;
+                                }
+                            }
+                            TargetKind::Uncontrolled
+                                if st.seats[seat.index()].uncontrolled.is_empty() =>
+                            {
+                                return false;
+                            }
+                            _ => {}
+                        }
+                    }
+                    true
+                } else {
+                    let torpor_actor = md.requires.contains(&R::ActorInTorpor);
+                    st.minions_of(seat).any(|m| {
+                        let mn = &st.minions[m.index()];
+                        (if torpor_actor {
+                            mn.in_torpor
+                        } else {
+                            mn.ready()
+                        }) && minion_meets_traits(st, m, card)
+                            && zvtes::cards::has_disciplines(st, m, card, mi)
+                            && md
+                                .requires
+                                .iter()
+                                .all(|&r| static_req_holds(st, seat, Some(m), r))
+                    })
+                }
+            });
+            return (ready_ok, unc_ok);
+        }
+    }
     let ready_ok = if (lib.types.contains(&CardType::Master)
         || lib.types.contains(&CardType::Event))
         && lib.clans.is_empty()
@@ -431,12 +582,6 @@ fn hand_playability(st: &GameState, seat: SeatId, card: u16) -> (bool, bool) {
             .filter(|&m| st.minions[m.index()].ready())
             .any(|m| minion_meets_card(st, m, card))
     };
-    let unc_ok = st.seats[seat.index()].uncontrolled.iter().any(|slot| {
-        slot.card != HIDDEN
-            && slot.card != CREATED
-            && (slot.card as usize) < CRYPT.len()
-            && crypt_meets_card(slot.card, card)
-    });
     (ready_ok, unc_ok)
 }
 
@@ -621,6 +766,22 @@ fn encode_as(
     }
 
     // Minions in play (contested ones included: face down, identity public).
+    let (combat_sides, attach_counts) = if v >= Version::V8 {
+        let sides = e
+            .combat()
+            .map(|c| (c.combatant_side(0).minion, c.combatant_side(1).minion));
+        let mut counts = vec![0u16; st.minions.len()];
+        for c in &st.cards {
+            if c.in_play {
+                if let Some(m) = c.bearer() {
+                    counts[m.index()] += 1;
+                }
+            }
+        }
+        (sides, counts)
+    } else {
+        (None, Vec::new())
+    };
     for (i, m) in st.minions.iter().enumerate() {
         if !m.in_play {
             continue;
@@ -665,6 +826,13 @@ fn encode_as(
             f[F_PREY] = flag(live && st.prey(viewer) == owner);
             f[F_PREDATOR] = flag(live && st.predator(viewer) == owner);
         }
+        if v >= Version::V8 {
+            if let Some((s0, s1)) = combat_sides {
+                f[M8_IS_SIDE0] = flag(s0 == id);
+                f[M8_IS_SIDE1] = flag(s1 == id);
+            }
+            f[M8_ATTACHMENT_COUNT] = attach_counts[i] as f32 / 4.0;
+        }
         ix.minions[i] = push(&mut o, [T_MINION, minion_id(m.kind), 0, 0], f);
     }
 
@@ -676,7 +844,7 @@ fn encode_as(
         f[F_REL] = 1.0;
         f[F_POSITION] = k as f32 / 10.0;
         if v >= Version::V6 {
-            let (pr, pu) = hand_playability(st, viewer, card);
+            let (pr, pu) = hand_playability(st, viewer, card, v);
             let copies = vhand.iter().filter(|&&(c, _)| c == card).count();
             f[H6_PLAYABLE_READY] = flag(pr);
             f[H6_PLAYABLE_UNC] = flag(pu);
@@ -697,7 +865,7 @@ fn encode_as(
                 f[F_REL + rel(st, viewer, seat).min(SEATS - 1)] = 1.0;
                 f[F_POSITION] = k as f32 / 10.0;
                 if v >= Version::V6 {
-                    let (pr, pu) = hand_playability(st, seat, card);
+                    let (pr, pu) = hand_playability(st, seat, card, v);
                     let copies = hand.iter().filter(|&&c| c == card).count();
                     f[H6_PLAYABLE_READY] = flag(pr);
                     f[H6_PLAYABLE_UNC] = flag(pu);
@@ -864,8 +1032,28 @@ fn encode_as(
             f[E_AGE] = (n - k) as f32 / zvtes::game::HISTORY as f32;
             f[E_TURNS] = st.turn.saturating_sub(ev.turn) as f32 / 10.0;
             f[E_OPT..E_OPT + OPT_F].copy_from_slice(&of);
-            let a = if ids[3] != 0 { ids[3] } else { ids[2] };
-            push(&mut o, [T_EVENT + ids[0], ids[1], a, ids[4]], f);
+            let (a, b) = if v >= Version::V8
+                && matches!(
+                    ev.choice,
+                    Choice::UseAbility {
+                        source: AbilitySource::Card(_),
+                        ..
+                    }
+                )
+                && ids[2] != 0
+            {
+                if ids[4] != 0 {
+                    (ids[2], ids[4])
+                } else if ids[3] != 0 {
+                    (ids[3], ids[2])
+                } else {
+                    (ids[2], 0)
+                }
+            } else {
+                let a = if ids[3] != 0 { ids[3] } else { ids[2] };
+                (a, ids[4])
+            };
+            push(&mut o, [T_EVENT + ids[0], ids[1], a, b], f);
         }
     }
     if v >= Version::V4 {
@@ -1548,7 +1736,7 @@ pub fn schema_json() -> String {
          \"action_kinds\": {N_ACTION_KINDS}, \"ctx\": {}, \"ctx_slots\": {}, \
          \"seat_ctx\": {}, \"mech_dim\": {}, \"mech_dim_v5\": {}, \"mode_mech\": {}, \
          \"opp_deck_dim\": {}, \"opp_hand_dim\": {}, \"f_blood\": {F_BLOOD}, \
-         \"t_seat\": {T_SEAT}}}",
+         \"t_seat\": {T_SEAT}, \"t_card\": {T_CARD}}}",
         T_ACTION_CARD + 1,
         crate::context::LEN,
         crate::context::SLOTS,

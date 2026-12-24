@@ -300,7 +300,10 @@ def main():
         )
     else:
         peek = load_checkpoint(a.value)
-        v_obs = peek.get("obs", 6 if "seat_ctx.weight" in peek["value"] else 5)
+        v_obs = peek.get(
+            "obs",
+            8 if "tok_ptr_a.weight" in peek["value"] else (6 if "seat_ctx.weight" in peek["value"] else 5),
+        )
         v_vm = zvtes_py.vocab_mech(v_obs) if "mech_proj.weight" in peek["value"] else None
         net, _ = load_value(a.value, json.loads(zvtes_py.schema()), zvtes_py.vocab_keys(), vocab_mech=v_vm)
         report = {"checkpoint": a.checkpoint, "value": a.value}

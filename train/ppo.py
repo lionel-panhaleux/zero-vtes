@@ -1244,7 +1244,10 @@ class Trainer:
             if not cfg.critic:
                 raise ValueError("--shaping with a value network needs --critic (its tokens)")
             peek = load_checkpoint(cfg.shaping)
-            p_obs = peek.get("obs", 6 if "seat_ctx.weight" in peek["value"] else 5)
+            p_obs = peek.get(
+                "obs",
+                8 if "tok_ptr_a.weight" in peek["value"] else (6 if "seat_ctx.weight" in peek["value"] else 5),
+            )
             p_vm = zvtes_py.vocab_mech(p_obs) if "mech_proj.weight" in peek["value"] else None
             net, fitted = load_value(cfg.shaping, self.schema, self.vocab, vocab_mech=p_vm)
             if fitted.get("gw_weight") != cfg.gw_weight:

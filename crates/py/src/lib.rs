@@ -611,7 +611,8 @@ fn version(v: u8) -> PyResult<Version> {
         5 => Ok(Version::V5),
         6 => Ok(Version::V6),
         7 => Ok(Version::V7),
-        _ => Err(PyValueError::new_err("obs: 1 to 7")),
+        8 => Ok(Version::V8),
+        _ => Err(PyValueError::new_err("obs: 1 to 8")),
     }
 }
 

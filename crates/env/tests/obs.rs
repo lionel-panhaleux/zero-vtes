@@ -273,6 +273,10 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         check(&seeing_v7, &req, &what);
         let critic_v7 = encode_critic(&e, &req, Version::V7);
         check(&critic_v7, &req, &what);
+        let seeing_v8 = encode(&e, &req, Version::V8);
+        check(&seeing_v8, &req, &what);
+        let critic_v8 = encode_critic(&e, &req, Version::V8);
+        check(&critic_v8, &req, &what);
         assert!(
             seeing_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
             "{what}: V6 pools T_ASH out of attention"
@@ -331,6 +335,7 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             assert!(encode(&view, &req, Version::V5) == seeing_v5, "{what}: V5");
             assert!(encode(&view, &req, Version::V6) == seeing_v6, "{what}: V6");
             assert!(encode(&view, &req, Version::V7) == seeing_v7, "{what}: V7");
+            assert!(encode(&view, &req, Version::V8) == seeing_v8, "{what}: V8");
             assert!(
                 encode(&view, &req, Version::V2) == seeing_v2,
                 "{what}: {:?}",
@@ -974,4 +979,205 @@ fn encode_critic_as_rotates_viewer_without_panicking() {
             .count();
         assert_eq!(rel0_hand, e.virtual_hand(viewer).len());
     }
+}
+
+#[test]
+fn v8_combat_sides_attachments_use_ability_and_playability() {
+    use common::{hand, pick, until};
+    use zvtes::cards::AbilitySource;
+    use zvtes::decision::{Choice, WindowLabel};
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+    use zvtes_env::obs::{T_CARD, T_EVENT, T_HAND, V_CRYPT, V_LIBRARY};
+
+    let mut e = Engine::bare(4);
+    e.state.turn = 4;
+    let theo = e.add_minion(SeatId(0), find_card("Theo Bell"), 6, false);
+    let mad = e.add_minion(SeatId(1), find_card("Madison"), 6, false);
+    let bystander = e.add_minion(SeatId(2), find_card("Malachi"), 4, false);
+    common::in_play_mode(&mut e, 0, ".44 Magnum", Some(theo), 0);
+    common::in_play_mode(&mut e, 0, "Haven Uncovered", Some(theo), 0);
+    let haven_mad = common::in_play_mode(&mut e, 1, "Haven Uncovered", Some(mad), 0);
+    // Pool=1: Dreams (0 pool, playable), .44 Magnum (2 pool -> unaffordable),
+    // Second Tradition (needs Prince/Justicar -> unplayable with untitled Theo
+    // Bell), Minion Tap (0 pool, needs own ready vampire -> playable).
+    e.state.seats[0].pool = 1;
+    hand(
+        &mut e,
+        0,
+        &[
+            "Dreams of the Sphinx",
+            ".44 Magnum",
+            "Second Tradition: Domain",
+            "Minion Tap",
+            "Bum's Rush",
+        ],
+    );
+    let req0 = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let v8 = encode(&e, &req0, Version::V8);
+    let minion_f = |obs: &zvtes_env::obs::Obs, name: &str| {
+        let vid = V_CRYPT + find_card(name) as i32;
+        let idx = obs
+            .tok_ids
+            .iter()
+            .position(|t| t[0] == T_MINION && t[1] == vid)
+            .expect(name);
+        obs.tok_f[idx]
+    };
+    assert_eq!(minion_f(&v8, "Theo Bell")[10], 0.0, "not in combat");
+    assert_eq!(minion_f(&v8, "Theo Bell")[11], 0.0, "not in combat");
+    assert_eq!(minion_f(&v8, "Theo Bell")[12], 0.5, "2 attachments / 4");
+    assert_eq!(minion_f(&v8, "Madison")[12], 0.25, "1 attachment / 4");
+    assert_eq!(minion_f(&v8, "Malachi")[12], 0.0, "0 attachments");
+
+    let playable_ready = |obs: &zvtes_env::obs::Obs, name: &str| {
+        let vid = V_LIBRARY + find_library(name) as i32;
+        let idx = obs
+            .tok_ids
+            .iter()
+            .position(|t| t[0] == T_HAND && t[1] == vid)
+            .expect(name);
+        obs.tok_f[idx][6]
+    };
+    assert_eq!(playable_ready(&v8, "Dreams of the Sphinx"), 1.0);
+    assert_eq!(playable_ready(&v8, ".44 Magnum"), 0.0, "pool 1 < 2");
+    assert_eq!(
+        playable_ready(&v8, "Second Tradition: Domain"),
+        0.0,
+        "Theo Bell has no Prince/Justicar title"
+    );
+    assert_eq!(playable_ready(&v8, "Minion Tap"), 1.0);
+
+    // Without any controlled vampire, Minion Tap is not playable under V8;
+    // with a torpid vampire it is (no `ActorReady` filter on Minion Tap).
+    let mut e_empty = Engine::bare(4);
+    e_empty.state.turn = 4;
+    e_empty.state.seats[0].pool = 10;
+    hand(&mut e_empty, 0, &["Minion Tap", "Dreams of the Sphinx"]);
+    let req_e = until(&mut e_empty, SeatId(0), WindowLabel::MasterPhase);
+    let v8_e = encode(&e_empty, &req_e, Version::V8);
+    assert_eq!(playable_ready(&v8_e, "Minion Tap"), 0.0);
+    assert_eq!(playable_ready(&v8_e, "Dreams of the Sphinx"), 1.0);
+    e_empty.add_minion(SeatId(0), find_card("Malachi"), 4, true);
+    let v8_torpor = encode(&e_empty, &req_e, Version::V8);
+    assert_eq!(playable_ready(&v8_torpor, "Minion Tap"), 1.0);
+
+    // With a Prince and enough pool, Second Tradition and .44 Magnum become
+    // playable.
+    let mut e_prince = Engine::bare(4);
+    e_prince.state.turn = 4;
+    e_prince.state.seats[0].pool = 5;
+    e_prince.add_minion(SeatId(0), find_card("Anneke"), 10, false);
+    hand(
+        &mut e_prince,
+        0,
+        &[".44 Magnum", "Second Tradition: Domain"],
+    );
+    let req_p = until(&mut e_prince, SeatId(0), WindowLabel::MinionPhase);
+    let v8_p = encode(&e_prince, &req_p, Version::V8);
+    assert_eq!(playable_ready(&v8_p, ".44 Magnum"), 1.0);
+    assert_eq!(playable_ready(&v8_p, "Second Tradition: Domain"), 1.0);
+
+    // Use Haven Uncovered's granted rush (Card source + Theo actor) to verify
+    // T_EVENT UseAbility card-source preservation and M8_IS_SIDE0/1.
+    let rush = req0
+        .options
+        .iter()
+        .find(|c| {
+            matches!(
+                c,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(c),
+                    actor: Some(m),
+                    ..
+                } if *c == haven_mad && *m == theo
+            )
+        })
+        .cloned()
+        .expect("Haven Uncovered rush");
+    pick(&mut e, rush);
+    let req_strike = loop {
+        match e.run() {
+            zvtes::game::Step::Decision(r)
+                if r.window == WindowLabel::CombatStrike && r.seat == SeatId(0) =>
+            {
+                break r;
+            }
+            zvtes::game::Step::Decision(r) => {
+                let pass = r
+                    .options
+                    .iter()
+                    .position(|c| *c == Choice::Pass)
+                    .unwrap_or(0);
+                e.choose(pass);
+            }
+            zvtes::game::Step::Over(_) => panic!("ended before strike"),
+        }
+    };
+    let v7_c = encode(&e, &req_strike, Version::V7);
+    let v8_c = encode(&e, &req_strike, Version::V8);
+    assert_eq!(
+        (
+            minion_f(&v8_c, "Theo Bell")[10],
+            minion_f(&v8_c, "Theo Bell")[11]
+        ),
+        (1.0, 0.0),
+        "acting side 0"
+    );
+    assert_eq!(
+        (
+            minion_f(&v8_c, "Madison")[10],
+            minion_f(&v8_c, "Madison")[11]
+        ),
+        (0.0, 1.0),
+        "defending side 1"
+    );
+    assert_eq!(
+        (
+            minion_f(&v8_c, "Malachi")[10],
+            minion_f(&v8_c, "Malachi")[11]
+        ),
+        (0.0, 0.0),
+        "bystander outside combat"
+    );
+    let _ = bystander;
+    let haven_vid = V_LIBRARY + find_library("Haven Uncovered") as i32;
+    let theo_tok_v8 = v8_c
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_MINION && t[1] == V_CRYPT + find_card("Theo Bell") as i32)
+        .expect("theo token") as i32
+        + 1;
+    let mad_tok_v8 = v8_c
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_MINION && t[1] == V_CRYPT + find_card("Madison") as i32)
+        .expect("madison token") as i32
+        + 1;
+    let haven_mad_tok_v8 = v8_c
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_CARD && t[1] == haven_vid && t[2] == mad_tok_v8)
+        .expect("haven_mad card token") as i32
+        + 1;
+    let ev_v7 = v7_c
+        .tok_ids
+        .iter()
+        .find(|t| t[0] == T_EVENT + 6 && t[1] == haven_vid)
+        .expect("V7 UseAbility event");
+    let ev_v8 = v8_c
+        .tok_ids
+        .iter()
+        .find(|t| t[0] == T_EVENT + 6 && t[1] == haven_vid)
+        .expect("V8 UseAbility event");
+    assert_eq!(
+        (ev_v7[2], ev_v7[3]),
+        (theo_tok_v8, mad_tok_v8),
+        "V7 overwrote the source card pointer with actor"
+    );
+    assert_eq!(
+        (ev_v8[2], ev_v8[3]),
+        (haven_mad_tok_v8, mad_tok_v8),
+        "V8 preserves both card source and target on targeted UseAbility"
+    );
 }

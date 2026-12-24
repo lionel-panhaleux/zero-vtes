@@ -197,7 +197,10 @@ pub struct Net {
     mode_proj: Option<Vec<f32>>,
     token_type: Vec<f32>,
     tok_f: (Packed, Vec<f32>),
-    tok_ptr: Vec<f32>,
+    tok_ptr_a: Vec<f32>,
+    tok_ptr_b: Vec<f32>,
+    /// Pre-trunk `T_CARD -> host T_MINION` aggregation (`obs >= 8`, [d, d]).
+    host_agg: Option<Vec<f32>>,
     layers: Vec<Layer>,
     norm: (Vec<f32>, Vec<f32>),
     opt_kind: Vec<f32>,
@@ -359,6 +362,7 @@ impl Net {
             5 => obs::Version::V5,
             6 => obs::Version::V6,
             7 => obs::Version::V7,
+            8 => obs::Version::V8,
             v => return Err(format!("unknown obs version {v}")),
         };
         let nudges = meta
@@ -378,6 +382,8 @@ impl Net {
         let has_gru = tensors.contains_key("gru.weight_ih");
         let has_public_value = tensors.contains_key("seat_return_head.weight")
             && tensors.contains_key("seat_draw_head.weight");
+        let has_ptr_a = tensors.contains_key("tok_ptr_a.weight");
+        let has_host_agg = tensors.contains_key("host_agg.weight");
         let mut take = |name: &str, shape: &[usize]| -> Result<Vec<f32>, String> {
             let (s, v) = tensors
                 .remove(name)
@@ -532,7 +538,20 @@ impl Net {
             take("opt_ptr.1.weight", &[d, d])?,
             take("opt_ptr.2.weight", &[d, d])?,
         ];
-        let tok_ptr = take("tok_ptr.weight", &[d, d])?;
+        let (tok_ptr_a, tok_ptr_b) = if has_ptr_a {
+            (
+                take("tok_ptr_a.weight", &[d, d])?,
+                take("tok_ptr_b.weight", &[d, d])?,
+            )
+        } else {
+            let tok_ptr = take("tok_ptr.weight", &[d, d])?;
+            (tok_ptr.clone(), tok_ptr)
+        };
+        let host_agg = if has_host_agg {
+            Some(take("host_agg.weight", &[d, d])?)
+        } else {
+            None
+        };
         let opt_kind = take("opt_kind.weight", &[])?;
 
         // Embedding rows follow their key; a key the file lacks is a zero
@@ -665,7 +684,9 @@ impl Net {
             mode_proj,
             token_type,
             tok_f,
-            tok_ptr,
+            tok_ptr_a,
+            tok_ptr_b,
+            host_agg,
             layers,
             norm,
             opt_kind,
@@ -941,21 +962,52 @@ impl Net {
         for i in 0..t {
             let p0 = o.tok_ids[i][2].clamp(0, t as i32) as usize;
             let p1 = o.tok_ids[i][3].clamp(0, t as i32) as usize;
-            if p0 == 0 && p1 == 0 {
-                continue;
+            if p0 > 0 {
+                linear(&self.tok_ptr_a, None, &base[(p0 - 1) * d..p0 * d], &mut out);
+                for j in 0..d {
+                    x[i * d + j] += out[j];
+                }
             }
-            tmp.fill(0.0);
-            for ptr in [p0, p1] {
-                if ptr > 0 {
-                    let row = &base[(ptr - 1) * d..ptr * d];
-                    for (acc, b) in tmp[..d].iter_mut().zip(row) {
-                        *acc += b;
+            if p1 > 0 {
+                linear(&self.tok_ptr_b, None, &base[(p1 - 1) * d..p1 * d], &mut out);
+                for j in 0..d {
+                    x[i * d + j] += out[j];
+                }
+            }
+        }
+        if let Some(w) = &self.host_agg {
+            let mut host_sum = vec![0.0f32; t * d];
+            let mut host_cnt = vec![0u32; t];
+            for i in 0..t {
+                if o.tok_ids[i][0] != obs::T_CARD {
+                    continue;
+                }
+                let p0 = o.tok_ids[i][2];
+                if p0 > 0 && (p0 as usize) <= t {
+                    let m = (p0 - 1) as usize;
+                    host_cnt[m] += 1;
+                    let src = &base[i * d..(i + 1) * d];
+                    let dst = &mut host_sum[m * d..(m + 1) * d];
+                    for k in 0..d {
+                        dst[k] += src[k];
                     }
                 }
             }
-            linear(&self.tok_ptr, None, &tmp, &mut out);
-            for j in 0..d {
-                x[i * d + j] += out[j];
+            for m in 0..t {
+                let c = host_cnt[m];
+                if c == 0 {
+                    continue;
+                }
+                let inv = 1.0 / c as f32;
+                let src = &host_sum[m * d..(m + 1) * d];
+                for k in 0..d {
+                    tmp[k] = src[k] * inv;
+                }
+                linear(w, None, &tmp, &mut out);
+                let dst = &mut x[m * d..(m + 1) * d];
+                for k in 0..d {
+                    dst[k] += out[k];
+                }
             }
         }
 
