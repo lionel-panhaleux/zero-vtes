@@ -7,9 +7,9 @@ seats are drawn by prioritized fictitious self-play among the scripted
 bots (`bots`), the learner's last `opponents_kept` snapshots
 (`net:<iteration>`) and the exploiter's last retired copies
 (`net:EXPLOITER + <iteration>`): weight (1 − p)² + 0.02, p
-the learner's beat rate against it (pairwise: more VPs than that seat, a
-tie ½), within the bots (probability `bot_seats`, at most `table_bots` a
-table) or the snapshots.
+the learner's beat rate against it (pairwise tournament-return margin via
+sigmoid, skipping `0-vs-0` ties), within the bots (probability `bot_seats`,
+at most `table_bots` a table) or the snapshots.
 Beat rates move once per iteration, by `pfsp_rate` toward the
 iteration's mean. The random seat retires once the learner beats it over
 `retire_random` of the time. The exploiter is retired into the pool and
@@ -32,6 +32,7 @@ copies) plays with the punishing habits (`net:k+habits`,
 keeps its last minion home); their beat rates are kept apart."""
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -127,7 +128,14 @@ class League:
             self.frozen[FROZEN + k] = net.eval()
             self.frozen_versions[FROZEN + k] = ocfg.get("obs", 1)
             self.frozen_configs[FROZEN + k] = ocfg
-            self.frozen_labels.append(f"{Path(path).parent.name}@{saved.get('iteration', '?')}")
+            p = Path(path)
+            name = p.parent.name if p.stem in ("model", "best") and p.parent.name else p.stem
+            base = f"{name}@{saved.get('iteration', '?')}"
+            lbl, suffix = base, 2
+            while lbl in self.frozen_labels:
+                lbl = f"{base}#{suffix}"
+                suffix += 1
+            self.frozen_labels.append(lbl)
 
     def load(self, model, vocab):
         """The snapshots saved by an earlier run, into copies of `model`
@@ -212,6 +220,9 @@ class League:
             return self.exploiter_decks[self.generation % len(self.exploiter_decks)]
         return self.decks_of.get(k)
 
+    def _pfsp_w(self, name):
+        return (1 - self.p.get(name, 0.5)) ** 2 + 0.02
+
     def begin_rollout(self, max_opponents):
         """Pin at most `max_opponents` distinct non-bot net candidates via PFSP
         without replacement (`<= 0` or fewer candidates leaves all uncapped)."""
@@ -222,7 +233,14 @@ class League:
         if len(nets) <= max_opponents:
             self._rollout_nets = None
             return nets
-        w = np.array([(1 - self.p.get(n, 0.5)) ** 2 + 0.02 for n in nets], dtype=np.float64)
+        h = float(getattr(self.cfg, "habit_seats", 0.0))
+        weights = []
+        for n in nets:
+            if h > 0.0 and net_id(n) in self.frozen:
+                weights.append((1.0 - h) * self._pfsp_w(n) + h * self._pfsp_w(n + HABITS))
+            else:
+                weights.append(self._pfsp_w(n))
+        w = np.array(weights, dtype=np.float64)
         pick = self.rng.choice(len(nets), size=max_opponents, replace=False, p=w / w.sum())
         chosen = [nets[int(i)] for i in pick]
         self._rollout_nets = set(chosen)
@@ -231,8 +249,9 @@ class League:
     def draw(self, bots_ok=True, evaluation=False):
         """An opponent: a bot with probability `bot_seats` (else a
         snapshot, when there is one; always one once `bots_ok` is off),
-        then by PFSP within the group; in `evaluation`, among `candidates`
-        and without habits."""
+        then by PFSP within the group (`+habits` frozen seats weighted by
+        their own `self.p`); in `evaluation`, among `candidates` and without
+        habits."""
         names = self.candidates() if evaluation else self.opponents()
         bots = [n for n in names if n in BOTS]
         nets = [n for n in names if n not in BOTS]
@@ -240,15 +259,23 @@ class League:
             active = [n for n in nets if n in self._rollout_nets]
             if active:
                 nets = active
-        if nets and (not bots_ok or self.rng.random() >= self.cfg.bot_seats):
-            names = nets
-        elif bots:
-            names = bots
-        w = [(1 - self.p.get(n, 0.5)) ** 2 + 0.02 for n in names]
-        name = names[self.rng.choice(len(names), p=[x / sum(w) for x in w])]
-        if not evaluation and net_id(name) in self.frozen and self.rng.random() < self.cfg.habit_seats:
-            name += HABITS
-        return name
+        if bots and (not nets or (bots_ok and self.rng.random() < self.cfg.bot_seats)):
+            w = [self._pfsp_w(n) for n in bots]
+            return bots[self.rng.choice(len(bots), p=[x / sum(w) for x in w])]
+        h = 0.0 if evaluation else float(self.cfg.habit_seats)
+        pool, weights = [], []
+        for n in nets:
+            if h > 0.0 and net_id(n) in self.frozen:
+                if h < 1.0:
+                    pool.append(n)
+                    weights.append((1.0 - h) * self._pfsp_w(n))
+                pool.append(n + HABITS)
+                weights.append(h * self._pfsp_w(n + HABITS))
+            else:
+                pool.append(n)
+                weights.append(self._pfsp_w(n))
+        total = sum(weights)
+        return pool[self.rng.choice(len(pool), p=[x / total for x in weights])]
 
     def spec(self, n=None, at=None, evaluation=False):
         """A table: `n` seats (4 or 5 drawn when None), the learner at seat
@@ -274,19 +301,25 @@ class League:
         return {"seats": seats}
 
     def record(self, ep, vps):
-        """Collect the learner's pairwise outcomes of a finished game
-        (truncated ones are skipped: a looping seat says nothing about
-        strength)."""
+        """Collect the learner's pairwise tournament-return margin outcomes of
+        a finished game (skipping truncated games and `0-vs-0` ties)."""
         if ep["truncated"]:
             return
         seats = ep["seats"]
+        v = np.asarray(vps, dtype=np.float32)
+        best = float(v.max())
+        wins = (v == best) & (best >= 2.0) & ((v == best).sum() == 1)
+        gw_w = float(getattr(self.cfg, "gw_weight", 5.0))
+        ret = (v + gw_w * wins) / 5.0
         for s, me in enumerate(seats):
             if me != "net:0":
                 continue
             for o, them in enumerate(seats):
                 if them == "net:0":
                     continue
-                outcome = 1.0 if vps[s] > vps[o] else 0.5 if vps[s] == vps[o] else 0.0
+                if ret[s] == 0.0 and ret[o] == 0.0:
+                    continue
+                outcome = 1.0 / (1.0 + math.exp(-2.0 * float(ret[s] - ret[o])))
                 self.pending.setdefault(them, []).append(outcome)
 
     def step(self):

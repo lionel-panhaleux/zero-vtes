@@ -160,6 +160,7 @@ struct OptAttn {
     combat_hidden: (Packed, Vec<f32>),
     combat_out: (Packed, Vec<f32>),
     combat_in: Packed,
+    combat_gate: bool,
 }
 
 /// `B3` per-seat GRUCell episodic memory and residual output projection
@@ -223,6 +224,8 @@ pub struct Net {
     public_value: Option<PublicValue>,
     /// Optional soft logit cap `C * tanh(z / C)` (`0.0` = uncapped).
     logit_cap: f32,
+    /// Whether `mech_proj.weight` was loaded (`B1`).
+    has_mech: bool,
     /// Coalition-aware Pareto politics (`B4`): policy scores Pareto terms
     /// packages instead of deterministic `politics::terms_choice`.
     pub coalition_politics: bool,
@@ -314,7 +317,8 @@ impl Net {
                 .split_once(' ')
                 .ok_or_else(|| format!("bad line: {line}"))?;
             match kind {
-                "d" | "layers" | "heads" | "obs" | "coalition_politics" | "nudges" => {
+                "d" | "layers" | "heads" | "obs" | "coalition_politics" | "nudges"
+                | "combat_gate" => {
                     meta.insert(kind, rest.parse().map_err(|_| format!("bad line: {line}"))?);
                 }
                 "logit_cap" => {
@@ -346,6 +350,7 @@ impl Net {
         let get = |k: &str| meta.get(k).copied().ok_or_else(|| format!("no {k}"));
         let (d, n_layers, heads) = (get("d")?, get("layers")?, get("heads")?);
         let coalition_politics = meta.get("coalition_politics").copied().unwrap_or(0) != 0;
+        let combat_gate = meta.get("combat_gate").copied().unwrap_or(0) != 0;
         let version = match meta.get("obs").copied().unwrap_or(1) {
             1 => obs::Version::V1,
             2 => obs::Version::V2,
@@ -492,6 +497,7 @@ impl Net {
                     take("combat_head.2.bias", &[4])?,
                 ),
                 combat_in: Packed::new(&take("combat_in.weight", &[d, 4])?, d, 4),
+                combat_gate,
             })
         } else {
             None
@@ -543,6 +549,7 @@ impl Net {
         }
         let is_v6 = version >= obs::Version::V6;
         let mdim = if is_v6 { MECH_DIM } else { MECH_DIM_V5 };
+        let has_mech = mech_saved.is_some();
         let (vocab_raw, mode_proj) = if let Some((s, v)) = mech_saved {
             if s.len() != 2 || s[0] != d || s[1] > mdim {
                 return Err(format!(
@@ -674,6 +681,7 @@ impl Net {
             gru,
             public_value,
             logit_cap,
+            has_mech,
             coalition_politics,
         })
     }
@@ -1249,26 +1257,71 @@ impl Net {
             for (v, dv) in opt.iter_mut().zip(&delta) {
                 *v += dv;
             }
-            for oi in 0..n_opts {
-                pairs[oi * 2 * d..oi * 2 * d + d].copy_from_slice(&opt[oi * d..(oi + 1) * d]);
-                pairs[oi * 2 * d + d..(oi + 1) * 2 * d].copy_from_slice(&ctx);
-            }
-            let mut c_hid = vec![0f32; n_opts * d];
-            oa.combat_hidden
-                .0
-                .apply_batch(Some(&oa.combat_hidden.1), &pairs, n_opts, &mut c_hid);
-            c_hid.iter_mut().for_each(|v| *v = gelu(*v));
-            let mut c_raw = vec![0f32; n_opts * 4];
-            oa.combat_out
-                .0
-                .apply_batch(Some(&oa.combat_out.1), &c_hid, n_opts, &mut c_raw);
-            for chunk in c_raw.as_chunks_mut::<4>().0 {
-                chunk[0] = sigmoid(chunk[0]);
-                chunk[1] = sigmoid(chunk[1]);
-            }
-            oa.combat_in.apply_batch(None, &c_raw, n_opts, &mut delta);
-            for (v, dv) in opt.iter_mut().zip(&delta) {
-                *v += dv;
+            let combat_mask: Option<Vec<bool>> = oa.combat_gate.then(|| {
+                (0..n_opts)
+                    .map(|oi| {
+                        let kind = o.opt_ids[oi][0];
+                        let target = o.opt_ids[oi][4];
+                        kind == 23
+                            || (kind == 22 && target > 0 && o.opt_f[oi][19] > 0.5)
+                            || ((kind == 5 || kind == 6)
+                                && target > 0
+                                && if self.mode_proj.is_some() {
+                                    let mid = o.opt_ids[oi][5] as usize;
+                                    mech::mode_mech().get(mid).is_some_and(|m| {
+                                        m[mech::M_RUSH_COMBAT] > 0.5
+                                            && m[mech::M_W_ACTION_DECLARE] > 0.5
+                                    })
+                                } else if self.has_mech {
+                                    let vid = o.opt_ids[oi][1] as usize;
+                                    mech::vocab_mech_v5().get(vid).is_some_and(|m| {
+                                        m[mech::M_RUSH_COMBAT_V5] > 0.5
+                                            && m[mech::M_W_ACTION_DECLARE_V5] > 0.5
+                                    })
+                                } else {
+                                    false
+                                })
+                    })
+                    .collect()
+            });
+            if combat_mask.as_ref().is_none_or(|m| m.iter().any(|&b| b)) {
+                for oi in 0..n_opts {
+                    pairs[oi * 2 * d..oi * 2 * d + d].copy_from_slice(&opt[oi * d..(oi + 1) * d]);
+                    pairs[oi * 2 * d + d..(oi + 1) * 2 * d].copy_from_slice(&ctx);
+                }
+                let mut c_hid = vec![0f32; n_opts * d];
+                oa.combat_hidden.0.apply_batch(
+                    Some(&oa.combat_hidden.1),
+                    &pairs,
+                    n_opts,
+                    &mut c_hid,
+                );
+                c_hid.iter_mut().for_each(|v| *v = gelu(*v));
+                let mut c_raw = vec![0f32; n_opts * 4];
+                oa.combat_out
+                    .0
+                    .apply_batch(Some(&oa.combat_out.1), &c_hid, n_opts, &mut c_raw);
+                for chunk in c_raw.as_chunks_mut::<4>().0 {
+                    chunk[0] = sigmoid(chunk[0]);
+                    chunk[1] = sigmoid(chunk[1]);
+                }
+                oa.combat_in.apply_batch(None, &c_raw, n_opts, &mut delta);
+                match &combat_mask {
+                    None => {
+                        for (v, dv) in opt.iter_mut().zip(&delta) {
+                            *v += dv;
+                        }
+                    }
+                    Some(mask) => {
+                        for (oi, &keep) in mask.iter().enumerate() {
+                            if keep {
+                                for j in 0..d {
+                                    opt[oi * d + j] += delta[oi * d + j];
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         for oi in 0..n_opts {

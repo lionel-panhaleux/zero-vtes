@@ -43,9 +43,10 @@ def load(path):
     ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
     ug = bool(cfg.get("gru") or "gru.weight_ih" in saved["model"])
     lcap = float(cfg.get("logit_cap", 0.0))
+    cgate = bool(cfg.get("combat_gate", False))
     policy = Policy(
         schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug, obs=obs, mode_mech=mm,
-        logit_cap=lcap,
+        logit_cap=lcap, combat_gate=cgate,
     )
     load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
     critic = None

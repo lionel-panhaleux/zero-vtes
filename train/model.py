@@ -386,15 +386,17 @@ class Policy(nn.Module):
         obs=5,
         mode_mech=None,
         logit_cap=0.0,
+        combat_gate=False,
     ):
         super().__init__()
         self._init_args = (
             schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, use_gru, obs, mode_mech,
-            logit_cap,
+            logit_cap, combat_gate,
         )
         self._eval_cache = {}
         self.obs = int(obs)
         self.logit_cap = float(logit_cap)
+        self.combat_gate = bool(combat_gate)
         self.t_seat = schema.get("t_seat", 1)
         self.max_seats = schema.get("ctx_slots", 5)
         self.d = d
@@ -453,6 +455,31 @@ class Policy(nn.Module):
             self.opp_hand_head = None
         init_mech(self, schema, d, vocab_mech, id_dropout)
         self._mode_mech = mx.array(np.asarray(mode_mech, dtype=np.float32)) if (self.obs >= 6 and mode_mech is not None) else None
+        if self._mode_mech is not None:
+            mm_np = np.asarray(mode_mech, dtype=np.float32)
+            self._mode_rush = mx.array((mm_np[:, 87] > 0.5) & (mm_np[:, 74] > 0.5))
+            self._vocab_rush = None
+        elif vocab_mech is not None:
+            vm_np = np.asarray(vocab_mech, dtype=np.float32)
+            m_rush = 87 if self.obs >= 6 else 85
+            self._mode_rush = None
+            self._vocab_rush = mx.array((vm_np[:, m_rush] > 0.5) & (vm_np[:, 74] > 0.5))
+        else:
+            self._mode_rush = None
+            self._vocab_rush = None
+
+    def _combat_gate_mask(self, opt_ids, opt_f):
+        kind = opt_ids[..., 0]
+        target = opt_ids[..., 4] > 0
+        is_block = kind == 23
+        is_red_list = (kind == 22) & target & (opt_f[..., 19] > 0.5)
+        if self._mode_rush is not None:
+            is_rush = ((kind == 5) | (kind == 6)) & target & self._mode_rush[opt_ids[..., 5]]
+        elif self._vocab_rush is not None:
+            is_rush = ((kind == 5) | (kind == 6)) & target & self._vocab_rush[opt_ids[..., 1]]
+        else:
+            is_rush = mx.zeros_like(is_block)
+        return is_block | is_red_list | is_rush
 
     @property
     def vocab_mech(self):
@@ -601,7 +628,10 @@ class Policy(nn.Module):
             opt = opt + _linear(self.opt_out, attended, dtype)
             combat_raw = _mlp(self.combat_head, mx.concatenate([opt.astype(mx.float32), ctx_exp], axis=-1), mx.float32)
             c_feat = mx.concatenate([mx.sigmoid(combat_raw[..., :2]), combat_raw[..., 2:]], axis=-1)
-            opt = opt + _linear(self.combat_in, c_feat.astype(dtype), dtype)
+            c_delta = _linear(self.combat_in, c_feat.astype(dtype), dtype)
+            if self.combat_gate:
+                c_delta = mx.where(self._combat_gate_mask(opt_ids, opt_f)[..., None], c_delta, mx.array(0.0, dtype=dtype))
+            opt = opt + c_delta
             combat_out = mx.where(opt_pad[..., None], mx.array(0.0, dtype=mx.float32), combat_raw)
 
         score = _mlp(self.score, mx.concatenate([opt.astype(mx.float32), ctx_exp], axis=-1), mx.float32).squeeze(-1)

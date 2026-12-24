@@ -61,7 +61,7 @@ const _: () = assert!(M_DISC + N_DISC == 73);
 
 // Block E: play windows (73..80) & AST mechanics (80..96)
 const M_W_MASTER: usize = 73;
-const M_W_ACTION_DECLARE: usize = 74;
+pub const M_W_ACTION_DECLARE: usize = 74;
 const M_W_ACTION_MOD: usize = 75;
 const M_W_REACTION: usize = 76;
 const M_W_REFERENDUM: usize = 77;
@@ -73,7 +73,7 @@ const M_STEALTH: usize = 81;
 const M_INTERCEPT: usize = 82;
 const M_BOUNCE_REDUCE: usize = 83;
 const M_WAKE_UNLOCK: usize = 84;
-const M_RUSH_COMBAT: usize = 85;
+pub const M_RUSH_COMBAT: usize = 85;
 const M_STRIKE_DAMAGE: usize = 86;
 const M_STRIKE_DEFENSE: usize = 87;
 const M_MANEUVER_PRESS: usize = 88;

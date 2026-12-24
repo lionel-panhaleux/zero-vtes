@@ -738,6 +738,39 @@ Darby playtest feedback, 2026-12-18..19):
     `53.91s -> 53.71s` noise at `minibatch=512`), and dual-half `2×512`
     CPU/GPU overlap (`13.41s -> 14.81s`, `+10.4%` slower due to halved GPU
     batch occupancy vs `~1.4s` `pool.act`).
+- **BC bot-mask parity, gated `combat_in`, independent PPO/BC/aux clipping, and
+  `League` PFSP fixes (`p24` prep, 2026-12-24)**:
+  - `replay_decisions` now emits `bot_mask` via `zvtes_policy::mask`, and
+    `imitation()` intersects it with `shown` so unreachable `ActionBlock`
+    options and masked coalition votes stop polluting BC and `bc_label_smooth`
+    (filtering `p22-holdout` `7,210 -> 6,984` decisions).
+  - `Policy(..., combat_gate=True)` (additive `.zvp` `combat_gate 1` header,
+    off by default for `p21`–`p23` parity) gates `combat_in(c_feat)` strictly
+    to `DeclareBlock`, `RedListHunt`, and Rush (`mode_mech` `M_RUSH_COMBAT` +
+    `M_W_ACTION_DECLARE`) options in both MLX and Rust.
+  - `g_ppo`, `g_bc`, and `g_aux` are each clipped independently (`max_norm=1.0`)
+    before summing into `Learner.apply_grads()`.
+  - `League.draw()` weights `+habits` frozen seats by their own
+    `self.p[n + HABITS]` (preserved across resume), `League.record()` scores
+    PFSP by pairwise tournament-return margin `sigmoid(2 * (ret[s] - ret[o]))`
+    skipping `0-vs-0` ties, and `League.load_opponents()` disambiguates flat
+    `runs/` checkpoints by stem instead of parent dir (`served-p23@2350`).
+  - **200-iter M6 `3v1` ablation** (from `served-p23` iter `2350 -> 2550`,
+    8-deck bench `2,4,5,8,9,48,113,131`, `games=256, steps=64, minibatch=512,
+    combat_gate=True`, `0` panics / `0` truncations across both arms, evaluated
+    at `temp=0.5` vs `served-p23` shark):
+
+    | Arm | `1v3` VP (`256g`, `2SE`) / GW | `2v2` VP (`128g`, `2SE`) / GW | `3v1` cand VP / GW (shark VP / GW) | Bot-masked `p22-holdout` BC (`nll` / `acc`) |
+    |---|---|---|---|---|
+    | `served-p23` (step 0) | `1.020 ± 0.168` / `21.9%` | `0.631 ± 0.145` / `26.6%` | `0.975 ± 0.096` / `61.7%` (`0.891` / `18.4%`) | `1.0495` / `66.29%` |
+    | **`p24-prep-ctrl`** (`3v1=0.0`) | **`0.914 ± 0.164`** / `18.8%` | **`0.695 ± 0.151`** / **`29.7%`** | `0.917 ± 0.092` / `55.9%` (`1.100` / `25.4%`) | `0.9586` / `64.98%` |
+    | `p24-prep-3v1` (`3v1=0.15`) | `0.777 ± 0.148` / `14.5%` | `0.674 ± 0.142` / `25.8%` | `0.932 ± 0.096` / `59.0%` (`1.131` / `27.7%`) | `0.8727` / `68.60%` |
+
+    **Verdict**: drop `three_vs_one_rate` (regressed `1v3` `-0.137 VP` and `2v2`
+    `-0.021 VP` while shark VP/GW in `3v1` rose `1.100/25.4% -> 1.131/27.7%`).
+    Note: enabling `combat_gate=True` directly on `served-p23` drops its trained
+    non-combat `combat_in` residual at step 0, so `p24` should introduce
+    `combat_gate=True` during `d24` warm-start distillation rather than mid-PPO.
 - **Post-`p23` passivity watch & `p24` reward-shaping candidate (2026-12-24)**:
   initial owner playtest found `p23` clearly stronger than `p22` but somewhat
   passive — matching rollout game length drifting `43.3 -> 53.4` turns across

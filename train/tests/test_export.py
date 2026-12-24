@@ -535,3 +535,52 @@ def test_logit_cap_exports_and_matches_rust():
         compare(model, data, obs)
 
 
+def test_combat_gate_exports_and_matches_rust():
+    """`combat_gate=True` exports as `combat_gate 1` in `.zvp`, matches Rust
+    within `2e-4`, and zeroes `combat_in` on non-Rush / non-DeclareBlock options."""
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(59)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech(7)
+    mm = zvtes_py.mode_mech()
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm, combat_gate=True
+    ).eval()
+    randomize_params(model, 0.2)
+    data = dump(
+        state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=7, coalition_politics=True, combat_gate=True
+    )
+    data_ungated = dump(
+        state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=7, coalition_politics=True, combat_gate=False
+    )
+    assert b"\ncombat_gate 1\n" in data
+    assert b"\ncombat_gate " not in data_ungated
+
+    perturbed = model.clone().eval()
+    sd = state_dict(perturbed)
+    sd["combat_in.weight"] = sd["combat_in.weight"] + 5.0
+    load_state_dict(perturbed, sd)
+    saw_non_combat = 0
+    saw_combat = 0
+    for obs in observations(60, seed=61, obs=7):
+        compare(model, data, obs)
+        b = batch_of(obs)
+        l1, _ = forward(model, b, drop_ids=False)
+        l2, _ = forward(perturbed, b, drop_ids=False)
+        mask = model._combat_gate_mask(b["opt_ids"], b["opt_f"])
+        mx.eval(l1, l2, mask)
+        l1_np, l2_np, m_np = np.asarray(l1), np.asarray(l2), np.asarray(mask)
+        for i in range(len(obs["tok_n"])):
+            o = int(obs["opt_n"][i])
+            non_c = ~m_np[i, :o]
+            is_c = m_np[i, :o]
+            if non_c.any():
+                saw_non_combat += int(non_c.sum())
+                np.testing.assert_allclose(l1_np[i, :o][non_c], l2_np[i, :o][non_c], atol=1e-6)
+            if is_c.any():
+                saw_combat += int(is_c.sum())
+                assert np.max(np.abs(l1_np[i, :o][is_c] - l2_np[i, :o][is_c])) > 1e-2
+    assert saw_non_combat > 0 and saw_combat > 0
+
+
+

@@ -89,7 +89,8 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// `entries` of the decision entry it took), `combat` (with `chosen`: the
 /// choice enters a combat, `combat_entry`), `before` (what happened since
 /// the previous decision), the deciding seat's policy encoding (`tok_ids`,
-/// `tok_f`, `opt_ids`, `opt_f`) and critic encoding (`critic_tok_ids`,
+/// `tok_f`, `opt_ids`, `opt_f`), optional `bot_mask` (`zvtes_policy::mask`
+/// bool array or None), and critic encoding (`critic_tok_ids`,
 /// `critic_tok_f`), both in observation version `obs`, the seats' context
 /// (`ctx`, `zvtes_env::context::features`), and `position`
 /// (`position_names`' features for the deciding seat). The dict `over`
@@ -102,12 +103,14 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// for non-imputed chosen decisions of the human winner seat, while still
 /// running full replay/resync and reporting `stopped` / `over` identically.
 #[pyfunction]
-#[pyo3(signature = (record, obs=1, winner_only=false))]
+#[pyo3(signature = (record, obs=1, winner_only=false, coalition_politics=false, chores=true))]
 pub fn replay_decisions<'py>(
     py: Python<'py>,
     record: &str,
     obs: u8,
     winner_only: bool,
+    coalition_politics: bool,
+    chores: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let v = version(obs)?;
     let record: GameRecord =
@@ -142,6 +145,10 @@ pub fn replay_decisions<'py>(
         let policy = encode(r.engine(), req, v);
         x.set_item("ctx", PyArray1::from_vec(py, policy.ctx.clone()))?;
         put(py, &x, "", policy, true)?;
+        match zvtes_policy::mask(r.engine(), req, chores, v, coalition_politics) {
+            Some(mask) => x.set_item("bot_mask", PyArray1::from_vec(py, mask))?,
+            None => x.set_item("bot_mask", py.None())?,
+        }
         if !winner_only {
             x.set_item("before", d.before.clone())?;
             x.set_item("options", d.options.clone())?;

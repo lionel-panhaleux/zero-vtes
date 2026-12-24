@@ -19,7 +19,10 @@ use zvtes::state::{title_votes, GameState, SABBAT_PATHS};
 use crate::context::{DISCIPLINES, LATE_DISCIPLINES};
 use crate::obs::{self, V_CLAN, V_CRYPT, V_HIDDEN, V_LIBRARY};
 
-pub use crate::mech_v5::{vocab_mech_v5, MECH_DIM_V5};
+pub use crate::mech_v5::{
+    vocab_mech_v5, MECH_DIM_V5, M_RUSH_COMBAT as M_RUSH_COMBAT_V5,
+    M_W_ACTION_DECLARE as M_W_ACTION_DECLARE_V5,
+};
 
 /// Width of each `obs=6` vocabulary/mode mechanical feature vector.
 pub const MECH_DIM: usize = 108;
@@ -68,7 +71,7 @@ const _: () = assert!(M_DISC + N_DISC == 73);
 
 // Block E1: play windows (73..80)
 const M_W_MASTER: usize = 73;
-const M_W_ACTION_DECLARE: usize = 74;
+pub const M_W_ACTION_DECLARE: usize = 74;
 const M_W_ACTION_MOD: usize = 75;
 const M_W_REACTION: usize = 76;
 const M_W_REFERENDUM: usize = 77;

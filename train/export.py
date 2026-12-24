@@ -31,7 +31,18 @@ NUDGE_KEYS = (
 )
 
 
-def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False, nudges=None, logit_cap=0.0):
+def dump(
+    state,
+    vocab,
+    d,
+    layers,
+    heads=4,
+    obs=1,
+    coalition_politics=False,
+    nudges=None,
+    logit_cap=0.0,
+    combat_gate=False,
+):
     """The `.zvp` bytes of a policy's state dict saved under vocabulary
     `vocab` (keys by id), reading observation version `obs`."""
     assert len(vocab) == state["vocab.weight"].shape[0], "vocabulary and embedding differ"
@@ -46,6 +57,8 @@ def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False, nudg
         header.append(f"nudges {1 if nudges else 0}")
     if logit_cap and float(logit_cap) > 0.0:
         header.append(f"logit_cap {float(logit_cap):g}")
+    if combat_gate:
+        header.append("combat_gate 1")
     header += [f"vocab {key}" for key in vocab]
     blobs = []
     for name, tensor in state.items():
@@ -78,6 +91,7 @@ def export(checkpoint, out):
         coalition_politics=bool(cfg.get("coalition_politics", False)),
         nudges=(has_nudges if obs >= 6 else None),
         logit_cap=float(cfg.get("logit_cap", 0.0)),
+        combat_gate=bool(cfg.get("combat_gate", False)),
     )
     with open(out, "wb") as f:
         f.write(data)

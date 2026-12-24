@@ -167,6 +167,7 @@ class Config:
     id_dropout: float = 0.0
     # `B2` option-to-tokens cross-attention + combat outcome auxiliary head.
     cross_attn: bool = False
+    combat_gate: bool = False
     combat_aux_coef: float = 0.25
     # `B3` per-seat GRU episodic memory (truncated BPTT) + 2-round
     # board-advantage auxiliary head (never alters true VP/GW reward).
@@ -880,16 +881,18 @@ def expand_held_games(spec):
     return out
 
 
-def imitation(replays, obs, holdout, games=(), return_meta=False):
+def imitation(replays, obs, holdout, games=(), return_meta=False, coalition_politics=False, chores=True):
     """The choices of the human who won, in `replays`, with an alternative
-    among the options they were shown (`shown`)."""
+    among the options both shown (`shown`) and allowed by `zvtes_policy::mask`."""
     for part in games:
         if not any(part in path.name for path, _, _ in replays):
             raise ValueError(f"no replay named like {part!r} to hold out")
     train, held, names, stopped, decks, sources, combat, rare = [], [], [], [], [], [], [], []
     deck_keys, bot_hashes = [], []
     for g, (path, text, _) in enumerate(replays):
-        game = zvtes_py.replay_decisions(text, obs, winner_only=True)
+        game = zvtes_py.replay_decisions(
+            text, obs, winner_only=True, coalition_politics=coalition_politics, chores=chores
+        )
         if "stopped" in game:
             stopped.append(path.name)
             continue
@@ -929,6 +932,11 @@ def imitation(replays, obs, holdout, games=(), return_meta=False):
             ):
                 bias[:] = HIDDEN
                 bias[shown] = 0
+            bot_mask = d.get("bot_mask")
+            if bot_mask is not None and len(bot_mask) == n_opts:
+                if not bool(bot_mask[d["chosen"]]):
+                    continue
+                bias[~np.asarray(bot_mask, dtype=bool)] = HIDDEN
             if (bias == 0).sum() > 1:
                 out.append((decision_row(d, bias), d["chosen"]))
                 if out is train:
@@ -1025,7 +1033,6 @@ class Learner:
 
             @partial(mx.compile, inputs=state, outputs=state)
             def _step(g):
-                g, _ = optim.clip_grad_norm(g, 1.0)
                 self.opt.update(self.model, g)
 
             self._step_fn = _step
@@ -1069,6 +1076,7 @@ class Trainer:
             obs=cfg.obs,
             mode_mech=self.mode_mech if cfg.mech else None,
             logit_cap=cfg.logit_cap,
+            combat_gate=cfg.combat_gate,
         ).eval()
         mx.eval(model.parameters())
         self.combat_targets = {}
@@ -1113,6 +1121,7 @@ class Trainer:
                 obs=self.teacher_obs,
                 mode_mech=tmm,
                 logit_cap=float(tc.get("logit_cap", 0.0)),
+                combat_gate=bool(tc.get("combat_gate", False)),
             )
             load_state_dict(
                 self.teacher,
@@ -1229,6 +1238,7 @@ class Trainer:
                         obs=o_obs,
                         mode_mech=zvtes_py.mode_mech() if (o_mech and o_obs >= 6) else None,
                         logit_cap=float(c.get("logit_cap", 0.0)),
+                        combat_gate=bool(c.get("combat_gate", False)),
                     )
 
                 self.league.load_opponents(_make_opp, self.vocab)
@@ -1242,7 +1252,8 @@ class Trainer:
             if "pfsp" in saved:
                 self.league.restore(saved["pfsp"])
             if cfg.opponents:
-                names = set(self.league.opponents()) | {EXP}
+                opps = self.league.opponents()
+                names = set(opps) | {f"{n}{HABITS}" for n in opps if net_id(n) in self.league.frozen} | {EXP}
                 self.league.p = {k: v for k, v in self.league.p.items() if k in names}
             if cfg.exploiter:
                 self.exploiter = Learner(EXPLOITER, model.clone(), cfg.exploiter_lr or cfg.lr, weight_decay=cfg.adamw_wd)
@@ -1269,6 +1280,8 @@ class Trainer:
                 cfg.bc_holdout,
                 held_parts,
                 return_meta=True,
+                coalition_politics=cfg.coalition_politics,
+                chores=cfg.chores,
             )
             checked_stopped = set(stopped)
             if not self.bc:
@@ -2077,6 +2090,7 @@ class Trainer:
             @partial(mx.compile, inputs=state, outputs=state)
             def compiled(*args):
                 (_, stats_v), grads = vg(*args)
+                grads, _ = optim.clip_grad_norm(grads, 1.0)
                 return stats_v, grads
 
             self._sidecar_aux_fn = compiled
@@ -2176,6 +2190,7 @@ class Trainer:
         @partial(mx.compile, inputs=state, outputs=state)
         def compiled(*args):
             (_, nll), grads = vg(*args)
+            grads, _ = optim.clip_grad_norm(grads, 1.0)
             return nll, grads
 
         learner._compiled[key] = compiled
@@ -2364,6 +2379,9 @@ class Trainer:
                         combat_n += ci_count
                     if self.ema_model is not None and learner.agent == 0 and not warming:
                         ema_kls.append(float(sv[6]))
+
+                if acc_p is not None:
+                    acc_p, _ = optim.clip_grad_norm(acc_p, 1.0)
 
                 if self.bc and learner.agent == 0 and not warming and bc_coef > 0 and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
@@ -2633,6 +2651,8 @@ class Trainer:
                         combat_n += ci_count
                     if bi_count > 0:
                         board_losses.append(float(sv[6]))
+                if acc_p is not None:
+                    acc_p, _ = optim.clip_grad_norm(acc_p, 1.0)
                 if self.bc and learner.agent == 0 and bc_coef > 0 and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
                         len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p

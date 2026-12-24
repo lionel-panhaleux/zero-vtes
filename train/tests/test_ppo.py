@@ -122,7 +122,14 @@ def test_beat_rates_move_once_per_iteration(tmp_path):
     for _ in range(30):
         league.record(ep, [3, 0, 2, 0])
     assert not league.step()
-    assert league.p == {"random": 0.55, EXP: 0.55, "aggro": 0.55}
+    # Tournament-return margin (`3+5=8` vs `2` vs `0`): `random`/`aggro` move
+    # further than `EXP`, all strictly above 0.5.
+    want_zero = 0.5 + 0.1 * (1.0 / (1.0 + np.exp(-2.0 * 1.6)) - 0.5)
+    want_two = 0.5 + 0.1 * (1.0 / (1.0 + np.exp(-2.0 * 1.2)) - 0.5)
+    assert league.p["random"] == pytest.approx(want_zero, abs=1e-6)
+    assert league.p["aggro"] == pytest.approx(want_zero, abs=1e-6)
+    assert league.p[EXP] == pytest.approx(want_two, abs=1e-6)
+    assert league.p["random"] > league.p[EXP] > 0.5
     league.p["random"] = 0.9
     assert "random" not in league.candidates(), "retired over retire_random"
     league.p[EXP] = 0.2
@@ -466,6 +473,8 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
         p = tmp_path / f"{name}.json"
         p.write_text(json.dumps({**game, "result": result}))
         assert imitation(load_replays(str(p)), 3, 0)[0] == [], name
+    base_rows = imitation(load_replays(path), 3, 0)[0]
+    base_biased = sum(1 for r, _ in base_rows if (r[BIAS] < 0).any())
     told = [d for d in won_whole_replays[0] if d["chosen"] is not None]
     entries = made(game)
     k = max(
@@ -480,11 +489,15 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     hid = tmp_path / "hid.json"
     hid.write_text(json.dumps(game))
     biased = [(r, c) for r, c in imitation(load_replays(str(hid)), 3, 0)[0] if (r[BIAS] < 0).any()]
-    assert len(biased) == 1 and biased[0][1] == chosen
-    row = biased[0][0]
+    assert len(biased) == base_biased + 1
+    row, got_chosen = next(
+        (r, c) for r, c in biased
+        if r[0].shape == told[k]["tok_ids"].shape
+        and (r[0] == told[k]["tok_ids"]).all()
+        and (r[2] == told[k]["opt_ids"]).all()
+    )
+    assert got_chosen == chosen
     assert (row[BIAS] == 0).sum() == n - 1 and row[BIAS][(chosen + 1) % n] == HIDDEN
-    assert row[0].shape == told[k]["tok_ids"].shape and (row[0] == told[k]["tok_ids"]).all()
-    assert (row[2] == told[k]["opt_ids"]).all()
     other_k = next(
         i for i, td in enumerate(told)
         if i != k and td["seat"] == human and len(td["options"]) >= 3
@@ -494,7 +507,7 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     entry["shown"] = [(chosen + 1) % n]
     other_entry["shown"] = [od["chosen"], len(od["options"])]
     hid.write_text(json.dumps(game))
-    assert not any((r[BIAS] < 0).any() for r, _ in imitation(load_replays(str(hid)), 3, 0)[0])
+    assert sum(1 for r, _ in imitation(load_replays(str(hid)), 3, 0)[0] if (r[BIAS] < 0).any()) == base_biased
     other_entry.pop("shown")
     entry["shown"] = [i for i in range(n) if i != (chosen + 1) % n]
     at = game["entries"].index(entry)
@@ -502,7 +515,7 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     game["entries"][at + 1 : at + 1] = [{"type": "undo", "seat": human, "at": entry["at"], "to": entry["decision"]}, redo]
     hid.write_text(json.dumps(game))
     assert [e["option"] for e in made(game)] == [e["option"] for e in entries]
-    assert not any((r[BIAS] < 0).any() for r, _ in imitation(load_replays(str(hid)), 3, 0)[0])
+    assert sum(1 for r, _ in imitation(load_replays(str(hid)), 3, 0)[0] if (r[BIAS] < 0).any()) == base_biased
     trainer = Trainer(Config(games=2, steps=4, d=16, layers=1, device="cpu", out=str(tmp_path / "t")))
     alone = row[:BIAS] + (np.where(np.arange(n) == chosen, 0, HIDDEN).astype(np.float32), row[CTX])
     nll, acc = trainer.imitation_loss(trainer.learner.model, [(alone, chosen)])
@@ -1687,6 +1700,152 @@ def test_league_max_opponents_per_rollout(tmp_path):
     assert league.begin_rollout(0) is None
     uncapped = {s for _ in range(200) for s in league.spec()["seats"] if s != "net:0"}
     assert len(uncapped) > 3
+
+
+def test_imitation_applies_bot_mask():
+    replays = load_replays(",".join(WON_WHOLE))
+    raw = zvtes_py.replay_decisions(replays[0][1], 7, winner_only=True, coalition_politics=True, chores=True)
+    masked_decs = [d for d in raw["decisions"] if d["bot_mask"] is not None and not d["bot_mask"].all()]
+    assert masked_decs, "WON_WHOLE[0] has decisions where zvtes_policy::mask filters options"
+    pairs, *_ = imitation(replays[:1], 7, 0, coalition_politics=True, chores=True)
+    assert any((r[BIAS] <= HIDDEN / 2).any() for r, _ in pairs)
+    for r, c in pairs:
+        assert r[BIAS][c] == 0.0, "chosen option is never masked out"
+        assert (r[BIAS] == 0.0).sum() > 1, "at least two unmasked options remain"
+
+
+def test_independent_ppo_bc_aux_grad_clipping(tmp_path):
+    from mlx.utils import tree_flatten, tree_map
+
+    cfg = Config(
+        **FAST, obs=7, mech=True, cross_attn=True, combat_gate=True, critic_warmup=0,
+        bc=WON_WHOLE[0], bc_coef=0.1, bc_label_smooth=0.05, bc_batch=4,
+        sidecar_per_game=4, sidecar_every=1, sidecar_batch=4,
+        aux_deck_coef=100.0, aux_oust_coef=100.0, aux_return_coef=100.0, aux_hand_coef=100.0,
+        out=str(tmp_path),
+    )
+    tr = Trainer(cfg)
+
+    def l2_norm(tree):
+        sq = sum(float((v * v).sum().item()) for _, v in tree_flatten(tree))
+        return sq ** 0.5
+
+    # 1. Both `_bc_step_grads` and `_sidecar_aux_step_grads` clip to `<= 1.0`.
+    _, g_bc = tr._bc_step_grads(tr.learner, tr.bc[:4], 10_000.0)
+    mx.eval(g_bc)
+    assert l2_norm(g_bc) <= 1.0 + 1e-4
+
+    samples, _ = tr.rollout()
+    obs = tr.pool.observe()
+    from train.ppo import rows as obs_rows
+
+    r0 = obs_rows(obs, np.array([0], dtype=np.int64))[0]
+    tgts = tr.pool.sidecar_targets([0])
+    sc_item = {
+        "row": r0,
+        "vps_rel": np.array([2.0, 1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+        "winner_rel": 0,
+        "next_oust_rel": 1,
+        "opp_deck": tgts["opp_deck"][0].astype(np.float16, copy=True),
+        "opp_hand": tgts["opp_hand"][0].astype(np.uint8, copy=True),
+        "seat_alive": tgts["seat_alive"][0].astype(np.uint8, copy=True),
+    }
+    _, g_aux = tr._sidecar_aux_step_grads([sc_item, sc_item])
+    mx.eval(g_aux)
+    assert l2_norm(g_aux) <= 1.0 + 1e-4
+
+    # 2. `Learner.apply_grads` must not re-clip already-clipped component sums:
+    # adding an orthogonal norm-1.0 `g_ppo` must not shrink `g_bc`'s step.
+    from mlx.utils import tree_unflatten
+    from train.ppo import Learner
+
+    base_sd = state_dict(tr.model)
+    first_k = next(k for k in base_sd if base_sd[k].ndim == 2 and "score" in k)
+    second_k = next(k for k in base_sd if base_sd[k].ndim == 2 and k != first_k)
+    g_ppo_flat = {k: mx.zeros_like(v) for k, v in base_sd.items()}
+    g_ppo_flat[first_k] = mx.full(
+        base_sd[first_k].shape, 1.0 / (base_sd[first_k].size ** 0.5), dtype=mx.float32
+    )
+    g_bc_flat = {k: mx.zeros_like(v) for k, v in base_sd.items()}
+    g_bc_flat[second_k] = mx.full(
+        base_sd[second_k].shape, 0.5 / (base_sd[second_k].size ** 0.5), dtype=mx.float32
+    )
+    g_ppo = tree_unflatten(list(g_ppo_flat.items()))
+    g_bc_small = tree_unflatten(list(g_bc_flat.items()))
+    g_sum = tree_map(lambda x, y: x + y, g_ppo, g_bc_small)
+    assert l2_norm(g_sum) > 1.1
+
+    la = Learner(0, tr.model.clone(), 1e-2)
+    lb = Learner(0, tr.model.clone(), 1e-2)
+    la.apply_grads(g_bc_small)
+    lb.apply_grads(g_sum)
+    np.testing.assert_allclose(
+        np.asarray(state_dict(la.model)[second_k]),
+        np.asarray(state_dict(lb.model)[second_k]),
+        atol=1e-6,
+    )
+
+    # 3. Full `Trainer.update()` with PPO + BC + sidecar aux runs cleanly.
+    tr.sidecar_queue = [[sc_item, sc_item]]
+    before = snapshot_params(tr.model)
+    m = tr.update(tr.learner, samples[0], bc_coef=0.1)
+    assert np.isfinite(m["bc_nll"]) and np.isfinite(m["aux_deck"])
+    assert params_changed(before, tr.model)
+
+
+def test_league_pfsp_habits_margin_and_labels(tmp_path, ckpts):
+    # 1. `+habits` uses `self.p[n + HABITS]` even under default `bot_seats=0.6`.
+    cfg = Config(bot_seats=0.6, habit_seats=0.2)
+    league = League(cfg, np.random.default_rng(0), tmp_path)
+    n0 = f"net:{FROZEN}"
+    league.frozen = {FROZEN: None}
+    league.p[n0] = 0.95
+    league.p[n0 + "+habits"] = 0.05
+    draws = [league.draw() for _ in range(2000)]
+    h_share = sum(d == n0 + "+habits" for d in draws) / len(draws)
+    assert h_share > 0.80, f"hard +habits opponent must dominate PFSP draw (got {h_share:.3f})"
+
+    # 2. `0-vs-0` ties are skipped; tournament-return margin separates scores.
+    league2 = League(Config(pfsp_rate=0.5), np.random.default_rng(0), tmp_path)
+    ep = {"truncated": False, "seats": ["net:0", "a", "b", "c"]}
+    league2.record(ep, [0.0, 4.0, 0.0, 0.0])
+    assert "a" in league2.pending and "b" not in league2.pending and "c" not in league2.pending
+    assert league2.pending["a"][0] < 0.05
+    league2.pending.clear()
+    league2.record(ep, [0.5, 0.0, 0.0, 0.0])
+    assert 0.52 < league2.pending["a"][0] < 0.60, "0.5 VP timeout edge is slight, not 1.0"
+
+    # 3. Flat checkpoints in one directory do not collide in `frozen_labels`.
+    import shutil
+
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    p_a = runs_dir / "served-a.safetensors"
+    p_b = runs_dir / "served-b.safetensors"
+    shutil.copy(ckpts["v3"], p_a)
+    shutil.copy(ckpts["v3"], p_b)
+    tr = Trainer(Config(
+        **FAST, out=str(tmp_path / "run"), league=True,
+        opponents=f"{p_a},{p_b}", habit_seats=0.2,
+    ))
+    assert tr.league.frozen_labels == ["served-a@1", "served-b@1"]
+    # Duplicate `best.safetensors` under same parent name deduplicates cleanly.
+    d1, d2 = tmp_path / "x" / "dup", tmp_path / "y" / "dup"
+    d1.mkdir(parents=True)
+    d2.mkdir(parents=True)
+    shutil.copy(ckpts["v3"], d1 / "best.safetensors")
+    shutil.copy(ckpts["v3"], d2 / "best.safetensors")
+    tr2 = Trainer(Config(
+        **FAST, out=str(tmp_path / "run2"), league=True,
+        opponents=f"{d1 / 'best.safetensors'},{d2 / 'best.safetensors'}",
+    ))
+    assert tr2.league.frozen_labels == ["dup@1", "dup@1#2"]
+
+    # 4. Empty `nets` with `table_bots < n` still falls back to bots cleanly.
+    bot_league = League(Config(league=True, table_bots=2), np.random.default_rng(0), tmp_path)
+    seats4 = bot_league.spec(4)["seats"]
+    assert len(seats4) == 4 and seats4.count("net:0") == 1
+
 
 
 
