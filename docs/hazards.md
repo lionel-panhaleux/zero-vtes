@@ -338,6 +338,15 @@ review finding); one the code or a page now makes impossible leaves it.
   offered); and while an oust waits no interrupt is asked
   (`asking_queued`): a choice a Boon's play needs is let through there
   explicitly (`Interrupt::BoonAuction`), or the game plays on past it.
+- Cards on a living Methuselah's banished vampire (`UncontrolledSlot::banished`)
+  have `in_play == false` while keeping their `GameState::layers` for
+  `slot_transfers_barred` and return to play (`influence.rs`); any bulk layer
+  pruning (`Engine::oust`) must retain them alongside `in_play` cards while
+  dropping layers of cards belonging to or controlled by the ousted seat.
+- Cards training in the uncontrolled region (`CardInPlay::training`) also have
+  `in_play == false` (entering play via `Engine::train`), so oust cleanup
+  (`Engine::oust`) must clear `training` explicitly and move foreign-owned
+  training cards to `owner.removed`.
 
 ## The shared tree
 

@@ -5227,6 +5227,17 @@ impl Engine {
         for ci in 0..self.state.cards.len() {
             let id = CardId(ci as u32);
             let c = &self.state.cards[ci];
+            if c.training {
+                if self.state.card_controller(id) == s {
+                    let (owner, card, copy, effect_only) =
+                        (c.owner, c.card, *c.copy, c.effect_only);
+                    self.state.cards[ci].training = false;
+                    if owner != s && !effect_only {
+                        self.state.seats[owner.index()].removed.put(card, copy);
+                    }
+                }
+                continue;
+            }
             if !c.in_play {
                 continue;
             }
@@ -5254,10 +5265,21 @@ impl Engine {
                 self.burn_card_in_play(id);
             }
         }
+        // Preserve layers of cards suspended on living seats' banished
+        // vampires (they keep `in_play == false` until influenced back).
         let cards = &self.state.cards;
-        self.state
-            .layers
-            .retain(|l| l.scope == crate::cards::Scope::Action || cards[l.source.index()].in_play);
+        let seats = &self.state.seats;
+        self.state.layers.retain(|l| {
+            l.scope == crate::cards::Scope::Action
+                || cards[l.source.index()].in_play
+                || seats.iter().any(|seat| {
+                    seat.uncontrolled.iter().any(|slot| {
+                        slot.banished
+                            .as_ref()
+                            .is_some_and(|b| b.cards.contains(&l.source))
+                    })
+                })
+        });
     }
 
     pub(crate) fn next_turn(&mut self) {

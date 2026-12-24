@@ -4686,6 +4686,9 @@ impl Engine {
                         // (LSJ 20081213-3).
                         let start = cards::retainer_starting_life(card, r.mode);
                         self.state.cards[c.index()].in_play = false;
+                        self.state
+                            .layers
+                            .retain(|l| l.scope == crate::cards::Scope::Action || l.source != c);
                         let m = self.raise_represented(ctx.seat, card, false, owner, copy, of);
                         // Life comes from counters, not loss (LSJ 20051116-1).
                         let v = &mut self.state.minions[m.index()];

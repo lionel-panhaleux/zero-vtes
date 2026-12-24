@@ -492,6 +492,11 @@ impl Engine {
         for c in on {
             self.burn_card_in_play(c);
         }
+        if let Some(b) = slot.banished.as_ref() {
+            self.state
+                .layers
+                .retain(|l| l.scope == crate::cards::Scope::Action || !b.cards.contains(&l.source));
+        }
         slot
     }
 

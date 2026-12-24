@@ -756,6 +756,207 @@ fn banishment_sends_a_younger_vampire_to_the_uncontrolled_region() {
     assert!(e.state.seats[1].uncontrolled.is_empty());
 }
 
+// Banished cards on a living Methuselah's vampire keep their layers across
+// an unrelated Methuselah's oust (spec §5.1.1; LSJ 20060213), while cards
+// controlled by the ousted seat lose theirs.
+#[test]
+fn banished_cards_keep_their_layers_when_an_unrelated_methuselah_is_ousted() {
+    let Table {
+        mut e,
+        alexa,
+        kevin,
+        bret,
+        lenny,
+        ..
+    } = table();
+    let add_with_layers = |e: &mut Engine, seat: SeatId, name: &str, host: MinionId, mode: u8| {
+        let id = zvtes::state::CardId(e.state.cards.len() as u32);
+        let card = find_library(name);
+        e.state
+            .cards
+            .push(CardInPlay::new(card, seat, Some(host), mode));
+        for ef in zvtes::cards::lookup(card).expect(name).modes[mode as usize].effects {
+            if let zvtes::cards::Effect::Layer(modifier) = *ef {
+                e.state.layers.push(zvtes::cards::Layer {
+                    scope: zvtes::cards::Scope::InPlay,
+                    modifier,
+                    source: id,
+                });
+            }
+        }
+        id
+    };
+    let ps = add_with_layers(&mut e, SeatId(1), "Preternatural Strength", bret, 1);
+    let spy = add_with_layers(&mut e, SeatId(1), "Raven Spy", bret, 0);
+    let barrier = add_with_layers(&mut e, SeatId(2), "Kaymakli Barrier", bret, 0);
+    assert_eq!(
+        e.state.bearer_mod(
+            bret,
+            zvtes::cards::Stat::Strength,
+            zvtes::decision::ActionKind::Bleed
+        ),
+        2
+    );
+    assert_eq!(
+        e.state.bearer_mod(
+            bret,
+            zvtes::cards::Stat::Intercept,
+            zvtes::decision::ActionKind::Bleed
+        ),
+        1
+    );
+
+    // Seat 0 banishes Bret.
+    hand(&mut e, 0, &["Banishment"]);
+    pick(&mut e, play(0, 0, alexa));
+    pick(&mut e, Choice::ChooseMinion(bret));
+    pick(&mut e, votes(alexa, true));
+    close_polling(&mut e);
+    assert!(!e.state.minions[bret.index()].in_play);
+    assert!(!e.state.cards[ps.index()].in_play);
+    assert!(!e.state.cards[spy.index()].in_play);
+
+    // Seat 1 ousts Seat 2 (unrelated to Bret's controller).
+    e.state.seats[2].pool = 1;
+    e.state.minions[lenny.index()].locked = true;
+    loop {
+        let req = request(&mut e);
+        if req.seat == SeatId(1) && req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        e.choose(0);
+    }
+    pick(&mut e, bleed(kevin));
+    loop {
+        let req = request(&mut e);
+        if req.seat == SeatId(1) && req.window == WindowLabel::InfluenceTransfers {
+            break;
+        }
+        e.choose(0);
+    }
+    assert!(e.state.seats[2].ousted);
+    assert!(
+        !e.state.layers.iter().any(|l| l.source == barrier),
+        "ousted seat's card on living seat's banished vampire dropped"
+    );
+
+    // Seat 1 influences Bret back out: Preternatural Strength and Raven Spy
+    // still apply their +2 strength and +1 intercept.
+    pick(&mut e, Choice::InfluenceOut { slot: 0 });
+    assert!(e.state.minions[bret.index()].in_play);
+    assert!(e.state.cards[ps.index()].in_play);
+    assert!(e.state.cards[spy.index()].in_play);
+    assert!(!e.state.cards[barrier.index()].in_play);
+    assert_eq!(
+        e.state.bearer_mod(
+            bret,
+            zvtes::cards::Stat::Strength,
+            zvtes::decision::ActionKind::Bleed
+        ),
+        2
+    );
+    assert_eq!(
+        e.state.bearer_mod(
+            bret,
+            zvtes::cards::Stat::Intercept,
+            zvtes::decision::ActionKind::Bleed
+        ),
+        1
+    );
+}
+
+// Ousting a banished vampire's own controller drops its attached cards'
+// layers (spec §6.1.2).
+#[test]
+fn ousting_banished_vampires_controller_drops_its_cards_layers() {
+    let Table {
+        mut e,
+        alexa,
+        mateo,
+        kevin,
+        bret,
+        ..
+    } = table();
+    let add_with_layers = |e: &mut Engine, seat: SeatId, name: &str, host: MinionId, mode: u8| {
+        let id = zvtes::state::CardId(e.state.cards.len() as u32);
+        let card = find_library(name);
+        e.state
+            .cards
+            .push(CardInPlay::new(card, seat, Some(host), mode));
+        for ef in zvtes::cards::lookup(card).expect(name).modes[mode as usize].effects {
+            if let zvtes::cards::Effect::Layer(modifier) = *ef {
+                e.state.layers.push(zvtes::cards::Layer {
+                    scope: zvtes::cards::Scope::InPlay,
+                    modifier,
+                    source: id,
+                });
+            }
+        }
+        id
+    };
+    let ps = add_with_layers(&mut e, SeatId(1), "Preternatural Strength", bret, 1);
+    let spy = add_with_layers(&mut e, SeatId(1), "Raven Spy", bret, 0);
+
+    hand(&mut e, 0, &["Banishment"]);
+    pick(&mut e, play(0, 0, alexa));
+    pick(&mut e, Choice::ChooseMinion(bret));
+    pick(&mut e, votes(alexa, true));
+    close_polling(&mut e);
+    assert!(!e.state.minions[bret.index()].in_play);
+
+    // Seat 0 bleeds Seat 1 to 0 pool and ousts Bret's controller.
+    e.state.seats[1].pool = 1;
+    e.state.minions[kevin.index()].locked = true;
+    pick(&mut e, bleed(mateo));
+    let _ = request(&mut e);
+    assert!(e.state.seats[1].ousted);
+    assert!(!e
+        .state
+        .layers
+        .iter()
+        .any(|l| l.source == ps || l.source == spy));
+}
+
+// Ousting a Methuselah clears `CardInPlay::training` cards they control
+// (`in_play == false`) and removes foreign-owned ones to `owner.removed`
+// (spec §6.1.2).
+#[test]
+fn ousting_clears_training_cards_and_removes_foreign_owned_ones() {
+    let Table {
+        mut e,
+        mateo,
+        kevin,
+        bret,
+        ..
+    } = table();
+    let card = find_library("Web of Knives Recruit");
+    let own_t = zvtes::state::CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay {
+        in_play: false,
+        training: true,
+        counters: 2,
+        ..CardInPlay::new(card, SeatId(1), None, 0)
+    });
+    let foreign_t = zvtes::state::CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay {
+        in_play: false,
+        training: true,
+        counters: 1,
+        owner: SeatId(2),
+        ..CardInPlay::new(card, SeatId(1), None, 0)
+    });
+    // Seat 0 ousts Seat 1.
+    e.state.seats[1].pool = 1;
+    e.state.minions[kevin.index()].locked = true;
+    e.state.minions[bret.index()].locked = true;
+    pick(&mut e, bleed(mateo));
+    let _ = request(&mut e);
+    assert!(e.state.seats[1].ousted);
+    assert!(!e.state.cards[own_t.index()].training);
+    assert!(!e.state.cards[foreign_t.index()].training);
+    assert!(e.state.seats[2].removed.contains(&card));
+}
+
 // Expulsion: up to two minions; the chosen ones cannot block, react or
 // vote this turn.
 #[test]
