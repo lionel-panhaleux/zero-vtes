@@ -698,7 +698,7 @@ export const en = {
   'mandatory.fallback': 'Choose an option',
 
   // Protocol Enums — Mandatory Window Prompts (all 41 Window variants)
-  'window.mandatory.discard_down': 'Discard down to hand size',
+  'window.mandatory.discard_down': 'Discard from your hand down to hand size',
   'window.mandatory.discard_phase': 'Discard a card from your hand',
   'window.mandatory.action_exchange.discard': 'Discard a hand card to complete exchange',
   'window.mandatory.action_exchange.ash': 'Choose an ash heap card to exchange',
@@ -2064,8 +2064,11 @@ export const en = {
   'log.meetsAs': 'meets requirement as {value}',
   'log.skipsTurn': 'skips turn',
   'log.announcesWithdrawal': 'announces withdrawal',
+  'log.drawsCard': 'draws 1 card',
+  'log.drawsCards': 'draws {n} cards',
   'log.drawsFromLibrary': 'draws from library',
   'log.drawsCryptCard': 'draws a crypt card',
+  'log.drawsCryptCards': 'draws {n} crypt cards',
   'log.paysRescue': 'pays {n} blood for rescue',
   'log.allocates': 'allocates {n} → ',
   'log.actionOutcome': ' action {outcome}',

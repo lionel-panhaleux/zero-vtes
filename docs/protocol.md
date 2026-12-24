@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.14.0**. The types: the models of the [API
+Version **3.15.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -798,7 +798,7 @@ Additionally:
 | `turn_order` | `reversed`: the turn order reversed or restored (Reversal of Fortunes), the view's `turns_reversed` |
 | `phase` | `phase`: a phase begun (never `unlock`, its `turn`'s; never `over`, the `over` message's) |
 | `transfers` | `left`: the active seat's transfers left, as its influence phase begins and at each change |
-| `draw` | `seat`, `n`, `crypt` |
+| `draw` | `seat`, `n`, `crypt`, `cause`? |
 | `revealed` | `seat`, `card` (its `id`, `crypt`; no number): a card of a crypt or library an effect revealed to all (a top card, a search's find) |
 | `hand` | `seat`, `open`, `cards`: `seat`'s hand as this seat sees it now, told as it turns face up (`open`) or face down for it (an open hand: Aura Reading, Revelations; a look), after the moves of its step: each card's face with its copy number, or its back; while open, a card moving into it is told with its face |
 | `looked` | `seat`, `cards` (their `id`s; no number), `zone`?: `seat`'s hand as it stood when an effect let this seat look at it (SchreckNET, Vaticination), or only the replacements it drew during a referendum (Slag), told to the looking seat only; `zone: library`, the top of `seat`'s library, top first: its own (Anna "Dictatrix11" Suljic) or the active Methuselah's (Weirding Stone); `zone: crypt`, the top of `seat`'s crypt (Sabbat Inquisitor) |

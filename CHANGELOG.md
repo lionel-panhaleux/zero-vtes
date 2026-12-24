@@ -7,6 +7,15 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.15.0
+
+Additive optional `cause` on `EventKind::Draw` (no field or id removed):
+
+- Add optional `cause` (`Cause`) to `EventKind::Draw` in
+  `crates/api/src/event.rs` so card-caused draws (e.g. `Deadly Secrets` `[OBF]`)
+  carry their source card in events, `crates/text` rendering, and the web log,
+  while routine card replacements omit `cause`.
+
 ## 3.14.0
 
 Additive `EventKind` variant and chronological action-lifecycle event

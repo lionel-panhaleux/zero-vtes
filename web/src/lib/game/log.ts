@@ -1687,10 +1687,31 @@ export function appendEventsToLog(
           tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.undidLastMove') }],
         })
         break
+      case 'draw': {
+        const causeCardId = ev.cause?.card?.id ?? null
+        if (causeCardId == null) break
+        const key = ev.crypt
+          ? ev.n === 1
+            ? 'log.drawsCryptCard'
+            : 'log.drawsCryptCards'
+          : ev.n === 1
+            ? 'log.drawsCard'
+            : 'log.drawsCards'
+        out.push({
+          id: nextLogId++,
+          kind: 'action',
+          tokens: [
+            seatTok(ev.seat),
+            { kind: 'text', text: ' ' + t(key, { n: ev.n }) },
+            { kind: 'text', text: ' · ' },
+            cardTok(causeCardId),
+          ],
+        })
+        break
+      }
       case 'auto_passed':
       case 'turn_order':
       case 'transfers':
-      case 'draw':
       case 'hand':
       case 'resolved':
       case 'card_moves':

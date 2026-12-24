@@ -700,7 +700,7 @@ export const it: Messages = {
   'mandatory.fallback': "Scegli un'opzione",
 
   // Protocol Enums — Mandatory Window Prompts
-  'window.mandatory.discard_down': 'Scarta fino alla dimensione della mano',
+  'window.mandatory.discard_down': 'Scarta dalla tua mano fino alla dimensione della mano',
   'window.mandatory.discard_phase': 'Scarta una carta dalla mano',
   'window.mandatory.action_exchange.discard': 'Scarta una carta dalla mano per completare lo scambio',
   'window.mandatory.action_exchange.ash': 'Scegli una carta dalla Pila degli Scarti da scambiare',
@@ -2143,8 +2143,11 @@ export const it: Messages = {
   'log.meetsAs': 'soddisfa il requisito come {value}',
   'log.skipsTurn': 'salta il turno',
   'log.announcesWithdrawal': 'annuncia il ritiro',
+  'log.drawsCard': 'pesca 1 carta',
+  'log.drawsCards': 'pesca {n} carte',
   'log.drawsFromLibrary': 'pesca dalla Libreria',
   'log.drawsCryptCard': 'pesca una carta Cripta',
+  'log.drawsCryptCards': 'pesca {n} carte Cripta',
   'log.paysRescue': 'paga {n} sangue per il risveglio',
   'log.allocates': 'assegna {n} → ',
   'log.actionOutcome': ' azione {outcome}',

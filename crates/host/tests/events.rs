@@ -3402,3 +3402,164 @@ fn solo_block_after_continued_joint_block_has_no_stale_joint_blocker() {
         "second solo block must not carry stale joint_blocker: {events:?}"
     );
 }
+
+#[test]
+fn information_exchange_with_deadly_secrets_orders_windows_and_attributes_draw() {
+    use zvtes::cards::Target;
+    use zvtes::crypt::Title;
+    use zvtes::decision::{Choice, WindowLabel};
+    use zvtes::ids::SeatId;
+    use zvtes::library::LIBRARY;
+    use zvtes::state::{find_card, find_library};
+    use zvtes_api::event::{Cause, CauseKind};
+
+    let mut e = zvtes::game::Engine::bare(3);
+    for s in &mut e.state.seats {
+        s.pool = 10;
+    }
+    e.state.turn = 4;
+    let n = e.add_minion(SeatId(0), find_card("Nikolaus Vermeulen"), 7, false);
+    e.state.minions[n.index()].gained_levels = vec!["obf"];
+    e.add_minion(SeatId(0), find_card("Bret Stryker"), 4, false);
+    let p = e.add_minion(SeatId(1), find_card("Lenny Burkhead"), 4, false);
+    e.state.minions[p.index()].granted_title = Some(Title::Prince("Paris"));
+    e.add_minion(SeatId(2), find_card("Mateo García"), 2, false);
+    let ie = find_library("Information Exchange");
+    let ds = find_library("Deadly Secrets");
+    let ds_id = LIBRARY[ds as usize].id;
+    let dodge = find_library("Dodge");
+    let filler = find_library("Form of Mist");
+    let wake = find_library("Wake with Evening's Freshness");
+    e.state.seats[0].hand.push(ie);
+    e.state.seats[0].hand.push(ds);
+    e.state.seats[0].hand.push(wake);
+    while e.state.seats[0].hand.len() < 7 {
+        e.state.seats[0].hand.push(filler);
+    }
+    for _ in 0..6 {
+        e.state.seats[0].library.push(filler);
+    }
+    e.state.seats[2].hand.push(dodge);
+
+    let mut windows = Vec::new();
+    let mut ie_played = false;
+    let mut allocs = 0u8;
+    let mut ds_played = false;
+    let mut voted = false;
+    let mut discarded_opp = false;
+    let mut discarded_own = false;
+    let (events, _, _) = drive_events(e, |_, req| {
+        if !ie_played {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        card: 0,
+                        mode: 0,
+                        actor: Some(m),
+                        ..
+                    } if *m == n
+                )
+            }) {
+                ie_played = true;
+                return Some(i);
+            }
+        }
+        if ie_played && allocs < 2 && req.window == WindowLabel::ReferendumTerms {
+            if let Some(i) = req.options.iter().position(|o| {
+                *o == Choice::AllocateTo {
+                    seat: SeatId(allocs),
+                    n: 0,
+                }
+            }) {
+                allocs += 1;
+                return Some(i);
+            }
+        }
+        if !ds_played && req.window == WindowLabel::ReferendumPolling {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::Play {
+                        card: 0,
+                        mode: 1,
+                        actor: Some(m),
+                        target: Target::Minion(t),
+                    } if *m == n && *t == p
+                )
+            }) {
+                ds_played = true;
+                return Some(i);
+            }
+        }
+        if ds_played && !voted && req.window == WindowLabel::ReferendumPolling {
+            if let Some(i) = req.options.iter().position(|o| {
+                matches!(
+                    o,
+                    Choice::CastVotes {
+                        minion,
+                        favor: true,
+                        ..
+                    } if *minion == n
+                )
+            }) {
+                voted = true;
+                return Some(i);
+            }
+        }
+        if voted && req.seat == SeatId(0) {
+            if req.window == WindowLabel::ResolutionChoice && !discarded_opp {
+                windows.push(req.window);
+                discarded_opp = true;
+                return req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::FindCard(dodge));
+            }
+            if req.window == WindowLabel::DiscardDown && !discarded_own {
+                windows.push(req.window);
+                discarded_own = true;
+                return req
+                    .options
+                    .iter()
+                    .position(|o| matches!(o, Choice::Discard(_)));
+            }
+            if discarded_own && req.window == WindowLabel::MinionPhase {
+                return None;
+            }
+        }
+        req.options.iter().position(|o| *o == Choice::Pass)
+    });
+
+    assert_eq!(
+        windows,
+        vec![WindowLabel::ResolutionChoice, WindowLabel::DiscardDown],
+        "opponent discard must precede own discard-down"
+    );
+    let draw_ev = events
+        .iter()
+        .find(|(k, _)| {
+            matches!(
+                k,
+                EventKind::Draw {
+                    seat: 0,
+                    n: 1,
+                    crypt: false,
+                    cause: Some(Cause {
+                        kind: CauseKind::Effect,
+                        card: Some(c),
+                        rule: None,
+                    }),
+                } if c.id == Some(ds_id)
+            )
+        })
+        .expect("Deadly Secrets draw event with source attribution");
+    assert!(
+        draw_ev
+            .1
+            .as_deref()
+            .is_some_and(|s| s.contains("Deadly Secrets")),
+        "text rendering should name Deadly Secrets: {:?}",
+        draw_ev.1
+    );
+}

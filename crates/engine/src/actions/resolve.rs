@@ -774,9 +774,21 @@ impl Engine {
                 let gain = Cause::Effect(source);
                 self.caused(gain, |e| e.state.gain_pool(seat, n as i32));
             }
-            for s in draws.into_iter().filter(|_| passed) {
+            // Queue behind pending referendum resolution interrupts so
+            // discard-down never cuts ahead of them.
+            for (s, by) in draws.into_iter().filter(|_| passed) {
                 if !self.state.seats[s.index()].ousted {
-                    self.draw_top(s);
+                    self.caused(Cause::Effect(by), |e| {
+                        if e.interrupts.is_empty() && !e.draws_interrupt(s) {
+                            e.draw_top(s);
+                        } else {
+                            e.interrupts.push(crate::draws::Interrupt::DrawRise {
+                                seat: s,
+                                left: 1,
+                                may_top: false,
+                            });
+                        }
+                    });
                 }
             }
         }

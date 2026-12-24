@@ -6373,11 +6373,13 @@ describe('discard_down mandatory prompt, full Window audit, and crowded out-stri
     const inter = computeInteraction(discardDownDec, view, {})
     expect(inter.passOption).toBeNull()
     expect(inter.usableHandIds.has(hand0.id!)).toBe(true)
-    expect(formatDecisionPrompt(discardDownDec, view, inter, 2)).toBe('Discard down to hand size')
+    expect(formatDecisionPrompt(discardDownDec, view, inter, 2)).toBe(
+      'Discard from your hand down to hand size',
+    )
     expect(getMandatoryPromptCue(discardDownDec, view, inter, 2)).toEqual({
       badge: 'DISCARD',
       sourceName: null,
-      text: 'Discard down to hand size',
+      text: 'Discard from your hand down to hand size',
     })
     expect(clickHandCard(discardDownDec, hand0, 0, {})).toEqual({
       kind: 'submit',
@@ -6391,8 +6393,23 @@ describe('discard_down mandatory prompt, full Window audit, and crowded out-stri
     }).body
     expect(html).toContain('mandatory-cue-badge')
     expect(html).toContain('>DISCARD</span>')
-    expect(html).toContain('Discard down to hand size')
+    expect(html).toContain('Discard from your hand down to hand size')
     ctrl.disconnect()
+
+    // Card-caused draws log with source; routine uncaused draws stay silent.
+    const drawEntries = formatEventsToLog([
+      { kind: 'draw', seat: 2, n: 1, crypt: false },
+      {
+        kind: 'draw',
+        seat: 2,
+        n: 1,
+        crypt: false,
+        cause: { kind: 'effect', card: { id: 100499 } },
+      },
+    ])
+    expect(drawEntries).toHaveLength(1)
+    expect(drawEntries[0]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('draws 1 card'))).toBe(true)
+    expect(drawEntries[0]!.tokens.some((tok) => tok.kind === 'card' && tok.cardId === 100499)).toBe(true)
 
     // Pursuit discard_down keeps its purpose prompt alongside DISCARD badge.
     const pursuitDec: Decision = {

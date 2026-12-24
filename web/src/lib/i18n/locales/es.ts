@@ -669,7 +669,7 @@ export const es: Messages = {
   'mandatory.badge.required': 'OBLIGATORIO',
   'mandatory.fallback': 'Elige una opción',
 
-  'window.mandatory.discard_down': 'Descarta hasta tu tamaño de mano',
+  'window.mandatory.discard_down': 'Descarta de tu mano hasta tu tamaño de mano',
   'window.mandatory.discard_phase': 'Descarta una carta de tu mano',
   'window.mandatory.action_exchange.discard':
     'Descarta una carta de tu mano para completar el intercambio',
@@ -2150,8 +2150,11 @@ export const es: Messages = {
   'log.meetsAs': 'cumple el requisito como {value}',
   'log.skipsTurn': 'salta el turno',
   'log.announcesWithdrawal': 'anuncia retirada',
+  'log.drawsCard': 'roba 1 carta',
+  'log.drawsCards': 'roba {n} cartas',
   'log.drawsFromLibrary': 'roba de la biblioteca',
   'log.drawsCryptCard': 'roba una carta de cripta',
+  'log.drawsCryptCards': 'roba {n} cartas de cripta',
   'log.paysRescue': 'paga {n} de sangre para el rescate',
   'log.allocates': 'reparte {n} → ',
   'log.actionOutcome': ' acción: {outcome}',

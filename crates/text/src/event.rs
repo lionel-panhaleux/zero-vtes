@@ -84,14 +84,19 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
             true => "Turns now go to the right".to_string(),
             false => "Turns go to the left again".to_string(),
         },
-        EventKind::Draw { seat, n: k, crypt } => {
+        EventKind::Draw {
+            seat,
+            n: k,
+            crypt,
+            cause,
+        } => {
             let cards = match (crypt, k) {
                 (false, 1) => "card",
                 (false, _) => "cards",
                 (true, 1) => "crypt card",
                 (true, _) => "crypt cards",
             };
-            format!("{} draws {k} {cards}", n.seat(*seat))
+            format!("{} draws {k} {cards}{}", n.seat(*seat), why(cause, n))
         }
         EventKind::Resolved { card, effects, .. } => match crate::effect::label(effects, n) {
             l if l.is_empty() => format!("{} resolves", n.card(card)),

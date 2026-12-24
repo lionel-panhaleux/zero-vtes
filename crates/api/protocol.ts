@@ -1,6 +1,6 @@
-/* zvtes protocol 3.14.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.15.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.14.0'
+export const PROTOCOL_VERSION = '3.15.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1133,6 +1133,7 @@ type EventTransfers = {
 }
 
 type EventDraw = {
+    cause?: Cause | null
     crypt: boolean
     kind: 'draw'
     n: number

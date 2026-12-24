@@ -32,6 +32,7 @@ pub enum Fact {
         seat: SeatId,
         n: u8,
         crypt: bool,
+        cause: Option<Cause>,
     },
     Pool {
         seat: SeatId,
@@ -1071,6 +1072,7 @@ pub(crate) fn changes(
                     seat: SeatId(s as u8),
                     n: n.min(255) as u8,
                     crypt,
+                    cause,
                 };
                 tell(out, fact, true);
             }
@@ -1963,7 +1965,9 @@ mod tests {
                     .expect("discard card_moves");
                 let draw_idx = events
                     .iter()
-                    .position(|k| matches!(k, K::Draw { seat, n: 1, crypt: false } if *seat == s))
+                    .position(
+                        |k| matches!(k, K::Draw { seat, n: 1, crypt: false, .. } if *seat == s),
+                    )
                     .expect("replacement draw");
                 let replace_idx = events
                     .iter()

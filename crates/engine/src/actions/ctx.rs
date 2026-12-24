@@ -251,7 +251,7 @@ pub struct ActionCtx {
     /// (ANK 20220218).
     pub from_torpor: bool,
     pub pool_if_successful: u8,
-    pub draws_if_passed: Vec<SeatId>,
+    pub draws_if_passed: Vec<(SeatId, crate::notes::Source)>,
     pub unlock_on_success: bool,
     pub discard_if_successful: Vec<(SeatId, u8)>,
     pub no_unlock: bool,

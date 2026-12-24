@@ -414,10 +414,10 @@ Predator on RIGHT**.
   minion, bleed/stealth/intercept, and step) in the same center-right stage and
   auto-focus the acting minion in the Loupe.
   Whenever a decision cannot be passed (`!hasPass`, covering all 41 protocol
-  `Window` variants exhaustively — e.g. `discard_down` with `"Discard down to
-  hand size"`, `action_exchange` ash/hand steps, multi-step target/slot
-  selection such as `Toreador Grand Ball`, referendum/play/action/rider terms,
-  `rescue_cost`, `distribution`, `combat_prevention_allocation`,
+  `Window` variants exhaustively — e.g. `discard_down` with `"Discard from your
+  hand down to hand size"`, `action_exchange` ash/hand steps, multi-step
+  target/slot selection such as `Toreador Grand Ball`, referendum/play/action/
+  rider terms, `rescue_cost`, `distribution`, `combat_prevention_allocation`,
   `combat_strike`, mandatory `combat_press`, `due` actions,
   `action_after_resolution` harm ordering, mandatory contests, and mandatory
   `resolve_rider`/`resolve_printed` cards such as *Fame* during

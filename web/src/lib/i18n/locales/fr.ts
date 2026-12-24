@@ -700,7 +700,7 @@ export const fr: Messages = {
   'mandatory.fallback': 'Choisir une option',
 
   // Protocol Enums — Mandatory Window Prompts (all 41 Window variants)
-  'window.mandatory.discard_down': "Défausser jusqu'à votre taille de main",
+  'window.mandatory.discard_down': "Défausser de votre main jusqu'à votre taille de main",
   'window.mandatory.discard_phase': 'Défausser une carte de votre main',
   'window.mandatory.action_exchange.discard': "Défausser une carte en main pour finaliser l'échange",
   'window.mandatory.action_exchange.ash': 'Choisir une carte du tas de cendres à échanger',
@@ -2182,8 +2182,11 @@ export const fr: Messages = {
   'log.meetsAs': 'remplit le prérequis en tant que {value}',
   'log.skipsTurn': 'passe son tour',
   'log.announcesWithdrawal': 'annonce son retrait',
+  'log.drawsCard': 'pioche 1 carte',
+  'log.drawsCards': 'pioche {n} cartes',
   'log.drawsFromLibrary': 'pioche de la bibliothèque',
   'log.drawsCryptCard': 'pioche une carte de crypte',
+  'log.drawsCryptCards': 'pioche {n} cartes de crypte',
   'log.paysRescue': 'paie {n} sang pour sortir de torpeur',
   'log.allocates': 'répartit {n} → ',
   'log.actionOutcome': ' action {outcome}',

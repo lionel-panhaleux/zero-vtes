@@ -1344,6 +1344,67 @@ fn information_exchange_discards_from_the_chosen_hand() {
     );
 }
 
+/// Information Exchange + Deadly Secrets [OBF]: Information Exchange's
+/// opponent-hand discard (`DiscardFromHandOf`) finishes before Deadly
+/// Secrets draws 1 card and triggers own-hand `DiscardDown`.
+#[test]
+fn information_exchange_with_deadly_secrets_discards_opponent_before_discard_down() {
+    let mut e = game(3);
+    // Nosferatu with superior [OBF] and a Prince title to pass the vote.
+    let n = e.add_minion(SeatId(0), find_card("Nikolaus Vermeulen"), 7, false);
+    e.state.minions[n.index()].gained_levels = vec!["obf"];
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let p = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.minions[p.index()].granted_title = Some(Title::Prince("Paris"));
+    e.add_minion(SeatId(2), plain("Ventrue", 1), 4, false);
+    hand(
+        &mut e,
+        0,
+        &[
+            "Information Exchange",
+            "Deadly Secrets",
+            "Wake with Evening's Freshness",
+        ],
+    );
+    fill_hand(&mut e, 0);
+    for _ in 0..6 {
+        e.state.seats[0].library.push(find_library("Form of Mist"));
+    }
+    hand(&mut e, 2, &["Dodge"]);
+
+    pick(&mut e, play(0, 0, n));
+    pick(&mut e, alloc(0, 0));
+    pick(&mut e, alloc(1, 0));
+    // All 3 points go to seat 2; seat 2 is auto-chosen.
+    pick_when(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 1,
+            actor: Some(n),
+            target: Target::Minion(p),
+        },
+    );
+    pick_matching(&mut e, |o| *o == votes(n, true));
+    close_polling(&mut e);
+
+    // First decision after pass must be Information Exchange's opponent-hand
+    // discard (ResolutionChoice), NOT own-hand DiscardDown.
+    let req = request(&mut e);
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(req.window, WindowLabel::ResolutionChoice);
+    let dodge = find_library("Dodge");
+    assert!(req.options.contains(&Choice::FindCard(dodge)));
+    e.choose(index_of(&req, Choice::FindCard(dodge)));
+    assert!(!e.state.seats[2].hand.contains(&dodge));
+
+    // Only now does Deadly Secrets's draw resolve and prompt DiscardDown.
+    let req = request(&mut e);
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 8);
+}
+
 /// Porto de Santos: "Gain 1 pool. Each Methuselah looks at up to 3 cards
 /// from the top of their crypt and moves one of those cards to their
 /// uncontrolled region and the others to the bottom of their crypt." Once

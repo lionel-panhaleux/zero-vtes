@@ -202,10 +202,16 @@ impl Namer<'_> {
                 phase: crate::view::phase(p),
             },
             Fact::Transfers(left) => EventKind::Transfers { left },
-            Fact::Draw { seat, n, crypt } => EventKind::Draw {
+            Fact::Draw {
+                seat,
+                n,
+                crypt,
+                cause,
+            } => EventKind::Draw {
                 seat: seat.0,
                 n,
                 crypt,
+                cause: cause.map(|c| self.cause(c)),
             },
             Fact::Revealed { seat, card, crypt } => EventKind::Revealed {
                 seat: seat.0,

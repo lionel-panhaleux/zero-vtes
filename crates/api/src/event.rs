@@ -72,6 +72,8 @@ pub enum EventKind {
         seat: Seat,
         n: u8,
         crypt: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<Cause>,
     },
     /// A card an effect revealed to every Methuselah, from `seat`'s crypt
     /// or library (`card.crypt`): a top card, a search's find: its `id`

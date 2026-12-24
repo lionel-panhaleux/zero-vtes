@@ -173,7 +173,7 @@ impl Engine {
             }
             Effect::BurnActingAfterZeroBleed(n) => a.burn_after_zero_bleed += n,
             Effect::PoolIfSuccessful(n) => a.pool_if_successful += n,
-            Effect::DrawIfReferendumPasses => a.draws_if_passed.push(play.seat),
+            Effect::DrawIfReferendumPasses => a.draws_if_passed.push((play.seat, play.source())),
             Effect::QueueCombatWithLast => {
                 if let Some([x, y]) = a.last_combat {
                     a.drop_continuations();

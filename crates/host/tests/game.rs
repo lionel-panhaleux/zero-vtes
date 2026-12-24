@@ -2587,7 +2587,8 @@ fn discard_phase_emits_discard_card_moves_before_replacement_draw_for_active_and
                     EventKind::Draw {
                         seat: 0,
                         n: 1,
-                        crypt: false
+                        crypt: false,
+                        ..
                     }
                 )
             })

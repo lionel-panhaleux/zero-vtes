@@ -4621,7 +4621,8 @@ mod tests {
                         EventKind::Draw {
                             seat: 0,
                             n: 1,
-                            crypt: false
+                            crypt: false,
+                            ..
                         }
                     )
                 })
