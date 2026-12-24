@@ -6763,12 +6763,15 @@ fn target_retainer_strikes_a_retainer_at_close_range() {
 }
 
 /// Target Retainer: "if any damage from this strike is successfully
-/// inflicted, this strike inflicts +1 damage." Of the strike's kind [RTR
-/// 19970630] [TOM 19960225]: with aggravated hands, 2 aggravated pending on
-/// X; "Adding damage to a strike that does not deal damage has no effect"
-/// [RTR 19960221]: X dodging, X untouched.
+/// inflicted, this strike inflicts +1 damage." Deferred past base prevention
+/// [LSJ 20070930]: with aggravated hands, 1 aggravated pending first;
+/// preventing it avoids the +1, passing triggers +1 aggravated [RTR 19970630]
+/// [TOM 19960225] preventable on its own [LSJ 20090709]; "Adding damage to a
+/// strike that does not deal damage has no effect" [RTR 19960221]: X dodging,
+/// X untouched.
 #[test]
 fn target_retainer_adds_one_to_a_landing_strike() {
+    // Preventing the base 1 aggravated avoids Target Retainer's +1 completely.
     let (mut e, a, x) = duel(&[], &["for"]);
     e.state.minions[a.index()].timed.push((
         zvtes::cards::Lasting::AggravatedHands,
@@ -6781,7 +6784,34 @@ fn target_retainer_adds_one_to_a_landing_strike() {
     pick_when(&mut e, play(0, 1, a));
     offering(&mut e, play(0, 0, x));
     let pending = e.combat().expect("combat").sides[1].pending;
-    assert_eq!((pending.normal, pending.aggravated), (0, 2));
+    assert_eq!((pending.normal, pending.aggravated), (0, 1));
+    pick(&mut e, play(0, 0, x));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[x.index()].in_torpor);
+    assert_eq!(blood(&e, x), 4 - 1, "Armor of Vitality cost only");
+
+    // Letting the base 1 aggravated land triggers +1 aggravated (2 total:
+    // torpor + 1 blood burned).
+    let (mut e, a, x) = duel(&[], &["for"]);
+    e.state.minions[a.index()].timed.push((
+        zvtes::cards::Lasting::AggravatedHands,
+        zvtes::state::Expiry::EndOfTurn,
+        SeatId(0),
+    ));
+    hand(&mut e, 0, &["Target Retainer"]);
+    hand(&mut e, 1, &["Armor of Vitality"]);
+    fight(&mut e, a, x);
+    pick_when(&mut e, play(0, 1, a));
+    offering(&mut e, play(0, 0, x));
+    pick(&mut e, Choice::Pass);
+    // Nested prevention window opens for the +1 aggravated bonus.
+    offering(&mut e, play(0, 0, x));
+    let pending = e.combat().expect("combat").sides[1].pending;
+    assert_eq!((pending.normal, pending.aggravated), (0, 1));
+    pick(&mut e, Choice::Pass);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.minions[x.index()].in_torpor);
+    assert_eq!(blood(&e, x), 4 - 1);
 
     let (mut e, a, x) = duel(&[], &["aus", "aus"]);
     hand(&mut e, 0, &["Target Retainer"]);

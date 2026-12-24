@@ -379,6 +379,8 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         pool_if_burned,
         unpreventable_strike,
         unpreventable_aggravated,
+        unpreventable_strike_hit,
+        strike_treated_normal,
         continue_press_blood,
         unlock_blood,
         restrained,
@@ -763,6 +765,10 @@ pub struct Side {
     pub pool_if_burned: Option<(u8, Source)>,
     pub unpreventable_strike: bool,
     pub unpreventable_aggravated: u8,
+    pub unpreventable_strike_hit: (u8, u8),
+    /// Aggravated strike points treated as normal (damage type unchanged, RTR
+    /// 20111202, LSJ 20100527).
+    pub strike_treated_normal: u8,
     pub continue_press_blood: u8,
     pub unlock_blood: u8,
     pub restrained: bool,
@@ -1073,8 +1079,17 @@ impl Side {
                 ranged,
                 aggravated,
             }),
+            Some(StrikeKind::RangedStrength { bonus }) => {
+                Some(StrikeKind::RangedStrength { bonus: bonus + n })
+            }
+            Some(StrikeKind::ChosenWeaponDamage { plus }) => {
+                Some(StrikeKind::ChosenWeaponDamage { plus: plus + n })
+            }
             k => k,
         };
+        if let Some(d) = self.after_damage_rider.as_mut() {
+            *d += n;
+        }
     }
 
     pub(super) fn set_strike(&mut self, k: Option<StrikeKind>) {
@@ -1105,7 +1120,6 @@ impl Side {
         self.bars_strikes_on_hit = false;
         self.dodged_rider = 0;
         self.also_dodges = false;
-        self.strike_cap = None;
         self.burn_self_rider = false;
         self.unlock_opponent_rider = false;
         self.preventable_only_by = None;

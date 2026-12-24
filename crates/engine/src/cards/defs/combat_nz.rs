@@ -840,7 +840,8 @@ pub static WALL_OF_FILTH: CardDef = CardDef {
 /// and they cannot press this round. They can discard two combat cards to
 /// cancel this card as it is played." The strike chosen after it, a
 /// committed one included while it can still be used (LSJ 20080409);
-/// of the strike's kind (RTR 19970630); no effect on a strike
+/// of the strike's kind (RTR 19970630); deferred until base strike damage
+/// survives prevention (LSJ 20070930, LSJ 20090709); no effect on a strike
 /// dealing none (RTR 19960221); canceled, its cost paid (PIB 20121031).
 pub static TARGET_VITALS: CardDef = CardDef {
     name: "Target Vitals",
@@ -2683,8 +2684,9 @@ pub static STUTTER_STEP: CardDef = CardDef {
 /// played." One card, two plays (`lines`); a committed strike aimed while it
 /// can be used (LSJ 20080409); canceled, the default target (ANK 20200311),
 /// its cost paid (PIB 20121031); the +1 of the strike's kind (RTR 19970630),
-/// none on a strike dealing none (RTR 19960221). The third mode aims at the
-/// opposing Winged Second, a target "as a retainer could be".
+/// deferred until base strike damage lands (LSJ 20070930), none on a strike
+/// dealing none (RTR 19960221). The third mode aims at the opposing Winged
+/// Second, a target "as a retainer could be".
 pub static TARGET_RETAINER: CardDef = CardDef {
     name: "Target Retainer",
     lines: &[0, 0, 0],

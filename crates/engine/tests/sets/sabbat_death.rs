@@ -919,21 +919,279 @@ fn target_vitals_adds_damage_to_a_landing_strike() {
     assert_eq!(blood(&e, z), 4);
 }
 
-// [RTR 19970630] [TOM 19960225] Target Vitals: "Additional damage inherits
-// all of the properties of the base damage", preventability included
-// (RTR 19970630 superseded, owner 2026-11-11). The hand strike's 1 and the
-// +2 are 3, Soak [for] prevents 2 of them: 1 lands.
+// [LSJ 20070930] [LSJ 20090709] Target Vitals defers +2 and no_press until
+// base strike damage survives prevention; if base strike damage is prevented
+// to 0, Target Vitals does not trigger. If partial prevention leaves base
+// strike damage > 0, the +2 triggers and is preventable on its own.
 #[test]
 fn target_vitals_damage_is_prevented_with_the_strike() {
+    // Base 1 prevented completely by Soak [for]: 0 lands, Target Vitals
+    // never triggers, and Z can still press.
     let (mut e, aitana, _) = table(AITANA);
     let z = e.add_minion(SeatId(1), with("FOR", 4..=11), 4, false);
     hand(&mut e, 0, &["Target Vitals"]);
-    hand(&mut e, 1, &["Soak"]);
+    e.state.minions[z.index()].gained_levels.push("pot");
+    hand(&mut e, 1, &["Soak", "Relentless Pursuit"]);
     bleed_blocked(&mut e, aitana, z);
     pick_when(&mut e, play(0, 0, aitana));
     pick_when(&mut e, play(0, 0, z));
+    let req = offering(&mut e, play(0, 0, z));
+    assert_eq!(req.window, WindowLabel::CombatPress);
+    pick(&mut e, Choice::Pass);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
-    assert_eq!(blood(&e, z), 4 - 1);
+    assert_eq!(blood(&e, z), 4);
+
+    // Base 2 partially prevented by Skin of Rock [for] (1 left): Target Vitals
+    // triggers +2 preventable strike damage and bars presses. Preventing the
+    // +2 with Soak [for] leaves only the 1 base damage.
+    let (mut e, aitana, _) = table(AITANA);
+    e.state.minions[aitana.index()].timed.push((
+        zvtes::cards::Lasting::Strength(1),
+        zvtes::state::Expiry::EndOfTurn,
+        SeatId(0),
+    ));
+    let z = e.add_minion(SeatId(1), with("FOR", 4..=11), 6, false);
+    e.state.minions[z.index()].gained_levels.push("pot");
+    hand(&mut e, 0, &["Target Vitals"]);
+    hand(&mut e, 1, &["Skin of Rock", "Soak", "Relentless Pursuit"]);
+    bleed_blocked(&mut e, aitana, z);
+    pick_when(&mut e, play(0, 0, aitana));
+    // Prevent 1 of base 2 with Skin of Rock [for], pass to let 1 land.
+    pick_when(&mut e, play(0, 0, z));
+    pick(&mut e, Choice::Pass);
+    // Target Vitals triggers +2 preventable; prevent it with Soak [for].
+    offering(&mut e, play(0, 0, z));
+    assert_eq!(e.combat().expect("combat").sides[1].pending.normal, 2);
+    pick(&mut e, play(0, 0, z));
+    // Press is barred because 1 base strike damage landed.
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, z));
+    assert_eq!(blood(&e, z), 6 - 1);
+
+    // Passing on the +2 bonus deals 1 (base) + 2 (Target Vitals) = 3.
+    let (mut e, aitana, _) = table(AITANA);
+    e.state.minions[aitana.index()].timed.push((
+        zvtes::cards::Lasting::Strength(1),
+        zvtes::state::Expiry::EndOfTurn,
+        SeatId(0),
+    ));
+    let z = e.add_minion(SeatId(1), with("FOR", 4..=11), 6, false);
+    hand(&mut e, 0, &["Target Vitals"]);
+    hand(&mut e, 1, &["Skin of Rock", "Soak"]);
+    bleed_blocked(&mut e, aitana, z);
+    pick_when(&mut e, play(0, 0, aitana));
+    pick_when(&mut e, play(0, 0, z));
+    pick(&mut e, Choice::Pass);
+    offering(&mut e, play(0, 0, z));
+    pick(&mut e, Choice::Pass);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 6 - 3);
+}
+
+// [LSJ 20070930] Aid from Bats (1R) + Carrion Crows [ANI] (2R env) + Target
+// Vitals (+2) vs Tranquility Shield [FOR] (prevent 2): allocating 1 to the
+// strike and 1 to environmental leaves 0 strike damage, so Target Vitals does
+// not trigger and only 1 environmental damage lands.
+#[test]
+fn target_vitals_avoided_when_tranquility_shield_prevents_aid_from_bats() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), with("ANI", 4..=11), 6, false);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    let z = e.add_minion(
+        SeatId(1),
+        fixture_vampire(|c| c.clan == "Salubri", 0),
+        6,
+        false,
+    );
+    e.state.minions[z.index()]
+        .gained_levels
+        .extend(["for", "for", "pot"]);
+    hand(
+        &mut e,
+        0,
+        &["Carrion Crows", "Aid from Bats", "Target Vitals"],
+    );
+    hand(&mut e, 1, &["Tranquility Shield", "Relentless Pursuit"]);
+    bleed_blocked(&mut e, a, z);
+    // Before range: Carrion Crows [ANI] (2R env) and Tranquility Shield [FOR]
+    // (1 blood cost, prevent 2 each round).
+    pick_when(&mut e, play(0, 1, a));
+    pick_when(&mut e, play(0, 1, z));
+    // Strike: Aid from Bats [ani] (1R) + Target Vitals.
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, a));
+    // Prevent 2 with Tranquility Shield: 1 on the strike (zeroing it) and 1
+    // on Carrion Crows.
+    pick_when(&mut e, Choice::UsePrevent);
+    pick_when(&mut e, Choice::SetX(1));
+    pick_when(&mut e, Choice::UsePrevent);
+    // Target Vitals did not trigger, so Z can still press.
+    let req = offering(&mut e, play(0, 0, z));
+    assert_eq!(req.window, WindowLabel::CombatPress);
+    pick(&mut e, Choice::Pass);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(
+        blood(&e, z),
+        6 - 1 - 1,
+        "1 blood for Tranquility Shield + 1 remaining Carrion Crows damage"
+    );
+}
+
+// [LSJ 20070930] [LSJ 20080226] Unlike Target Vitals, Target Head's +2 is
+// pre-prevention (AimStrikePlus): preventing 2 of a 1+2 strike still lets 1
+// land, triggering its on-hit press/additional-strike bar.
+#[test]
+fn target_head_remains_pre_prevention_unlike_target_vitals() {
+    let (mut e, aitana, _) = table(AITANA);
+    let z = e.add_minion(SeatId(1), with("FOR", 4..=11), 6, false);
+    e.state.minions[z.index()].gained_levels.push("pot");
+    hand(&mut e, 0, &["Target Head"]);
+    hand(&mut e, 1, &["Soak", "Relentless Pursuit"]);
+    bleed_blocked(&mut e, aitana, z);
+    pick_when(&mut e, play(0, 0, aitana));
+    offering(&mut e, play(0, 0, z));
+    assert_eq!(e.combat().expect("combat").sides[1].pending.normal, 3);
+    pick(&mut e, play(0, 0, z));
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, z));
+    assert_eq!(blood(&e, z), 6 - 1);
+}
+
+// Damage caps (Quick Jab, Remnant of the Endless Storm), after-combat strikes
+// (Riposte vs Nephandus), and unpreventable strikes [LSJ 20100908] with
+// deferred Target Vitals vs pre-prevention Target Head.
+#[test]
+fn target_vitals_respects_caps_after_combat_reductions_and_unpreventable() {
+    // Quick Jab (cap 1) + Target Vitals: extra +2 capped to 0, but 1 base
+    // damage landed so presses are still barred.
+    let (mut e, aitana, _) = table(AITANA);
+    let z = e.add_minion(SeatId(1), with("pot", 4..=11), 6, false);
+    hand(&mut e, 0, &["Quick Jab", "Target Vitals"]);
+    hand(&mut e, 1, &["Relentless Pursuit"]);
+    bleed_blocked(&mut e, aitana, z);
+    pick_when(&mut e, play(0, 0, aitana));
+    pick_when(&mut e, play(0, 0, aitana));
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, z));
+    assert_eq!(blood(&e, z), 6 - 1);
+
+    // Remnant of the Endless Storm (cap 2 per effect) + 1-strength hand strike
+    // + Target Vitals: capped at 2 total, not 3.
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 6, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let rem = e.add_ally(SeatId(1), find_library("Remnant of the Endless Storm"));
+    e.state.minions[rem.index()].blood = 5;
+    hand(&mut e, 0, &["Target Vitals"]);
+    bleed_blocked(&mut e, a, rem);
+    pick_when(&mut e, play(0, 0, a));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, rem), 5 - 2);
+
+    // Riposte [cel] (1 after combat) vs Nephandus (-1 damage reduction):
+    // Target Vitals adds 0 because base damage is reduced to 0 [LSJ 20071011];
+    // Target Head adds +2 pre-reduction so 2 lands.
+    for (aim, expected_loss) in [("Target Vitals", 0u8), ("Target Head", 2u8)] {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), with("cel", 4..=11), 6, false);
+        e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        let neph = e.add_ally(SeatId(1), find_library("Nephandus"));
+        e.state.minions[neph.index()].blood = 4;
+        hand(&mut e, 0, &["Swiftness of the Stag", "Riposte", aim]);
+        bleed_blocked(&mut e, a, neph);
+        // Round 1: hand strike (reduced to 0 on Nephandus) + press to round 2.
+        pick_when(&mut e, play(0, 0, a));
+        // Round 2: Riposte [cel] + aim.
+        pick_when(&mut e, play(0, 0, a));
+        pick_when(&mut e, play(0, 0, a));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, neph), 4 - expected_loss, "{aim}");
+    }
+
+    // Unpreventable strike (Hexe [STR]: 1R unpreventable agg) + Target Vitals:
+    // +2 is also unpreventable aggravated [LSJ 20100908].
+    let (mut e, a, _) = table(AITANA);
+    e.state.minions[a.index()]
+        .gained_levels
+        .extend(["str", "str"]);
+    let z = e.add_minion(SeatId(1), with("FOR", 4..=11), 6, false);
+    hand(&mut e, 0, &["Hexe", "Target Vitals"]);
+    hand(&mut e, 1, &["Armor of Vitality"]);
+    bleed_blocked(&mut e, a, z);
+    pick_when(&mut e, play(0, 2, a));
+    pick_when(&mut e, play(0, 0, a));
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, z));
+    assert!(e.state.minions[z.index()].in_torpor);
+    assert_eq!(
+        blood(&e, z),
+        6 - 2,
+        "3 unpreventable aggravated: torpor + 2 blood"
+    );
+
+    // Flesh of Marble [pro] + Carrion Crows [ani] + Target Vitals: defender
+    // allocates Marble's automatic prevention to the strike, zeroing it so
+    // Target Vitals does not trigger and Z can still press [LSJ 20070930].
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), with("ani", 4..=11), 6, false);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    let z = e.add_minion(SeatId(1), with("pro", 4..=11), 6, false);
+    e.state.minions[z.index()].gained_levels.push("pot");
+    hand(&mut e, 0, &["Carrion Crows", "Target Vitals"]);
+    hand(&mut e, 1, &["Flesh of Marble", "Relentless Pursuit"]);
+    bleed_blocked(&mut e, a, z);
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, z));
+    pick_when(&mut e, play(0, 0, a));
+    // Flesh of Marble clamps 2 -> 1; allocate the 1 prevented point to the
+    // strike so 0 strike damage lands and only 1 Carrion Crows lands.
+    pick_when(&mut e, Choice::SetX(1));
+    let req = offering(&mut e, play(0, 0, z));
+    assert_eq!(req.window, WindowLabel::CombatPress);
+    pick(&mut e, Choice::Pass);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(
+        blood(&e, z),
+        6 - 1 - 1,
+        "1 blood for Flesh of Marble + 1 Carrion Crows"
+    );
+
+    // Flesh of Marble [pro] + Blood of Acid [vic] vs 2-damage strike + Target
+    // Vitals: post-unshelve marble_clamp clamps 3 -> 1 before reflection so
+    // Blood of Acid reflects 1 (not 3).
+    let (mut e, a, _) = table(AITANA);
+    e.state.minions[a.index()].blood = 6;
+    e.state.minions[a.index()].timed.push((
+        zvtes::cards::Lasting::Strength(1),
+        zvtes::state::Expiry::EndOfTurn,
+        SeatId(0),
+    ));
+    let z = e.add_minion(SeatId(1), with("pro", 4..=11), 6, false);
+    e.state.minions[z.index()].gained_levels.push("vic");
+    hand(&mut e, 0, &["Target Vitals"]);
+    hand(&mut e, 1, &["Flesh of Marble", "Blood of Acid"]);
+    bleed_blocked(&mut e, a, z);
+    pick_when(&mut e, play(0, 0, z)); // Flesh of Marble [pro]
+    pick_when(&mut e, play(0, 0, z)); // Blood of Acid [vic]
+    pick_when(&mut e, play(0, 0, a)); // Target Vitals
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(
+        blood(&e, z),
+        6 - 1 - 2 - 1,
+        "Marble (1) + Blood of Acid (2) + 1 clamped damage"
+    );
+    assert_eq!(blood(&e, a), 6 - 1 - 1, "Z hand strike + 1 reflected");
+
+    // Weighted Walking Stick (5 counters, melee str+1) + Target Vitals (+2):
+    // burns 2 (base) + 2 (Target Vitals) = 4 counters, leaving 1
+    // [LSJ 20100504].
+    let (mut e, a, z) = table(AITANA);
+    e.state.minions[z.index()].blood = 6;
+    hand(&mut e, 0, &["Weighted Walking Stick", "Target Vitals"]);
+    bleed_blocked(&mut e, a, z);
+    pick_when(&mut e, play(0, 0, a)); // Weighted Walking Stick
+    let stick = zvtes::state::CardId(0);
+    pick_when(&mut e, use_at(stick, 0, None, Target::None));
+    pick_when(&mut e, play(0, 0, a)); // Target Vitals
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 6 - 4);
+    assert_eq!(e.state.cards[stick.index()].counters, 1);
 }
 
 // Target Vitals: "They can discard two combat cards to cancel this card as

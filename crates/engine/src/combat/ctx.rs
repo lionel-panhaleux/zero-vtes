@@ -62,8 +62,12 @@ pub(super) enum HitDue {
     TorporAtUnlock(Held),
 }
 
-/// Shelved `(pending, strike_damage, unpreventable, unprev_agg)` + retainers.
-pub type DamageShelf = ([(Damage, Damage, u8, u8); 2], Vec<(CardId, u8)>);
+/// Shelved `(pending, strike_damage, unpreventable, unprev_agg, unprev_strike,
+/// hardened)` + retainers.
+pub type DamageShelf = (
+    [(Damage, Damage, u8, u8, (u8, u8), u8); 2],
+    Vec<(CardId, u8)>,
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Landed {
@@ -169,6 +173,8 @@ pub struct CombatCtx {
     /// Pending damage shelved during nested prevention (ANK 20200517-2, LSJ
     /// 20070930).
     pub damage_shelf: Option<DamageShelf>,
+    /// True while deferred `AimExtraDamage` is in nested prevention.
+    pub aim_staged: bool,
     /// Martyrdom damage awaiting prevention before resuming (LSJ 20100205).
     pub martyrdom: bool,
     /// Diablerie burn was replaced; re-run going-to-torpor step for victim
@@ -332,10 +338,37 @@ impl CombatCtx {
                 std::mem::take(&mut s.strike_damage),
                 std::mem::take(&mut s.unpreventable),
                 std::mem::take(&mut s.unpreventable_aggravated),
+                std::mem::take(&mut s.unpreventable_strike_hit),
+                std::mem::take(&mut s.hardened),
             )
         });
         let retainers = std::mem::take(&mut self.retainer_pending);
         self.damage_shelf = Some((sides, retainers));
+    }
+
+    pub(super) fn unshelve_damage(&mut self) -> bool {
+        let Some((sides, retainers)) = self.damage_shelf.take() else {
+            return false;
+        };
+        for (s, (pending, strike, unpreventable, aggravated, unprev_strike, hardened)) in
+            self.sides.iter_mut().zip(sides)
+        {
+            s.pending.normal += pending.normal;
+            s.pending.aggravated += pending.aggravated;
+            s.pending.gun += pending.gun;
+            s.pending.gun_aggravated += pending.gun_aggravated;
+            s.strike_damage.normal += strike.normal;
+            s.strike_damage.aggravated += strike.aggravated;
+            s.strike_damage.gun += strike.gun;
+            s.strike_damage.gun_aggravated += strike.gun_aggravated;
+            s.unpreventable += unpreventable;
+            s.unpreventable_aggravated += aggravated;
+            s.unpreventable_strike_hit.0 += unprev_strike.0;
+            s.unpreventable_strike_hit.1 += unprev_strike.1;
+            s.hardened += hardened;
+        }
+        self.retainer_pending.extend(retainers);
+        true
     }
 
     /// The combat continues or another follows it: what it would do after
@@ -1733,6 +1766,7 @@ impl CombatCtx {
                 s.second_strike = None;
             }
             s.set_strike(None);
+            s.strike_cap = None;
             s.hand_only_pair = false;
             s.strike_aggravated_as_normal = false;
             s.pair_strength = 0;

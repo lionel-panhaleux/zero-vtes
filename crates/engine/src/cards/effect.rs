@@ -989,8 +989,9 @@ pub enum Effect {
     YawpCourtCombat,
     /// Put combat card on vampire at resolution, usable for rest of combat.
     PutOnActorNow,
-    /// Aim: if strike deals damage, +n of its kind; `no_press` bars opposing
-    /// press this round (RTR 19970630).
+    /// Aim: if strike damage is successfully inflicted, +n of its kind
+    /// (preventable separately); `no_press` bars opposing press (LSJ
+    /// 20070930, LSJ 20090709).
     AimExtraDamage {
         n: u8,
         no_press: bool,

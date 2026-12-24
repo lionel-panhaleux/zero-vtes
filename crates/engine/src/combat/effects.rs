@@ -1027,6 +1027,7 @@ impl Engine {
                 sd.normal += moved;
                 sd.gun_aggravated -= moved_gun;
                 sd.gun += moved_gun;
+                c.sides[i].strike_treated_normal += moved;
             }
             Effect::PreventAggravated(n) => {
                 let before = c.sides[i].pending;

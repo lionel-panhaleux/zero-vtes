@@ -88,7 +88,22 @@ impl Engine {
                 return;
             }
         }
-        if self.stage_reflection() || self.open_damage_landing() {
+        if !self
+            .combat
+            .as_ref()
+            .expect("combat context")
+            .pre_range_damage
+            && self
+                .combat
+                .as_ref()
+                .expect("combat context")
+                .damage_shelf
+                .is_none()
+            && self.marble_clamp()
+        {
+            return;
+        }
+        if self.stage_aim_damage() || self.stage_reflection() || self.open_damage_landing() {
             return;
         }
         let c = self.combat.as_mut().expect("combat context");
@@ -164,7 +179,15 @@ impl Engine {
         let held = c.held_strike.as_ref().map(|&(j, _)| j);
         if (0..2).any(|i| c.sides[i].ends_combat_after && held != Some(i)) {
             c.round_over = true;
-            c.held_strike = None;
+            if let Some((j, _)) = c.held_strike.take() {
+                let s = &mut c.sides[j];
+                s.aim = 0;
+                s.aim_no_press = false;
+                s.aim_hits.clear();
+                s.strike_cap = None;
+                s.burn_ally_later = false;
+                s.torpor_at_unlock = None;
+            }
             let enders = (0..2).filter(|&i| c.sides[i].ends_combat_after && held != Some(i));
             let enders: Vec<MinionId> = enders.map(|i| c.sides[i].minion).collect();
             if let Some(a) = self.action.as_mut() {
@@ -195,12 +218,22 @@ impl Engine {
                 s.self_strike_damage = held.self_strike_damage;
                 s.plus_vs_ally = held.plus_vs_ally;
                 s.strike_extra_normal = held.strike_extra_normal;
+                s.strike_cap = held.strike_cap;
+                s.never_aggravated = held.never_aggravated;
                 c.others_prevented = false;
                 c.held_pass = true;
                 self.resolve_strikes_noted();
                 self.combat.as_mut().expect("combat context").held_pass = false;
                 self.after_prevention_or_next();
                 return;
+            } else {
+                let s = &mut c.sides[j];
+                s.aim = 0;
+                s.aim_no_press = false;
+                s.aim_hits.clear();
+                s.strike_cap = None;
+                s.burn_ally_later = false;
+                s.torpor_at_unlock = None;
             }
         }
         // The held strike never resolved: its pair's note as it stands.
@@ -281,22 +314,165 @@ impl Engine {
         }
     }
 
+    /// Defer `AimExtraDamage` until base strike damage survives prevention
+    /// and immunities, then open nested prevention for preventable bonus
+    /// damage (LSJ 20070930, LSJ 20090709, LSJ 20100908).
+    fn stage_aim_damage(&mut self) -> bool {
+        let c = self.combat.as_mut().expect("combat context");
+        if std::mem::take(&mut c.aim_staged) {
+            c.unshelve_damage();
+            return self.marble_clamp();
+        }
+        let held = c.held_strike.as_ref().map(|&(j, _)| j);
+        if !(0..2).any(|i| held != Some(1 - i) && c.sides[1 - i].aim > 0) {
+            return false;
+        }
+        self.clamp_immunities();
+        let c = self.combat.as_mut().expect("combat context");
+        struct StagedAim {
+            bonus: u8,
+            aggravated: bool,
+            gun: bool,
+            hardened: bool,
+            keep_normal: bool,
+        }
+        let mut staged: [Option<StagedAim>; 2] = [None, None];
+        let mut counter_hits: Vec<(CardId, u8)> = Vec::new();
+        for i in 0..2 {
+            if held == Some(1 - i) {
+                continue;
+            }
+            let aim = std::mem::take(&mut c.sides[1 - i].aim);
+            let no_press = std::mem::take(&mut c.sides[1 - i].aim_no_press);
+            if aim == 0 {
+                continue;
+            }
+            let s = &c.sides[i];
+            let prev_n = s.pending.normal.min(s.strike_damage.normal);
+            let prev_a = s.pending.aggravated.min(s.strike_damage.aggravated);
+            let unprev_n = s.unpreventable_strike_hit.0.min(s.unpreventable);
+            let unprev_a = s.unpreventable_strike_hit.1.min(s.unpreventable_aggravated);
+            let healed = s.healed;
+            let landed =
+                (prev_n + prev_a + healed).min(s.strike_damage.total()) + unprev_n + unprev_a;
+            if landed == 0 {
+                continue;
+            }
+            if no_press {
+                c.sides[i].no_press_round = true;
+            }
+            let cap = match (
+                c.sides[1 - i].strike_cap,
+                self.state.damage_cap(c.sides[i].minion),
+            ) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let base_dealt = landed.max(c.sides[1 - i].resolved_inflicted);
+            let bonus = cap.map_or(aim, |cap| aim.min(cap.saturating_sub(base_dealt)));
+            if bonus == 0 {
+                continue;
+            }
+            let aggravated = prev_a > 0
+                || unprev_a > 0
+                || (prev_n > 0 && c.sides[i].strike_treated_normal > 0)
+                || (healed > 0 && c.sides[i].strike_damage.aggravated > 0);
+            let unpreventable = unprev_n + unprev_a > 0 && prev_n + prev_a + healed == 0;
+            let gun =
+                c.sides[i].strike_damage.gun > 0 || c.sides[i].strike_damage.gun_aggravated > 0;
+            let hardened = !aggravated && c.sides[i].hardened > 0;
+            let keep_normal = !aggravated && c.sides[i].keep_normal > 0;
+            if aggravated {
+                c.sides[i].struck_round_aggravated =
+                    c.sides[i].struck_round_aggravated.saturating_add(bonus);
+            }
+            c.sides[i].struck_round = c.sides[i].struck_round.saturating_add(bonus);
+            c.sides[1 - i].resolved_inflicted =
+                c.sides[1 - i].resolved_inflicted.saturating_add(bonus);
+            if let Some((_, dealt)) = c.sides[i].prevented_watch.as_mut() {
+                *dealt = dealt.saturating_add(bonus);
+            }
+            // Extra aim damage is from the strike (LSJ 20100504).
+            if let Some(w) = c.sides[1 - i]
+                .resolved_with
+                .filter(|&w| source_rider(&self.state, Some(w), Effect::CountersPerDamage))
+            {
+                counter_hits.push((w, bonus));
+            }
+            if unpreventable {
+                if aggravated {
+                    c.sides[i].unpreventable_aggravated += bonus;
+                    c.sides[i].unpreventable_strike_hit.1 += bonus;
+                } else {
+                    c.sides[i].unpreventable += bonus;
+                    c.sides[i].unpreventable_strike_hit.0 += bonus;
+                }
+            } else {
+                staged[i] = Some(StagedAim {
+                    bonus,
+                    aggravated,
+                    gun,
+                    hardened,
+                    keep_normal,
+                });
+            }
+        }
+        for (w, n) in counter_hits {
+            let card = &mut self.state.cards[w.index()];
+            card.counters = card.counters.saturating_sub(n);
+            if card.counters == 0 && card.in_play {
+                self.burn_card_in_play(w);
+            }
+        }
+        if staged.iter().all(Option::is_none) {
+            return false;
+        }
+        let c = self.combat.as_mut().expect("combat context");
+        c.shelve_damage();
+        c.aim_staged = true;
+        for (i, hit) in staged.into_iter().enumerate() {
+            if let Some(StagedAim {
+                bonus,
+                aggravated,
+                gun,
+                hardened,
+                keep_normal,
+            }) = hit
+            {
+                let s = &mut c.sides[i];
+                if keep_normal {
+                    s.keep_normal += bonus;
+                }
+                s.pending.add(bonus, aggravated);
+                s.strike_damage.add(bonus, aggravated);
+                if gun {
+                    if aggravated {
+                        s.pending.gun_aggravated += bonus;
+                        s.strike_damage.gun_aggravated += bonus;
+                    } else {
+                        s.pending.gun += bonus;
+                        s.strike_damage.gun += bonus;
+                    }
+                }
+                if hardened {
+                    s.hardened += bonus;
+                }
+                s.preventing = true;
+            }
+        }
+        self.aggravate_vampires();
+        let c = self.combat.as_mut().expect("combat context");
+        c.others_prevented = false;
+        self.after_prevention_or_next();
+        true
+    }
+
     /// Stage reflected landed damage for its own prevention while shelving
     /// strike damage, then recombine (ANK 20170427, LSJ 20040805; rules-qa
     /// 116.138).
     fn stage_reflection(&mut self) -> bool {
         let c = self.combat.as_mut().expect("combat context");
-        if let Some((sides, retainers)) = c.damage_shelf.take() {
-            for (s, (pending, strike, unpreventable, aggravated)) in c.sides.iter_mut().zip(sides) {
-                s.pending.normal += pending.normal;
-                s.pending.aggravated += pending.aggravated;
-                s.pending.gun += pending.gun;
-                s.pending.gun_aggravated += pending.gun_aggravated;
-                s.strike_damage = strike;
-                s.unpreventable += unpreventable;
-                s.unpreventable_aggravated += aggravated;
-            }
-            c.retainer_pending.extend(retainers);
+        if c.unshelve_damage() {
             return false;
         }
         if !std::mem::take(&mut c.reflect_due)
@@ -1082,15 +1258,33 @@ impl Engine {
                 // 19980526).
                 if let Some(n) = c.sides[i].after_damage_rider.take() {
                     if (c.range == Range::Close || c.sides[i].after_damage_any) && !evades[1 - i] {
-                        // Post-combat strike damage: modifiers apply, both
-                        // reductions (LSJ 20080630) and boosts (ANK 20170111,
-                        // PIB 20130319).
+                        // Post-combat strike damage: reductions apply before
+                        // conditional aim bonus (LSJ 20071011, LSJ 20080630,
+                        // ANK 20170111, PIB 20130319).
                         let target = c.sides[1 - i].minion;
                         let from = c.sides[i].minion;
-                        let n = (n + c.sides[1 - i].more_damage_taken + c.sides[i].aim)
+                        let aim = std::mem::take(&mut c.sides[i].aim);
+                        c.sides[i].aim_no_press = false;
+                        let base = (n + c.sides[1 - i].more_damage_taken)
                             .saturating_sub(self.state.damage_reduction(target, from));
-                        c.after_combat_damage
-                            .push((target, n, from, c.sides[i].after_damage_any));
+                        let aggravated = self.state.inflicts_aggravated_on(from, target, false);
+                        let immune = self
+                            .state
+                            .immune_to
+                            .0
+                            .contains(&(*c.sides[i].strike_copy, target))
+                            || (!aggravated && self.state.immune_non_aggravated(target));
+                        let total = if base > 0 && !immune {
+                            base + aim
+                        } else {
+                            base
+                        };
+                        c.after_combat_damage.push((
+                            target,
+                            total,
+                            from,
+                            c.sides[i].after_damage_any,
+                        ));
                     }
                 }
                 // Post-combat burn rider unless dodged (LSJ 20070124).
@@ -1156,6 +1350,8 @@ impl Engine {
             for s in &mut c.sides {
                 s.set_strike(None);
                 s.strike_at = None;
+                s.aim = 0;
+                s.aim_no_press = false;
             }
             for m in unlocks {
                 self.unlock_minion(m);
@@ -1203,6 +1399,8 @@ impl Engine {
             for s in &mut c.sides {
                 s.set_strike(None);
                 s.strike_at = None;
+                s.aim = 0;
+                s.aim_no_press = false;
             }
             self.discard_held(false);
             return;
@@ -1531,6 +1729,8 @@ impl Engine {
         // This pair's damage from the opposing strikes, apart.
         for s in &mut c.sides {
             s.strike_damage = Damage::default();
+            s.unpreventable_strike_hit = (0, 0);
+            s.strike_treated_normal = 0;
         }
         c.abilities_used_exchange.clear();
         c.played_exchange.clear();
@@ -2126,10 +2326,12 @@ impl Engine {
                             };
                             if aggravated {
                                 c.sides[j].unpreventable_aggravated += n;
+                                c.sides[j].unpreventable_strike_hit.1 += n;
                                 c.sides[j].struck_round_aggravated =
                                     c.sides[j].struck_round_aggravated.saturating_add(n);
                             } else {
                                 c.sides[j].unpreventable += n;
+                                c.sides[j].unpreventable_strike_hit.0 += n;
                             }
                             c.sides[j].struck_round = c.sides[j].struck_round.saturating_add(n);
                         } else {
@@ -2393,26 +2595,6 @@ impl Engine {
             self.state.gain_blood(c.sides[i].minion, taken);
             if self.state.cards[r.index()].counters == 0 {
                 lifeless.push(r);
-            }
-        }
-        // Aimed strike dealing damage: +n of its kind, preventable with the
-        // rest (RTR 19970630 superseded); none if zero damage
-        // (RTR 19960221).
-        for i in 0..2 {
-            // Excess over damage cap ignored, including aim bonus.
-            let landed = c.sides[i].strike_damage.total();
-            let aim = c.sides[1 - i].strike_cap.map_or(c.sides[1 - i].aim, |cap| {
-                c.sides[1 - i].aim.min(cap.saturating_sub(landed))
-            });
-            if aim > 0 && c.sides[i].strike_damage.total() > 0 {
-                let aggravated = c.sides[i].strike_damage.aggravated > 0;
-                if aggravated {
-                    c.sides[i].struck_round_aggravated =
-                        c.sides[i].struck_round_aggravated.saturating_add(aim);
-                }
-                c.sides[i].pending.add(aim, aggravated);
-                c.sides[i].strike_damage.add(aim, aggravated);
-                c.sides[i].struck_round = c.sides[i].struck_round.saturating_add(aim);
             }
         }
         // Bearer struck at long range takes burn check even if damage is
@@ -2696,6 +2878,7 @@ impl Engine {
                 s.pending.aggravated = 0;
                 s.pending.gun_aggravated = 0;
                 s.unpreventable_aggravated = 0;
+                s.unpreventable_strike_hit.1 = 0;
                 s.strike_damage.aggravated = 0;
                 s.strike_damage.gun_aggravated = 0;
             }
@@ -2703,6 +2886,7 @@ impl Engine {
                 s.pending.normal = s.cleaved_hit.min(s.pending.normal);
                 s.pending.gun = 0;
                 s.unpreventable = 0;
+                s.unpreventable_strike_hit.0 = 0;
                 s.strike_damage.normal = 0;
                 s.strike_damage.gun = 0;
                 if s.aggravated_as_normal
@@ -2724,10 +2908,12 @@ impl Engine {
                     s.pending.aggravated = 0;
                     s.pending.gun_aggravated = 0;
                     s.unpreventable_aggravated = 0;
+                    s.unpreventable_strike_hit.1 = 0;
                     s.strike_damage.aggravated = 0;
                     s.strike_damage.gun_aggravated = 0;
                 } else if s.aggravated_as_normal_points > 0 {
                     let k = s.aggravated_as_normal_points.min(s.pending.aggravated);
+                    s.aggravated_as_normal_points -= k;
                     s.pending.aggravated -= k;
                     s.pending.gun_aggravated = s.pending.gun_aggravated.min(s.pending.aggravated);
                     s.strike_damage.aggravated =
@@ -2761,18 +2947,25 @@ impl Engine {
             self.retainer_loses_life(r, n);
         }
         let c = self.combat.as_mut().expect("combat context");
-        // Landed anti-press aimed strike: no press this round (RTR 19970630).
+        let held = c.held_strike.as_ref().map(|&(j, _)| j);
         let mut hit_dues: Vec<(usize, HitDue)> = Vec::new();
         for i in 0..2 {
-            let aim = std::mem::take(&mut c.sides[1 - i].aim);
-            let no_press = std::mem::take(&mut c.sides[1 - i].aim_no_press);
+            if held == Some(1 - i) {
+                continue;
+            }
+            c.sides[1 - i].strike_cap = None;
             let landed = c.sides[i]
                 .pending
                 .total()
-                .min(c.sides[i].strike_damage.total());
-            if aim > 0 && no_press && landed > 0 {
-                c.sides[i].no_press_round = true;
-            }
+                .min(c.sides[i].strike_damage.total())
+                + c.sides[i]
+                    .unpreventable_strike_hit
+                    .0
+                    .min(c.sides[i].unpreventable)
+                + c.sides[i]
+                    .unpreventable_strike_hit
+                    .1
+                    .min(c.sides[i].unpreventable_aggravated);
             // Riders requiring damage to be successfully inflicted (rules-qa
             // 116.138).
             let hits = std::mem::take(&mut c.sides[1 - i].aim_hits);
@@ -2861,6 +3054,8 @@ impl Engine {
                 }
             }
             c.sides[i].strike_damage = Damage::default();
+            c.sides[i].unpreventable_strike_hit = (0, 0);
+            c.sides[i].strike_treated_normal = 0;
             c.sides[1 - i].inflicted_round += from_strikes;
             c.sides[1 - i].inflicted_combat =
                 c.sides[1 - i].inflicted_combat.saturating_add(from_strikes);

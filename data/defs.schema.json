@@ -6362,7 +6362,7 @@
           "const": "PutOnActorNow"
         },
         {
-          "description": "Aim: if strike deals damage, +n of its kind; `no_press` bars opposing\npress this round (RTR 19970630).",
+          "description": "Aim: if strike damage is successfully inflicted, +n of its kind\n(preventable separately); `no_press` bars opposing press (LSJ\n20070930, LSJ 20090709).",
           "type": "object",
           "properties": {
             "AimExtraDamage": {
