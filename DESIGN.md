@@ -1305,6 +1305,38 @@ starting from it; see the `training` skill)
   logit-scale drift under `bc_coef → 0.002` noted for `p23` z-loss). Promoted
   as `runs/served-p22.zvp` (`51de4a97ba34`, `21.84 MB`, `it-1120`; owner,
   2026-12-09), previous `runs/served-prev-2026-12-09-p21.zvp`.
+- **p23** (`runs/d23` + `runs/p23`, 2026-12-20 → 23, `7a40c217`, MLX CUDA 13
+  `bf16` on OVHcloud `l4-90`, ~92h, `~€69` of free €200 credit / `€0` out of
+  pocket; `d23` 30-iter `obs=6 -> obs=7` warm-start distilling `served-p22`
+  with `teacher_logit_cap=10`, `logit_cap=15`, `z_loss_coef=1e-4`, then `p23`
+  1,225 PPO iters `1126 → 2350` via `scripts/stage3_p23.sh` on `d=256, L=4`,
+  `hl_gauss_sigma=0.375`, `critic_dist_align=0.5`, `lam_turn=0.94`,
+  `bc_coef 0.015 → 0.005`, `bc_rare_weight=3.0`, `p22`/`p21` frozen + rolling
+  snapshot league, `partner_rate=0.15`, `best_2v2_weight=0.35`, `WEAK_DECKS`
+  predator pairing, `start_tables=0.08` winner/defender starts; `0` panics, `0`
+  OOMs across `251,564` games): `best.safetensors` peaked on the final iter
+  `2350` (`frozen_mean 2.650`); GPU playoff (`256g`/match, `T=0.5`, `0`
+  truncations): vs `served-p22` `1v3` **`1.281 ± 0.181 VP` (`29.7% GW`)**,
+  `1v4` **`1.350 ± 0.192 VP` (`25.0% GW`)**, `2v2` **`1.303 ± 0.128 VP`
+  (`59.8% GW`)**, TWDA `2v2` **`1.325 ± 0.126 VP` (`60.5% GW`)**; vs `p21`
+  `1v3` **`1.383 ± 0.191 VP` (`33.2% GW`)**, `2v2` **`1.361 ± 0.132 VP`
+  (`64.8% GW`)**; precons `1v3` vs `p18` `0.838 ± 0.156 VP` (parity with
+  `p22`'s `0.855`); exact Rust `.zvp` `decks` vs 3× `served-p22` (`64` seats):
+  **`1.258 ± 0.369 VP` (`26.6% GW`)**; 126-deck TWDA VP share
+  (`served-p23.decks.json`, 25g/deck): **`0.242`** (`88/126 >= 0.15`; targeted
+  33 weak decks `0.097 -> 0.134`, `12/33 >= 0.15`); `humanset` on locked unseen
+  `data/p22-holdout.txt` (`16` full-read wins, `5,182` dec): **`66.9%`**
+  agreement (`-1.030` log-prob, **`3.4%`** `<1%` collapse) vs `served-p22`'s
+  `45.4%` (`-5.632`, `21.8%` `<1%`); `train.position` held-out Critic $R^2$
+  (`512g`): Q1 `0.130`, Q2 `0.258`, Q3 **`0.411`** (`+0.135`), Q4 **`0.697`**
+  (`+0.045`); nudge-free TWDA `waste` (`64g`, `T=1.0` vs `p22`): rescues
+  `55.2%` (from `47.4%`), stuck transfers `12.8%` (`18.7%`), wasted wakes `74%`
+  (`87%`), dead cards `0.84` (`0.67` at `T=0.5`), own `R -0.60` (`-1.31`),
+  cross-table rushes `3%` (`7%`), rush takedowns **`66% / 6% own`** (`68% / 14%`
+  at `T=0.5`), Wider View waste `0%`, futile blocks / own nightmare `0%` (note:
+  TWDA empty bleeds `10.2%`, precons `1.2%` at `T=0.5`). Promoted as
+  `runs/served-p23.zvp` (`8f34b9930352`, `21.87 MB`, `it-2350`; owner,
+  2026-12-24), previous `runs/served-prev-2026-12-24-p22.zvp`.
 
 ### 11.3 Open gaps
 

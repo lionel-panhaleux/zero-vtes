@@ -90,7 +90,7 @@ handle full-pool `d=256, L=4` scaling at ~1/4th the cost of an H100.
 | Stage 0 (`B1`–`B5` ablations) | Local Apple M6 (32 GB) | Five 200-iter runs on 5-archetype `bench` (*Rush, Star, Vote, Wall, S&B*) + 0-training `B5` test | ~3.75h/run (~19h) | `€0` | Each kept lever beats `p18` beyond `2 SE` on its target metric (`decks.rs` unseen transfer, `waste` takedowns/sculpting). |
 | Stage 1 (`p21` scaling, **done**) | Local Apple M6 (32 GB) | `d21` distill (`bench-v2-precons -> d=256, L=4`) + `p21` 1,000 PPO iters full TWDA + precons (`B1+B2+B4`, `obs=5`, ~70M dec) | 24.5h | `€0` | **Served (`runs/served-p21.zvp`, `21.7 MB`)**: TWDA VP share `0.178 -> 0.217`, TWDA rush takedowns `68% / 9% own`, `humanset` `56.7%` (`DESIGN.md` §11.2). |
 | Stage 2 (`d22` + `p22` `obs=6` + `NashPG`, **done**) | Local Apple M6 (32 GB) | `d22` cross-obs distill (`p21 + nudges -> obs=6` raw) + `p22` 1,040 iters hybrid league, `NashPG` EMA-KL, distributional Critic & `T_SEAT` aux | ~35h | `€0` | **Promoted (`runs/served-p22.zvp`, `it-1120`, `21.84 MB`, nudge-free)**: beats `p21` (`1v3` `1.312 VP`, `2v2` `1.281 VP / 59.0% GW`, Rust `decks` `1.344 VP / 32.8% GW`), TWDA VP share `0.217 -> 0.239` (`88/122 >= 0.15`), Q1 Critic $R^2$ `0.09 -> 0.167`, precons vs `p18` `0.482 -> 0.855 VP`, nudge-free `waste` clean (`DESIGN.md` §11.2). |
-| Stage 3 (`d23` + `p23` `obs=7` + Reanalyze + beta hardening) | 1x RTX 5090 / L40S (or M6) | `obs=7` role/lethal/reach features (`d23` distill) + open-beta winner harvest (`--starts` / `--bc`) + logit z-loss (`bc_coef_final ~0.005`) + counterfactual `B5` Reanalyze (`ΔV` search) + archetype PFSP | ~25–30h | `~€18–€26` | Clears the Human-Level Proof Gate below (**spent so far: `€0`**, `< €100`). |
+| Stage 3 (`d23` + `p23` `obs=7` + logit bounds + HL-Gauss, **done**) | 1× OVHcloud L4 (`l4-90`, 24 GB) | `d23` 30-iter `obs=6->7` warm-start + `p23` 1,225 PPO iters (`d=256, L=4`, `logit_cap=15`, `z-loss`, HL-Gauss + `critic_dist_align`, `bc_rare_weight=3`, `251.6k` games, `0` panics) | ~92h | `€0` (`~€69` credit) | **Promoted (`runs/served-p23.zvp`, `it-2350`, `21.87 MB`, `8f34b9930352`)**: beats `p22` (`1v3` `1.281 VP`, `1v4` `1.350 VP`, `2v2` `1.303 VP / 59.8% GW`, TWDA `2v2` `1.325 VP / 60.5% GW`, Rust `decks` `1.258 VP`), unseen `p22-holdout` `humanset` `45.4% -> 66.9%` (`<1%` collapse `21.8% -> 3.4%`), TWDA VP share `0.242` (weak 33 `0.097 -> 0.134`), Q3/Q4 Critic $R^2$ `0.411 / 0.697`, TWDA `waste` rush `66%/6%`, cross-rush `3%` (`DESIGN.md` §11.2). |
 
 ## 4. The "convincing human-level" Proof Gate
 
@@ -709,6 +709,15 @@ Darby playtest feedback, 2026-12-18..19):
        pool, `partner_rate=0.15`, `best_2v2_weight=0.35`, and **drop `piKL`
        (`pikl_coef=0.0`)** (`0.05` dragged `2v2` `1.025 -> 0.912 VP` and spiked
        discard-keep cycling `1.5% -> 29.7%`).
+- **Stage 3 (`d23` → `p23`) completion (2026-12-20 → 23, promoted
+  2026-12-24)**: ran cleanly on OVHcloud `l4-90` (`mlx[cuda13]`, `~92h`, `~€69`
+  of the free €200 credit, `0` panics / `0` OOMs across `251,564` games),
+  peaking on final iter `2350` (`frozen_mean 2.650`, full serving-gate metrics
+  in [`../DESIGN.md`](../DESIGN.md) §11.2). Hardware takeaway for `p24+`: L4
+  (`300 GB/s`) was only ~15–20% faster per sample than the local M6 because
+  `~52%` of wall-clock (`~115s` rollout) sat in single-threaded Python
+  batching (`BOARD.md` rollout speedup line); rent only high-bandwidth GPUs
+  (`L40S`/`5090`/`H100`) after shipping that speedup.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

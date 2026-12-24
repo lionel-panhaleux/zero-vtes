@@ -31,16 +31,16 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Read the day's report; send recurring bot weaknesses or replay
   surprises through `/intake`.
 
-## Daily — Served bot (`p22`) against humans
+## Daily — Served bot (`p23`) against humans
 
 - **When**: Daily after the harvest report updates, until a newer run replaces
-  `p22` (`51de4a97ba34`).
-- **Check**: Human win rate and VP per seat against `p22` beside `p21`
-  (`c35682a65059`) in `data/server-records/reports/total.md`.
-- **Fired**: If `p22` degrades beyond the report's small-sample mark, escalate
+  `p23` (`8f34b9930352`).
+- **Check**: Human win rate and VP per seat against `p23` beside `p22`
+  (`51de4a97ba34`) in `data/server-records/reports/total.md`.
+- **Fired**: If `p23` degrades beyond the report's small-sample mark, escalate
   to the owner to consider rolling back to
-  `runs/served-prev-2026-12-09-p21.zvp`. Delete this item when a new checkpoint
-  replaces `p22`.
+  `runs/served-prev-2026-12-24-p22.zvp`. Delete this item when a new checkpoint
+  replaces `p23`.
 
 ## Daily — Player feedback and GitHub activity
 
