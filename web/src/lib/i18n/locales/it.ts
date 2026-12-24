@@ -2099,6 +2099,8 @@ export const it: Messages = {
   'log.castsCardVoteAmountSide': 'esprime voto carta ({amount}) {side}',
   'log.castsCardVoteSide': 'esprime voto carta {side}',
   'log.burns': 'brucia ',
+  'log.burnsFromZone': '{seat} brucia {card} da {zone}',
+  'log.removesFromZone': '{seat} rimuove {card} da {zone}',
   'log.forVoteSide': ' per {amount} {side}',
   'log.burnsACardForVoteSide': 'brucia una carta per {amount} {side}',
   'log.chooses': 'sceglie ',

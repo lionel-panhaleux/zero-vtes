@@ -2008,6 +2008,8 @@ export const ptBR: Messages = {
   'log.castsCardVoteAmountSide': 'declara voto de carta ({amount}) {side}',
   'log.castsCardVoteSide': 'declara voto de carta {side}',
   'log.burns': 'queima ',
+  'log.burnsFromZone': '{seat} queima {card} de {zone}',
+  'log.removesFromZone': '{seat} remove {card} de {zone}',
   'log.forVoteSide': ' por {amount} {side}',
   'log.burnsACardForVoteSide': 'queima uma carta por {amount} {side}',
   'log.chooses': 'escolhe ',

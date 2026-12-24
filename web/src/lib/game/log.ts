@@ -5,6 +5,7 @@ import type {
   OptionKind,
   OptionView,
   TableView,
+  Zone,
 } from '@krcg/zvtes-client'
 import { localizedCardName, localizedMinionName, rawTemplate, t } from '../i18n'
 import {
@@ -1223,6 +1224,39 @@ function appendDecided(
   }
 }
 
+const HIDDEN_MOVE_SOURCES: ReadonlySet<Zone> = new Set<Zone>([
+  'hand',
+  'library',
+  'crypt',
+  'uncontrolled',
+  'stored',
+  'research',
+])
+
+const PLAY_MOVE_DESTS: ReadonlySet<Zone> = new Set<Zone>([
+  'ready',
+  'torpor',
+  'in_play',
+  'incapacitated',
+])
+
+const PUBLIC_MOVE_DESTS: ReadonlySet<Zone> = new Set<Zone>([
+  'ash_heap',
+  'removed',
+  ...PLAY_MOVE_DESTS,
+])
+
+function incCount(map: Map<number, number>, key: number): void {
+  map.set(key, (map.get(key) ?? 0) + 1)
+}
+
+function consumeCount(map: Map<number, number>, key: number): boolean {
+  const n = map.get(key) ?? 0
+  if (n <= 0) return false
+  map.set(key, n - 1)
+  return true
+}
+
 export function appendEventsToLog(
   prev: readonly LogEntry[],
   events: readonly Event[],
@@ -1231,6 +1265,57 @@ export function appendEventsToLog(
   const out = prev.slice(-260)
   const copies = opts?.copies
   const pressState = { continue: opts?.pressContinue ?? false }
+
+  // Frame-wide copies and counts already narrated by explicit events so
+  // hidden-to-public `card_moves` never double-log.
+  const narratedAny = new Map<number, number>()
+  const narratedPlay = new Map<number, number>()
+  const narratedCopies = new Set<number>()
+  let hasMerge = false
+  for (const ev of events) {
+    if (ev.kind === 'decided') {
+      const c = ev.choice
+      if (c.kind === 'merge') {
+        hasMerge = true
+      } else if (
+        (c.kind === 'play' || c.kind === 'employ_from_hand') &&
+        c.card?.id != null
+      ) {
+        incCount(narratedPlay, c.card.id)
+      } else if (c.kind === 'discard' && c.card?.id != null) {
+        const stored = c.effects?.some(
+          (e) => e.detail === 'swap_with_stored' || e.detail === 'on_source',
+        )
+        if (!stored) incCount(narratedAny, c.card.id)
+      } else if (
+        (c.kind === 'burn_for_vote' ||
+          c.kind === 'find_card' ||
+          c.kind === 'take_from' ||
+          c.kind === 'ash_vampire' ||
+          c.kind === 'version' ||
+          c.kind === 'slot') &&
+        c.card?.id != null
+      ) {
+        incCount(narratedAny, c.card.id)
+      }
+    } else if (
+      ev.kind === 'resolved' ||
+      ev.kind === 'canceled' ||
+      ev.kind === 'revealed'
+    ) {
+      if (ev.card.copy != null) {
+        narratedCopies.add(ev.card.copy)
+      } else if (ev.card.id != null) {
+        incCount(narratedAny, ev.card.id)
+      }
+    } else if (ev.kind === 'enters_play') {
+      if (ev.card.copy != null) {
+        narratedCopies.add(ev.card.copy)
+      } else if (ev.card.id != null) {
+        incCount(narratedPlay, ev.card.id)
+      }
+    }
+  }
 
   const dropTrailingEmptyPhase = () => {
     if (out.length > 0 && out[out.length - 1]!.kind === 'phase') {
@@ -1709,12 +1794,87 @@ export function appendEventsToLog(
         })
         break
       }
+      case 'card_moves': {
+        if (
+          ev.face_down ||
+          ev.card.id == null ||
+          !HIDDEN_MOVE_SOURCES.has(ev.from.zone) ||
+          !PUBLIC_MOVE_DESTS.has(ev.to.zone)
+        ) {
+          break
+        }
+        if (ev.card.copy != null && narratedCopies.has(ev.card.copy)) {
+          narratedCopies.delete(ev.card.copy)
+          break
+        }
+        const cardId = ev.card.id
+        if (PLAY_MOVE_DESTS.has(ev.to.zone)) {
+          const last = out[out.length - 1]
+          if (
+            ev.from.zone === 'uncontrolled' &&
+            last?.meta?.kind === 'influence_out' &&
+            last.meta.seat === ev.to.seat
+          ) {
+            out[out.length - 1] = {
+              ...last,
+              tokens: [
+                seatTok(ev.to.seat),
+                { kind: 'text', text: t('log.influencesOut') },
+                cardTok(cardId),
+              ],
+              meta: undefined,
+            }
+            break
+          }
+          if (hasMerge && ev.card.crypt && ev.from.zone === 'uncontrolled') break
+          if (consumeCount(narratedPlay, cardId) || consumeCount(narratedAny, cardId)) {
+            break
+          }
+          out.push({
+            id: nextLogId++,
+            kind: 'action',
+            tokens: [
+              seatTok(ev.to.seat),
+              { kind: 'text', text: t('log.putsInPlayLead') },
+              cardTok(cardId),
+              { kind: 'text', text: t('log.putsInPlayTail') },
+            ],
+          })
+          break
+        }
+        if (consumeCount(narratedAny, cardId)) break
+        if (ev.from.zone === 'hand' && ev.to.zone === 'ash_heap') {
+          out.push({
+            id: nextLogId++,
+            kind: 'action',
+            tokens: [
+              seatTok(ev.from.seat),
+              { kind: 'text', text: ' ' + t('log.discards') },
+              cardTok(cardId),
+            ],
+          })
+        } else {
+          const tokens: LogToken[] = []
+          pushTemplateTokens(
+            tokens,
+            rawTemplate(
+              ev.to.zone === 'removed' ? 'log.removesFromZone' : 'log.burnsFromZone',
+            ),
+            {
+              seat: seatTok(ev.from.seat),
+              card: cardTok(cardId),
+              zone: formatZoneLower(ev.from.zone),
+            },
+          )
+          out.push({ id: nextLogId++, kind: 'action', tokens })
+        }
+        break
+      }
       case 'auto_passed':
       case 'turn_order':
       case 'transfers':
       case 'hand':
       case 'resolved':
-      case 'card_moves':
       case 'moves':
       case 'locked':
       case 'counters':

@@ -6427,6 +6427,197 @@ describe('discard_down mandatory prompt, full Window audit, and crowded out-stri
     expect(drawEntries[0]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('draws 1 card'))).toBe(true)
     expect(drawEntries[0]!.tokens.some((tok) => tok.kind === 'card' && tok.cardId === 100499)).toBe(true)
 
+    // Hidden-to-public card_moves log elided discards, random discards, and
+    // library/crypt burns/mills while deduplicating against explicit events.
+    const bgId = 100238
+    const masterId = 100199
+    const millId = 100547
+    const cryptId = 200105
+    // Brothers Grimm take-control ability with elided 1-Master hand discard.
+    const elidedBg = formatEventsToLog([
+      {
+        kind: 'decided',
+        decision: 1,
+        seat: 1,
+        window: 'master_phase',
+        choice: { index: 0, kind: 'use_ability', card: { id: bgId, copy: 500 } },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 11, crypt: false },
+        from: { seat: 1, zone: 'hand' },
+        to: { seat: 1, zone: 'ash_heap' },
+      },
+      { kind: 'controller', copy: 500, seat: 1 },
+    ])
+    expect(elidedBg).toHaveLength(2)
+    expect(elidedBg[0]!.tokens.some((tok) => tok.kind === 'card' && tok.cardId === bgId)).toBe(true)
+    expect(elidedBg[1]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('discards'))).toBe(true)
+    expect(elidedBg[1]!.tokens.some((tok) => tok.kind === 'card' && tok.cardId === masterId)).toBe(true)
+
+    // Elided-window play (play + resolved + hand -> ash_heap) deduplicates the
+    // played copy while still logging an elided discard of a second copy.
+    const playAndSecondDiscard = formatEventsToLog([
+      {
+        kind: 'decided',
+        decision: 2,
+        seat: 1,
+        window: 'master_phase',
+        choice: { index: 0, kind: 'play', card: { id: masterId } },
+      },
+      {
+        kind: 'resolved',
+        seat: 1,
+        card: { id: masterId, copy: 10, crypt: false },
+        effects: [],
+      },
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 10, crypt: false },
+        from: { seat: 1, zone: 'hand' },
+        to: { seat: 1, zone: 'ash_heap' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 19, crypt: false },
+        from: { seat: 1, zone: 'hand' },
+        to: { seat: 1, zone: 'ash_heap' },
+      },
+    ])
+    expect(playAndSecondDiscard).toHaveLength(2)
+    expect(playAndSecondDiscard[0]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('plays'))).toBe(true)
+    expect(playAndSecondDiscard[1]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('discards'))).toBe(true)
+
+    // Random hand discard, library mill, crypt burn, and removals all log.
+    const unnarrated = formatEventsToLog([
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 12, crypt: false },
+        from: { seat: 0, zone: 'hand' },
+        to: { seat: 0, zone: 'ash_heap' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: millId, copy: 13, crypt: false },
+        from: { seat: 0, zone: 'library' },
+        to: { seat: 0, zone: 'ash_heap' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: cryptId, copy: 14, crypt: true },
+        from: { seat: 0, zone: 'crypt' },
+        to: { seat: 0, zone: 'removed' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 15, crypt: false },
+        from: { seat: 0, zone: 'stored' },
+        to: { seat: 0, zone: 'ash_heap' },
+      },
+      // Hidden-to-hidden stays silent.
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 16, crypt: false },
+        from: { seat: 0, zone: 'library' },
+        to: { seat: 0, zone: 'hand' },
+      },
+    ])
+    expect(unnarrated).toHaveLength(4)
+    expect(unnarrated[0]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('discards'))).toBe(true)
+    expect(unnarrated[1]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('burns'))).toBe(true)
+    expect(unnarrated[1]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('library'))).toBe(true)
+    expect(unnarrated[2]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('removes'))).toBe(true)
+    expect(unnarrated[2]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('crypt'))).toBe(true)
+    expect(unnarrated[3]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('stored'))).toBe(true)
+
+    // Deduplication against explicit discard, played/canceled, revealed,
+    // enters_play, and merge (advanced vampire uncontrolled -> ready).
+    const deduped = formatEventsToLog([
+      {
+        kind: 'decided',
+        decision: 2,
+        seat: 0,
+        window: 'discard_phase',
+        choice: { index: 0, kind: 'discard', card: { id: masterId } },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: masterId, copy: 20, crypt: false },
+        from: { seat: 0, zone: 'hand' },
+        to: { seat: 0, zone: 'ash_heap' },
+      },
+      {
+        kind: 'decided',
+        decision: 3,
+        seat: 0,
+        window: 'master_phase',
+        choice: { index: 0, kind: 'play', card: { id: bgId } },
+      },
+      {
+        kind: 'canceled',
+        seat: 0,
+        card: { id: bgId, copy: 24, crypt: false },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: bgId, copy: 24, crypt: false },
+        from: { seat: 0, zone: 'hand' },
+        to: { seat: 0, zone: 'removed' },
+      },
+      {
+        kind: 'revealed',
+        seat: 0,
+        card: { id: millId, crypt: false },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: millId, copy: 21, crypt: false },
+        from: { seat: 0, zone: 'library' },
+        to: { seat: 0, zone: 'ash_heap' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: cryptId, copy: 22, crypt: true },
+        from: { seat: 0, zone: 'uncontrolled' },
+        to: { seat: 0, zone: 'ready' },
+      },
+      {
+        kind: 'enters_play',
+        seat: 0,
+        card: { id: cryptId, copy: 22, crypt: true },
+        minion: 'vampire',
+      },
+      {
+        kind: 'decided',
+        decision: 4,
+        seat: 0,
+        window: 'influence_transfers',
+        choice: { index: 0, kind: 'merge' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: cryptId, copy: 23, crypt: true },
+        from: { seat: 0, zone: 'uncontrolled' },
+        to: { seat: 0, zone: 'ready' },
+      },
+      {
+        kind: 'decided',
+        decision: 5,
+        seat: 0,
+        window: 'influence_transfers',
+        choice: { index: 0, kind: 'influence_out' },
+      },
+      {
+        kind: 'card_moves',
+        card: { id: cryptId, copy: 25, crypt: true },
+        from: { seat: 0, zone: 'uncontrolled' },
+        to: { seat: 0, zone: 'ready' },
+      },
+    ])
+    expect(deduped).toHaveLength(7)
+    expect(deduped[6]!.tokens.some((tok) => tok.kind === 'text' && tok.text.includes('influences out'))).toBe(true)
+    expect(deduped[6]!.tokens.some((tok) => tok.kind === 'card' && tok.cardId === cryptId)).toBe(true)
+
     // Pursuit discard_down keeps its purpose prompt alongside DISCARD badge.
     const pursuitDec: Decision = {
       ...discardDownDec,

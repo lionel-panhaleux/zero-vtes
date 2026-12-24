@@ -2138,6 +2138,8 @@ export const fr: Messages = {
   'log.castsCardVoteAmountSide': 'exprime les voix de carte ({amount}) {side}',
   'log.castsCardVoteSide': 'exprime les voix de carte {side}',
   'log.burns': 'brûle ',
+  'log.burnsFromZone': '{seat} brûle {card} ({zone})',
+  'log.removesFromZone': '{seat} retire {card} ({zone})',
   'log.forVoteSide': ' pour {amount} {side}',
   'log.burnsACardForVoteSide': 'brûle une carte pour {amount} {side}',
   'log.chooses': 'choisit ',

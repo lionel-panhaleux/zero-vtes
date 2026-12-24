@@ -2020,6 +2020,8 @@ export const en = {
   'log.castsCardVoteAmountSide': 'casts card vote ({amount}) {side}',
   'log.castsCardVoteSide': 'casts card vote {side}',
   'log.burns': 'burns ',
+  'log.burnsFromZone': '{seat} burns {card} from {zone}',
+  'log.removesFromZone': '{seat} removes {card} from {zone}',
   'log.forVoteSide': ' for {amount} {side}',
   'log.burnsACardForVoteSide': 'burns a card for {amount} {side}',
   'log.chooses': 'chooses ',
