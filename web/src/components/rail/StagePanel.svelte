@@ -31,8 +31,11 @@
   import { seatLetter, seatRelation } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import {
+    formatActionStepTip,
+    formatCombatWindowTip,
     formatRange,
     formatReferendumStep,
+    formatReferendumStepTip,
     formatStrikeKind,
     localizedCardName,
     localizedMinionName,
@@ -159,6 +162,7 @@
   let actionTargetInfo = $derived(resolveActionTarget(view, viewerSeat))
 
   let combatStep = $derived(formatCombatWindow(decision?.window))
+  let combatStepTip = $derived(formatCombatWindowTip(decision?.window))
   let combatDirectChoices = $derived(
     getCombatDirectChoices(decision, view, inter),
   )
@@ -264,15 +268,19 @@
       <div class="meter-row">
         <span class="meter-chip">{t('stage.stealth')} <strong>{view.action.stealth}</strong></span>
         {#if view.action.blocker != null}
-          <span class="meter-chip meter-block">
+          <span
+            class="meter-chip meter-block has-tip"
+            title={formatActionStepTip(view.action.step, false)}
+          >
             {t('stage.intercept')} <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
           </span>
         {:else}
           {@const continueOpen = hasContinueActionDecision(decision)}
           <span
-            class="meter-chip"
+            class="meter-chip has-tip"
             class:meter-muted={!continueOpen}
             class:meter-block={continueOpen}
+            title={formatActionStepTip(view.action.step, continueOpen)}
           >
             {formatActionStep(view.action.step, decision)}
           </span>
@@ -298,7 +306,13 @@
         <div class="combat-step-bar">
           {#if combatStep}
             <span class="combat-step-label">{t('stage.stepLabel')}</span>
-            <span class="combat-step-val">{combatStep}</span>
+            <span
+              class="combat-step-val"
+              class:has-tip={Boolean(combatStepTip)}
+              title={combatStepTip ?? undefined}
+            >
+              {combatStep}
+            </span>
           {/if}
           {#if decision?.window === 'combat_press' || decision?.window === 'combat_end_of_round'}
             {#if controller.combatPressState === 'continue'}
@@ -385,7 +399,10 @@
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">{t('stage.referendumTag')}</span>
-        <span class="block-meta">
+        <span
+          class="block-meta has-tip"
+          title={formatReferendumStepTip(view.referendum.step)}
+        >
           {seatLetter(view.referendum.caller)} · {formatReferendumStep(view.referendum.step)}
         </span>
       </div>
@@ -1192,5 +1209,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .has-tip {
+    cursor: help;
   }
 </style>

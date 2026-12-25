@@ -2250,6 +2250,77 @@ export const en = {
   'tutorial.quickRef.keyF': 'Toggle fullscreen',
   'tutorial.quickRef.keyShiftF': 'Open feedback dialog',
   'tutorial.quickRef.keyEsc': 'Cancel staged choice or close overlay',
+
+  'loupe.rulings.toggle.one': 'Official ruling ({n})',
+  'loupe.rulings.toggle.other': 'Official rulings ({n})',
+  'loupe.rulings.panelAria': 'Official KRCG rulings',
+  'loupe.rulings.hide': 'Hide rulings',
+  'loupe.rulings.reminder': 'Reminder',
+
+  'causeRule.diablerie': 'Diablerie',
+  'causeRule.strikes': 'Combat',
+  'causeRule.transfer': 'Transfer',
+  'causeRule.oust': 'Oust',
+  'causeRule.edge': 'Edge',
+  'causeRule.contest': 'Contest',
+  'causeRule.disease': 'Disease',
+  'causeRule.capacity': 'Capacity',
+  'causeRule.vote': 'Vote',
+  'causeRule.withdrawal': 'Withdrawal',
+  'causeRule.unknown': 'Rule',
+
+  'actionStep.tip.announced':
+    'Action declared — cards played "as the action is announced" are played now before blocking opens.',
+  'actionStep.tip.open':
+    'Eligible opponents may declare a block or play reactions; the acting minion may play action modifiers.',
+  'actionStep.tip.attempt':
+    'A block attempt is underway — intercept must meet or exceed stealth for the block to succeed.',
+  'actionStep.tip.declined':
+    'All eligible opponents declined to block — cards played after blocks are declined (such as bleed reductions or redirects) are played now.',
+  'actionStep.tip.would_succeed':
+    'Action is unblocked and about to resolve — "would be successful" effects apply now.',
+  'actionStep.tip.blocked':
+    'Action was blocked — "if blocked" effects resolve before combat begins.',
+  'actionStep.tip.after_combat':
+    'Block combat ended — post-combat effects resolve before action cleanup.',
+  'actionStep.tip.resolved':
+    'Action resolved — "after action resolution" cards and unlocks can be played now.',
+  'actionStep.tip.continueAvailable':
+    'Combat ended — the acting minion may pay to continue the action.',
+  'actionStep.tip.diablerie':
+    'Diablerie in progress — blood hunt and diablerie reactions resolve now.',
+  'actionStep.tip.unknown': 'Action in progress.',
+
+  'combat.window.tip.combat_before_range':
+    'Before range is determined — acting minion acts first, then opposing minion.',
+  'combat.window.tip.combat_determine_range':
+    'Range starts at close unless maneuvers set it to long or back to close.',
+  'combat.window.tip.combat_before_strikes':
+    'Range is set — play cards timed after range is determined and before strikes are chosen.',
+  'combat.window.tip.combat_strike':
+    'Acting minion declares a strike first, then the opposing minion responds.',
+  'combat.window.tip.combat_before_resolution':
+    'Strikes are declared — play strike-resolution modifiers before damage applies.',
+  'combat.window.tip.combat_prevention':
+    'Incoming damage is pending — play damage prevention before blood or life is burned.',
+  'combat.window.tip.combat_prevention_allocation':
+    'Assign damage prevention across incoming damage sources.',
+  'combat.window.tip.combat_additional_strikes':
+    'Initial strikes resolved — play cards or abilities granting additional strikes before moving to Press.',
+  'combat.window.tip.combat_press':
+    'Play a press to continue combat for another round, or cancel an active press to end it.',
+  'combat.window.tip.combat_end_of_round':
+    'End of combat round — play end-of-round effects before combat ends or the next round begins.',
+
+  'referendumStep.tip.terms':
+    'The calling Methuselah announces the referendum terms before voting begins.',
+  'referendumStep.tip.polling':
+    'Methuselahs cast votes and play referendum cards; strictly more votes For than Against passes the referendum.',
+  'referendumStep.tip.shortfall':
+    'Referendum passed, but a chosen Methuselah has less pool than allocated — reallocate their available pool within the original terms.',
+  'referendumStep.tip.choose':
+    'Referendum passed — choose the targets or recipients specified by its effects.',
+  'referendumStep.tip.unknown': 'Referendum in progress.',
 } as const
 
 export type MessageKey = keyof typeof en

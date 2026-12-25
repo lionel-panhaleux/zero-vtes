@@ -134,7 +134,10 @@
         ev.preventDefault()
         controller.closeLoupeZoom()
       } else if (ev.key === ' ' || ev.key === 'Enter') {
-        ev.preventDefault()
+        const zoomTarget = ev.target as Element | null
+        if (!zoomTarget?.closest?.('.loupe-zoom-scrim button, .loupe-zoom-scrim a')) {
+          ev.preventDefault()
+        }
       }
       return
     }

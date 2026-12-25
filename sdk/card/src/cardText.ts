@@ -1,4 +1,4 @@
-import { resolvedCardTextLang, type KrcgCard } from './catalog'
+import { resolvedCardTextLang, type KrcgCard, type KrcgRuling } from './catalog'
 
 export interface LibraryTypeGroup {
   icons: string[]
@@ -139,6 +139,16 @@ export type InlineToken =
   | { kind: 'conviction'; count: number }
   | { kind: 'icon'; icon: 'flight' | 'merged' }
 
+export type RulingToken =
+  | { kind: 'text'; text: string }
+  | { kind: 'card'; id: number; name: string }
+  | { kind: 'ref'; label: string; url?: string }
+  | { kind: 'directed' }
+  | { kind: 'disc'; code: string; superior: boolean }
+  | { kind: 'type'; code: string }
+  | { kind: 'conviction'; count: number }
+  | { kind: 'icon'; icon: 'flight' | 'merged' }
+
 export interface CardTextParagraph {
   style: 'requirement' | 'inferior' | 'superior' | 'normal'
   tokens: InlineToken[]
@@ -165,6 +175,7 @@ const INLINE_TYPE_TOKENS: Record<string, string> = {
   'ACTION MODIFIER': 'Action Modifier',
   COMBAT: 'Combat',
   'POLITICAL ACTION': 'Political Action',
+  POWER: 'Power',
   REACTION: 'Reaction',
   REFLEX: 'Reflex',
 }
@@ -308,6 +319,87 @@ export function parseCardText(
   }
 
   return paragraphs
+}
+
+export function parseRulingText(ruling: KrcgRuling): RulingToken[] {
+  const rawText = stripCardMarkup(ruling.text).trim()
+  if (!rawText) return []
+
+  const refByText = new Map<string, { label: string; url?: string }>()
+  for (const ref of ruling.references ?? []) {
+    if (ref.text) {
+      refByText.set(ref.text, { label: ref.label, ...(ref.url ? { url: ref.url } : {}) })
+    }
+  }
+  const matchedRefTexts = new Set<string>()
+
+  const tokens: RulingToken[] = []
+  const regex = /(\{(\d+)\|([^}]+)\}|\[[^\]]{2,32}\]|\(D\)|\u24b9)/g
+  let last = 0
+  let match: RegExpExecArray | null
+
+  const pushText = (segment: string) => {
+    if (!segment) return
+    const prev = tokens[tokens.length - 1]
+    if (prev?.kind === 'text') {
+      prev.text += segment
+    } else {
+      tokens.push({ kind: 'text', text: segment })
+    }
+  }
+
+  while ((match = regex.exec(rawText)) !== null) {
+    if (match.index > last) {
+      pushText(rawText.slice(last, match.index))
+    }
+    const raw = match[0]
+    if (match[2] && match[3]) {
+      tokens.push({ kind: 'card', id: Number(match[2]), name: match[3] })
+    } else if (raw === '(D)' || raw === '\u24b9') {
+      tokens.push({ kind: 'directed' })
+    } else if (raw.startsWith('[') && raw.endsWith(']')) {
+      const ref = refByText.get(raw)
+      if (ref) {
+        matchedRefTexts.add(raw)
+        tokens.push({ kind: 'ref', label: ref.label, ...(ref.url ? { url: ref.url } : {}) })
+      } else {
+        const inner = raw.slice(1, -1).trim()
+        const lower = inner.toLowerCase()
+        const upper = inner.toUpperCase()
+        const convMatch = upper.match(/^(\d+)\s+CONVICTION$/)
+        if (lower === 'fli' || lower === 'flight') {
+          tokens.push({ kind: 'icon', icon: 'flight' })
+        } else if (lower === 'merged') {
+          tokens.push({ kind: 'icon', icon: 'merged' })
+        } else if (convMatch) {
+          tokens.push({ kind: 'conviction', count: Number(convMatch[1]) })
+        } else if (INLINE_TYPE_TOKENS[upper]) {
+          tokens.push({ kind: 'type', code: INLINE_TYPE_TOKENS[upper]! })
+        } else if (KNOWN_DISCIPLINES.has(lower)) {
+          const superior = inner === inner.toUpperCase() && inner !== lower
+          tokens.push({ kind: 'disc', code: lower, superior })
+        } else {
+          pushText(raw)
+        }
+      }
+    } else {
+      pushText(raw)
+    }
+    last = match.index + raw.length
+  }
+
+  if (last < rawText.length) {
+    pushText(rawText.slice(last))
+  }
+
+  for (const ref of ruling.references ?? []) {
+    if (ref.text && !matchedRefTexts.has(ref.text)) {
+      pushText(' ')
+      tokens.push({ kind: 'ref', label: ref.label, ...(ref.url ? { url: ref.url } : {}) })
+    }
+  }
+
+  return tokens
 }
 
 export function computeTextMetrics(

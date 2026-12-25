@@ -15,6 +15,19 @@ export interface KrcgCardI18n {
   text?: string
 }
 
+export interface KrcgRulingReference {
+  text: string
+  label: string
+  url?: string
+}
+
+export interface KrcgRuling {
+  text: string
+  group?: string
+  reminder?: boolean
+  references?: KrcgRulingReference[]
+}
+
 export interface KrcgCard {
   id: number
   printed_name: string
@@ -39,6 +52,7 @@ export interface KrcgCard {
   discipline_requirement?: KrcgDisciplineReq | null
   artists?: string[]
   i18n?: Record<string, KrcgCardI18n>
+  rulings?: KrcgRuling[]
 }
 
 export interface CardCatalog {
@@ -366,7 +380,49 @@ function slimI18n(raw: unknown): Record<string, KrcgCardI18n> | undefined {
   return any ? out : undefined
 }
 
+function slimRulings(raw: unknown): KrcgRuling[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  const out: KrcgRuling[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as Record<string, unknown>
+    const text = typeof rec['text'] === 'string' ? nonEmpty(rec['text']) : undefined
+    if (!text) continue
+    const entry: KrcgRuling = { text }
+    if (typeof rec['group'] === 'string') {
+      const group = nonEmpty(rec['group'])
+      if (group) entry.group = group
+    }
+    if (rec['reminder'] === true) {
+      entry.reminder = true
+    }
+    if (Array.isArray(rec['references']) && rec['references'].length > 0) {
+      const refs: KrcgRulingReference[] = []
+      for (const r of rec['references']) {
+        if (!r || typeof r !== 'object') continue
+        const rr = r as Record<string, unknown>
+        const refText = typeof rr['text'] === 'string' ? nonEmpty(rr['text']) : undefined
+        const label = typeof rr['label'] === 'string' ? nonEmpty(rr['label']) : undefined
+        if (!refText && !label) continue
+        const url =
+          typeof rr['url'] === 'string' && /^https?:\/\//i.test(rr['url'])
+            ? rr['url']
+            : undefined
+        refs.push({
+          text: refText ?? `[${label!}]`,
+          label: label ?? refText!.replace(/^\[|\]$/g, ''),
+          ...(url ? { url } : {}),
+        })
+      }
+      if (refs.length > 0) entry.references = refs
+    }
+    out.push(entry)
+  }
+  return out.length > 0 ? out : undefined
+}
+
 export function slimCard(raw: Record<string, unknown>): KrcgCard {
+  const rulings = slimRulings(raw['rulings'])
   return {
     id: raw['id'] as number,
     printed_name: (raw['printed_name'] as string) ?? '',
@@ -394,6 +450,7 @@ export function slimCard(raw: Record<string, unknown>): KrcgCard {
       (raw['discipline_requirement'] as KrcgDisciplineReq | null) ?? null,
     artists: (raw['artists'] as string[] | undefined) ?? undefined,
     i18n: slimI18n(raw['i18n']),
+    ...(rulings ? { rulings } : {}),
   }
 }
 
@@ -411,7 +468,7 @@ export async function loadCardCatalog(
   const pending = inFlightByUrl.get(url)
   if (pending) return pending
 
-  const cacheKey = `v5:${url}`
+  const cacheKey = `v5-r1:${url}`
   const loadPromise = (async () => {
     if (useCache) {
       const cached = await readStoredCatalog(cacheKey)

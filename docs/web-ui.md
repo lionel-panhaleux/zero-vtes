@@ -248,22 +248,27 @@ Predator on RIGHT**.
   top with zero padding and no accidental hover popups over the board, retaining
   the last hovered card when no resolving/action card is active, with explicit
   on-demand inspect zoom (`~400–420px`, click Loupe or press `Z`, closed by
-  click / `Esc` / `Z`); a compact 1-line hover action hint strip directly below
-  the Loupe whenever hovering a glowing usable or candidate board card (minion,
-  attachment, permanent, incapacitated imbued) or hand card (never log or ash
-  heap hovers), distinguishing immediate 1-click auto-submit (`CLICK`) from
-  multi-step options (`OPTIONS`) while keeping optional triggers quiet in Stage
-  (§2); scrollable flat SVG Log directly underneath; contextual Stage directly
-  above the `Pass` footer.
+  click / `Esc` / `Z`) carrying a collapsed-by-default official KRCG rulings
+  disclosure (`vtes.json` `rulings` preserved by `slimCard` and parsed with
+  inline card/symbol/reference links via `parseRulingText`) whenever the
+  inspected face-up card has rulings; a compact 1-line hover action hint strip
+  directly below the Loupe whenever hovering a glowing usable or candidate
+  board card (minion, attachment, permanent, incapacitated imbued) or hand card
+  (never log or ash heap hovers), distinguishing immediate 1-click auto-submit
+  (`CLICK`) from multi-step options (`OPTIONS`) while keeping optional triggers
+  quiet in Stage (§2); scrollable flat SVG Log directly underneath; contextual
+  Stage directly above the `Pass` footer.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
   and `name_card` autocomplete live predictably below the Log, directly above
-  the `Pass` footer. One-click Library and Ash Heap search overlays the center
-  cloth: deduplicated `find_card` options carry `OptionView.count` (`>= 2`), so
-  `SearchOverlay` expands duplicate copies into individual cards and hides its
-  filter input when fewer than 6 cards are revealed (e.g. top-3 `Reorder`), and
-  keeps deduplicated cards with a `×N` copy-count badge and filter input when 6
-  or more cards are revealed. Multi-zone `take_from` searches (*Antonio
+  the `Pass` footer, with factual rulebook timing tooltips directly on the
+  existing Action, Combat, and Referendum step pills (zero added icons).
+  One-click Library and Ash Heap search overlays the center cloth: deduplicated
+  `find_card` options carry `OptionView.count` (`>= 2`), so `SearchOverlay`
+  expands duplicate copies into individual cards and hides its filter input
+  when fewer than 6 cards are revealed (e.g. top-3 `Reorder`), and keeps
+  deduplicated cards with a `×N` copy-count badge and filter input when 6 or
+  more cards are revealed. Multi-zone `take_from` searches (*Antonio
   d'Erlette* and siblings) group candidates into labeled Hand / Library / Ash
   Heap sections with color-coded zone badges (and include the zone in option
   labels), and `ashur_picks` displays a header destination badge distinguishing
@@ -452,10 +457,13 @@ Predator on RIGHT**.
   `1×` / `Slow` `1.75×`) in the right-rail footer.
 - **Compact flat smart-merged log**: sits directly beneath the Loupe, stays
   flat (no collapsible trees), drops empty phase headers, merges consecutive
-  transfers + pool ticks into one line, collapses `influence_out` / `play` +
-  `enters_play` pairs and `use_ability` + granted `action_starts` pairs, and
-  logs non-hidden effect-resolution choices (`discard`, `use_ability`,
-  `pay_to_cancel`, etc.).
+  transfers + pool ticks into one line, attributes pool and non-strike blood
+  deltas to their hoverable source card or localized `CauseRule` (`Edge`,
+  `Oust`, `Contest`, `Disease`, `Capacity`, `Diablerie`, `Vote`, `Withdrawal`)
+  while omitting redundant minion self-echoes on hunts/rescues, collapses
+  `influence_out` / `play` + `enters_play` pairs and `use_ability` + granted
+  `action_starts` pairs, and logs non-hidden effect-resolution choices
+  (`discard`, `use_ability`, `pay_to_cancel`, etc.).
 - **Streamlined footer and dock HUD**:
   - Dedicated `Fullscreen` (`F`) button lives on the left edge of the Hand dock;
     the right-rail footer places `Turn · Phase` directly above the prominent
@@ -518,14 +526,16 @@ Predator on RIGHT**.
 
 ### Scoped post-v1 milestones (Open Beta live since `p22`)
 
-- **Player clarity & explanations (priority #1, zero tabletop clutter)**:
-  engine-backed `UnplayableReason` (strictly public/viewer-known facts) on
-  hover in the Loupe hint strip (visually quiet at rest, or faint cue only on
-  near-miss same-window cards), live source-attributed stat & restriction
-  breakdowns on Loupe / Stage hover, collapsible official KRCG rulings inside
-  the `Z` Zoom Loupe, toggleable Smart Pass transparency and cause-card hover
-  in the Log, an on-demand `Active Effects` tab in `?`, and factual rulebook
-  timing `?` tooltips on Stage headers.
+- **Player clarity & explanations (priority #1, zero added chrome at rest)**:
+  Pass 1 (collapsed official KRCG rulings in `Z` Zoom, hoverable pool/blood
+  log causes, and factual rulebook timing tooltips on existing Stage step
+  pills) is shipped; Pass 2 follows with engine-backed `UnplayableReason`
+  (strictly public/viewer-known facts) on hover in the existing Loupe hint
+  strip (cards stay visually quiet at rest), live source-attributed stat &
+  restriction breakdowns on Stage / Loupe hover, and an in-game `Active
+  Effects` tab inside the existing `?` Quick Reference drawer (keeping footer
+  controls lean — no new Smart Pass log toggle unless player feedback calls
+  for it).
 - **Official formats — 2-player Open Test & Official V5** (no 3-player tables;
   3 humans add 1 bot for a 4p table): 2p FrontDoor/tabletop wired to VEKN's 2p
   catalog and card list, Official V5 format validation, and curated non-precon

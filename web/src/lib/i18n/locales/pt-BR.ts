@@ -2239,4 +2239,75 @@ export const ptBR: Messages = {
   'tutorial.quickRef.keyF': 'Alternar tela cheia',
   'tutorial.quickRef.keyShiftF': 'Abrir diálogo de feedback',
   'tutorial.quickRef.keyEsc': 'Cancelar seleção ou fechar janela',
+
+  'loupe.rulings.toggle.one': 'Decisão oficial ({n})',
+  'loupe.rulings.toggle.other': 'Decisões oficiais ({n})',
+  'loupe.rulings.panelAria': 'Decisões oficiais KRCG',
+  'loupe.rulings.hide': 'Ocultar decisões',
+  'loupe.rulings.reminder': 'Lembrete',
+
+  'causeRule.diablerie': 'Diablerie',
+  'causeRule.strikes': 'Combate',
+  'causeRule.transfer': 'Transferência',
+  'causeRule.oust': 'Eliminação',
+  'causeRule.edge': 'Vantagem',
+  'causeRule.contest': 'Disputa',
+  'causeRule.disease': 'Doença',
+  'causeRule.capacity': 'Capacidade',
+  'causeRule.vote': 'Voto',
+  'causeRule.withdrawal': 'Retirada',
+  'causeRule.unknown': 'Regra',
+
+  'actionStep.tip.announced':
+    'Ação declarada — cartas jogadas "ao anunciar a ação" podem ser jogadas agora antes de abrir o bloqueio.',
+  'actionStep.tip.open':
+    'Oponentes elegíveis podem declarar bloqueio ou jogar reações; o servo atuante pode jogar modificadores de ação.',
+  'actionStep.tip.attempt':
+    'Há uma tentativa de bloqueio em curso — a percepção deve igualar ou superar a furtividade para o bloqueio funcionar.',
+  'actionStep.tip.declined':
+    'Todos os oponentes elegíveis recusaram bloquear — cartas jogadas após recusa de bloqueio (reduções ou desvios de sangramento) entram agora.',
+  'actionStep.tip.would_succeed':
+    'A ação não foi bloqueada e está prestes a resolver — efeitos de "se a ação for bem-sucedida" aplicam-se agora.',
+  'actionStep.tip.blocked':
+    'A ação foi bloqueada — efeitos de "se bloqueada" resolvem antes do início do combate.',
+  'actionStep.tip.after_combat':
+    'O combate de bloqueio terminou — efeitos pós-combate resolvem antes do encerramento da ação.',
+  'actionStep.tip.resolved':
+    'Ação resolvida — cartas e destravamentos "após a resolução da ação" podem ser jogados agora.',
+  'actionStep.tip.continueAvailable':
+    'O combate terminou — o servo atuante pode pagar para continuar a ação.',
+  'actionStep.tip.diablerie':
+    'Diablerie em andamento — caçada de sangue e reações de diablerie resolvem agora.',
+  'actionStep.tip.unknown': 'Ação em andamento.',
+
+  'combat.window.tip.combat_before_range':
+    'Antes de determinar o alcance — o servo atuante joga primeiro e depois o oponente.',
+  'combat.window.tip.combat_determine_range':
+    'O alcance começa em curta distância, salvo se manobras o alterarem para longa ou de volta para curta.',
+  'combat.window.tip.combat_before_strikes':
+    'O alcance está definido — jogue cartas após definir o alcance e antes de escolher golpes.',
+  'combat.window.tip.combat_strike':
+    'O servo atuante declara o golpe primeiro e o oponente responde em seguida.',
+  'combat.window.tip.combat_before_resolution':
+    'Os golpes foram declarados — jogue modificadores de resolução antes de aplicar o dano.',
+  'combat.window.tip.combat_prevention':
+    'Há dano pendente — jogue prevenção de dano antes que sangue ou vida sejam queimados.',
+  'combat.window.tip.combat_prevention_allocation':
+    'Distribua a prevenção entre as fontes de dano recebidas.',
+  'combat.window.tip.combat_additional_strikes':
+    'Os golpes iniciais foram resolvidos — jogue cartas ou habilidades que concedam golpes adicionais antes de passar à Pressão.',
+  'combat.window.tip.combat_press':
+    'Jogue uma pressão para continuar o combate por outra rodada, ou cancele uma pressão ativa para encerrá-lo.',
+  'combat.window.tip.combat_end_of_round':
+    'Fim de rodada — jogue efeitos de fim de rodada antes do fim do combate ou da próxima rodada.',
+
+  'referendumStep.tip.terms':
+    'O Matusalém convocante anuncia os termos do referendo antes de começar a votação.',
+  'referendumStep.tip.polling':
+    'Matusaléns votam e jogam cartas de referendo; estritamente mais votos a Favor aprovam o referendo.',
+  'referendumStep.tip.shortfall':
+    'O referendo foi aprovado, mas um Matusalém escolhido tem menos recursos do que o alocado — realoque os recursos disponíveis dentro dos termos originais.',
+  'referendumStep.tip.choose':
+    'Referendo aprovado — escolha os alvos ou destinatários especificados pelos seus efeitos.',
+  'referendumStep.tip.unknown': 'Referendo em andamento.',
 }

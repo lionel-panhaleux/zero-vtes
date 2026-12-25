@@ -2,6 +2,7 @@ import type {
   ActionKind,
   ActionOutcome,
   ActionStep,
+  CauseRule,
   DueKind,
   EndReason,
   MarkerKind,
@@ -65,6 +66,33 @@ export const ACTION_STEP_KEYS: Readonly<Record<ActionStep, MessageKey>> = {
   unknown: 'actionStep.unknown',
 }
 
+export const ACTION_STEP_TIP_KEYS: Readonly<Record<ActionStep, MessageKey>> = {
+  announced: 'actionStep.tip.announced',
+  open: 'actionStep.tip.open',
+  attempt: 'actionStep.tip.attempt',
+  declined: 'actionStep.tip.declined',
+  would_succeed: 'actionStep.tip.would_succeed',
+  blocked: 'actionStep.tip.blocked',
+  after_combat: 'actionStep.tip.after_combat',
+  resolved: 'actionStep.tip.resolved',
+  diablerie: 'actionStep.tip.diablerie',
+  unknown: 'actionStep.tip.unknown',
+}
+
+export const CAUSE_RULE_KEYS: Readonly<Record<CauseRule, MessageKey>> = {
+  diablerie: 'causeRule.diablerie',
+  strikes: 'causeRule.strikes',
+  transfer: 'causeRule.transfer',
+  oust: 'causeRule.oust',
+  edge: 'causeRule.edge',
+  contest: 'causeRule.contest',
+  disease: 'causeRule.disease',
+  capacity: 'causeRule.capacity',
+  vote: 'causeRule.vote',
+  withdrawal: 'causeRule.withdrawal',
+  unknown: 'causeRule.unknown',
+}
+
 export const ACTION_OUTCOME_KEYS: Readonly<Record<ActionOutcome, MessageKey>> = {
   succeeds: 'actionOutcome.succeeds',
   blocked: 'actionOutcome.blocked',
@@ -81,6 +109,14 @@ export const REFERENDUM_STEP_KEYS: Readonly<Record<ReferendumStep, MessageKey>> 
   shortfall: 'referendumStep.shortfall',
   choose: 'referendumStep.choose',
   unknown: 'referendumStep.unknown',
+}
+
+export const REFERENDUM_STEP_TIP_KEYS: Readonly<Record<ReferendumStep, MessageKey>> = {
+  terms: 'referendumStep.tip.terms',
+  polling: 'referendumStep.tip.polling',
+  shortfall: 'referendumStep.tip.shortfall',
+  choose: 'referendumStep.tip.choose',
+  unknown: 'referendumStep.tip.unknown',
 }
 
 export const REFERENDUM_OUTCOME_KEYS: Readonly<Record<ReferendumOutcome, MessageKey>> = {
@@ -226,6 +262,19 @@ export const COMBAT_WINDOW_KEYS: Readonly<Record<CombatWindow, MessageKey>> = {
   combat_additional_strikes: 'combat.window.combat_additional_strikes',
   combat_press: 'combat.window.combat_press',
   combat_end_of_round: 'combat.window.combat_end_of_round',
+}
+
+export const COMBAT_WINDOW_TIP_KEYS: Readonly<Record<CombatWindow, MessageKey>> = {
+  combat_before_range: 'combat.window.tip.combat_before_range',
+  combat_determine_range: 'combat.window.tip.combat_determine_range',
+  combat_before_strikes: 'combat.window.tip.combat_before_strikes',
+  combat_strike: 'combat.window.tip.combat_strike',
+  combat_before_resolution: 'combat.window.tip.combat_before_resolution',
+  combat_prevention: 'combat.window.tip.combat_prevention',
+  combat_prevention_allocation: 'combat.window.tip.combat_prevention_allocation',
+  combat_additional_strikes: 'combat.window.tip.combat_additional_strikes',
+  combat_press: 'combat.window.tip.combat_press',
+  combat_end_of_round: 'combat.window.tip.combat_end_of_round',
 }
 
 export const MANDATORY_WINDOW_KEYS: Readonly<Record<Exclude<Window, 'unknown'>, MessageKey>> = {
@@ -380,6 +429,44 @@ export function formatReferendumStep(
 ): string {
   const key = REFERENDUM_STEP_KEYS[step as ReferendumStep]
   return key ? t(key, undefined, locale) : step.replace(/_/g, ' ')
+}
+
+export function formatActionStepTip(
+  step: string,
+  continueOpen = false,
+  locale: LocaleCode = getLocale(),
+): string {
+  if (continueOpen) {
+    return t('actionStep.tip.continueAvailable', undefined, locale)
+  }
+  const key = ACTION_STEP_TIP_KEYS[step as ActionStep]
+  return key ? t(key, undefined, locale) : t('actionStep.tip.unknown', undefined, locale)
+}
+
+export function formatCombatWindowTip(
+  window: string | null | undefined,
+  locale: LocaleCode = getLocale(),
+): string | null {
+  if (!window) return null
+  const key = COMBAT_WINDOW_TIP_KEYS[window as CombatWindow]
+  return key ? t(key, undefined, locale) : null
+}
+
+export function formatReferendumStepTip(
+  step: string,
+  locale: LocaleCode = getLocale(),
+): string {
+  const key = REFERENDUM_STEP_TIP_KEYS[step as ReferendumStep]
+  return key ? t(key, undefined, locale) : t('referendumStep.tip.unknown', undefined, locale)
+}
+
+export function formatCauseRule(
+  rule: string | null | undefined,
+  locale: LocaleCode = getLocale(),
+): string | null {
+  if (!rule || rule === 'unknown') return null
+  const key = CAUSE_RULE_KEYS[rule as CauseRule]
+  return key ? t(key, undefined, locale) : null
 }
 
 export function formatReferendumOutcome(

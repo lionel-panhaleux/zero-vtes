@@ -2,6 +2,7 @@ import type {
   ActionKind,
   ActionOutcome,
   ActionStep,
+  CauseRule,
   DueKind,
   EndReason,
   MarkerKind,
@@ -28,8 +29,11 @@ import {
   ACTION_KIND_KEYS,
   ACTION_OUTCOME_KEYS,
   ACTION_STEP_KEYS,
+  ACTION_STEP_TIP_KEYS,
   CARD_TYPE_KEYS,
+  CAUSE_RULE_KEYS,
   COMBAT_WINDOW_KEYS,
+  COMBAT_WINDOW_TIP_KEYS,
   DEFAULT_LOCALE,
   DISCIPLINE_KEYS,
   DUE_KIND_KEYS,
@@ -44,6 +48,7 @@ import {
   RANGE_KEYS,
   REFERENDUM_OUTCOME_KEYS,
   REFERENDUM_STEP_KEYS,
+  REFERENDUM_STEP_TIP_KEYS,
   SECT_KEYS,
   STRIKE_KIND_KEYS,
   TITLE_ID_KEYS,
@@ -54,7 +59,10 @@ import {
   en,
   extractPlaceholders,
   formatActionOutcome,
+  formatActionStepTip,
   formatCardType,
+  formatCauseRule,
+  formatCombatWindowTip,
   formatDiscipline,
   formatMarkerKind,
   formatOrdinal,
@@ -62,6 +70,7 @@ import {
   formatRange,
   formatReferendumOutcome,
   formatReferendumStep,
+  formatReferendumStepTip,
   formatSect,
   formatStrikeKind,
   formatTitle,
@@ -448,8 +457,11 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
     const _phase: Readonly<Record<Phase, MessageKey>> = PHASE_KEYS
     const _actionKind: Readonly<Record<ActionKind, MessageKey>> = ACTION_KIND_KEYS
     const _actionStep: Readonly<Record<ActionStep, MessageKey>> = ACTION_STEP_KEYS
+    const _actionStepTip: Readonly<Record<ActionStep, MessageKey>> = ACTION_STEP_TIP_KEYS
     const _actionOutcome: Readonly<Record<ActionOutcome, MessageKey>> = ACTION_OUTCOME_KEYS
+    const _causeRule: Readonly<Record<CauseRule, MessageKey>> = CAUSE_RULE_KEYS
     const _refStep: Readonly<Record<ReferendumStep, MessageKey>> = REFERENDUM_STEP_KEYS
+    const _refStepTip: Readonly<Record<ReferendumStep, MessageKey>> = REFERENDUM_STEP_TIP_KEYS
     const _refOutcome: Readonly<Record<ReferendumOutcome, MessageKey>> = REFERENDUM_OUTCOME_KEYS
     const _range: Readonly<Record<Range, MessageKey>> = RANGE_KEYS
     const _strikeKind: Readonly<Record<StrikeKind, MessageKey>> = STRIKE_KIND_KEYS
@@ -465,8 +477,11 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
       _phase,
       _actionKind,
       _actionStep,
+      _actionStepTip,
       _actionOutcome,
+      _causeRule,
       _refStep,
+      _refStepTip,
       _refOutcome,
       _range,
       _strikeKind,
@@ -478,6 +493,7 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
       _markerKind,
       _endReason,
       COMBAT_WINDOW_KEYS,
+      COMBAT_WINDOW_TIP_KEYS,
       MANDATORY_WINDOW_KEYS,
       CARD_TYPE_KEYS,
       TITLE_ID_KEYS,
@@ -514,6 +530,15 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
     expect(formatMarkerKind('corruption', 'en')).toBe('Corruption')
     expect(formatCardType('Action Modifier', 'en')).toBe('Action Modifier')
     expect(formatDiscipline('dom', 'en')).toBe('Dominate')
+    expect(formatCauseRule('edge', 'en')).toBe('Edge')
+    expect(formatCauseRule('edge', 'fr')).toBe('Avantage')
+    expect(formatCauseRule('unknown', 'en')).toBeNull()
+    expect(formatActionStepTip('declined', false, 'en')).toContain('declined to block')
+    expect(formatActionStepTip('resolved', true, 'en')).toContain('continue the action')
+    expect(formatCombatWindowTip('combat_press', 'en')).toContain('press')
+    expect(formatCombatWindowTip('combat_additional_strikes', 'en')).toContain('additional strikes')
+    expect(formatReferendumStepTip('polling', 'en')).toContain('votes For')
+    expect(formatReferendumStepTip('shortfall', 'en')).toContain('less pool than allocated')
   })
 
   it('exhaustively covers combat and non-unknown Window variants at compile time and runtime', () => {

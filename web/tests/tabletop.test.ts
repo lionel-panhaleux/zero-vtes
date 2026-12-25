@@ -28,7 +28,9 @@ import {
 } from '@krcg/vtes-card/core'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
+  buildCombatFixture,
   buildFivePlayerChaosFixture,
+  buildReferendumFixture,
   CARD_IDS,
 } from '../src/lib/fixtures/stress'
 import {
@@ -10074,5 +10076,241 @@ describe('unlock_abilities hand plays', () => {
       kind: 'submit',
       option: dec.options[1],
     })
+  })
+})
+
+describe('player clarity Pass 1: log causes, Zoom Loupe rulings, and Stage step tooltips', () => {
+  it('renders hoverable card causes and rule causes on pool/blood log events while suppressing minion self-echo', () => {
+    const VILLEIN = 102113
+    const MARCHESA = 201655
+    setCardCatalog([
+      {
+        id: VILLEIN,
+        printed_name: 'Villein',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/villein.jpg',
+        types: ['Master'],
+        text: 'Master: trifle.',
+      },
+      {
+        id: MARCHESA,
+        printed_name: 'Marchesa Liliana',
+        suffix: 'G6',
+        kind: 'Crypt',
+        url: 'https://static.krcg.org/card/marchesalilianag6.jpg',
+        types: ['Vampire'],
+        text: 'Independent: +1 bleed.',
+      },
+    ])
+
+    try {
+      const copies = new Map([
+        [41, { cardId: MARCHESA, name: 'Marchesa Liliana (G6)', seat: 0 }],
+      ])
+      const entries = appendEventsToLog(
+        [],
+        [
+          {
+            kind: 'pool',
+            seat: 0,
+            delta: 5,
+            pool: 25,
+            cause: { kind: 'effect', card: { id: VILLEIN, copy: 12, crypt: false } },
+          },
+          {
+            kind: 'pool',
+            seat: 0,
+            delta: 1,
+            pool: 26,
+            cause: { kind: 'effect', rule: 'edge' },
+          },
+          {
+            kind: 'pool',
+            seat: 1,
+            delta: 6,
+            pool: 20,
+            cause: { kind: 'effect', rule: 'oust' },
+          },
+          {
+            kind: 'blood',
+            minion: 41,
+            delta: 1,
+            blood: 5,
+            cause: { kind: 'effect', card: { id: MARCHESA, copy: 41, crypt: true } },
+          },
+          {
+            kind: 'blood',
+            minion: 41,
+            delta: -1,
+            blood: 4,
+            cause: { kind: 'effect', rule: 'disease' },
+          },
+          {
+            kind: 'blood',
+            minion: 41,
+            delta: -1,
+            blood: 3,
+            cause: { kind: 'effect', rule: 'strikes' },
+          },
+        ],
+        { copies },
+      )
+
+      const lines = entries.map((e) =>
+        e.tokens
+          .map((tok) => (tok.kind === 'seat' ? tok.letter : tok.kind === 'card' ? tok.name : tok.kind === 'disc' ? `[${tok.code}]` : tok.text))
+          .join(''),
+      )
+
+      expect(lines[0]).toBe('A pool +5 (25) · Villein')
+      expect(entries[0]!.tokens.some((tok) => tok.kind === 'card' && tok.cardId === VILLEIN)).toBe(true)
+      expect(lines[1]).toBe('A pool +1 (26) · Edge')
+      expect(lines[2]).toBe('B pool +6 (20) · Oust')
+      // Self-caused blood change omits redundant self-echo.
+      expect(lines[3]).toBe('Marchesa Liliana (G6) +1 (5)')
+      // Non-strike rule cause is attributed; strikes stays quiet.
+      expect(lines[4]).toBe('Marchesa Liliana (G6) -1 (4) · Disease')
+      expect(lines[5]).toBe('Marchesa Liliana (G6) -1 (3)')
+
+      // Self-ability blood transfer merges in both MinionId orders.
+      const PARTNER = 201656
+      copies.set(42, { cardId: PARTNER, name: 'Partner (G6)', seat: 0 })
+      const selfFirst = appendEventsToLog(
+        [],
+        [
+          {
+            kind: 'blood',
+            minion: 41,
+            delta: -1,
+            blood: 2,
+            cause: { kind: 'effect', card: { id: MARCHESA, copy: 41, crypt: true } },
+          },
+          {
+            kind: 'blood',
+            minion: 42,
+            delta: 1,
+            blood: 3,
+            cause: { kind: 'effect', card: { id: MARCHESA, copy: 41, crypt: true } },
+          },
+        ],
+        { copies },
+      )
+      const selfSecond = appendEventsToLog(
+        [],
+        [
+          {
+            kind: 'blood',
+            minion: 42,
+            delta: 1,
+            blood: 3,
+            cause: { kind: 'effect', card: { id: MARCHESA, copy: 41, crypt: true } },
+          },
+          {
+            kind: 'blood',
+            minion: 41,
+            delta: -1,
+            blood: 2,
+            cause: { kind: 'effect', card: { id: MARCHESA, copy: 41, crypt: true } },
+          },
+        ],
+        { copies },
+      )
+      const renderLine = (entriesList: typeof selfFirst) =>
+        entriesList.map((e) =>
+          e.tokens
+            .map((tok) => (tok.kind === 'seat' ? tok.letter : tok.kind === 'card' ? tok.name : tok.kind === 'disc' ? `[${tok.code}]` : tok.text))
+            .join(''),
+        )
+      expect(renderLine(selfFirst)).toEqual([
+        'Marchesa Liliana (G6) → Partner (G6) 1 blood · Marchesa Liliana (G6)',
+      ])
+      expect(renderLine(selfSecond)).toEqual([
+        'Marchesa Liliana (G6) → Partner (G6) 1 blood · Marchesa Liliana (G6)',
+      ])
+    } finally {
+      clearCardCatalog()
+    }
+  })
+
+  it('renders a collapsed-by-default rulings toggle in the Z Zoom Loupe only when rulings exist', () => {
+    const FREAK_DRIVE = 100790
+    const PLAIN = 100001
+    setCardCatalog([
+      {
+        id: FREAK_DRIVE,
+        printed_name: 'Freak Drive',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/freakdrive.jpg',
+        types: ['Action Modifier'],
+        text: 'Only usable after action resolution.',
+        rulings: [
+          {
+            text: 'Can be played after an action is blocked at [FOR]. [LSJ 20011022]',
+            references: [
+              {
+                text: '[LSJ 20011022]',
+                label: 'LSJ 20011022',
+                url: 'https://usenet.krcg.org/t/example/#m1',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: PLAIN,
+        printed_name: 'Plain Card',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/plain.jpg',
+        types: ['Master'],
+        text: 'Master.',
+      },
+    ])
+
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const ctrl = new GameController('http://127.0.0.1:1')
+      ctrl.loadFixture({ view: fx.view, decision: fx.decision })
+      ctrl.loupeZoomed = { cardId: FREAK_DRIVE }
+
+      const withRulings = render(RightColumn, {
+        props: { view: fx.view, controller: ctrl, onLeave: () => {} },
+      })
+      expect(withRulings.body).toContain('Official ruling (1)')
+      expect(withRulings.body).toContain('aria-expanded="false"')
+      expect(withRulings.body).not.toContain('loupe-zoom-rulings')
+
+      ctrl.loupeZoomed = { cardId: PLAIN }
+      const withoutRulings = render(RightColumn, {
+        props: { view: fx.view, controller: ctrl, onLeave: () => {} },
+      })
+      expect(withoutRulings.body).not.toContain('loupe-rulings-toggle')
+
+      ctrl.loupeZoomed = { cardId: FREAK_DRIVE, faceDown: true }
+      const faceDown = render(RightColumn, {
+        props: { view: fx.view, controller: ctrl, onLeave: () => {} },
+      })
+      expect(faceDown.body).not.toContain('loupe-rulings-toggle')
+    } finally {
+      clearCardCatalog()
+    }
+  })
+
+  it('attaches factual rulebook timing tooltips directly to existing Stage step pills', () => {
+    const combatFx = buildCombatFixture()
+    const ctrl = new GameController('http://127.0.0.1:1')
+    ctrl.loadFixture({ view: combatFx.view, decision: combatFx.decision })
+
+    const combatHtml = render(StagePanel, {
+      props: { view: combatFx.view, controller: ctrl },
+    })
+    expect(combatHtml.body).toContain('has-tip')
+    expect(combatHtml.body).toContain('Acting minion declares a strike first')
+
+    const refFx = buildReferendumFixture()
+    ctrl.loadFixture({ view: refFx.view, decision: refFx.decision })
+    const refHtml = render(StagePanel, {
+      props: { view: refFx.view, controller: ctrl },
+    })
+    expect(refHtml.body).toContain('strictly more votes For than Against')
   })
 })

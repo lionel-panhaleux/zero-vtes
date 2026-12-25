@@ -22,6 +22,7 @@ import {
   isImbuedVirtue,
   libraryTypeGroupsForCard,
   parseCardText,
+  parseRulingText,
   pathSvgUrl,
   POWER_SQUARE_VIEWBOX,
   printedSectOf,
@@ -506,5 +507,77 @@ describe('@krcg/vtes-card/core text, disciplines, i18n, and svgCache', () => {
     expect(extractSvgMarkup(raw, true)?.viewBox).toBe(TIGHT_SQUARE_VIEWBOX)
     expect(extractSvgMarkup(raw, 'power')?.viewBox).toBe(POWER_SQUARE_VIEWBOX)
     expect(extractSvgMarkup(raw, false)?.viewBox).toBe('-10 0 1010 1000')
+  })
+
+  it('preserves slimmed KRCG rulings and tokenizes card refs, symbols, and citations', () => {
+    const card = slimCard({
+      id: 100790,
+      printed_name: 'Freak Drive',
+      kind: 'Library',
+      url: 'https://static.krcg.org/card/freakdrive.jpg',
+      types: ['Action Modifier'],
+      text: 'Only usable after action resolution.',
+      rulings: [
+        {
+          text: 'Can be played with [FOR] after {101989|Toreador Grand Ball} resolves as an [ACTION] (D) or [POWER] [1 CONVICTION]. [LSJ 20011022]',
+          group: 'Timing',
+          reminder: true,
+          references: [
+            {
+              text: '[LSJ 20011022]',
+              label: 'LSJ 20011022',
+              url: 'https://usenet.krcg.org/t/example/#m1',
+            },
+            {
+              text: '[ANK 20200101]',
+              label: 'ANK 20200101',
+              url: 'javascript:alert(1)',
+            },
+          ],
+          cards: [{ id: 101989, printed_name: 'Toreador Grand Ball' }],
+          symbols: [{ text: '[FOR]', symbol: 'F' }],
+        },
+        { text: '   ' },
+      ],
+    })
+
+    expect(card.rulings).toEqual([
+      {
+        text: 'Can be played with [FOR] after {101989|Toreador Grand Ball} resolves as an [ACTION] (D) or [POWER] [1 CONVICTION]. [LSJ 20011022]',
+        group: 'Timing',
+        reminder: true,
+        references: [
+          {
+            text: '[LSJ 20011022]',
+            label: 'LSJ 20011022',
+            url: 'https://usenet.krcg.org/t/example/#m1',
+          },
+          {
+            text: '[ANK 20200101]',
+            label: 'ANK 20200101',
+          },
+        ],
+      },
+    ])
+
+    const tokens = parseRulingText(card.rulings![0]!)
+    expect(tokens).toEqual([
+      { kind: 'text', text: 'Can be played with ' },
+      { kind: 'disc', code: 'for', superior: true },
+      { kind: 'text', text: ' after ' },
+      { kind: 'card', id: 101989, name: 'Toreador Grand Ball' },
+      { kind: 'text', text: ' resolves as an ' },
+      { kind: 'type', code: 'Action' },
+      { kind: 'text', text: ' ' },
+      { kind: 'directed' },
+      { kind: 'text', text: ' or ' },
+      { kind: 'type', code: 'Power' },
+      { kind: 'text', text: ' ' },
+      { kind: 'conviction', count: 1 },
+      { kind: 'text', text: '. ' },
+      { kind: 'ref', label: 'LSJ 20011022', url: 'https://usenet.krcg.org/t/example/#m1' },
+      { kind: 'text', text: ' ' },
+      { kind: 'ref', label: 'ANK 20200101' },
+    ])
   })
 })

@@ -2338,4 +2338,75 @@ export const es: Messages = {
   'tutorial.quickRef.keyF': 'Alternar pantalla completa',
   'tutorial.quickRef.keyShiftF': 'Abrir diálogo de comentarios',
   'tutorial.quickRef.keyEsc': 'Cancelar selección o cerrar ventana',
+
+  'loupe.rulings.toggle.one': 'Regla oficial ({n})',
+  'loupe.rulings.toggle.other': 'Reglas oficiales ({n})',
+  'loupe.rulings.panelAria': 'Reglas oficiales de KRCG',
+  'loupe.rulings.hide': 'Ocultar reglas',
+  'loupe.rulings.reminder': 'Recordatorio',
+
+  'causeRule.diablerie': 'Diablerie',
+  'causeRule.strikes': 'Combate',
+  'causeRule.transfer': 'Transferencia',
+  'causeRule.oust': 'Eliminación',
+  'causeRule.edge': 'Ventaja',
+  'causeRule.contest': 'Disputa',
+  'causeRule.disease': 'Enfermedad',
+  'causeRule.capacity': 'Capacidad',
+  'causeRule.vote': 'Voto',
+  'causeRule.withdrawal': 'Retirada',
+  'causeRule.unknown': 'Regla',
+
+  'actionStep.tip.announced':
+    'Acción declarada — las cartas jugables «al anunciar la acción» se juegan ahora antes de abrir el bloqueo.',
+  'actionStep.tip.open':
+    'Los rivales elegibles pueden declarar bloqueo o jugar reacciones; el servidor actuante puede jugar modificadores de acción.',
+  'actionStep.tip.attempt':
+    'Hay un intento de bloqueo en curso — la intercepción debe igualar o superar al sigilo para tener éxito.',
+  'actionStep.tip.declined':
+    'Todos los rivales elegibles declinaron bloquear — las cartas jugables tras declinar bloqueos (reducciones o desvíos de sangrado) se juegan ahora.',
+  'actionStep.tip.would_succeed':
+    'La acción no fue bloqueada y va a resolverse — los efectos de «si la acción tuviera éxito» se aplican ahora.',
+  'actionStep.tip.blocked':
+    'La acción fue bloqueada — los efectos de «si es bloqueada» se resuelven antes de iniciar el combate.',
+  'actionStep.tip.after_combat':
+    'El combate de bloqueo terminó — los efectos posteriores al combate se resuelven antes de cerrar la acción.',
+  'actionStep.tip.resolved':
+    'Acción resuelta — las cartas y enderezamientos «tras la resolución de la acción» se juegan ahora.',
+  'actionStep.tip.continueAvailable':
+    'El combate terminó — el servidor actuante puede pagar para continuar la acción.',
+  'actionStep.tip.diablerie':
+    'Diablerie en curso — la caza de sangre y las reacciones de diablerie se resuelven ahora.',
+  'actionStep.tip.unknown': 'Acción en curso.',
+
+  'combat.window.tip.combat_before_range':
+    'Antes de determinar la distancia — el servidor actuante juega primero y luego el oponente.',
+  'combat.window.tip.combat_determine_range':
+    'La distancia empieza cerca salvo que las maniobras la cambien a lejos o de vuelta a cerca.',
+  'combat.window.tip.combat_before_strikes':
+    'La distancia está fijada — juega cartas tras fijar la distancia y antes de elegir ataques.',
+  'combat.window.tip.combat_strike':
+    'El servidor actuante declara su ataque primero y luego responde el oponente.',
+  'combat.window.tip.combat_before_resolution':
+    'Los ataques están declarados — juega modificadores de resolución antes de aplicar el daño.',
+  'combat.window.tip.combat_prevention':
+    'Hay daño pendiente — juega prevención de daño antes de quemar sangre o vida.',
+  'combat.window.tip.combat_prevention_allocation':
+    'Asigna la prevención entre las fuentes de daño entrantes.',
+  'combat.window.tip.combat_additional_strikes':
+    'Los ataques iniciales se resolvieron — juega cartas o habilidades que otorguen ataques adicionales antes de pasar al Acoso.',
+  'combat.window.tip.combat_press':
+    'Juega un acoso para continuar otro asalto, o cancela un acoso activo para terminar el combate.',
+  'combat.window.tip.combat_end_of_round':
+    'Fin de asalto — juega los efectos de fin de asalto antes de que termine el combate o empiece el siguiente asalto.',
+
+  'referendumStep.tip.terms':
+    'El Matusalén convocante anuncia los términos del referéndum antes de empezar la votación.',
+  'referendumStep.tip.polling':
+    'Los Matusalenes emiten votos y juegan cartas de referéndum; estrictamente más votos a Favor aprueban el referéndum.',
+  'referendumStep.tip.shortfall':
+    'El referéndum se aprobó, pero un Matusalén elegido tiene menos reserva de la asignada — reasigna su reserva disponible dentro de los términos originales.',
+  'referendumStep.tip.choose':
+    'Referéndum aprobado — elige los objetivos o destinatarios indicados por sus efectos.',
+  'referendumStep.tip.unknown': 'Referéndum en curso.',
 }

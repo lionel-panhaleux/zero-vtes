@@ -2330,4 +2330,75 @@ export const it: Messages = {
   'tutorial.quickRef.keyF': 'Attiva/disattiva schermo intero',
   'tutorial.quickRef.keyShiftF': 'Apri finestra di feedback',
   'tutorial.quickRef.keyEsc': 'Annulla selezione o chiudi finestra',
+
+  'loupe.rulings.toggle.one': 'Chiarimento ufficiale ({n})',
+  'loupe.rulings.toggle.other': 'Chiarimenti ufficiali ({n})',
+  'loupe.rulings.panelAria': 'Chiarimenti ufficiali KRCG',
+  'loupe.rulings.hide': 'Nascondi chiarimenti',
+  'loupe.rulings.reminder': 'Promemoria',
+
+  'causeRule.diablerie': 'Diablerie',
+  'causeRule.strikes': 'Combattimento',
+  'causeRule.transfer': 'Trasferimento',
+  'causeRule.oust': 'Eliminazione',
+  'causeRule.edge': 'Vantaggio',
+  'causeRule.contest': 'Contesa',
+  'causeRule.disease': 'Malattia',
+  'causeRule.capacity': 'Capacità',
+  'causeRule.vote': 'Voto',
+  'causeRule.withdrawal': 'Ritiro',
+  'causeRule.unknown': 'Regola',
+
+  'actionStep.tip.announced':
+    "Azione dichiarata — le carte giocabili «all'annuncio dell'azione» si giocano ora prima che si apra il blocco.",
+  'actionStep.tip.open':
+    "Gli avversari idonei possono dichiarare un blocco o giocare reazioni; il servitore agente può giocare modificatori d'azione.",
+  'actionStep.tip.attempt':
+    "È in corso un tentativo di blocco — l'intercetto deve essere almeno pari alla furtività affinché riesca.",
+  'actionStep.tip.declined':
+    'Tutti gli avversari idonei hanno rinunciato a bloccare — le carte giocabili dopo il rifiuto del blocco (riduzioni o deviazioni di dissanguare) si giocano ora.',
+  'actionStep.tip.would_succeed':
+    "L'azione non è bloccata e sta per risolversi — gli effetti «se l'azione dovesse riuscire» si applicano ora.",
+  'actionStep.tip.blocked':
+    "L'azione è stata bloccata — gli effetti «se bloccata» si risolvono prima dell'inizio del combattimento.",
+  'actionStep.tip.after_combat':
+    "Il combattimento di blocco è terminato — gli effetti post-combattimento si risolvono prima della chiusura dell'azione.",
+  'actionStep.tip.resolved':
+    "Azione risolta — le carte e i disimpegni «dopo la risoluzione dell'azione» si giocano ora.",
+  'actionStep.tip.continueAvailable':
+    "Il combattimento è terminato — il servitore agente può pagare per continuare l'azione.",
+  'actionStep.tip.diablerie':
+    'Diablerie in corso — la caccia di sangue e le reazioni di diablerie si risolvono ora.',
+  'actionStep.tip.unknown': 'Azione in corso.',
+
+  'combat.window.tip.combat_before_range':
+    'Prima di determinare la distanza — il servitore agente agisce per primo, poi l’avversario.',
+  'combat.window.tip.combat_determine_range':
+    'La distanza parte ravvicinata salvo manovre che la spostino a lunga o di nuovo a ravvicinata.',
+  'combat.window.tip.combat_before_strikes':
+    'La distanza è fissata — gioca le carte dopo la distanza e prima di scegliere gli attacchi.',
+  'combat.window.tip.combat_strike':
+    'Il servitore agente dichiara il proprio attacco per primo, poi risponde l’avversario.',
+  'combat.window.tip.combat_before_resolution':
+    'Gli attacchi sono dichiarati — gioca i modificatori di risoluzione prima che il danno si applichi.',
+  'combat.window.tip.combat_prevention':
+    'Danni in arrivo — gioca la prevenzione prima che sangue o vita vengano bruciati.',
+  'combat.window.tip.combat_prevention_allocation':
+    'Assegna la prevenzione tra le fonti di danno in arrivo.',
+  'combat.window.tip.combat_additional_strikes':
+    'Gli attacchi iniziali sono risolti — gioca carte o abilità che concedono attacchi aggiuntivi prima di passare all’Inseguimento.',
+  'combat.window.tip.combat_press':
+    'Gioca un inseguimento per continuare il combattimento un altro round, o annullane uno attivo per terminarlo.',
+  'combat.window.tip.combat_end_of_round':
+    'Fine del round — gioca gli effetti di fine round prima della fine del combattimento o del round successivo.',
+
+  'referendumStep.tip.terms':
+    'Il Matusalemme proponente annuncia i termini del referendum prima dell’inizio della votazione.',
+  'referendumStep.tip.polling':
+    'I Matusalemme votano e giocano carte di referendum; strettamente più voti A favore approvano il referendum.',
+  'referendumStep.tip.shortfall':
+    'Il referendum è approvato, ma un Matusalemme scelto ha meno risorse di quelle assegnate — riassegna le risorse disponibili nei termini originali.',
+  'referendumStep.tip.choose':
+    'Referendum approvato — scegli i bersagli o i destinatari indicati dai suoi effetti.',
+  'referendumStep.tip.unknown': 'Referendum in corso.',
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Card as WireCard, InPlayView, TableView } from '@krcg/zvtes-client'
+  import { getCard, parseRulingText } from '@krcg/vtes-card/core'
   import {
     formatPassOption,
     getHoverActionHint,
@@ -10,7 +11,7 @@
   import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../lib/game/log'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
-  import { formatPhase, localizedCardName, t, tp } from '../../lib/i18n'
+  import { formatCardType, formatPhase, localizedCardName, t, tp } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import LocaleSelector from '../common/LocaleSelector.svelte'
   import HelpMenu from '../tutorial/HelpMenu.svelte'
@@ -50,10 +51,21 @@
   let zoomScrimEl = $state<HTMLDivElement | null>(null)
   let previewAtt = $state<InPlayView | null>(null)
   let previewStored = $state<WireCard | null>(null)
+  let zoomRulingsOpen = $state(false)
   let subject = $derived(controller.loupeSubject)
   let liveZoomed = $derived(
     controller.loupeZoomed ? refreshLoupeSubject(controller.loupeZoomed, view) : null,
   )
+  let zoomedRulings = $derived(
+    liveZoomed && !liveZoomed.faceDown ? (getCard(liveZoomed.cardId)?.rulings ?? []) : [],
+  )
+  let zoomHeight = $derived(Math.round((zoomWidth * 7) / 5))
+
+  $effect(() => {
+    const _zoomKey = liveZoomed?.cardId ?? null
+    void _zoomKey
+    zoomRulingsOpen = false
+  })
 
   $effect(() => {
     if (liveZoomed && zoomScrimEl) {
@@ -483,31 +495,151 @@
     tabindex="-1"
     onclick={() => controller.closeLoupeZoom()}
   >
-    <div class="loupe-zoom-card">
-      <Card
-        cardId={zoomed.cardId}
-        faceDown={Boolean(zoomed.faceDown)}
-        cryptBack={Boolean(zoomed.cryptBack)}
-        width={zoomWidth}
-        loupe={true}
-        blood={zoomed.minion?.blood ?? null}
-        capacity={zoomed.minion?.capacity ?? null}
-        strength={zoomed.minion?.strength ?? null}
-        bleed={zoomed.minion?.bleed ?? null}
-        mode={zoomed.minion?.mode ?? zoomed.inPlay?.mode ?? null}
-        counters={zoomed.inPlay && (zoomed.inPlay.counters ?? 0) > 0
-          ? zoomed.inPlay.counters
-          : null}
-        vandal={zoomed.inPlay?.vandal ?? null}
-        contested={Boolean(zoomed.minion?.contested || zoomed.inPlay?.contested)}
-        minionKind={zoomed.minion?.kind ?? null}
-        sect={zoomed.minion?.sect ?? null}
-        title={zoomed.minion?.title ?? null}
-        traits={zoomed.minion?.traits ?? []}
-        disciplines={zoomed.minion?.disciplines ?? null}
-        markers={zoomed.minion?.markers ?? []}
-      />
-      <div class="loupe-zoom-hint">{t('loupe.zoomHint')}</div>
+    <div class="loupe-zoom-layout">
+      <div class="loupe-zoom-card">
+        <Card
+          cardId={zoomed.cardId}
+          faceDown={Boolean(zoomed.faceDown)}
+          cryptBack={Boolean(zoomed.cryptBack)}
+          width={zoomWidth}
+          loupe={true}
+          blood={zoomed.minion?.blood ?? null}
+          capacity={zoomed.minion?.capacity ?? null}
+          strength={zoomed.minion?.strength ?? null}
+          bleed={zoomed.minion?.bleed ?? null}
+          mode={zoomed.minion?.mode ?? zoomed.inPlay?.mode ?? null}
+          counters={zoomed.inPlay && (zoomed.inPlay.counters ?? 0) > 0
+            ? zoomed.inPlay.counters
+            : null}
+          vandal={zoomed.inPlay?.vandal ?? null}
+          contested={Boolean(zoomed.minion?.contested || zoomed.inPlay?.contested)}
+          minionKind={zoomed.minion?.kind ?? null}
+          sect={zoomed.minion?.sect ?? null}
+          title={zoomed.minion?.title ?? null}
+          traits={zoomed.minion?.traits ?? []}
+          disciplines={zoomed.minion?.disciplines ?? null}
+          markers={zoomed.minion?.markers ?? []}
+        />
+        <div class="loupe-zoom-footer">
+          {#if zoomedRulings.length > 0}
+            <button
+              type="button"
+              class="ghost loupe-rulings-toggle"
+              aria-expanded={zoomRulingsOpen}
+              onclick={(e) => {
+                e.stopPropagation()
+                zoomRulingsOpen = !zoomRulingsOpen
+              }}
+            >
+              <span>{zoomRulingsOpen ? '▾' : '▸'}</span>
+              <span>
+                {zoomRulingsOpen
+                  ? t('loupe.rulings.hide')
+                  : tp('loupe.rulings.toggle', zoomedRulings.length)}
+              </span>
+            </button>
+          {/if}
+          <div class="loupe-zoom-hint">{t('loupe.zoomHint')}</div>
+        </div>
+      </div>
+
+      {#if zoomRulingsOpen && zoomedRulings.length > 0}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <aside
+          class="loupe-zoom-rulings"
+          style:max-height={`${zoomHeight}px`}
+          aria-label={t('loupe.rulings.panelAria')}
+          onclick={(e) => e.stopPropagation()}
+        >
+          <div class="loupe-rulings-head">
+            <span class="loupe-rulings-title">
+              {tp('loupe.rulings.toggle', zoomedRulings.length)}
+            </span>
+            <button
+              type="button"
+              class="ghost loupe-rulings-close"
+              aria-label={t('loupe.rulings.hide')}
+              onclick={() => {
+                zoomRulingsOpen = false
+              }}
+            >
+              ×
+            </button>
+          </div>
+          <ul class="loupe-rulings-list">
+            {#each zoomedRulings as ruling, idx (`${idx}-${ruling.text.slice(0, 24)}`)}
+              <li class="loupe-ruling-item">
+                {#if ruling.reminder}
+                  <span class="ruling-reminder">{t('loupe.rulings.reminder')}</span>
+                {/if}
+                {#each parseRulingText(ruling) as tok}
+                  {#if tok.kind === 'card'}
+                    <span class="ruling-card">{localizedCardName(tok.id, tok.name)}</span>
+                  {:else if tok.kind === 'ref'}
+                    {#if tok.url}
+                      <a
+                        class="ruling-ref"
+                        href={tok.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        [{tok.label}]
+                      </a>
+                    {:else}
+                      <span class="ruling-ref-plain">[{tok.label}]</span>
+                    {/if}
+                  {:else if tok.kind === 'disc'}
+                    <span class="ruling-icon">
+                      <SvgIcon
+                        kind="disc"
+                        code={tok.code}
+                        superior={tok.superior}
+                        backed={true}
+                        size="13px"
+                        assets={CARD_ASSETS}
+                      />
+                    </span>
+                  {:else if tok.kind === 'type'}
+                    <span class="ruling-icon">
+                      <SvgIcon
+                        kind="type"
+                        code={tok.code}
+                        size="13px"
+                        assets={CARD_ASSETS}
+                      />
+                    </span>
+                  {:else if tok.kind === 'directed'}
+                    <span class="ruling-icon">
+                      <SvgIcon kind="directed" size="13px" assets={CARD_ASSETS} />
+                    </span>
+                  {:else if tok.kind === 'icon'}
+                    <span class="ruling-icon">
+                      <SvgIcon
+                        kind={tok.icon}
+                        backed={tok.icon === 'flight'}
+                        size="13px"
+                        assets={CARD_ASSETS}
+                      />
+                    </span>
+                  {:else if tok.kind === 'conviction'}
+                    <span class="ruling-conv" title={formatCardType('Conviction')}>
+                      <span>{tok.count}</span>
+                      <SvgIcon
+                        kind="type"
+                        code="Conviction"
+                        size="13px"
+                        assets={CARD_ASSETS}
+                      />
+                    </span>
+                  {:else}
+                    <span>{tok.text}</span>
+                  {/if}
+                {/each}
+              </li>
+            {/each}
+          </ul>
+        </aside>
+      {/if}
     </div>
   </div>
 {/if}
@@ -569,12 +701,161 @@
     cursor: zoom-out;
   }
 
+  .loupe-zoom-layout {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 16px;
+    max-width: calc(100vw - 32px);
+    padding: 0 12px;
+  }
+
   .loupe-zoom-card {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 10px;
+    flex-shrink: 0;
     filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.85));
+  }
+
+  .loupe-zoom-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .loupe-rulings-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--silver);
+    background: rgba(23, 21, 22, 0.9);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .loupe-rulings-toggle:hover {
+    border-color: var(--accent-border);
+    color: var(--ink-primary);
+  }
+
+  .loupe-zoom-rulings {
+    width: min(420px, calc(100vw - 480px));
+    min-width: 260px;
+    display: flex;
+    flex-direction: column;
+    background: rgba(23, 21, 22, 0.97);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.85);
+    overflow: hidden;
+    cursor: default;
+  }
+
+  .loupe-rulings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+
+  .loupe-rulings-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--silver);
+    letter-spacing: 0.02em;
+  }
+
+  .loupe-rulings-close {
+    padding: 0 6px;
+    font-size: 16px;
+    line-height: 1.1;
+    color: var(--ink-muted);
+  }
+
+  .loupe-rulings-list {
+    margin: 0;
+    padding: 10px 12px;
+    list-style: none;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .loupe-ruling-item {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink-primary);
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .loupe-ruling-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .ruling-reminder {
+    display: inline-block;
+    margin-right: 5px;
+    padding: 0 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--border-subtle);
+    border-radius: 2px;
+    vertical-align: 1px;
+  }
+
+  .ruling-card {
+    font-weight: 700;
+    color: var(--silver);
+  }
+
+  .ruling-ref {
+    color: #8bc6df;
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .ruling-ref:hover {
+    text-decoration: underline;
+    color: #bce4f5;
+  }
+
+  .ruling-ref-plain {
+    color: var(--ink-muted);
+    font-size: 11px;
+  }
+
+  .ruling-icon {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin: 0 1px;
+  }
+
+  .ruling-conv {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    vertical-align: -2px;
+    margin: 0 1px;
   }
 
   .loupe-zoom-hint {

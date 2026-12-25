@@ -2370,4 +2370,75 @@ export const fr: Messages = {
   'tutorial.quickRef.keyF': 'Activer/quitter le plein écran',
   'tutorial.quickRef.keyShiftF': 'Ouvrir le formulaire de retour',
   'tutorial.quickRef.keyEsc': 'Annuler la sélection ou fermer une fenêtre',
+
+  'loupe.rulings.toggle.one': 'Décision officielle ({n})',
+  'loupe.rulings.toggle.other': 'Décisions officielles ({n})',
+  'loupe.rulings.panelAria': 'Décisions officielles KRCG',
+  'loupe.rulings.hide': 'Masquer les décisions',
+  'loupe.rulings.reminder': 'Rappel',
+
+  'causeRule.diablerie': 'Diablerie',
+  'causeRule.strikes': 'Combat',
+  'causeRule.transfer': 'Transfert',
+  'causeRule.oust': 'Élimination',
+  'causeRule.edge': 'Avantage',
+  'causeRule.contest': 'Contestation',
+  'causeRule.disease': 'Maladie',
+  'causeRule.capacity': 'Capacité',
+  'causeRule.vote': 'Vote',
+  'causeRule.withdrawal': 'Retrait',
+  'causeRule.unknown': 'Règle',
+
+  'actionStep.tip.announced':
+    "Action déclarée — les cartes jouables « à l'annonce de l'action » se jouent maintenant avant l'ouverture du blocage.",
+  'actionStep.tip.open':
+    "Les adversaires éligibles peuvent déclarer un blocage ou jouer des réactions ; le serviteur agissant peut jouer des modificateurs d'action.",
+  'actionStep.tip.attempt':
+    "Une tentative de blocage est en cours — l'interception doit égaler ou dépasser la discrétion pour réussir.",
+  'actionStep.tip.declined':
+    'Tous les adversaires éligibles ont décliné le blocage — les cartes jouables après refus de blocage (réductions ou redirections de morsure) se jouent maintenant.',
+  'actionStep.tip.would_succeed':
+    "L'action n'est pas bloquée et va se résoudre — les effets « si l'action doit réussir » s'appliquent maintenant.",
+  'actionStep.tip.blocked':
+    "L'action est bloquée — les effets « si bloquée » se résolvent avant le début du combat.",
+  'actionStep.tip.after_combat':
+    "Le combat de blocage est terminé — les effets d'après-combat se résolvent avant la fin de l'action.",
+  'actionStep.tip.resolved':
+    "Action résolue — les cartes et redressements « après la résolution de l'action » se jouent maintenant.",
+  'actionStep.tip.continueAvailable':
+    "Le combat est terminé — le serviteur agissant peut payer pour poursuivre l'action.",
+  'actionStep.tip.diablerie':
+    'Diablerie en cours — la chasse au sang et les réactions de diablerie se résolvent maintenant.',
+  'actionStep.tip.unknown': 'Action en cours.',
+
+  'combat.window.tip.combat_before_range':
+    'Avant la détermination de la portée — le serviteur agissant joue en premier, puis son adversaire.',
+  'combat.window.tip.combat_determine_range':
+    'La portée commence au contact sauf si des manœuvres la passent à distance ou la ramènent au contact.',
+  'combat.window.tip.combat_before_strikes':
+    'La portée est fixée — jouez les cartes après portée et avant le choix des frappes.',
+  'combat.window.tip.combat_strike':
+    'Le serviteur agissant déclare sa frappe en premier, puis son adversaire répond.',
+  'combat.window.tip.combat_before_resolution':
+    "Les frappes sont déclarées — jouez les modificateurs de résolution avant l'application des dégâts.",
+  'combat.window.tip.combat_prevention':
+    'Des dégâts arrivent — jouez la prévention avant de brûler du sang ou de la vie.',
+  'combat.window.tip.combat_prevention_allocation':
+    'Répartissez la prévention entre les sources de dégâts entrants.',
+  'combat.window.tip.combat_additional_strikes':
+    'Les frappes initiales sont résolues — jouez les cartes ou capacités donnant des frappes supplémentaires avant la Poursuite.',
+  'combat.window.tip.combat_press':
+    'Jouez une poursuite pour enchaîner un nouveau round, ou annulez une poursuite active pour arrêter le combat.',
+  'combat.window.tip.combat_end_of_round':
+    'Fin de round — jouez les effets de fin de round avant la fin du combat ou le round suivant.',
+
+  'referendumStep.tip.terms':
+    'Le Mathusalem appelant annonce les termes du référendum avant le début du vote.',
+  'referendumStep.tip.polling':
+    'Les Mathusalems expriment leurs voix et jouent des cartes de référendum ; une majorité stricte Pour fait passer le référendum.',
+  'referendumStep.tip.shortfall':
+    'Le référendum est adopté, mais un Mathusalem choisi a moins de réserve que prévu — répartissez sa réserve disponible selon les termes initiaux.',
+  'referendumStep.tip.choose':
+    'Le référendum est adopté — choisissez les cibles ou bénéficiaires prévus par ses effets.',
+  'referendumStep.tip.unknown': 'Référendum en cours.',
 }

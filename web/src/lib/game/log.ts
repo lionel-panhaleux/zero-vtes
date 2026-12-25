@@ -12,6 +12,7 @@ import {
   DISCIPLINE_KEYS,
   formatActionOutcome,
   formatCardType,
+  formatCauseRule,
   formatPhase,
   formatRange,
   formatReferendumOutcome,
@@ -1465,20 +1466,32 @@ export function appendEventsToLog(
           break
         }
         const sign = ev.delta > 0 ? `+${ev.delta}` : String(ev.delta)
+        const tokens: LogToken[] = [
+          seatTok(ev.seat),
+          { kind: 'text', text: t('log.poolWord') },
+          { kind: 'delta', text: `${sign} (${ev.pool})`, tone: ev.delta < 0 ? 'crimson' : 'silver' },
+        ]
+        const causeCardId = ev.cause?.card?.id ?? null
+        if (causeCardId != null) {
+          tokens.push({ kind: 'text', text: ' · ' }, cardTok(causeCardId))
+        } else if (ev.cause?.rule && ev.cause.rule !== 'transfer') {
+          const ruleLabel = formatCauseRule(ev.cause.rule)
+          if (ruleLabel) {
+            tokens.push({ kind: 'text', text: ` · ${ruleLabel}` })
+          }
+        }
         out.push({
           id: nextLogId++,
           kind: 'action',
-          tokens: [
-            seatTok(ev.seat),
-            { kind: 'text', text: t('log.poolWord') },
-            { kind: 'delta', text: `${sign} (${ev.pool})`, tone: ev.delta < 0 ? 'crimson' : 'silver' },
-          ],
+          tokens,
         })
         break
       }
       case 'blood': {
         if (ev.delta === 0) break
         const causeCardId = ev.cause?.card?.id ?? null
+        const isSelfCause =
+          ev.cause?.card?.copy != null && ev.cause.card.copy === ev.minion
         const last = out[out.length - 1]
         // Host narrates Event::Blood in MinionId order, so +n can precede -n.
         if (
@@ -1517,8 +1530,18 @@ export function appendEventsToLog(
           text: `${sign} (${ev.blood})`,
           tone: ev.delta < 0 ? 'crimson' : 'silver',
         })
-        if (causeCardId != null) {
+        if (causeCardId != null && !isSelfCause) {
           tokens.push({ kind: 'text', text: ' · ' }, cardTok(causeCardId))
+        } else if (
+          causeCardId == null &&
+          ev.cause?.rule &&
+          ev.cause.rule !== 'strikes' &&
+          ev.cause.rule !== 'transfer'
+        ) {
+          const ruleLabel = formatCauseRule(ev.cause.rule)
+          if (ruleLabel) {
+            tokens.push({ kind: 'text', text: ` · ${ruleLabel}` })
+          }
         }
         out.push({
           id: nextLogId++,

@@ -37,21 +37,22 @@ rules/UI fixes and `p24` bot upgrades). Beyond that, **post-v1 priorities**
 
 1. **Player clarity & anti-misinterpretation (`zvtes-web` + additive `3.x`)**:
    reduce false bug reports and board misreadings while keeping the tabletop
-   crisp and respecting the *Quiet optionality* rule ([`web-ui.md`](web-ui.md)
-   §2):
+   lean with zero added chrome at rest and respecting the *Quiet optionality*
+   rule ([`web-ui.md`](web-ui.md) §2). Pass 1 is shipped (collapsed official
+   KRCG rulings in `Z` Zoom, hoverable pool/blood log causes, and factual
+   rulebook timing tooltips on existing Stage step pills); Pass 2 follows:
    - Engine-backed `UnplayableReason` (reusing `plays/options.rs` predicates,
      strictly public/viewer-known facts so hidden zones never leak): surfaced
-     on hover in the Loupe hint strip (visually quiet at rest, or at most a
-     faint cue on near-miss same-window cards — e.g. *Giant's Blood* already
-     played by Seat X, missing `[DOM]`, wrong combat range, 0 incoming damage,
-     no MPA/pool).
+     strictly on hover in the existing Loupe hint strip while unplayable cards
+     stay visually quiet at rest (e.g. *Giant's Blood* already played by
+     Seat X, missing `[DOM]`, wrong combat range, 0 incoming damage, no
+     MPA/pool).
    - Live stat & restriction breakdowns on hover in the Loupe and Action/Combat
      Stage (`Bleed 3 = 1 base + 2 Govern [dom]`, `Stealth 2 vs Intercept 1`,
      source of bars/restrictions from `GameState::layers`).
-   - Official KRCG rulings (`vtes.json`) collapsible inside the `Z` Zoom Loupe.
-   - Toggleable Smart Pass transparency in the Log (`auto_passed` reason),
-     log cause-card hover focus, an on-demand `Active Effects` tab inside `?`,
-     and factual rulebook timing `?` tooltips on Stage headers.
+   - On-demand in-game `Active Effects` tab inside the existing `?` Quick
+     Reference drawer (skipping any new Smart Pass footer toggle unless player
+     feedback asks for it).
 2. **Official formats — 2-player Open Test & Official V5**:
    - **2-player Open Test**: wire `zvtes-web` to the existing VEKN 2p rules,
      validator (`POST /decks/check?seats=2`), and catalog
