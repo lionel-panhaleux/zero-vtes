@@ -62,6 +62,21 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Send any invariant, golden, or event-sweep failure through
   `/intake`.
 
+## On served-bot promotion — Agent playtest pass
+
+- **When**: Whenever a new served bot checkpoint replaces the latest
+  playtested checkpoint (`p23` / `8f34b9930352`, playtested 2026-12-25).
+- **Check**: Compare the newest non-`prev` `runs/served-*.zvp` SHA-256 (or
+  `DESIGN.md` §11.2 served entry) against the last playtested checkpoint hash
+  recorded here.
+- **Fired**: Through `/intake` — run a 2–3 game blind agent playtest pass
+  across varied archetypes using the `playtest` skill (`mise run play`), run
+  the post-game X-ray on each record, route net-new engine/host/text bugs or
+  policy blind spots through `/intake`, and update the last-playtested
+  checkpoint hash here.
+- **Not yet**: Stays while the served checkpoint matches the last playtested
+  hash.
+
 ## Rules Director answers open rules questions
 
 - **When**: The Rules Director answers the owner's open questions recorded in

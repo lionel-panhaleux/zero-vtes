@@ -212,6 +212,10 @@ run = "cargo test --profile ci -p zero-vtes-engine --test fuzz --test perft"
 description = "Run PPO self-play training (pass flags after --)"
 run = "uv run python -m train.ppo"
 
+[tasks.play]
+description = "Interactive playtest and post-game X-ray CLI against served bots (pass subcommand after --)"
+run = "cargo run -p zvtes-policy --profile ci --example play --"
+
 [tasks.live-games]
 description = "Check engine.krcg.org for active live games in the last 24h (exits non-zero if any are live)"
 run = """

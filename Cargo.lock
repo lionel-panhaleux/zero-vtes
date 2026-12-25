@@ -2694,6 +2694,7 @@ dependencies = [
 name = "zvtes-policy"
 version = "0.0.1"
 dependencies = [
+ "serde",
  "serde_json",
  "sha2",
  "zero-vtes-engine",

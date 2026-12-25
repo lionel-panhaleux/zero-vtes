@@ -42,7 +42,8 @@ before starting anything.
 Skills live under `.agents/skills/`: the loops above plus domain skills
 **`engine-review`** (checklist for `crates/engine/src` diffs), **`add-cards`**
 (adding newly released card sets), **`training`** (pinned self-play runs and
-human-game harvest), **`sc-change`** (the Succubus Club fork and upstream
+human-game harvest), **`playtest`** (blind agent playtests and post-game X-ray
+against served bots), **`sc-change`** (the Succubus Club fork and upstream
 PRs), and **`watch-check`** (`WATCH.md` triggers).
 
 Subagents live under `.agents/agents/`: `reviewer` (`inherit`, read-only +

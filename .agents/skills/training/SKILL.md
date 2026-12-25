@@ -55,7 +55,8 @@ targets (`docs/bot-v2.md`):
    `runs/served-pN.zvp`), preserving `runs/served-prev-<date>-<run>.zvp`
    alongside its `.decks.json`.
 3. Deploy with the owner's word (`docs/operations.md`), archiving
-   `<sha>.safetensors` in `/opt/zvtes/weights/` on `frankfurt`.
+   `<sha>.safetensors` in `/opt/zvtes/weights/` on `frankfurt`. A new served
+   checkpoint fires the post-promotion `playtest` trigger in `WATCH.md`.
 
 ## Taking a new engine
 

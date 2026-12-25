@@ -60,6 +60,7 @@ Prefer `mise run <target>` over raw shell chains:
 | `fuzz-quick` | Fast fuzz invariant and replay check (`FUZZ_QUICK=1`) |
 | `fuzz` | Full fuzz golden sweep and `perft` counts |
 | `train` | Run PPO self-play training (`uv run python -m train.ppo`) |
+| `play` | Interactive playtest and post-game X-ray CLI against served bots (`crates/policy/examples/play.rs`) |
 | `live-games` | Check `engine.krcg.org` for active 24h games (fails if any) |
 | `smoke-test` | Production smoke test against `https://engine.krcg.org` |
 | `deploy-server <tag>` | Blue-green draining deploy of release tag to `frankfurt` → `smoke-test` |

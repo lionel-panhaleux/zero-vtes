@@ -70,4 +70,5 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
   touching anything it names.
 - Harness: [`../AGENTS.md`](../AGENTS.md), `.agents/skills/` (`intake`, `ship`,
   `upkeep`, `watch-check`, `engine-review`, `add-cards`, `training`,
-  `sc-change`), and `.agents/agents/` (`reviewer`, `mass-edit`, `miner`).
+  `playtest`, `sc-change`), and `.agents/agents/` (`reviewer`, `mass-edit`,
+  `miner`).
