@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zero VTES: Game Engine &amp; AI Player</title>
+<style>
+  /* Local Brand Typography (SIL OFL) */
+  @font-face {
+    font-family: 'Philosopher';
+    src: url('../web/node_modules/@fontsource/philosopher/files/philosopher-latin-700-normal.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Cabin';
+    src: url('../web/node_modules/@fontsource/cabin/files/cabin-latin-400-normal.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Cabin';
+    src: url('../web/node_modules/@fontsource/cabin/files/cabin-latin-400-italic.woff2') format('woff2');
+    font-weight: 400;
+    font-style: italic;
+  }
+  @font-face {
+    font-family: 'Cabin';
+    src: url('../web/node_modules/@fontsource/cabin/files/cabin-latin-600-normal.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Cabin';
+    src: url('../web/node_modules/@fontsource/cabin/files/cabin-latin-700-normal.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Poppins';
+    src: url('../web/node_modules/@fontsource/poppins/files/poppins-latin-600-normal.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Poppins';
+    src: url('../web/node_modules/@fontsource/poppins/files/poppins-latin-700-normal.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --ink: #1a1718;
+    --ink-2: #433d40;
+    --ink-muted: #756d70;
+    --charcoal: #171516;
+    --paper: #ffffff;
+    --tint: #f8f6f4;
+    --tint-2: #f1eeea;
+    --border: #e3ded9;
+    --border-strong: #cec7c0;
+    --blue: #2f5e75;
+    --blue-mid: #3f7691;
+    --blue-tint: #eef5f8;
+    --blue-border: #b8d1dd;
+    --crimson: #9e1c26;
+    --crimson-mid: #b82632;
+    --crimson-tint: #fdf2f3;
+    --crimson-border: #e6b8bc;
+    --mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: 'Cabin', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 9.8pt;
+    line-height: 1.5;
+  }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    padding: 15mm 16mm 14mm 16mm;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+  }
+  .page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .page-footer {
+    margin-top: auto;
+    padding-top: 3.5mm;
+    border-top: 0.6pt solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 7.4pt;
+    color: var(--ink-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .page-footer .pg-num {
+    font-family: 'Poppins', sans-serif;
+    font-size: 7.6pt;
+    color: var(--ink-2);
+    letter-spacing: 0.04em;
+  }
+  .page-footer a {
+    color: var(--blue);
+    text-decoration: none;
+    text-transform: none;
+    letter-spacing: 0.01em;
+    font-weight: 600;
+  }
+
+  .hero {
+    background: linear-gradient(140deg, #161415 0%, #231f21 62%, #19242a 100%);
+    color: #f4f0eb;
+    border-radius: 7pt;
+    padding: 16pt 19pt 14pt 19pt;
+    margin-bottom: 13pt;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3pt;
+    background: linear-gradient(90deg, var(--crimson-mid) 0%, var(--blue-mid) 55%, #5b93ae 100%);
+  }
+  .hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .hero-title {
+    font-family: 'Philosopher', Georgia, serif;
+    font-size: 22pt;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
+    color: #ffffff;
+    line-height: 1.12;
+  }
+  .hero-url {
+    font-family: var(--mono);
+    font-size: 8.2pt;
+    color: #a8c7d7;
+    text-decoration: none;
+  }
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12pt;
+    margin-top: 12pt;
+    padding-top: 10pt;
+    border-top: 0.6pt solid rgba(255, 255, 255, 0.14);
+  }
+  .stat-k {
+    font-size: 6.8pt;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #a49d98;
+    font-weight: 700;
+    margin-bottom: 2pt;
+  }
+  .stat-v {
+    font-family: 'Poppins', sans-serif;
+    font-size: 8.6pt;
+    font-weight: 600;
+    color: #f7f4f0;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .part-banner {
+    display: flex;
+    align-items: center;
+    gap: 8pt;
+    margin: 0 0 10pt 0;
+    padding: 5.5pt 11pt;
+    border-radius: 5pt;
+    background: var(--blue-tint);
+    border-left: 3pt solid var(--blue);
+  }
+  .part-banner.part-bot {
+    background: var(--crimson-tint);
+    border-left-color: var(--crimson);
+  }
+  .part-tag {
+    font-family: 'Poppins', sans-serif;
+    font-size: 7.2pt;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--blue);
+  }
+  .part-banner.part-bot .part-tag {
+    color: var(--crimson);
+  }
+  .part-name {
+    font-family: 'Philosopher', Georgia, serif;
+    font-size: 12.2pt;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8pt;
+    margin: 0 0 8pt 0;
+  }
+  .sec-num {
+    font-family: 'Poppins', sans-serif;
+    font-size: 11.5pt;
+    font-weight: 700;
+    color: var(--blue);
+  }
+  .sec-num.crimson {
+    color: var(--crimson);
+  }
+  h2 {
+    font-family: 'Philosopher', Georgia, serif;
+    font-size: 14.5pt;
+    font-weight: 700;
+    margin: 0;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    font-family: 'Philosopher', Georgia, serif;
+    font-size: 11.2pt;
+    font-weight: 700;
+    margin: 12pt 0 5pt 0;
+    color: var(--ink);
+  }
+  .card h3 {
+    font-family: 'Cabin', sans-serif;
+    font-size: 9.8pt;
+    margin: 0 0 4pt 0;
+  }
+
+  p {
+    margin: 0 0 8pt 0;
+    color: var(--ink-2);
+  }
+  p strong {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 8.1pt;
+    background: var(--tint-2);
+    color: var(--ink);
+    padding: 0.8pt 3.5pt;
+    border-radius: 2.5pt;
+    border: 0.4pt solid var(--border);
+  }
+
+  .figure-box {
+    background: var(--tint);
+    border: 0.7pt solid var(--border);
+    border-radius: 6pt;
+    padding: 10pt 10pt 8pt 10pt;
+    margin: 8pt 0 11pt 0;
+  }
+  .figure-box svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .figure-caption {
+    margin-top: 6pt;
+    text-align: center;
+    font-size: 8.1pt;
+    font-style: italic;
+    color: var(--ink-muted);
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 11pt;
+    margin: 6pt 0 10pt 0;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8pt;
+    margin: 5pt 0 8pt 0;
+  }
+  .stack-card {
+    background: #ffffff;
+    border: 0.7pt solid var(--border);
+    border-top: 2pt solid var(--charcoal);
+    border-radius: 5pt;
+    padding: 7pt 8.5pt;
+  }
+  .stack-card.blue { border-top-color: var(--blue); }
+  .stack-card.crimson { border-top-color: var(--crimson); }
+  .stack-title {
+    font-weight: 700;
+    font-size: 8.4pt;
+    color: var(--ink);
+    margin-bottom: 2pt;
+  }
+  .stack-where {
+    font-family: var(--mono);
+    font-size: 6.9pt;
+    color: var(--blue);
+    margin-bottom: 3.5pt;
+  }
+  .stack-desc {
+    font-size: 7.7pt;
+    color: var(--ink-2);
+    line-height: 1.35;
+  }
+  .card {
+    background: #ffffff;
+    border: 0.7pt solid var(--border);
+    border-top: 2.2pt solid var(--blue);
+    border-radius: 5.5pt;
+    padding: 10pt 12pt;
+  }
+  .card.crimson-top {
+    border-top-color: var(--crimson);
+  }
+  .card p:last-child {
+    margin-bottom: 0;
+  }
+
+  .callout {
+    background: var(--blue-tint);
+    border: 0.7pt solid var(--blue-border);
+    border-left: 3pt solid var(--blue);
+    border-radius: 5.5pt;
+    padding: 9pt 12pt;
+    margin: 6pt 0 8pt 0;
+  }
+  .callout.crimson {
+    background: var(--crimson-tint);
+    border-color: var(--crimson-border);
+    border-left-color: var(--crimson);
+  }
+  .callout p:last-child {
+    margin-bottom: 0;
+  }
+
+  .links-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5pt;
+    padding: 6pt 9pt;
+    background: var(--tint);
+    border: 0.6pt solid var(--border);
+    border-radius: 5pt;
+    margin-top: 8pt;
+  }
+  .links-label {
+    font-weight: 700;
+    font-size: 7pt;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+    margin-right: 2pt;
+    white-space: nowrap;
+  }
+  a.repo-pill {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 6.95pt;
+    color: var(--blue);
+    background: var(--blue-tint);
+    border: 0.6pt solid var(--blue-border);
+    border-radius: 3.5pt;
+    padding: 1.8pt 5.2pt;
+    text-decoration: none;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 5pt 0 9pt 0;
+    font-size: 8.6pt;
+  }
+  thead th {
+    background: var(--charcoal);
+    color: #f4f0eb;
+    text-align: left;
+    font-weight: 700;
+    font-size: 7.8pt;
+    letter-spacing: 0.04em;
+    padding: 5.5pt 9pt;
+  }
+  thead th:first-child { border-radius: 4pt 0 0 0; }
+  thead th:last-child { border-radius: 0 4pt 0 0; }
+  tbody td {
+    padding: 6pt 9pt;
+    border-bottom: 0.6pt solid var(--border);
+    vertical-align: top;
+    color: var(--ink-2);
+    line-height: 1.42;
+  }
+  tbody tr:nth-child(even) td {
+    background: #fbfaf9;
+  }
+  tbody td:first-child {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  table.compact td, table.compact th {
+    padding: 4.5pt 8pt;
+    font-size: 8.2pt;
+    line-height: 1.36;
+  }
+
+  .badge {
+    display: inline-block;
+    font-family: 'Poppins', sans-serif;
+    font-size: 6.4pt;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 1pt 5.5pt;
+    border-radius: 8pt;
+    margin-top: 3pt;
+  }
+  .badge-blue {
+    background: var(--blue-tint);
+    color: var(--blue);
+    border: 0.5pt solid var(--blue-border);
+  }
+  .badge-crimson {
+    background: var(--crimson-tint);
+    color: var(--crimson);
+    border: 0.5pt solid var(--crimson-border);
+  }
+  .badge-dark {
+    background: var(--tint-2);
+    color: var(--ink);
+    border: 0.5pt solid var(--border-strong);
+  }
+
+  ul.clean {
+    margin: 6pt 0 9pt 0;
+    padding-left: 14pt;
+  }
+  ul.clean li {
+    margin-bottom: 5.5pt;
+    color: var(--ink-2);
+    line-height: 1.46;
+  }
+  ul.clean li strong {
+    color: var(--ink);
+  }
+
+  .sp-col {
+    border: 0.7pt solid var(--border);
+    border-radius: 6pt;
+    overflow: hidden;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+  }
+  .sp-head {
+    padding: 7pt 11pt;
+    font-size: 8.2pt;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #ffffff;
+  }
+  .sp-head.filter { background: var(--blue); }
+  .sp-head.keep { background: var(--crimson); }
+  .sp-body {
+    padding: 10pt 12pt;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .sp-item {
+    margin-bottom: 8.5pt;
+    padding-bottom: 8pt;
+    border-bottom: 0.5pt solid var(--border);
+  }
+  .sp-item:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+  .sp-item-title {
+    font-weight: 700;
+    font-size: 9pt;
+    color: var(--ink);
+    margin-bottom: 2.5pt;
+  }
+  .sp-item-desc {
+    font-size: 8.5pt;
+    color: var(--ink-2);
+    line-height: 1.44;
+  }
+</style>
+</head>
+<body>
+
+<!-- ====================================================================== -->
+<!-- PAGE 1: TITLE + PART I: THE GAME ENGINE                                -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div class="hero">
+    <div class="hero-top">
+      <h1 class="hero-title">Zero VTES: Game Engine &amp; AI Player</h1>
+      <a class="hero-url" href="https://zero.krcg.org">zero.krcg.org</a>
+    </div>
+    <div class="hero-stats">
+      <div>
+        <div class="stat-k">Card Pool</div>
+        <div class="stat-v">4,194 Cards · 100% VTES</div>
+      </div>
+      <div>
+        <div class="stat-k">Rulings</div>
+        <div class="stat-v">6,299 KRCG Rulings</div>
+      </div>
+      <div>
+        <div class="stat-k">AI Serving</div>
+        <div class="stat-v">Pure Rust · &lt; 10 ms / move</div>
+      </div>
+      <div>
+        <div class="stat-k">Model File</div>
+        <div class="stat-v">Single .zvp (~22 MB)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="part-banner">
+    <span class="part-tag">Part I</span>
+    <span class="part-name">The Game Engine</span>
+  </div>
+
+  <div class="sec-head">
+    <span class="sec-num">01</span>
+    <h2>One Rules Engine for Everyone</h2>
+  </div>
+
+  <p>
+    Zero VTES is built on a standalone Rust rules engine covering every non-banned Vampire: The Eternal Struggle card across all 51 sets (<strong>2,373 library</strong> and <strong>1,821 crypt</strong> cards). Whenever a player can act, the engine pauses and sends a private view of the table along with the exact list of legal moves.
+  </p>
+  <p>
+    Nothing outside the engine changes game state. The web table at <code>zero.krcg.org</code>, third-party platforms connected to <code>engine.krcg.org</code>, and the AI player all use the same loop: read your view of the table, pick one legal move.
+  </p>
+
+  <!-- FIGURE 1: Engine & Platform Architecture (x: 12..708, w=696) -->
+  <div class="figure-box">
+    <svg viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+        <marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9e1c26"/>
+        </marker>
+        <marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#756d70"/>
+        </marker>
+      </defs>
+
+      <!-- Left Core Box: x=12..444 (w=432), y=10..192 (h=182) -->
+      <rect x="12" y="10" width="432" height="182" rx="7" fill="#ffffff" stroke="#b8d1dd" stroke-width="1.3"/>
+      <path d="M 12 17 Q 12 10 19 10 L 437 10 Q 444 10 444 17 L 444 34 L 12 34 Z" fill="#171516"/>
+      <text x="26" y="25.5" fill="#f4f0eb" font-size="8.4" font-weight="700" letter-spacing="0.9">PURE RUST CORE · ENGINE + HOST</text>
+
+      <!-- Three inner pipeline boxes: w=120, gap=22 => x=26, 168, 310 (310+120=430, pad=14 both sides) -->
+      <rect x="26" y="48" width="120" height="56" rx="6" fill="#eef5f8" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="86" y="67" text-anchor="middle" fill="#2f5e75" font-size="9.4" font-weight="700">Card Data</text>
+      <text x="86" y="81" text-anchor="middle" fill="#433d40" font-size="8">4,194 VTES cards</text>
+      <text x="86" y="93" text-anchor="middle" fill="#433d40" font-size="8">Modes &amp; triggers</text>
+
+      <line x1="146" y1="76" x2="166" y2="76" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b)"/>
+
+      <rect x="168" y="48" width="120" height="56" rx="6" fill="#171516"/>
+      <text x="228" y="67" text-anchor="middle" fill="#ffffff" font-size="9.4" font-weight="700">Rules Engine</text>
+      <text x="228" y="81" text-anchor="middle" fill="#cbc5c1" font-size="8">41 game windows</text>
+      <text x="228" y="93" text-anchor="middle" fill="#cbc5c1" font-size="8">All legal choices</text>
+
+      <line x1="288" y1="76" x2="308" y2="76" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b)"/>
+
+      <rect x="310" y="48" width="120" height="56" rx="6" fill="#2f5e75"/>
+      <text x="370" y="67" text-anchor="middle" fill="#ffffff" font-size="9.4" font-weight="700">Host &amp; Views</text>
+      <text x="370" y="81" text-anchor="middle" fill="#dcebf2" font-size="8">Hides private info</text>
+      <text x="370" y="93" text-anchor="middle" fill="#dcebf2" font-size="8">Smart Pass · Events</text>
+
+      <!-- Replay & Determinism Strip: x=26..430 (w=404), y=118..180 (h=62) -->
+      <rect x="26" y="118" width="404" height="62" rx="6" fill="#f8f6f4" stroke="#e3ded9" stroke-width="1"/>
+      <text x="38" y="133.5" fill="#1a1718" font-size="7.8" font-weight="700" letter-spacing="0.6">EXACT REPLAY = SEED + CHOICE LOG</text>
+
+      <!-- 3 equal pills: w=122, gap=8 => 382 + 22 pad => x=37, 167, 297 -->
+      <rect x="37" y="141" width="122" height="31" rx="4.5" fill="#ffffff" stroke="#d5cfc9" stroke-width="0.9"/>
+      <text x="98" y="154" text-anchor="middle" fill="#1a1718" font-size="8.1" font-weight="700">Fair Shuffles</text>
+      <text x="98" y="165.5" text-anchor="middle" fill="#6d6568" font-size="7.3">Per-seat ChaCha8 RNG</text>
+
+      <rect x="167" y="141" width="122" height="31" rx="4.5" fill="#ffffff" stroke="#d5cfc9" stroke-width="0.9"/>
+      <text x="228" y="154" text-anchor="middle" fill="#1a1718" font-size="8.1" font-weight="700">Turn Checkpoints</text>
+      <text x="228" y="165.5" text-anchor="middle" fill="#6d6568" font-size="7.3">Undo &amp; replay recovery</text>
+
+      <rect x="297" y="141" width="122" height="31" rx="4.5" fill="#ffffff" stroke="#d5cfc9" stroke-width="0.9"/>
+      <text x="358" y="154" text-anchor="middle" fill="#1a1718" font-size="8.1" font-weight="700">6,299 Rulings</text>
+      <text x="358" y="165.5" text-anchor="middle" fill="#6d6568" font-size="7.3">Automated test sweeps</text>
+
+      <!-- Orthogonal bus connectors from Host (x=444, y=76) to 3 consumers (x=496) -->
+      <line x1="444" y1="76" x2="468" y2="76" stroke="#2f5e75" stroke-width="1.4"/>
+      <line x1="468" y1="36" x2="468" y2="166" stroke="#2f5e75" stroke-width="1.4"/>
+      <line x1="468" y1="36" x2="494" y2="36" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b)"/>
+      <line x1="468" y1="101" x2="494" y2="101" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b)"/>
+      <line x1="468" y1="166" x2="494" y2="166" stroke="#9e1c26" stroke-width="1.5" marker-end="url(#arr-r)"/>
+
+      <!-- Consumer 1: Web Table (y=10..62, center=36) -->
+      <rect x="496" y="10" width="212" height="52" rx="6" fill="#ffffff" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="510" y="28" fill="#1a1718" font-size="9.4" font-weight="700">Web Table</text>
+      <text x="510" y="41" fill="#433d40" font-size="8">zero.krcg.org · browser client</text>
+      <text x="510" y="53" fill="#2f5e75" font-size="7.6" font-weight="600">4-layer VTES card renderer</text>
+
+      <!-- Consumer 2: External Platforms (y=75..127, center=101) -->
+      <rect x="496" y="75" width="212" height="52" rx="6" fill="#ffffff" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="510" y="93" fill="#1a1718" font-size="9.4" font-weight="700">External Platforms</text>
+      <text x="510" y="106" fill="#433d40" font-size="8">engine.krcg.org · JSON / WebSocket</text>
+      <text x="510" y="118" fill="#2f5e75" font-size="7.6" font-weight="600">Succubus Club · TypeScript SDK</text>
+
+      <!-- Consumer 3: AI Player (y=140..192, center=166) -->
+      <rect x="496" y="140" width="212" height="52" rx="6" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.3"/>
+      <text x="510" y="158" fill="#9e1c26" font-size="9.4" font-weight="700">Zero VTES AI Player</text>
+      <text x="510" y="171" fill="#433d40" font-size="8">Pure-Rust policy · picks a legal move</text>
+      <text x="510" y="183" fill="#9e1c26" font-size="7.6" font-weight="600">Same legal view as a human seat</text>
+
+      <!-- Clean bottom return line: chosen move returns to Rules Engine -->
+      <path d="M 602 192 L 602 208 L 228 208 L 228 194" fill="none" stroke="#756d70" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arr-g)"/>
+      <rect x="358" y="200.5" width="114" height="15" rx="3.5" fill="#f8f6f4"/>
+      <text x="415" y="210.5" text-anchor="middle" fill="#5a5356" font-size="7.6" font-weight="600">chosen legal move</text>
+    </svg>
+    <div class="figure-caption">Figure 1: One Rust rules engine serves the web table, external clients, and the AI through the same interface.</div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>One Source of Truth</h3>
+      <p>
+        Legal moves and card effects read the same card definitions live against the current board. Rules are never coded twice for display and resolution, and modifiers are never snapshotted ahead of time.
+      </p>
+    </div>
+    <div class="card crimson-top">
+      <h3>Private Info &amp; Fair Shuffles</h3>
+      <p>
+        Opponents' hands, libraries, face-down uncontrolled vampires, and hidden targets are stripped before anything leaves the host. Shuffling uses pure Fisher-Yates per seat and zone, with no hand smoothing.
+      </p>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p>
+      <strong>Why a standalone rules server?</strong> Most online VTES clients are free-move sandboxes because enforcing 30 years of cards is a massive job. Putting the rules behind a versioned HTTP/WebSocket API lets any client offer rules-enforced games and bots without rebuilding VTES from scratch.
+    </p>
+  </div>
+
+  <div class="page-footer">
+    <span>Zero VTES · Game Engine &amp; AI Player</span>
+    <a href="https://github.com/lionel-panhaleux/zero-vtes">github.com/lionel-panhaleux/zero-vtes</a>
+    <span class="pg-num">1 / 5</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PAGE 2: TIMING & DATA-DRIVEN CARDS                                     -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div class="sec-head">
+    <span class="sec-num">02</span>
+    <h2>Timing &amp; Data-Driven Cards</h2>
+  </div>
+
+  <p>
+    VTES timing covers turn phases, nested cancel stacks (<em>Sudden Reversal</em>, <em>Direct Intervention</em>), blocking (stealth vs. intercept), combat steps, and political referendums. Inside Zero VTES, all of it runs on <strong>two rotation rules</strong> across <strong>41 decision windows</strong> — and any window with no real choice is skipped silently.
+  </p>
+
+  <!-- FIGURE 2: Two Rotation Rules (x: 12..708, two 340px panels, gap=16) -->
+  <div class="figure-box">
+    <svg viewBox="0 0 720 138" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-b2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+        <marker id="arr-r2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9e1c26"/>
+        </marker>
+        <marker id="arr-g2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#756d70"/>
+        </marker>
+      </defs>
+
+      <!-- Left Panel: Ordered Impulse (x=12..352, y=8..130, h=122) -->
+      <rect x="12" y="8" width="340" height="122" rx="6" fill="#ffffff" stroke="#b8d1dd" stroke-width="1.2"/>
+      <path d="M 12 14 Q 12 8 18 8 L 346 8 Q 352 8 352 14 L 352 32 L 12 32 Z" fill="#2f5e75"/>
+      <text x="26" y="23.5" fill="#ffffff" font-size="8.4" font-weight="700" letter-spacing="0.6">ORDERED IMPULSE</text>
+
+      <!-- Nodes centered at y=70 (aligned across both panels) -->
+      <circle cx="50" cy="70" r="13.5" fill="#171516"/>
+      <text x="50" y="73.5" text-anchor="middle" fill="#ffffff" font-size="8.3" font-weight="700">Act</text>
+      <line x1="63.5" y1="70" x2="98" y2="70" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b2)"/>
+      <text x="81" y="64" text-anchor="middle" fill="#756d70" font-size="7.2">pass</text>
+
+      <circle cx="114" cy="70" r="13.5" fill="#eef5f8" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="114" y="73.5" text-anchor="middle" fill="#2f5e75" font-size="8.3" font-weight="700">S2</text>
+      <line x1="127.5" y1="70" x2="162" y2="70" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b2)"/>
+      <text x="145" y="64" text-anchor="middle" fill="#756d70" font-size="7.2">pass</text>
+
+      <circle cx="178" cy="70" r="13.5" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.3"/>
+      <text x="178" y="73.5" text-anchor="middle" fill="#9e1c26" font-size="8.3" font-weight="700">S3</text>
+
+      <!-- Clean orthogonal-rounded Play-Reset loop above nodes -->
+      <path d="M 178 56.5 L 178 44 Q 178 41 175 41 L 53 41 Q 50 41 50 44 L 50 54.5" fill="none" stroke="#9e1c26" stroke-width="1.35" marker-end="url(#arr-r2)"/>
+      <rect x="78" y="35" width="72" height="12.5" rx="3" fill="#fdf2f3"/>
+      <text x="114" y="44" text-anchor="middle" fill="#9e1c26" font-size="7.1" font-weight="700">PLAY → RESET</text>
+
+      <!-- Explanation column -->
+      <text x="208" y="61" fill="#1a1718" font-size="8.4" font-weight="700">Any play resets priority</text>
+      <text x="208" y="74" fill="#433d40" font-size="7.9">Impulse returns to acting seat.</text>
+      <text x="208" y="86" fill="#433d40" font-size="7.9">Closes on a full pass round.</text>
+
+      <!-- Bottom footer line inside panel -->
+      <line x1="26" y1="106" x2="338" y2="106" stroke="#e8e3de" stroke-width="0.7"/>
+      <text x="26" y="120" fill="#2f5e75" font-size="7.6" font-weight="600">Actions · Blocking · Combat steps · Cancel stack · Phase ends</text>
+
+      <!-- Right Panel: Polling (x=368..708, y=8..130, h=122) -->
+      <rect x="368" y="8" width="340" height="122" rx="6" fill="#ffffff" stroke="#e6b8bc" stroke-width="1.2"/>
+      <path d="M 368 14 Q 368 8 374 8 L 702 8 Q 708 8 708 14 L 708 32 L 368 32 Z" fill="#9e1c26"/>
+      <text x="382" y="23.5" fill="#ffffff" font-size="8.4" font-weight="700" letter-spacing="0.6">POLLING</text>
+
+      <!-- Nodes centered at y=70 (matching left panel) -->
+      <circle cx="406" cy="70" r="13.5" fill="#171516"/>
+      <text x="406" y="73.5" text-anchor="middle" fill="#ffffff" font-size="8.1" font-weight="700">Call</text>
+      <line x1="419.5" y1="70" x2="454" y2="70" stroke="#9e1c26" stroke-width="1.4" marker-end="url(#arr-r2)"/>
+      <text x="437" y="64" text-anchor="middle" fill="#9e1c26" font-size="7.2" font-weight="700">vote</text>
+
+      <circle cx="470" cy="70" r="13.5" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.2"/>
+      <text x="470" y="73.5" text-anchor="middle" fill="#9e1c26" font-size="8.3" font-weight="700">S2</text>
+      <line x1="483.5" y1="70" x2="518" y2="70" stroke="#756d70" stroke-width="1.4" marker-end="url(#arr-g2)"/>
+      <text x="501" y="64" text-anchor="middle" fill="#756d70" font-size="7.2">pass</text>
+
+      <circle cx="534" cy="70" r="13.5" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.2"/>
+      <text x="534" y="73.5" text-anchor="middle" fill="#9e1c26" font-size="8.3" font-weight="700">S3</text>
+
+      <!-- Clean orthogonal-rounded continue loop below nodes -->
+      <path d="M 534 83.5 L 534 94 Q 534 97 531 97 L 409 97 Q 406 97 406 94 L 406 85.5" fill="none" stroke="#9e1c26" stroke-width="1.2" stroke-dasharray="3.5,2.5" marker-end="url(#arr-r2)"/>
+      <rect x="421" y="90.5" width="98" height="12" rx="3" fill="#ffffff"/>
+      <text x="470" y="99" text-anchor="middle" fill="#6d6568" font-size="7" font-weight="600">no reset · pass stays in</text>
+
+      <!-- Explanation column -->
+      <text x="564" y="61" fill="#1a1718" font-size="8.4" font-weight="700">Clockwise, no reset</text>
+      <text x="564" y="74" fill="#433d40" font-size="7.9">Cast votes lock in.</text>
+      <text x="564" y="86" fill="#433d40" font-size="7.9">Quiet round closes tally.</text>
+
+      <!-- Bottom footer line inside panel -->
+      <line x1="382" y1="106" x2="694" y2="106" stroke="#e8e3de" stroke-width="0.7"/>
+      <text x="382" y="120" fill="#9e1c26" font-size="7.6" font-weight="600">Political Referendums (votes, Edge &amp; Prisci) · Blood Hunts</text>
+    </svg>
+    <div class="figure-caption">Figure 2: Every multiplayer timing sequence in VTES reduces to either Ordered Impulse or Polling.</div>
+  </div>
+
+  <h3>Cards as Plain Data</h3>
+  <p>
+    Writing custom code for 4,194 cards does not scale. In Zero VTES, no card name or printed number lives inside engine logic — every library card and vampire is plain static data built from shared building blocks and exported to <code>data/defs.json</code>.
+  </p>
+
+  <!-- FIGURE 3: Card Definition Anatomy (x: 12..708) -->
+  <div class="figure-box">
+    <svg viewBox="0 0 720 174" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-b3" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+      </defs>
+
+      <!-- Left Card Example: x=12..254 (w=242), y=8..166 (h=158) -->
+      <rect x="12" y="8" width="242" height="158" rx="7" fill="#171516"/>
+      <text x="26" y="27" fill="#a8c7d7" font-size="7.4" font-weight="700" letter-spacing="0.9">EXAMPLE CARD</text>
+      <text x="26" y="46" fill="#ffffff" font-family="Philosopher, serif" font-size="13.2" font-weight="700">Govern the Unaligned</text>
+      <text x="26" y="61" fill="#bfb8b4" font-size="8">Action · Cost: 1 blood · Requires [dom]</text>
+      <line x1="26" y1="71" x2="240" y2="71" stroke="#363134" stroke-width="0.9"/>
+
+      <rect x="26" y="81" width="214" height="33" rx="4.5" fill="#242022" stroke="#3f7691" stroke-width="1"/>
+      <text x="36" y="95" fill="#8bc2dc" font-size="8.2" font-weight="700">Inferior [dom]</text>
+      <text x="36" y="107" fill="#e6e1dc" font-size="7.9">Directed bleed with +2 bleed</text>
+
+      <rect x="26" y="122" width="214" height="33" rx="4.5" fill="#242022" stroke="#b82632" stroke-width="1"/>
+      <text x="36" y="136" fill="#f09ca3" font-size="8.2" font-weight="700">Superior [DOM]</text>
+      <text x="36" y="148" fill="#e6e1dc" font-size="7.9">+1 stealth · +3 blood to younger uncontrolled</text>
+
+      <!-- Centered Connector Arrow: 254..286 -->
+      <line x1="254" y1="87" x2="284" y2="87" stroke="#2f5e75" stroke-width="1.6" marker-end="url(#arr-b3)"/>
+
+      <!-- Right Container: x=286..708 (w=422), y=8..166 (h=158) -->
+      <rect x="286" y="8" width="422" height="158" rx="7" fill="#ffffff" stroke="#b8d1dd" stroke-width="1.2"/>
+      <text x="302" y="27" fill="#2f5e75" font-size="8.2" font-weight="700" letter-spacing="0.7">THREE SHARED BUILDING BLOCKS</text>
+
+      <!-- Row 1: Modes & Abilities (y=36..74, h=38) -->
+      <rect x="302" y="36" width="390" height="38" rx="5" fill="#eef5f8" stroke="#b8d1dd" stroke-width="1"/>
+      <text x="314" y="52" fill="#2f5e75" font-size="8.8" font-weight="700">1. Play Modes &amp; In-Play Abilities</text>
+      <text x="314" y="65" fill="#433d40" font-size="8">Timing windows, who can use it, live conditions, target filters, limits, and ordered effects.</text>
+
+      <!-- Row 2: Triggered Effects (y=81..115, h=34) -->
+      <rect x="302" y="81" width="390" height="34" rx="5" fill="#fdf2f3" stroke="#e6b8bc" stroke-width="1"/>
+      <text x="314" y="96" fill="#9e1c26" font-size="8.8" font-weight="700">2. Triggered Effects (83 Game Hooks)</text>
+      <text x="314" y="108.5" fill="#433d40" font-size="8">Mandatory effects fired automatically at events like Unlock, Host Blocked, or Prey Ousted.</text>
+
+      <!-- Row 3: Continuous Layers (y=122..156, h=34) -->
+      <rect x="302" y="122" width="390" height="34" rx="5" fill="#f8f6f4" stroke="#d5cfc9" stroke-width="1"/>
+      <text x="314" y="137" fill="#1a1718" font-size="8.8" font-weight="700">3. Continuous Layers &amp; Vampire Text (398 Modifiers)</text>
+      <text x="314" y="149.5" fill="#433d40" font-size="8">Ongoing stat and rule changes (suspended while contested) plus printed vampire abilities.</text>
+    </svg>
+    <div class="figure-caption">Figure 3: Each card is static data. The same definition generates legal moves, runs effects, and feeds the AI's card encoder.</div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h3>Checked Automatically on Every Commit</h3>
+      <p>
+        A classic bug in data-driven card engines is putting a condition or effect in a place the engine forgets to check. Zero VTES enforces at build and test time that every condition is read where it sits and every effect runs in a matching interpreter.
+      </p>
+    </div>
+    <div class="card crimson-top">
+      <h3>Backed by Official Rulings &amp; Sweeps</h3>
+      <p>
+        Every official KRCG ruling (6,299 entries) is tracked in <code>data/rulings-v5.csv</code>, with automated scenario tests, full-game fuzz sweeps, and strict card-copy checks preventing silent rules regressions.
+      </p>
+    </div>
+  </div>
+
+  <div class="links-bar">
+    <span class="links-label">In the repo</span>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/crates/engine/src/decision.rs">decision.rs (41 Windows)</a>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/crates/engine/src/window.rs">window.rs (Rotations)</a>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/data/defs.json">data/defs.json</a>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/data/rulings-v5.csv">rulings-v5.csv (6,299)</a>
+  </div>
+
+  <div class="page-footer">
+    <span>Zero VTES · Part I · The Game Engine</span>
+    <span></span>
+    <span class="pg-num">2 / 5</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PAGE 3: SMART PASS                                                     -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div class="sec-head">
+    <span class="sec-num">03</span>
+    <h2>Smart Pass</h2>
+  </div>
+
+  <p>
+    Enforcing full VTES legality creates a practical issue: holding one <em>Wake with Evening's Freshness</em> or controlling an "at any time" ability makes you legal to act in dozens of windows every turn. Stopping at every one drags the game to a crawl, while outlawing legal plays would break VTES. Zero VTES solves this in <strong>two layers</strong>.
+  </p>
+
+  <!-- FIGURE 4: Two-Layer Elision & Smart Pass (x: 12..708) -->
+  <div class="figure-box">
+    <svg viewBox="0 0 720 142" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-b4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+        <marker id="arr-r4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9e1c26"/>
+        </marker>
+        <marker id="arr-g4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#8a8285"/>
+        </marker>
+      </defs>
+
+      <!-- Top dashed bypass line (cleanly connects Layer 1 to Prompt Player) -->
+      <path d="M 232 50 L 232 15 L 625 15 L 625 36.5" fill="none" stroke="#8a8285" stroke-width="1.15" stroke-dasharray="4,3" marker-end="url(#arr-g4)"/>
+      <rect x="318" y="6" width="222" height="17" rx="4" fill="#ffffff" stroke="#e3ded9" stroke-width="0.7"/>
+      <text x="429" y="17.5" text-anchor="middle" fill="#5a5356" font-size="7.5" font-weight="600">Bypassed by "All" mode or per-window Stops</text>
+
+      <!-- Box 1: All Legal Moves (x=12..140, y=50..118, h=68) -->
+      <rect x="12" y="50" width="128" height="68" rx="6" fill="#171516"/>
+      <text x="76" y="72" text-anchor="middle" fill="#ffffff" font-size="9.2" font-weight="700">All Legal Moves</text>
+      <text x="76" y="87" text-anchor="middle" fill="#cbc5c1" font-size="7.9">Every legal play,</text>
+      <text x="76" y="99" text-anchor="middle" fill="#cbc5c1" font-size="7.9">block, and no-op</text>
+
+      <line x1="140" y1="84" x2="162" y2="84" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b4)"/>
+
+      <!-- Box 2: Layer 1 Engine (x=164..300, y=50..118, h=68) -->
+      <rect x="164" y="50" width="136" height="68" rx="6" fill="#eef5f8" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="232" y="66" text-anchor="middle" fill="#2f5e75" font-size="7.2" font-weight="700" letter-spacing="0.6">LAYER 1 · ENGINE</text>
+      <text x="232" y="81" text-anchor="middle" fill="#1a1718" font-size="9.2" font-weight="700">Empty-Window Skip</text>
+      <text x="232" y="95" text-anchor="middle" fill="#433d40" font-size="7.8">Only Pass is legal?</text>
+      <text x="232" y="107" text-anchor="middle" fill="#2f5e75" font-size="7.7" font-weight="600">Skipped silently</text>
+
+      <line x1="300" y1="84" x2="322" y2="84" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b4)"/>
+
+      <!-- Box 3: Layer 2 Host Smart Pass (x=324..500, y=42..126, h=84) -->
+      <rect x="324" y="42" width="176" height="84" rx="6" fill="#2f5e75"/>
+      <text x="412" y="59" text-anchor="middle" fill="#b8d9e8" font-size="7.2" font-weight="700" letter-spacing="0.6">LAYER 2 · HOST (SMART)</text>
+      <text x="412" y="74" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">Smart Pass Filter</text>
+      <text x="412" y="88" text-anchor="middle" fill="#dcebf2" font-size="7.8">Sorts each legal move into:</text>
+
+      <!-- 3 evenly spaced pills inside w=176: w=48, 44, 56 + 6 gaps = 160, pad=8 -->
+      <rect x="332" y="98" width="48" height="17" rx="3.5" fill="#ffffff"/>
+      <text x="356" y="109.5" text-anchor="middle" fill="#9e1c26" font-size="7.3" font-weight="700">Relevant</text>
+      <rect x="386" y="98" width="44" height="17" rx="3.5" fill="#1d4052"/>
+      <text x="408" y="109.5" text-anchor="middle" fill="#dcebf2" font-size="7.3" font-weight="700">Noise</text>
+      <rect x="436" y="98" width="56" height="17" rx="3.5" fill="#1d4052"/>
+      <text x="464" y="109.5" text-anchor="middle" fill="#dcebf2" font-size="7.3" font-weight="700">Auto-Run</text>
+
+      <!-- Clean orthogonal split to outcomes (500..542) -->
+      <line x1="500" y1="84" x2="520" y2="84" stroke="#2f5e75" stroke-width="1.4"/>
+      <line x1="520" y1="58" x2="520" y2="110" stroke="#2f5e75" stroke-width="1.4"/>
+      <line x1="520" y1="58" x2="540" y2="58" stroke="#9e1c26" stroke-width="1.4" marker-end="url(#arr-r4)"/>
+      <line x1="520" y1="110" x2="540" y2="110" stroke="#2f5e75" stroke-width="1.4" marker-end="url(#arr-b4)"/>
+
+      <!-- Outcome 1: Prompt Player (x=542..708, y=38..78, center=58) -->
+      <rect x="542" y="38" width="166" height="40" rx="5.5" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.2"/>
+      <text x="625" y="55" text-anchor="middle" fill="#9e1c26" font-size="9" font-weight="700">Prompt Player</text>
+      <text x="625" y="68" text-anchor="middle" fill="#433d40" font-size="7.8">Relevant choices shown</text>
+
+      <!-- Outcome 2: Private Auto-Pass (x=542..708, y=90..130, center=110) -->
+      <rect x="542" y="90" width="166" height="40" rx="5.5" fill="#f8f6f4" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="625" y="107" text-anchor="middle" fill="#2f5e75" font-size="9" font-weight="700">Private Auto-Pass</text>
+      <text x="625" y="120" text-anchor="middle" fill="#433d40" font-size="7.8">Visible to your seat only</text>
+    </svg>
+    <div class="figure-caption">Figure 4: The engine skips empty windows; Smart Pass filters out-of-moment noise without changing legality.</div>
+  </div>
+
+  <div class="grid-2" style="margin-top: 6pt; margin-bottom: 8pt;">
+    <!-- Left Column: Auto-Passed -->
+    <div class="sp-col">
+      <div class="sp-head filter">Auto-Passed (When Only Pass Remains)</div>
+      <div class="sp-body">
+        <div class="sp-item">
+          <div class="sp-item-title">Out-of-Moment Wakes</div>
+          <div class="sp-item-desc">Skipped on actions that do not concern you, in cancel stacks unless waking enables a cancel, and after you already passed a wake on that action (unless stealth, bleed, or targets change).</div>
+        </div>
+        <div class="sp-item">
+          <div class="sp-item-title">Unneeded Block &amp; Intercept Modifiers</div>
+          <div class="sp-item-desc">While a block attempt is still <strong>short of intercept</strong> (below the action's stealth), the acting player waits for the blocker to add intercept first. Pure block denials wait unless they have a side effect (like <em>Siren's Lure</em>), and blood-burning intercept abilities wait until a block attempt actually needs them.</div>
+        </div>
+        <div class="sp-item">
+          <div class="sp-item-title">Early In-Play &amp; Combat Abilities</div>
+          <div class="sp-item-desc">Non-cycling in-play bleed reductions wait until blocks are declined; untimed aggravated effects wait until strikes are chosen; "at any time" abilities pause only at natural moments (end of an opponent's Master phase, your predator's Discard, or in combat).</div>
+        </div>
+        <div class="sp-item">
+          <div class="sp-item-title">No-Ops &amp; Empty Triggers</div>
+          <div class="sp-item-desc">Legal plays that change nothing and mandatory triggers with no valid target (such as <em>Dragonbound</em> with zero vampires in torpor) resolve on their own without peeking at hidden decks.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Always Prompted -->
+    <div class="sp-col">
+      <div class="sp-head keep">Always Prompted (and Why)</div>
+      <div class="sp-body">
+        <div class="sp-item">
+          <div class="sp-item-title">Every Block Declaration</div>
+          <div class="sp-item-desc">Declaring a block is never hidden from humans, even when you look short on intercept. You always decline blocks yourself, keeping table talk and third-party intercept deals intact.</div>
+        </div>
+        <div class="sp-item">
+          <div class="sp-item-title">Hand Cycling &amp; Bleed Defense</div>
+          <div class="sp-item-desc">VTES players routinely cycle dead reactions. Hand cards like <em>Wake with Evening's Freshness</em> (at your block or bleed moment) and <em>Telepathic Counter</em> (even while blocks are open or at 0 bleed) still prompt so you can defend or cycle.</div>
+        </div>
+        <div class="sp-item">
+          <div class="sp-item-title">Cross-Table Blocks</div>
+          <div class="sp-item-desc">If you hold <em>Eagle's Sight</em> (or control a minion that can block anyone), Smart Pass recognizes that waking enables a legal block and prompts you.</div>
+        </div>
+        <div class="sp-item">
+          <div class="sp-item-title">No Timing Tells &amp; Full Control</div>
+          <div class="sp-item-desc">Auto-passes are private to your seat, so opponents cannot tell if you auto-passed or held nothing. One toggle restores full prompts (<code>all</code>), and per-window <strong>Stops</strong> let you pin any window to always ask or always pass.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout crimson">
+    <p>
+      <strong>Rule of thumb:</strong> Smart Pass never alters legality and never hides a move at its natural moment. It only clears busywork until you actually have a choice worth making.
+    </p>
+  </div>
+
+  <div class="links-bar">
+    <span class="links-label">In the repo</span>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/crates/engine/src/relevance.rs">relevance.rs (Smart Pass)</a>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/docs/protocol.md">docs/protocol.md (Smart Pass &amp; Stops)</a>
+  </div>
+
+  <div class="page-footer">
+    <span>Zero VTES · Part I · The Game Engine</span>
+    <span></span>
+    <span class="pg-num">3 / 5</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PAGE 4: PART II: THE AI PLAYER — DATA MODEL & POLICY NETWORK           -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div class="part-banner part-bot">
+    <span class="part-tag">Part II</span>
+    <span class="part-name">The AI Player</span>
+  </div>
+
+  <div class="sec-head">
+    <span class="sec-num crimson">04</span>
+    <h2>How the Bot Sees &amp; Decides</h2>
+  </div>
+
+  <p>
+    With ~4,200 cards and shifting targets, assigning a fixed output slot to every possible move does not work. Instead, each decision is encoded as a compact table of visible pieces (<strong>~50–60 active rows</strong>, with ash heaps rolled into seat summaries) plus a table of legal moves pointing to those rows. Every card and every mode carries a <strong>108-feature mechanical profile</strong> read straight from its definition.
+  </p>
+
+  <!-- FIGURE 5: Relational Encoding (x: 12..708) -->
+  <div class="figure-box">
+    <svg viewBox="0 0 720 226" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-r5" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9e1c26"/>
+        </marker>
+        <marker id="arr-b5" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+      </defs>
+
+      <!-- Left: Visible Table (x=12..326, w=314, y=8..162, h=154) -->
+      <rect x="12" y="8" width="314" height="154" rx="7" fill="#ffffff" stroke="#b8d1dd" stroke-width="1.2"/>
+      <path d="M 12 15 Q 12 8 19 8 L 319 8 Q 326 8 326 15 L 326 32 L 12 32 Z" fill="#2f5e75"/>
+      <text x="24" y="23.5" fill="#ffffff" font-size="8.2" font-weight="700" letter-spacing="0.6">VISIBLE TABLE (~50–60 ACTIVE ROWS)</text>
+
+      <!-- 5 evenly spaced rows: h=21, gap=4 => y=38, 63, 88, 113, 138 (bottom 159) -->
+      <rect x="20" y="38" width="298" height="21" rx="4" fill="#f8f6f4" stroke="#e3ded9" stroke-width="0.8"/>
+      <text x="28" y="51.5" fill="#2f5e75" font-family="SF Mono, monospace" font-size="7.6" font-weight="700">#1</text>
+      <text x="48" y="51.5" fill="#1a1718" font-size="8" font-weight="700">SEAT Prey</text>
+      <text x="112" y="51.5" fill="#6d6568" font-size="7.6">pool 12 · 0 VP · hand 7 · ash summary</text>
+
+      <rect x="20" y="63" width="298" height="21" rx="4" fill="#f8f6f4" stroke="#e3ded9" stroke-width="0.8"/>
+      <text x="28" y="76.5" fill="#2f5e75" font-family="SF Mono, monospace" font-size="7.6" font-weight="700">#4</text>
+      <text x="48" y="76.5" fill="#1a1718" font-size="8" font-weight="700">MINION Vampire A</text>
+      <text x="137" y="76.5" fill="#6d6568" font-size="7.6">ready · 6 blood · [DOM] · unlocked</text>
+
+      <rect x="20" y="88" width="298" height="21" rx="4" fill="#fdf2f3" stroke="#e6b8bc" stroke-width="0.9"/>
+      <text x="28" y="101.5" fill="#9e1c26" font-family="SF Mono, monospace" font-size="7.6" font-weight="700">#9</text>
+      <text x="48" y="101.5" fill="#9e1c26" font-size="8" font-weight="700">HAND Govern</text>
+      <text x="116" y="101.5" fill="#9e1c26" font-size="7.6">action · [dom] bleed / [DOM] blood</text>
+
+      <rect x="20" y="113" width="298" height="21" rx="4" fill="#f8f6f4" stroke="#e3ded9" stroke-width="0.8"/>
+      <text x="28" y="126.5" fill="#2f5e75" font-family="SF Mono, monospace" font-size="7.6" font-weight="700">#14</text>
+      <text x="51" y="126.5" fill="#1a1718" font-size="8" font-weight="700">UNCONTROLLED</text>
+      <text x="131" y="126.5" fill="#6d6568" font-size="7.6">younger · 2/5 blood · + Cards, Events</text>
+
+      <rect x="20" y="138" width="298" height="19" rx="4" fill="#171516"/>
+      <text x="28" y="150.5" fill="#a8c7d7" font-family="SF Mono, monospace" font-size="7.4" font-weight="700">#T</text>
+      <text x="47" y="150.5" fill="#ffffff" font-size="7.6" font-weight="700">CONTEXT</text>
+      <text x="97" y="150.5" fill="#cbc5c1" font-size="7.4">Turn · Live Action/Combat · Votes · Deck Counts</text>
+
+      <!-- Right: Legal Moves (x=394..708, w=314, y=8..162, h=154) -->
+      <rect x="394" y="8" width="314" height="154" rx="7" fill="#ffffff" stroke="#e6b8bc" stroke-width="1.2"/>
+      <path d="M 394 15 Q 394 8 401 8 L 701 8 Q 708 8 708 15 L 708 32 L 394 32 Z" fill="#9e1c26"/>
+      <text x="406" y="23.5" fill="#ffffff" font-size="8.2" font-weight="700" letter-spacing="0.6">LEGAL MOVES (POINTING TO TABLE ROWS)</text>
+
+      <!-- Option 1: y=39..75 (center=57) -->
+      <rect x="404" y="39" width="294" height="36" rx="4.5" fill="#fdf2f3" stroke="#e6b8bc" stroke-width="1"/>
+      <text x="414" y="53.5" fill="#1a1718" font-size="8.3" font-weight="700">Move 1: Bleed Prey with Govern [dom] (+2 bleed)</text>
+      <text x="414" y="66.5" fill="#9e1c26" font-family="SF Mono, monospace" font-size="7.3">actor: #4 · card: #9 · target: #1 · mode: [dom]</text>
+
+      <!-- Option 2: y=82..118 (center=100) -->
+      <rect x="404" y="82" width="294" height="36" rx="4.5" fill="#f8f6f4" stroke="#d5cfc9" stroke-width="0.9"/>
+      <text x="414" y="96.5" fill="#1a1718" font-size="8.3" font-weight="700">Move 2: Govern [DOM] → Uncontrolled (+3 blood)</text>
+      <text x="414" y="109.5" fill="#2f5e75" font-family="SF Mono, monospace" font-size="7.3">actor: #4 · card: #9 · target: #14 · mode: [DOM]</text>
+
+      <!-- Option 3: y=125..155 (center=140) -->
+      <rect x="404" y="125" width="294" height="30" rx="4.5" fill="#f8f6f4" stroke="#e3ded9" stroke-width="0.8"/>
+      <text x="414" y="138" fill="#1a1718" font-size="8.2" font-weight="700">Move 3: Pass</text>
+      <text x="414" y="149.5" fill="#756d70" font-family="SF Mono, monospace" font-size="7.3">no entity pointers</text>
+
+      <!-- Clean curved pointer arrows in 68px lane (326..394) -->
+      <path d="M 404 51 C 368 51, 362 48.5, 328 48.5" fill="none" stroke="#9e1c26" stroke-width="1.2" marker-end="url(#arr-r5)"/>
+      <path d="M 404 57 C 368 57, 362 73.5, 328 73.5" fill="none" stroke="#9e1c26" stroke-width="1.2" marker-end="url(#arr-r5)"/>
+      <path d="M 404 63 C 368 63, 362 98.5, 328 98.5" fill="none" stroke="#9e1c26" stroke-width="1.2" marker-end="url(#arr-r5)"/>
+      <path d="M 404 100 C 368 100, 362 123.5, 328 123.5" fill="none" stroke="#2f5e75" stroke-width="1.2" stroke-dasharray="3.5,2.5" marker-end="url(#arr-b5)"/>
+
+      <!-- Bottom Bar: 108-feature mechanical profile (x=12..708, y=174..220, h=46) -->
+      <rect x="12" y="174" width="696" height="46" rx="6" fill="#ffffff" stroke="#d5cfc9" stroke-width="1"/>
+      <text x="24" y="189.5" fill="#1a1718" font-size="7.7" font-weight="700" letter-spacing="0.6">108-FEATURE MECHANICAL PROFILE PER CARD &amp; PER MODE (~5,700 MODES)</text>
+
+      <!-- 5 equal pills: w=128, gap=8 => 672, pad=12 both sides => x=24, 160, 296, 432, 568 -->
+      <rect x="24" y="196" width="128" height="17" rx="3.5" fill="#2f5e75"/>
+      <text x="88" y="207.5" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Type, Costs &amp; Timing</text>
+
+      <rect x="160" y="196" width="128" height="17" rx="3.5" fill="#3f7691"/>
+      <text x="224" y="207.5" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Disciplines &amp; Clan</text>
+
+      <rect x="296" y="196" width="128" height="17" rx="3.5" fill="#4f6d7d"/>
+      <text x="360" y="207.5" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Sect, Path &amp; Titles</text>
+
+      <rect x="432" y="196" width="128" height="17" rx="3.5" fill="#9e1c26"/>
+      <text x="496" y="207.5" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Combat, Bleed &amp; Votes</text>
+
+      <rect x="568" y="196" width="128" height="17" rx="3.5" fill="#171516"/>
+      <text x="632" y="207.5" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Stealth · Intercept · Wake</text>
+    </svg>
+    <div class="figure-caption">Figure 5: Legal moves point into the visible table; every card and mode carries a 108-feature mechanical profile.</div>
+  </div>
+
+  <!-- FIGURE 6: Four-Stage Forward Pass (4 equal 156px boxes, 24px gaps => x=12, 192, 372, 552) -->
+  <div class="figure-box">
+    <svg viewBox="0 0 720 118" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-b6" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+        <marker id="arr-r6" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9e1c26"/>
+        </marker>
+        <marker id="arr-k6" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#171516"/>
+        </marker>
+      </defs>
+
+      <!-- Stage 1 (x=12..168, center=90) -->
+      <rect x="12" y="8" width="156" height="102" rx="6" fill="#ffffff" stroke="#b8d1dd" stroke-width="1.2"/>
+      <text x="90" y="26" text-anchor="middle" fill="#2f5e75" font-size="8.3" font-weight="700" letter-spacing="0.6">1. EMBED</text>
+      <text x="90" y="44" text-anchor="middle" fill="#433d40" font-size="8">Card ID + 108 features</text>
+      <text x="90" y="57" text-anchor="middle" fill="#433d40" font-size="8">+ live board stats</text>
+      <text x="90" y="70" text-anchor="middle" fill="#433d40" font-size="8">+ deck &amp; ash summaries</text>
+      <rect x="24" y="83" width="132" height="18" rx="3.5" fill="#171516"/>
+      <text x="90" y="95" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">256-number vector / row</text>
+
+      <line x1="168" y1="59" x2="190" y2="59" stroke="#2f5e75" stroke-width="1.5" marker-end="url(#arr-b6)"/>
+
+      <!-- Stage 2 (x=192..348, center=270) -->
+      <rect x="192" y="8" width="156" height="102" rx="6" fill="#eef5f8" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="270" y="26" text-anchor="middle" fill="#2f5e75" font-size="8.3" font-weight="700" letter-spacing="0.6">2. TABLE REASONING</text>
+      <text x="270" y="45" text-anchor="middle" fill="#1a1718" font-size="8.2" font-weight="700">4 Transformer layers</text>
+      <text x="270" y="58" text-anchor="middle" fill="#433d40" font-size="8">All seats &amp; pieces</text>
+      <text x="270" y="70" text-anchor="middle" fill="#433d40" font-size="8">read each other</text>
+      <rect x="204" y="83" width="132" height="18" rx="3.5" fill="#2f5e75"/>
+      <text x="270" y="95" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Full board context</text>
+
+      <line x1="348" y1="59" x2="370" y2="59" stroke="#9e1c26" stroke-width="1.5" marker-end="url(#arr-r6)"/>
+
+      <!-- Stage 3 (x=372..528, center=450) -->
+      <rect x="372" y="8" width="156" height="102" rx="6" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.2"/>
+      <text x="450" y="26" text-anchor="middle" fill="#9e1c26" font-size="8.3" font-weight="700" letter-spacing="0.6">3. OPTION LOOKUP</text>
+      <text x="450" y="44" text-anchor="middle" fill="#1a1718" font-size="8">Each move inspects</text>
+      <text x="450" y="57" text-anchor="middle" fill="#1a1718" font-size="8">your hand &amp; board +</text>
+      <text x="450" y="70" text-anchor="middle" fill="#9e1c26" font-size="8" font-weight="700">Combat Outcome Head</text>
+      <rect x="384" y="83" width="132" height="18" rx="3.5" fill="#9e1c26"/>
+      <text x="450" y="95" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="600">Torpor &amp; blood swings</text>
+
+      <line x1="528" y1="59" x2="550" y2="59" stroke="#171516" stroke-width="1.5" marker-end="url(#arr-k6)"/>
+
+      <!-- Stage 4 (x=552..708, center=630) -->
+      <rect x="552" y="8" width="156" height="102" rx="6" fill="#171516"/>
+      <text x="630" y="26" text-anchor="middle" fill="#a8c7d7" font-size="8.3" font-weight="700" letter-spacing="0.6">4. SCORE &amp; PICK</text>
+      <text x="630" y="44" text-anchor="middle" fill="#e6e1dc" font-size="8">Soft-capped move scores</text>
+      <text x="630" y="57" text-anchor="middle" fill="#e6e1dc" font-size="8">Sample at temp = 0.5</text>
+      <text x="630" y="70" text-anchor="middle" fill="#e6e1dc" font-size="8">+ Public (VP, GW) value</text>
+      <rect x="564" y="83" width="132" height="18" rx="3.5" fill="#3f7691"/>
+      <text x="630" y="95" text-anchor="middle" fill="#ffffff" font-size="7.4" font-weight="700">Chosen Legal Play</text>
+    </svg>
+    <div class="figure-caption">Figure 6: Four-stage forward pass (~5.4M parameters): embed, reason over the table, check each move against your hand, and score.</div>
+  </div>
+
+  <ul class="clean">
+    <li>
+      <strong>Handles new sets &amp; dual-purpose cards:</strong> New cards only add rows to the lookup table — network shapes never change. Hiding card IDs 25% of the time during imitation teaches mechanics over names, and separate mode profiles keep dual cards (like <em>Govern</em> <code>[dom]</code> bleed vs. <code>[DOM]</code> growth) distinct.
+    </li>
+    <li>
+      <strong>Checks your hand before rushing:</strong> Earlier versions played well once <em>inside</em> combat but rushed blindly (17% takedowns vs. 54% for humans). Letting each Rush or Block inspect your combat hand directly — backed by a head predicting torpor and blood swings — lifted rush takedowns past 50% on precons and over 65% across tournament decks.
+    </li>
+    <li>
+      <strong>Stateless, calibrated, and pure Rust:</strong> Cross-turn memory doubled training cost and hurt play on unseen decks, so the bot stays stateless and reads public event and ash summaries instead. Soft score capping keeps confidence steady, and the <code>.zvp</code> file also ships a lightweight public value head. A parity test guarantees the zero-dependency Rust runtime matches Python exactly.
+    </li>
+  </ul>
+
+  <div class="page-footer">
+    <span>Zero VTES · Part II · The AI Player</span>
+    <span></span>
+    <span class="pg-num">4 / 5</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PAGE 5: GUARDRAILS, TRAINING & TECHNICAL STACK                         -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div class="sec-head">
+    <span class="sec-num crimson">05</span>
+    <h2>Guardrails, Training &amp; Stack</h2>
+  </div>
+
+  <p>
+    A few things are simpler and more reliable in 50 lines of Rust than in a neural network. Three small modules sit ahead of the policy without changing what is legal:
+  </p>
+
+  <table class="compact" style="margin-bottom: 6pt;">
+    <thead>
+      <tr>
+        <th style="width: 20%;">Module</th>
+        <th style="width: 50%;">What it does</th>
+        <th style="width: 30%;">Why it's code</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Chores<br><span class="badge badge-dark">Always On</span></td>
+        <td>Never skips strictly free gains (Edge pool in unlock, free Hunting Ground blood onto a non-full vampire) and blocks strictly self-harming picks (putting Nightmare counters onto your own minions).</td>
+        <td>Cuts silly skips without spending model capacity, while leaving humans free to forget them.</td>
+      </tr>
+      <tr>
+        <td>Politics Helper<br><span class="badge badge-blue">Always On</span></td>
+        <td>Turns referendum terms into 3–5 clear strategic packages (prey pressure, cross-table bribes, policing a 2-VP leader) and prevents throwing away votes.</td>
+        <td>Turns a messy allocation step into a clean strategic choice for the network.</td>
+      </tr>
+      <tr>
+        <td>Combat Search<br><span class="badge badge-crimson">Opt-In</span></td>
+        <td>Runs 16 closed-combat rollouts on Rush and Block using only legal views, sampling unseen cards without replacement and optionally scoring endings with the public value head.</td>
+        <td>Available as a tactical boost; kept off in live play while pure neural strength improves.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top: 8pt;">Self-Play Training &amp; Release Checks</h3>
+  <p style="margin-bottom: 5pt;">
+    Human replays alone cannot cover 4,200 cards, and pure self-play drifts into strange habits. Zero VTES trains through parallel self-play against strong past checkpoints, guided by a training-only critic and a small anchor of winning human games.
+  </p>
+
+  <!-- FIGURE 7: Asymmetric Self-Play Training Loop (x: 12..708) -->
+  <div class="figure-box" style="margin: 6pt 0 8pt 0; padding: 8pt 10pt 6pt 10pt;">
+    <svg viewBox="0 0 720 148" xmlns="http://www.w3.org/2000/svg" font-family="Cabin, sans-serif">
+      <defs>
+        <marker id="arr-b7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#2f5e75"/>
+        </marker>
+        <marker id="arr-r7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9e1c26"/>
+        </marker>
+        <marker id="arr-g7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#756d70"/>
+        </marker>
+        <marker id="arr-k7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#171516"/>
+        </marker>
+      </defs>
+
+      <!-- Left: Rust GamePool (x=12..186, w=174, y=6..114, h=108) -->
+      <rect x="12" y="6" width="174" height="108" rx="6" fill="#171516"/>
+      <text x="99" y="28" text-anchor="middle" fill="#a8c7d7" font-size="8.4" font-weight="700" letter-spacing="0.6">RUST GAMEPOOL</text>
+      <text x="99" y="47" text-anchor="middle" fill="#ffffff" font-size="8.1">1,024+ parallel 4p &amp; 5p tables</text>
+      <text x="99" y="62" text-anchor="middle" fill="#cbc5c1" font-size="7.9">Precons + 120+ recent TWDA decks</text>
+      <text x="99" y="77" text-anchor="middle" fill="#cbc5c1" font-size="7.9">vs. frozen past bests &amp; snapshots</text>
+      <text x="99" y="96" text-anchor="middle" fill="#8faebc" font-size="7.4" font-weight="600">Weighted toward toughest foes</text>
+
+      <!-- Clean orthogonal split from GamePool (x=186) to Policy & Critic (x=222) -->
+      <line x1="186" y1="41" x2="204" y2="41" stroke="#2f5e75" stroke-width="1.3"/>
+      <line x1="204" y1="22" x2="204" y2="60" stroke="#2f5e75" stroke-width="1.3"/>
+      <line x1="204" y1="22" x2="220" y2="22" stroke="#2f5e75" stroke-width="1.3" marker-end="url(#arr-b7)"/>
+      <line x1="204" y1="60" x2="220" y2="60" stroke="#9e1c26" stroke-width="1.3" marker-end="url(#arr-r7)"/>
+
+      <!-- Center 1: Policy (x=222..456, w=234, y=6..38, center=22) -->
+      <rect x="222" y="6" width="234" height="32" rx="5" fill="#eef5f8" stroke="#2f5e75" stroke-width="1.2"/>
+      <text x="339" y="19.5" text-anchor="middle" fill="#2f5e75" font-size="8.4" font-weight="700">Policy Network (Legal View Only)</text>
+      <text x="339" y="31.5" text-anchor="middle" fill="#433d40" font-size="7.5">Learns move scores · shipped to production</text>
+
+      <!-- Center 2: Omniscient Critic (x=222..456, y=44..76, center=60) -->
+      <rect x="222" y="44" width="234" height="32" rx="5" fill="#fdf2f3" stroke="#9e1c26" stroke-width="1.2"/>
+      <text x="339" y="57.5" text-anchor="middle" fill="#9e1c26" font-size="8.4" font-weight="700">Omniscient Critic (Training Only)</text>
+      <text x="339" y="69.5" text-anchor="middle" fill="#433d40" font-size="7.5">Sees all hands · predicts (VP, GW) distribution</text>
+
+      <!-- Center 3: Human Replays (x=222..456, y=82..114, center=98) -->
+      <rect x="222" y="82" width="234" height="32" rx="5" fill="#ffffff" stroke="#c8c1ba" stroke-width="1"/>
+      <text x="339" y="95.5" text-anchor="middle" fill="#1a1718" font-size="8.3" font-weight="700">Human Winner Replays (Light Anchor)</text>
+      <text x="339" y="107.5" text-anchor="middle" fill="#6d6568" font-size="7.5">Imitation anchor &amp; starts · holdout locked</text>
+
+      <!-- Clean arrows from Center (x=456) to Update (x=492) -->
+      <path d="M 456 22 L 474 22 L 474 40 L 490 40" fill="none" stroke="#2f5e75" stroke-width="1.3" marker-end="url(#arr-b7)"/>
+      <line x1="456" y1="60" x2="490" y2="60" stroke="#9e1c26" stroke-width="1.3" marker-end="url(#arr-r7)"/>
+      <path d="M 456 98 L 474 98 L 474 80 L 490 80" fill="none" stroke="#756d70" stroke-width="1.2" stroke-dasharray="3.5,2.5" marker-end="url(#arr-g7)"/>
+
+      <!-- Right: Training Update (x=492..708, w=216, y=6..114, h=108) -->
+      <rect x="492" y="6" width="216" height="108" rx="6" fill="#2f5e75"/>
+      <text x="600" y="26" text-anchor="middle" fill="#ffffff" font-size="8.4" font-weight="700" letter-spacing="0.6">SELF-PLAY UPDATE</text>
+      <text x="600" y="44" text-anchor="middle" fill="#dcebf2" font-size="8">Reward: VPs + 5× Game Win</text>
+      <text x="600" y="58" text-anchor="middle" fill="#dcebf2" font-size="8">Turn-based credit assignment</text>
+      <text x="600" y="72" text-anchor="middle" fill="#dcebf2" font-size="8">+ Combat &amp; stability anchor loss</text>
+      <rect x="514" y="84" width="172" height="19" rx="3.5" fill="#1d4052"/>
+      <text x="600" y="96.5" text-anchor="middle" fill="#c7e2ef" font-size="7.5" font-weight="700">Export .zvp + Rust/Python parity</text>
+
+      <!-- Feedback loop along y=134 -->
+      <path d="M 600 114 L 600 134 L 99 134 L 99 116" fill="none" stroke="#171516" stroke-width="1.3" marker-end="url(#arr-k7)"/>
+      <rect x="256" y="126.5" width="166" height="15" rx="3.5" fill="#f8f6f4"/>
+      <text x="339" y="136.5" text-anchor="middle" fill="#433d40" font-size="7.6" font-weight="600">Updated weights play next batch</text>
+    </svg>
+    <div class="figure-caption">Figure 7: Asymmetric self-play: a training-only Critic sees all hands to grade turns while the shipped Policy stays blind.</div>
+  </div>
+
+  <ul class="clean" style="margin: 4pt 0 7pt 0;">
+    <li style="margin-bottom: 4pt;">
+      <strong>No weak bots in training:</strong> Scripted bots were removed because beating simple rules teaches bad habits. When adding features or growing the model, a brief distillation step warms up weights before full-pool self-play.
+    </li>
+    <li style="margin-bottom: 0;">
+      <strong>Before a new bot goes live:</strong> Every candidate must clear four gates — head-to-head (<code>1v3</code>/<code>2v2</code>) and full-pool deck strength, agreement and low blunder rate on locked human wins, play-quality metrics (rushes, self-loss, prey pressure), and exact Rust/Python parity with zero engine panics.
+    </li>
+  </ul>
+
+  <h3 style="margin-top: 8pt; margin-bottom: 4pt;">Technical Stack</h3>
+  <div class="grid-4">
+    <div class="stack-card">
+      <div class="stack-title">Rust Core</div>
+      <div class="stack-where">engine · env · policy</div>
+      <div class="stack-desc">Zero-dep rules engine (4,194 cards), 108-feature encoder, guardrails, and packed-GEMM <code>.zvp</code> inference.</div>
+    </div>
+    <div class="stack-card blue">
+      <div class="stack-title">Rayon + PyO3</div>
+      <div class="stack-where">crates/py</div>
+      <div class="stack-desc">Steps 1,024+ full Rust VTES games in parallel across CPU cores for Python training.</div>
+    </div>
+    <div class="stack-card crimson">
+      <div class="stack-title">Python + MLX</div>
+      <div class="stack-where">train/</div>
+      <div class="stack-desc">GPU training in <code>bfloat16</code> (Apple Metal &amp; NVIDIA CUDA), exporting checkpoints to single <code>.zvp</code> files.</div>
+    </div>
+    <div class="stack-card blue">
+      <div class="stack-title">API &amp; Web Table</div>
+      <div class="stack-where">api · server · web · sdk</div>
+      <div class="stack-desc">Versioned HTTP/WS server, TypeScript &amp; card-renderer SDKs, and the browser table.</div>
+    </div>
+  </div>
+
+  <div class="links-bar">
+    <span class="links-label">Links</span>
+    <a class="repo-pill" href="https://zero.krcg.org">Play: zero.krcg.org</a>
+    <a class="repo-pill" href="https://engine.krcg.org">API: engine.krcg.org</a>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes">github.com/lionel-panhaleux/zero-vtes</a>
+    <a class="repo-pill" href="https://github.com/lionel-panhaleux/zero-vtes/blob/main/docs/index.md">docs/index.md</a>
+  </div>
+
+  <div class="page-footer">
+    <span>Zero VTES · MIT License · Dark Pack</span>
+    <a href="https://zero.krcg.org">zero.krcg.org</a>
+    <span class="pg-num">5 / 5</span>
+  </div>
+</section>
+
+</body>
+</html>

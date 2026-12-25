@@ -15,9 +15,9 @@ A fork of Succubus Club connected to the same engine is also live at
 
 ## How it works
 
-Read **[Zero VTES: Game Engine & AI Player](docs/bot-architecture.pdf)** (7-page
-PDF) for a concise walkthrough of the Rust state machine, all 41 game windows,
-card mechanics slots, Smart Pass, and the neural bot.
+Read **[Zero VTES: Game Engine & AI Player](docs/bot-architecture.pdf)** (5-page
+PDF) for a concise walkthrough of the Rust state machine, timing and card data,
+Smart Pass, and the neural bot.
 
 Every official KRCG ruling is tracked in
 [`data/rulings-v5.csv`](data/rulings-v5.csv) (6,299 entries, most backed by
