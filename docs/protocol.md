@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.17.0**. The types: the models of the [API
+Version **3.18.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -299,7 +299,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 |---|---|
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision, a scene end (`action_ends`, `combat_ends`, `referendum_ends`), or the end (§9); `view` after a step, after a scene end when further events follow, or after the run before a decision the host takes, when `views` is `steps` (§8) |
-| `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `play`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
+| `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `play`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `unplayable`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
 | `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
@@ -366,7 +366,12 @@ hunts before any other action: spec §3.1.4; other minions' actions wait),
 `action` (a vampire's printed mandatory action, Elen Kamjian's bleed),
 `take_control` (the card taking control of its host this phase, Puppet Master),
 `bleed` (a vampire a card put in play must bleed before the phase ends: Chain
-of Command); empty whenever `pass` is offered.
+of Command); empty whenever `pass` is offered. `unplayable` lists public
+reasons why unplayable cards in the deciding seat's own hand are not offered
+(`wrong_window` with `expected`, `no_master_phase_action`,
+`mandatory_action_due`, `hidden_by_smart_pass`, `missing_discipline`, `barred`
+with public `source`, `insufficient_blood`, `not_needed`, `no_target`, …),
+never leaking hidden zones (§8).
 
 ## 6. The view
 
@@ -378,7 +383,9 @@ the previous one, never the engine's state.
   ended), `decision` (the next one's number), `transfers`? (the active
   seat's transfers left, during its influence phase), `turns_reversed`?
   (turns go to the right, to each seat's predator: Reversal of Fortunes;
-  the prey still to the left).
+  the prey still to the left), `active_effects`? (public active table, seat,
+  minion, action, and combat effects and restrictions, updated via
+  `active_effects` events).
 - `seats[]`: `name`, `pool`, `vp_halves`, `ousted` (out of the game: ousted,
   or withdrawn), `withdrawing`? (a withdrawal announced, not broken),
   `withdrew`? (out by a withdrawal), `edge`, `shattered`? (the pool a
@@ -438,7 +445,10 @@ the previous one, never the engine's state.
   attempt, or of a joint block the one not picked as the blocker),
   `declined`, `declining` (the attempt under way is short of the stealth and its
   Methuselah passed: blocks are not declined yet, and it declines unless
-  the table helps the attempt before the round ends, rules-qa 82.1).
+  the table helps the attempt before the round ends, rules-qa 82.1),
+  `bleed_breakdown`?, `stealth_breakdown`?, `intercept_breakdown`? (public
+  source-attributed `StatPart` lists summing to `bleed`, `stealth`, and
+  `intercept`).
   A copy gone from the viewer's sight (with its ousted Methuselah: the card
   granting the action, a blocker; a target out of play) is none.
   `acting` is a minion on the table: the action ends (`action_ends`,
@@ -450,13 +460,13 @@ the previous one, never the engine's state.
   minion's — `maneuvers`, `presses`, and a minion out of the combat
   striking beside it, `second` (Winged Second), with its `second_strike`
   once declared: its strike request is the side's `combat_strike`, its
-  options naming it). A strike: `kind`, `n`, `ranged`,
-  `aggravated`, `card`, `resolved`, `text`. In a combat, a damage
-  strike's (`hand`, `melee`, `damage`) `n` and `aggravated` are what it
-  inflicts now if it lands, before prevention: the minion's strength and
-  its bonuses, the opposing minion's reductions, aggravated as it
-  resolves; `resolved`, once the pair resolved, the strike's damage,
-  before prevention.
+  options naming it). A strike: `kind`, `n`, `ranged`, `aggravated`, `card`,
+  `resolved`, `text`, `breakdown`? (public source-attributed `StatPart` list
+  summing to `n` for damage strikes). In a combat, a damage strike's (`hand`,
+  `melee`, `damage`) `n` and `aggravated` are what it inflicts now if it lands,
+  before prevention: the minion's strength and its bonuses, the opposing
+  minion's reductions, aggravated as it resolves; `resolved`, once the pair
+  resolved, the strike's damage, before prevention.
 - `referendum`: `caller`, `step` (`terms`, `polling`, `shortfall`),
   `calling`, `card` (the political action card, or the card or vampire whose
   ability called it; absent for a blood hunt), `votes_for`, `votes_against`
@@ -857,6 +867,7 @@ Additionally:
 | `strike_declared` | `minion`, `strike`? (none: no strike) |
 | `strikes` | `round`, `pair`, `range`, `sides` (`minion`, `strike`?, `damage`: before prevention, its retainers' and environmental damage included; `strike_damage`: the strike's share) |
 | `combat_ends` | — |
+| `active_effects` | `effects` (`ActiveEffectView[]`, §6's): public active table, seat, minion, action, and combat effects and restrictions, told when `active_effects` changed since the last view |
 
 `action`: `{kind, card?, source?, target?}` — the action's kind, its
 card, what grants it (a card in play, another vampire), what it is aimed
@@ -933,10 +944,10 @@ tests hold every view to it. What it applies:
   in a contest on a minion taken too), `capacity`, `title`, `sect`, `markers`,
   `traits`, `disciplines`, `minion_stats`, `hand` (a hand turned face up or
   down for the viewer), `victory_points`, `edge`, `turn` (its unlock phase),
-  `turn_order` and `phase`, `transfers` (none once a phase begins), a
-  decision's number after `decided` and `auto_passed` (which may trail
-  `view.decision` by suppressed hidden-hand silent passes of other seats),
-  and the action, combat and referendum under way: `*_state` to set it,
+  `turn_order`, `active_effects` and `phase`, `transfers` (none once a phase
+  begins), a decision's number after `decided` and `auto_passed` (which may
+  trail `view.decision` by suppressed hidden-hand silent passes of other
+  seats), and the action, combat and referendum under way: `*_state` to set it,
   `action_ends`, `combat_ends`, `referendum_ends` to end it; `over`'s view
   the phase `over`;
 - what follows from other events: prey and predator from the seats

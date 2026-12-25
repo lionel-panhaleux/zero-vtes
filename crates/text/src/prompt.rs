@@ -1625,6 +1625,7 @@ mod tests {
             allocation: None,
             votes: None,
             prompt: None,
+            unplayable: Vec::new(),
             view: TableView {
                 viewer: Some(0),
                 decision: 1,
@@ -1637,6 +1638,7 @@ mod tests {
                 referendum: None,
                 transfers: None,
                 turns_reversed: false,
+                active_effects: Vec::new(),
             },
         }
     }

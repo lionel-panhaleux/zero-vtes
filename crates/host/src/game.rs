@@ -260,6 +260,11 @@ impl ViewerState {
                 referendum: Box::new(r.clone()),
             });
         }
+        if last.is_some_and(|l| l.active_effects != v.active_effects) {
+            state.push(EventKind::ActiveEffects {
+                effects: v.active_effects.clone(),
+            });
+        }
         fn minions(v: &TableView) -> HashMap<u32, &zvtes_api::view::MinionView> {
             v.seats
                 .iter()
@@ -1777,6 +1782,7 @@ impl Game {
             allocation: self.allocation(seat, req),
             votes: self.session.votes(req),
             prompt: None,
+            unplayable: describe::unplayable(e, req, shown),
             view,
         }
     }
@@ -2665,6 +2671,7 @@ fn empty_view(viewer: Option<Seat>) -> TableView {
         referendum: None,
         transfers: None,
         turns_reversed: false,
+        active_effects: Vec::new(),
     }
 }
 

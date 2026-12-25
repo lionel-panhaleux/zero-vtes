@@ -8,7 +8,9 @@ use crate::ids::{
     ActionKind, CopyId, DecisionNo, MinionKind, Phase, Range, Seat, Sect, Trait, Window, Zone,
 };
 use crate::option::{DisciplineLevel, Mode, OptionView, SlotRef};
-use crate::view::{ActionView, Card, CombatView, Marker, ReferendumView, Strike, Target, Title};
+use crate::view::{
+    ActionView, ActiveEffectView, Card, CombatView, Marker, ReferendumView, Strike, Target, Title,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -413,6 +415,11 @@ pub enum EventKind {
         pair: u8,
         range: Range,
         sides: Vec<StruckSide>,
+    },
+    /// Public active effects and restrictions (`TableView.active_effects`),
+    /// told when they changed since the last view.
+    ActiveEffects {
+        effects: Vec<ActiveEffectView>,
     },
     CombatEnds,
 }

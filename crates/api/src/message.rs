@@ -3,7 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::event::Event;
-use crate::ids::{CopyId, DecisionNo, DueKind, KrcgId, Purpose, Seat, SeatKind, Window};
+use crate::ids::{
+    CopyId, DecisionNo, DueKind, ExpectedWindow, KrcgId, Purpose, Seat, SeatKind, UnplayableReason,
+    Window,
+};
 use crate::option::{Allocation, CardRef, Mode, OptionView, SlotRef, VoteTotals};
 use crate::spec::Settings;
 use crate::view::{TableView, Target};
@@ -167,11 +170,31 @@ pub struct Decision {
     pub allocation: Option<Allocation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub votes: Option<VoteTotals>,
-    /// What is chosen, in English ("Camarilla's Iron Fist: choose the
-    /// Methuselah who gains 1 pool"), when the seat's settings ask for text.
+    /// English prompt (`text` setting).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
+    /// Public/viewer-known reasons why unplayable hand cards are not offered
+    /// in this decision (`docs/protocol.md` §8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unplayable: Vec<UnplayableCard>,
     pub view: TableView,
+}
+
+/// Public reason why a card currently in the deciding seat's hand cannot be
+/// played in this decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UnplayableCard {
+    pub id: KrcgId,
+    pub reason: UnplayableReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected: Option<ExpectedWindow>,
+    /// Public source card causing a restriction (`reason == barred`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<KrcgId>,
+    /// Discipline or requirement tag when relevant (e.g. `dom`, `OBL`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// What a minion phase waits for (`Decision::due`): the minion that must

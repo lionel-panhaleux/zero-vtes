@@ -505,7 +505,7 @@ impl ActionCtx {
         self.kind == ActionKind::Rescue || self.card_effects().contains(&Effect::RescueAction)
     }
 
-    fn bearer_kind(&self) -> ActionKind {
+    pub(crate) fn bearer_kind(&self) -> ActionKind {
         if self.is_rescue() {
             ActionKind::Rescue
         } else {
@@ -768,7 +768,7 @@ impl ActionCtx {
         }
     }
 
-    pub(crate) fn own_intercept(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
+    pub(crate) fn uncapped_own_intercept(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
         let fury = if matches!(
             st.minions[m.index()].kind,
             crate::state::MinionKind::Fury { .. }
@@ -777,8 +777,7 @@ impl ActionCtx {
         } else {
             0
         };
-        let total = fury
-            + Self::intercept_mods(st, m, st.minions[self.acting.index()].owner)
+        fury + Self::intercept_mods(st, m, st.minions[self.acting.index()].owner)
             + self.host_intercept(st, m)
             + self.given_intercept(m)
             + self
@@ -787,7 +786,11 @@ impl ActionCtx {
                 .filter(|&&(sect, _)| st.sect_of(m) == Some(sect))
                 .map(|&(_, n)| n as i32)
                 .sum::<i32>()
-            + self.conditional_bonus(st, cards::Stat::Intercept, Some(m));
+            + self.conditional_bonus(st, cards::Stat::Intercept, Some(m))
+    }
+
+    pub(crate) fn own_intercept(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
+        let total = self.uncapped_own_intercept(st, m);
         let cap = st.printed_mod(
             m,
             cards::Stat::InterceptCap,

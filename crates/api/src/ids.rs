@@ -1323,3 +1323,95 @@ ids!(
         PathosCounters,
     }
 );
+
+ids!(
+    /// Public reason why a card in the deciding seat's hand cannot be played
+    /// in the current decision (`Decision::unplayable`).
+    UnplayableReason {
+        WrongWindow,
+        NoMasterPhaseAction,
+        MandatoryActionDue,
+        OutOfTurnLimit,
+        HiddenBySmartPass,
+        UniqueInPlay,
+        AlreadyPlayedGame,
+        AlreadyPlayedTurn,
+        LimitedBleedUsed,
+        Barred,
+        NoActor,
+        MissingDiscipline,
+        MissingRequirement,
+        InsufficientPool,
+        InsufficientBlood,
+        InsufficientConvictions,
+        WrongCombatRange,
+        NoPreventableDamage,
+        NotNeeded,
+        NoTarget,
+        ConditionNotMet,
+    }
+);
+
+ids!(
+    /// Natural timing window hint when `UnplayableReason::WrongWindow`.
+    ExpectedWindow {
+        MasterPhase,
+        MinionPhase,
+        ActionAnnounced,
+        BlockWindow,
+        BlocksDeclined,
+        AfterResolution,
+        Combat,
+        Referendum,
+        UnlockPhase,
+        DiscardPhase,
+        AsPlayed,
+        Reaction,
+    }
+);
+
+ids!(
+    /// Contributor kind in a live stat breakdown (`StatPart::kind`).
+    StatSourceKind {
+        Base,
+        Card,
+        Modifier,
+        Reduction,
+        Cap,
+    }
+);
+
+ids!(
+    /// Scope of a public active effect (`ActiveEffectView::scope`).
+    ActiveEffectScope {
+        Table,
+        Seat,
+        Minion,
+        Action,
+        Combat,
+    }
+);
+
+ids!(
+    /// Kind of public active effect or restriction (`ActiveEffectView::kind`).
+    ActiveEffectKind {
+        TurnsReversed,
+        CardBarred,
+        ClanBlockBan,
+        BlockerClanBan,
+        BlindSpot,
+        NoModifiers,
+        NoMoreModifiers,
+        NoDisciplineCards,
+        ModifierBar,
+        Unblockable,
+        BlockRestriction,
+        EquipmentBarred,
+        RetainersSilenced,
+        NoStrikeCards,
+        NoFortitudePrevention,
+        ForcedBleed,
+        LastingEffect,
+        TimedModifier,
+    }
+);

@@ -256,13 +256,23 @@ Predator on RIGHT**.
   board card (minion, attachment, permanent, incapacitated imbued) or hand card
   (never log or ash heap hovers), distinguishing immediate 1-click auto-submit
   (`CLICK`) from multi-step options (`OPTIONS`) while keeping optional triggers
-  quiet in Stage (§2); scrollable flat SVG Log directly underneath; contextual
-  Stage directly above the `Pass` footer.
+  quiet in Stage (§2) — and displaying a muted `UNPLAYABLE` engine reason from
+  `Decision.unplayable` (including Smart Pass filtering) strictly on hover over
+  unplayable hand cards while those cards stay completely quiet and un-glowed
+  at rest; scrollable flat SVG Log directly underneath; contextual Stage
+  directly above the `Pass` footer.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
   and `name_card` autocomplete live predictably below the Log, directly above
   the `Pass` footer, with factual rulebook timing tooltips directly on the
-  existing Action, Combat, and Referendum step pills (zero added icons).
+  existing Action, Combat, and Referendum step pills and live source-attributed
+  stat breakdown tooltips (`ActionView.*_breakdown`, `Strike.breakdown`) on the
+  existing Bleed, Stealth, Intercept, and combat strike badges (zero added
+  icons).
+  The `?` Quick Reference drawer adds an in-game `Active Effects` tab (hidden
+  on the Front Door) listing public lasting effects, timed modifiers, and
+  turn/action/combat restrictions from `TableView.active_effects`, with
+  clickable card names that jump straight into `Z` Zoom.
   One-click Library and Ash Heap search overlays the center cloth: deduplicated
   `find_card` options carry `OptionView.count` (`>= 2`), so `SearchOverlay`
   expands duplicate copies into individual cards and hides its filter input
@@ -526,16 +536,15 @@ Predator on RIGHT**.
 
 ### Scoped post-v1 milestones (Open Beta live since `p22`)
 
-- **Player clarity & explanations (priority #1, zero added chrome at rest)**:
-  Pass 1 (collapsed official KRCG rulings in `Z` Zoom, hoverable pool/blood
-  log causes, and factual rulebook timing tooltips on existing Stage step
-  pills) is shipped; Pass 2 follows with engine-backed `UnplayableReason`
-  (strictly public/viewer-known facts) on hover in the existing Loupe hint
-  strip (cards stay visually quiet at rest), live source-attributed stat &
-  restriction breakdowns on Stage / Loupe hover, and an in-game `Active
-  Effects` tab inside the existing `?` Quick Reference drawer (keeping footer
-  controls lean — no new Smart Pass log toggle unless player feedback calls
-  for it).
+- **Player clarity & explanations (shipped, zero added chrome at rest)**:
+  collapsed official KRCG rulings in `Z` Zoom, hoverable pool/blood log causes,
+  factual rulebook timing tooltips on existing Stage step pills, engine-backed
+  `UnplayableReason` (strictly public/viewer-known facts, including Smart Pass)
+  on hover in the existing Loupe hint strip while unplayable cards stay quiet
+  at rest, live source-attributed Bleed/Stealth/Intercept/Strike breakdowns on
+  existing Stage badge hovers, and an in-game `Active Effects` tab inside the
+  existing `?` Quick Reference drawer (keeping footer controls lean with no
+  extra switches).
 - **Official formats — 2-player Open Test & Official V5** (no 3-player tables;
   3 humans add 1 bot for a 4p table): 2p FrontDoor/tabletop wired to VEKN's 2p
   catalog and card list, Official V5 format validation, and curated non-precon

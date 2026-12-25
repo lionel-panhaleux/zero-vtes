@@ -1,6 +1,7 @@
 import type {
   ActionKind,
   ActionStep,
+  ActiveEffectView,
   Allocation,
   Card,
   Decision,
@@ -15,9 +16,11 @@ import type {
   PlayView,
   ReferendumView,
   SlotRef,
+  StatPart,
   Strike,
   TableView,
   Target,
+  UnplayableCard,
   VoteTotals,
   Window,
   ZoneRef,
@@ -39,13 +42,18 @@ import {
 import {
   ACTION_KIND_KEYS,
   ACTION_STEP_KEYS,
+  ACTIVE_EFFECT_KIND_KEYS,
   COMBAT_WINDOW_KEYS,
   DISCIPLINE_KEYS,
   DUE_KIND_KEYS,
   DUE_KIND_REQUIRED_KEYS,
+  UNPLAYABLE_REASON_KEYS,
+  formatActiveEffectScope,
   formatCardType,
   formatDiscipline,
+  formatExpectedWindow,
   formatPhase,
+  formatStatSourceKind,
   formatStrikeKind,
   formatValue,
   formatZone,
@@ -4361,9 +4369,184 @@ export interface LoupeSubject {
 }
 
 export interface HoverActionHint {
-  action: 'submit' | 'stage'
+  action: 'submit' | 'stage' | 'blocked'
   label: string
-  tone: 'usable' | 'low-impact' | 'block' | 'candidate'
+  tone: 'usable' | 'low-impact' | 'block' | 'candidate' | 'muted'
+}
+
+function formatUnplayableDisciplineList(detail: string): string {
+  return detail
+    .split('/')
+    .map((raw) => {
+      const code = raw.trim()
+      if (!code) return ''
+      const name = formatDiscipline(code)
+      const isSup = code === code.toUpperCase() && code !== code.toLowerCase()
+      return isSup ? `${name} (${t('discipline.supShort')})` : name
+    })
+    .filter(Boolean)
+    .join(' / ')
+}
+
+export function formatUnplayableReason(entry: UnplayableCard): string {
+  if (entry.reason === 'wrong_window' && entry.expected) {
+    const win = formatExpectedWindow(entry.expected)
+    if (win) return t('unplayable.wrong_window_expected', { window: win })
+  }
+  if (entry.reason === 'barred' && entry.source != null) {
+    return t('unplayable.barred_by', { card: localizedCardName(entry.source) })
+  }
+  if (entry.reason === 'missing_discipline' && entry.detail) {
+    const disc = formatUnplayableDisciplineList(entry.detail)
+    if (disc) return t('unplayable.missing_discipline_detail', { disc })
+  }
+  const key = UNPLAYABLE_REASON_KEYS[entry.reason]
+  return key ? t(key) : t('unplayable.unknown')
+}
+
+export function formatStatBreakdown(
+  parts: readonly StatPart[] | undefined,
+  total: number,
+): string | null {
+  if (!parts || parts.length === 0) return null
+  if (parts.length === 1 && parts[0]!.kind === 'base') return null
+  const display =
+    parts.length > 1
+      ? parts.filter((p) => !(p.kind === 'base' && p.n === 0))
+      : parts
+  if (display.length === 0) return null
+
+  const labelFor = (p: StatPart): string =>
+    p.kind === 'card' && p.card != null
+      ? localizedCardName(p.card)
+      : formatStatSourceKind(p.kind)
+
+  const segments = display.map((p, idx) => {
+    const lbl = labelFor(p)
+    if (idx === 0) return `${p.n} ${lbl}`
+    const sign = p.n >= 0 ? '+' : '−'
+    return `${sign} ${Math.abs(p.n)} ${lbl}`
+  })
+  const expr = segments.join(' ')
+  return display.length > 1 ? `${expr} = ${total}` : expr
+}
+
+export interface FormattedActiveEffect {
+  scopeLabel: string
+  summary: string
+  cardId: number | null
+}
+
+function formatSignedNumber(n: number): string {
+  return n >= 0 ? `+${n}` : `−${Math.abs(n)}`
+}
+
+export function formatActiveEffect(
+  effect: ActiveEffectView,
+  view: TableView | null,
+  viewerSeat: number | null = null,
+): FormattedActiveEffect {
+  let scopeLabel = formatActiveEffectScope(effect.scope)
+  if (effect.minion != null) {
+    const found = findCardByCopy(view, effect.minion)
+    if (found) scopeLabel = found.name
+  } else if (effect.seat != null) {
+    scopeLabel =
+      viewerSeat != null && effect.seat === viewerSeat
+        ? t('seat.you')
+        : t('seat.label', { seat: seatLetter(effect.seat) })
+  }
+
+  const cardId = effect.card ?? null
+  let summary: string
+  switch (effect.kind) {
+    case 'card_barred':
+      summary =
+        cardId != null
+          ? t('activeEffect.card_barred_named', { card: localizedCardName(cardId) })
+          : t('activeEffect.card_barred')
+      break
+    case 'clan_block_ban':
+      summary = effect.detail
+        ? t('activeEffect.clan_block_ban_named', { clan: formatClanId(effect.detail) })
+        : t('activeEffect.clan_block_ban')
+      break
+    case 'blocker_clan_ban':
+      summary = effect.detail
+        ? t('activeEffect.blocker_clan_ban_named', { clan: formatClanId(effect.detail) })
+        : t('activeEffect.blocker_clan_ban')
+      break
+    case 'modifier_bar':
+      summary = effect.detail
+        ? t('activeEffect.modifier_bar_detail', {
+            detail: DISCIPLINE_KEYS[effect.detail.toLowerCase()]
+              ? formatDiscipline(effect.detail)
+              : formatValue(effect.detail),
+          })
+        : t('activeEffect.modifier_bar')
+      break
+    case 'block_restriction':
+      if (effect.detail === 'allies') summary = t('activeEffect.block_restriction_allies')
+      else if (effect.detail === 'vampires') summary = t('activeEffect.block_restriction_vampires')
+      else if (effect.detail === 'titled') summary = t('activeEffect.block_restriction_titled')
+      else summary = t('activeEffect.block_restriction')
+      break
+    case 'lasting_effect':
+      if (cardId != null) {
+        const name = localizedCardName(cardId)
+        summary =
+          effect.n != null && effect.n > 0
+            ? t('activeEffect.lasting_effect_counters', {
+                card: name,
+                counters: tp('unit.counter', effect.n),
+              })
+            : name
+      } else {
+        summary = t('activeEffect.lasting_effect')
+      }
+      break
+    case 'timed_modifier': {
+      const d = effect.detail ?? ''
+      const signed = effect.n != null ? formatSignedNumber(effect.n) : ''
+      if (d === 'hand_size' && effect.n != null) {
+        summary = t('activeEffect.timed.hand_size', { signed })
+      } else if (d === 'hunt_stealth' && effect.n != null) {
+        summary = t('activeEffect.timed.hunt_stealth', { signed })
+      } else if (d === 'extra_draws' && effect.n != null) {
+        summary = t('activeEffect.timed.extra_draws', { signed })
+      } else if (d === 'minion_stealth' && effect.n != null) {
+        summary = t('activeEffect.timed.minion_stealth', { signed })
+      } else if (d === 'vampire_stealth' && effect.n != null) {
+        summary = t('activeEffect.timed.vampire_stealth', { signed })
+      } else if (d === 'no_transfers') {
+        summary = t('activeEffect.timed.no_transfers')
+      } else if (d === 'stealth' && effect.n != null) {
+        summary = t('activeEffect.timed.stealth', { signed })
+      } else if (d === 'strength' && effect.n != null) {
+        summary = t('activeEffect.timed.strength', { signed })
+      } else if (d === 'bleed' && effect.n != null) {
+        summary = t('activeEffect.timed.bleed', { signed })
+      } else if (d === 'votes' && effect.n != null) {
+        summary = t('activeEffect.timed.votes', { signed })
+      } else if (d === 'aggravated_hands') {
+        summary = t('activeEffect.timed.aggravated_hands')
+      } else if (d && DISCIPLINE_KEYS[d.toLowerCase()]) {
+        summary = t('activeEffect.timed.superior_disc', { disc: formatDiscipline(d) })
+      } else if (effect.n != null) {
+        summary = t('activeEffect.timed_modifier_n', { signed })
+      } else {
+        summary = t('activeEffect.timed_modifier')
+      }
+      break
+    }
+    default: {
+      const key = ACTIVE_EFFECT_KIND_KEYS[effect.kind]
+      summary = key ? t(key) : t('activeEffect.unknown')
+      break
+    }
+  }
+
+  return { scopeLabel, summary, cardId }
 }
 
 function formatHoverPlayMode(
@@ -4678,6 +4861,16 @@ export function getHoverActionHint(
     const handIdx = hovered.handIdx ?? 0
     const rim = getHandCardRim(hovered.cardId, handIdx, highlights)
     if (rim !== 'usable' && rim !== 'low-impact' && rim !== 'candidate') {
+      if (rim === 'none' && !highlights.hasStage) {
+        const blocked = decision.unplayable?.find((u) => u.id === hovered.cardId)
+        if (blocked) {
+          return {
+            action: 'blocked',
+            label: formatUnplayableReason(blocked),
+            tone: 'muted',
+          }
+        }
+      }
       return null
     }
     const result = clickHandCard(decision, { id: hovered.cardId }, handIdx, stage, view)

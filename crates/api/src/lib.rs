@@ -31,7 +31,7 @@ pub use event::{Event, EventKind};
 pub use ids::*;
 pub use message::{
     ClaimRequest, ClaimResponse, CreatedGame, Decision, EndReason, Error, Joined, Message, Out,
-    Over, PlayView, SeatClaim, SeatInfo, SpecError,
+    Over, PlayView, SeatClaim, SeatInfo, SpecError, UnplayableCard,
 };
 pub use option::{ChoiceKey, OptionView};
 pub use record::GameRecord;
@@ -40,11 +40,11 @@ pub use spec::{
     SettingsPatch, StopMode,
 };
 pub use taught::{DeckMeasure, DecksMeasure, TaughtDeck, TaughtDecks};
-pub use view::TableView;
+pub use view::{ActiveEffectView, StatPart, TableView};
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "3.17.0";
+pub const PROTOCOL_VERSION: &str = "3.18.0";
 
 /// Major URL path prefix derived from [`PROTOCOL_VERSION`] (e.g. `"/v3"`).
 pub fn protocol_prefix() -> String {

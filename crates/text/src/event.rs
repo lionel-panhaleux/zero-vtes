@@ -79,7 +79,8 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
         | EventKind::CardMoves { .. }
         | EventKind::CombatState { .. }
         | EventKind::ActionState { .. }
-        | EventKind::ReferendumState { .. } => return None,
+        | EventKind::ReferendumState { .. }
+        | EventKind::ActiveEffects { .. } => return None,
         EventKind::Turn { turn, active } => format!("Turn {turn}: {}", n.seat(*active)),
         EventKind::TurnOrder { reversed } => match reversed {
             true => "Turns now go to the right".to_string(),
@@ -618,6 +619,7 @@ mod tests {
             card: None,
             resolved: None,
             text: None,
+            breakdown: vec![],
         };
         let line = |damage, strike_damage| {
             let e = EventKind::Strikes {
@@ -877,6 +879,7 @@ mod tests {
             card,
             resolved: None,
             text: None,
+            breakdown: vec![],
         };
         assert_eq!(
             crate::strike_declared(&s(K::Melee, Some(2), Some(2)), &n),

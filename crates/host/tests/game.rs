@@ -2653,3 +2653,127 @@ fn discard_phase_emits_discard_card_moves_before_replacement_draw_for_active_and
         }
     }
 }
+
+/// Protocol 3.18.0: `Decision.unplayable` only names cards in the deciding
+/// seat's own hand that are not offered in `options`, and every `ActionView` /
+/// `Strike` stat breakdown sums to its live value.
+#[test]
+fn clarity_unplayable_and_stat_breakdowns_match_wire_invariants() {
+    let mut g = game(
+        7,
+        Settings {
+            prompt_mode: zvtes_api::PromptMode::Smart,
+            views: zvtes_api::spec::Views::Steps,
+            ..Default::default()
+        },
+    );
+    let human = g.human();
+    let mut out = g.handle(
+        human,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+
+    let mut seen_unplayable = false;
+    let mut seen_bleed_breakdown = false;
+    let mut seen_stealth_breakdown = false;
+
+    for _ in 0..400 {
+        let mut next_decision: Option<zvtes_api::Decision> = None;
+        for frame in &out {
+            let view = match &frame.message {
+                Message::Joined(j) => Some(&j.view),
+                Message::Events { view, .. } => view.as_ref(),
+                Message::Decision(d) => {
+                    next_decision = Some(d.clone());
+                    Some(&d.view)
+                }
+                Message::Over(o) => Some(&o.view),
+                _ => None,
+            };
+            if let Some(v) = view {
+                if let Some(a) = &v.action {
+                    if !a.stealth_breakdown.is_empty() {
+                        seen_stealth_breakdown = true;
+                        let sum: i32 = a.stealth_breakdown.iter().map(|p| p.n).sum();
+                        assert_eq!(sum, a.stealth, "stealth breakdown mismatch: {a:?}");
+                    }
+                    if let Some(bleed) = a.bleed {
+                        if !a.bleed_breakdown.is_empty() {
+                            seen_bleed_breakdown = true;
+                            let sum: i32 = a.bleed_breakdown.iter().map(|p| p.n).sum();
+                            assert_eq!(sum, i32::from(bleed), "bleed breakdown mismatch: {a:?}");
+                        }
+                    }
+                    if let Some(intercept) = a.intercept {
+                        if !a.intercept_breakdown.is_empty() {
+                            let sum: i32 = a.intercept_breakdown.iter().map(|p| p.n).sum();
+                            assert_eq!(sum, intercept, "intercept breakdown mismatch: {a:?}");
+                        }
+                    }
+                }
+                if let Some(c) = &v.combat {
+                    for s in &c.sides {
+                        if let Some(st) = &s.strike {
+                            if let (Some(n), false) = (st.n, st.breakdown.is_empty()) {
+                                let sum: i32 = st.breakdown.iter().map(|p| p.n).sum();
+                                assert_eq!(sum, i32::from(n), "strike breakdown mismatch: {st:?}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let Some(d) = next_decision else {
+            break;
+        };
+        let hand_ids: std::collections::HashSet<u32> = d.view.seats[d.seat as usize]
+            .hand
+            .iter()
+            .filter_map(|c| c.id)
+            .collect();
+        let offered_hand_ids: std::collections::HashSet<u32> = d
+            .options
+            .iter()
+            .filter(|o| {
+                matches!(
+                    o.key.kind,
+                    OptionKind::Play | OptionKind::Discard | OptionKind::Bottom
+                ) && o.key.zone.is_none()
+            })
+            .filter_map(|o| o.key.card.and_then(|c| c.id))
+            .collect();
+        for u in &d.unplayable {
+            seen_unplayable = true;
+            assert!(
+                hand_ids.contains(&u.id),
+                "unplayable card {} not in deciding seat's hand",
+                u.id
+            );
+            assert!(
+                !offered_hand_ids.contains(&u.id),
+                "unplayable card {} already offered in options",
+                u.id
+            );
+        }
+        let pick = d
+            .options
+            .iter()
+            .find(|o| o.key.kind != OptionKind::Pass)
+            .unwrap_or(&d.options[0]);
+        out = g.handle(
+            human,
+            cmd(Command::Answer {
+                decision: d.decision,
+                option: pick.index,
+                card: named(&d),
+            }),
+        );
+    }
+
+    assert!(seen_unplayable, "expected unplayable hand cards in game");
+    assert!(seen_stealth_breakdown, "expected stealth breakdown in game");
+    assert!(seen_bleed_breakdown, "expected bleed breakdown in game");
+}

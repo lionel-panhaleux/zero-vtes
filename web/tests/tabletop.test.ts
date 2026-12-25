@@ -18,7 +18,9 @@ import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
+import QuickReferenceDrawer from '../src/components/tutorial/QuickReferenceDrawer.svelte'
 import ZonePopover from '../src/components/tabletop/ZonePopover.svelte'
+import { createTutorialStore } from '../src/lib/tutorial/index.svelte'
 import { GameController } from '../src/lib/game/session.svelte'
 import {
   cardDisplayName,
@@ -47,6 +49,7 @@ import {
   findLimboCards,
   formatActionKind,
   formatActionStep,
+  formatActiveEffect,
   formatAllocationSummary,
   formatCombatWindow,
   formatCompactOption,
@@ -55,6 +58,8 @@ import {
   formatPlayedTerms,
   formatPrisciTally,
   formatReferendumTerms,
+  formatStatBreakdown,
+  formatUnplayableReason,
   formatVoteAllButtons,
   formatVoteAmounts,
   getAshPileRim,
@@ -10312,5 +10317,332 @@ describe('player clarity Pass 1: log causes, Zoom Loupe rulings, and Stage step 
       props: { view: refFx.view, controller: ctrl },
     })
     expect(refHtml.body).toContain('strictly more votes For than Against')
+  })
+
+  it('surfaces unplayable hand-card reasons strictly on Loupe hover while keeping hand cards quiet at rest', () => {
+    const CONDITIONING = 100401
+    const PENTEX = 101395
+    setCardCatalog([
+      {
+        id: CONDITIONING,
+        printed_name: 'Conditioning',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/conditioning.jpg',
+        types: ['Action Modifier'],
+        text: '[dom] +2 bleed.',
+      },
+      {
+        id: PENTEX,
+        printed_name: 'Pentex™ Subversion',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/pentexsubversion.jpg',
+        types: ['Master'],
+        text: 'Master.',
+      },
+    ])
+
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const decision: Decision = {
+        ...fx.decision!,
+        options: [{ index: 0, kind: 'pass' }],
+        unplayable: [
+          {
+            id: CONDITIONING,
+            reason: 'wrong_window',
+            expected: 'block_window',
+          },
+          {
+            id: CARD_IDS.deflection,
+            reason: 'hidden_by_smart_pass',
+          },
+          {
+            id: CARD_IDS.govern,
+            reason: 'barred',
+            source: PENTEX,
+          },
+          {
+            id: CARD_IDS.dreams,
+            reason: 'missing_discipline',
+            detail: 'DOM',
+          },
+        ],
+      }
+      const inter = computeInteraction(decision, fx.view, {})
+
+      // Unplayable cards keep zero rim glow at rest.
+      expect(getHandCardRim(CONDITIONING, 0, inter)).toBe('none')
+      expect(getHandCardRim(CARD_IDS.deflection, 1, inter)).toBe('none')
+
+      // Hovering returns muted blocked Loupe hints with engine reasons.
+      expect(
+        getHoverActionHint(
+          { cardId: CONDITIONING, hoverSource: 'hand', handIdx: 0 },
+          decision,
+          fx.view,
+          {},
+          inter,
+        ),
+      ).toEqual({
+        action: 'blocked',
+        tone: 'muted',
+        label: 'Play during block attempts',
+      })
+      expect(
+        getHoverActionHint(
+          { cardId: CARD_IDS.deflection, hoverSource: 'hand', handIdx: 1 },
+          decision,
+          fx.view,
+          {},
+          inter,
+        ),
+      ).toEqual({
+        action: 'blocked',
+        tone: 'muted',
+        label: 'Hidden by Smart Pass (low impact)',
+      })
+      expect(
+        formatUnplayableReason({
+          id: CARD_IDS.govern,
+          reason: 'barred',
+          source: PENTEX,
+        }),
+      ).toBe('Barred by Pentex™ Subversion')
+      expect(
+        formatUnplayableReason({
+          id: CARD_IDS.dreams,
+          reason: 'missing_discipline',
+          detail: 'DOM',
+        }),
+      ).toBe('Requires Dominate (SUP)')
+
+      // RightColumn renders the muted Loupe hint strip on hover.
+      const ctrl = new GameController('http://127.0.0.1:1')
+      ctrl.loadFixture({ view: fx.view, decision })
+      ctrl.hovered = { cardId: CONDITIONING, hoverSource: 'hand', handIdx: 0 }
+      const rcHtml = render(RightColumn, {
+        props: { view: fx.view, controller: ctrl, onLeave: () => {} },
+      })
+      expect(rcHtml.body).toContain('is-muted')
+      expect(rcHtml.body).toContain('UNPLAYABLE')
+      expect(rcHtml.body).toContain('Play during block attempts')
+    } finally {
+      clearCardCatalog()
+    }
+  })
+
+  it('formats live stat breakdowns and attaches them to Stage pills without extra chrome', () => {
+    const CONDITIONING = 100401
+    const CLOAK = 100371
+    const ENHANCED = 100649
+    const BOW = 100991
+    setCardCatalog([
+      {
+        id: CONDITIONING,
+        printed_name: 'Conditioning',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/conditioning.jpg',
+        types: ['Action Modifier'],
+        text: '',
+      },
+      {
+        id: CLOAK,
+        printed_name: 'Cloak the Gathering',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/cloak.jpg',
+        types: ['Action Modifier'],
+        text: '',
+      },
+      {
+        id: ENHANCED,
+        printed_name: 'Enhanced Senses',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/enhanced.jpg',
+        types: ['Reaction'],
+        text: '',
+      },
+      {
+        id: BOW,
+        printed_name: 'Ivory Bow',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/bow.jpg',
+        types: ['Equipment'],
+        text: '',
+      },
+    ])
+
+    try {
+      expect(formatStatBreakdown([{ n: 1, kind: 'base' }], 1)).toBeNull()
+      expect(
+        formatStatBreakdown(
+          [
+            { n: 1, kind: 'base' },
+            { n: 2, kind: 'card', card: CONDITIONING },
+          ],
+          3,
+        ),
+      ).toBe('1 base + 2 Conditioning = 3')
+      expect(
+        formatStatBreakdown(
+          [
+            { n: 0, kind: 'base' },
+            { n: 1, kind: 'card', card: ENHANCED },
+          ],
+          1,
+        ),
+      ).toBe('1 Enhanced Senses')
+
+      const fx = buildFivePlayerChaosFixture()
+      const actorCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+      const blockerCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+      const breakdownView: TableView = {
+        ...fx.view,
+        action: {
+          seat: 2,
+          acting: actorCopy,
+          kind: 'bleed',
+          step: 'attempt',
+          bleed: 3,
+          bleed_target: 3,
+          bleed_breakdown: [
+            { n: 1, kind: 'base' },
+            { n: 2, kind: 'card', card: CONDITIONING },
+          ],
+          stealth: 1,
+          stealth_breakdown: [
+            { n: 0, kind: 'base' },
+            { n: 1, kind: 'card', card: CLOAK },
+          ],
+          blocker: blockerCopy,
+          intercept: 1,
+          intercept_breakdown: [
+            { n: 0, kind: 'base' },
+            { n: 1, kind: 'card', card: ENHANCED },
+          ],
+        },
+        combat: {
+          round: 1,
+          range: 'long',
+          minions: [actorCopy, blockerCopy],
+          sides: [
+            {
+              minion: actorCopy,
+              maneuvers: 0,
+              presses: 0,
+              strike: {
+                kind: 'damage',
+                n: 2,
+                aggravated: true,
+                breakdown: [
+                  { n: 1, kind: 'card', card: BOW },
+                  { n: 1, kind: 'modifier' },
+                ],
+              },
+            },
+            { minion: blockerCopy, maneuvers: 0, presses: 0 },
+          ],
+        },
+      }
+      const ctrl = new GameController('http://127.0.0.1:1')
+      ctrl.loadFixture({ view: breakdownView, decision: fx.decision })
+      const html = render(StagePanel, {
+        props: { view: breakdownView, controller: ctrl },
+      }).body
+      expect(html).toContain('1 base + 2 Conditioning = 3')
+      expect(html).toContain('1 Cloak the Gathering')
+      expect(html).toContain('1 Enhanced Senses')
+      expect(html).toContain('1 Ivory Bow + 1 modifiers = 2')
+    } finally {
+      clearCardCatalog()
+    }
+  })
+
+  it('formats active effects, handles active_effects log events silently, and shows the Active Effects tab only in-game', () => {
+    const SMILING_JACK = 101808
+    setCardCatalog([
+      {
+        id: SMILING_JACK,
+        printed_name: 'Smiling Jack, The Anarch',
+        kind: 'Library',
+        url: 'https://static.krcg.org/card/smilingjack.jpg',
+        types: ['Master'],
+        text: '',
+      },
+    ])
+
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const actor = fx.view.seats[2]!.ready[0]!
+      const effectsView: TableView = {
+        ...fx.view,
+        active_effects: [
+          { kind: 'turns_reversed', scope: 'table' },
+          {
+            kind: 'lasting_effect',
+            scope: 'table',
+            card: SMILING_JACK,
+            n: 3,
+          },
+          {
+            kind: 'timed_modifier',
+            scope: 'minion',
+            minion: actor.card.copy!,
+            n: 1,
+            detail: 'bleed',
+          },
+          {
+            kind: 'block_restriction',
+            scope: 'action',
+            detail: 'allies',
+          },
+        ],
+      }
+
+      expect(formatActiveEffect(effectsView.active_effects![0]!, effectsView, 2)).toEqual({
+        scopeLabel: 'Table',
+        summary: 'Turn order is reversed',
+        cardId: null,
+      })
+      expect(formatActiveEffect(effectsView.active_effects![1]!, effectsView, 2)).toEqual({
+        scopeLabel: 'Table',
+        summary: 'Smiling Jack, The Anarch (3 counters)',
+        cardId: SMILING_JACK,
+      })
+      expect(formatActiveEffect(effectsView.active_effects![2]!, effectsView, 2)).toEqual({
+        scopeLabel: actor.name,
+        summary: '+1 bleed',
+        cardId: null,
+      })
+      expect(formatActiveEffect(effectsView.active_effects![3]!, effectsView, 2)).toEqual({
+        scopeLabel: 'Action',
+        summary: 'Allies cannot block this action',
+        cardId: null,
+      })
+
+      // Log silently ignores state-sync active_effects events.
+      expect(
+        appendEventsToLog([], [
+          { kind: 'active_effects', effects: effectsView.active_effects! },
+        ]),
+      ).toEqual([])
+
+      // QuickReferenceDrawer hides Active Effects on Front Door (view == null)
+      // and exposes it in-game when view is present.
+      const store = createTutorialStore(null)
+      store.openQuickRef()
+
+      const frontDoorHtml = render(QuickReferenceDrawer, {
+        props: { view: null, store },
+      }).body
+      expect(frontDoorHtml).toContain('VTES Rules')
+      expect(frontDoorHtml).not.toContain('Active Effects')
+
+      const inGameHtml = render(QuickReferenceDrawer, {
+        props: { view: effectsView, viewerSeat: 2, store },
+      }).body
+      expect(inGameHtml).toContain('Active Effects (4)')
+    } finally {
+      clearCardCatalog()
+    }
   })
 })

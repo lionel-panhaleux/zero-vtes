@@ -238,13 +238,18 @@
       class:is-block={hoverHint.tone === 'block'}
       class:is-candidate={hoverHint.tone === 'candidate'}
       class:is-low-impact={hoverHint.tone === 'low-impact'}
+      class:is-muted={hoverHint.tone === 'muted'}
       role="status"
       aria-live="polite"
       aria-label={t('loupe.hint.aria')}
       title={hoverHint.label}
     >
       <span class="loupe-hint-tag">
-        {hoverHint.action === 'submit' ? t('loupe.hint.clickTag') : t('loupe.hint.chooseTag')}
+        {hoverHint.action === 'submit'
+          ? t('loupe.hint.clickTag')
+          : hoverHint.action === 'blocked'
+            ? t('loupe.hint.blockedTag')
+            : t('loupe.hint.chooseTag')}
       </span>
       <span class="loupe-hint-text">{hoverHint.label}</span>
     </div>
@@ -920,6 +925,17 @@
     color: var(--ink-muted);
     background: rgba(122, 138, 150, 0.14);
     border-color: rgba(122, 138, 150, 0.45);
+  }
+
+  .loupe-action-hint.is-muted .loupe-hint-tag {
+    color: var(--ink-muted);
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--border-subtle);
+  }
+
+  .loupe-action-hint.is-muted .loupe-hint-text {
+    color: var(--ink-secondary);
+    font-weight: 500;
   }
 
   .loupe-hint-text {

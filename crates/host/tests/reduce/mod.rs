@@ -757,6 +757,7 @@ impl Table {
             EventKind::ReferendumEnds { .. } => self.v.referendum = None,
             EventKind::CombatState { combat } => self.v.combat = Some((**combat).clone()),
             EventKind::CombatEnds => self.v.combat = None,
+            EventKind::ActiveEffects { effects } => self.v.active_effects = effects.clone(),
             _ => {}
         }
     }

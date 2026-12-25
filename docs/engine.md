@@ -953,3 +953,29 @@ CryptAlly}`.
   `Engine::smart_filter` returns `SmartDecision::AutoTake` on an `AutoResolve`
   trigger or when filtering leaves `Choice::Pass` alone, and
   `SmartDecision::Ask(shown)` otherwise.
+
+### 6.25 Public clarity diagnostics (`explain.rs`)
+
+Read-only public diagnostics surfaced through `crates/host` and `crates/api`
+(`docs/protocol.md` §8 *Guidance vs. Advantage*; zero hidden-zone leakage):
+
+- **Unplayable hand-card reasons** (`Engine::explain_unplayable_card`): given a
+  `DecisionRequest` and a card currently in `req.seat`'s hand that has no
+  offered option, classifies why it cannot be played (`UnplayableKind` +
+  optional `ExpectedTiming`, public bar source card, or Discipline tag) by
+  reusing `Engine::actor_candidates`, `cards::has_disciplines`,
+  `Engine::play_cost`, `cards::holds`, and live `GameState` bars/limits.
+  `crates/host` (`describe::unplayable`) checks `HiddenBySmartPass` first when
+  Smart Pass hid a low-impact legal option, then falls back to
+  `explain_unplayable_card`.
+- **Source-attributed stat breakdowns** (`bleed_breakdown`,
+  `stealth_breakdown`, `intercept_breakdown`, `strike_breakdown`): emit signed
+  `StatTerm` lists attributed to base values, cards, modifiers, reductions, or
+  caps, closed via `close_breakdown` so the sum always equals the live engine
+  stat (`ActionCtx::bleed_amount`, `ActionCtx::stealth`,
+  `ActionCtx::intercept_of`, `CombatCtx::strike_told`).
+- **Active public effects** (`Engine::active_effects`): collects live public
+  table, seat, minion, action, and combat restrictions, timed modifiers, turn
+  order reversal, barred cards, and lasting `effect_only` / Event / Gehenna
+  cards in play into `TableView.active_effects` (synced on change by
+  `EventKind::ActiveEffects`).

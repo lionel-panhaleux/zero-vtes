@@ -1225,7 +1225,7 @@ impl Engine {
 
     /// Announced `(pool, blood)` including surcharges, printed/announced
     /// discounts, and tolls; excludes resolution-only master surcharges.
-    pub(super) fn play_cost(&self, ctx: &PlayCtx) -> (i32, u8) {
+    pub(crate) fn play_cost(&self, ctx: &PlayCtx) -> (i32, u8) {
         let st = &self.state;
         // Paid when stored.
         if ctx.from.is_some_and(|f| store_used_free(st, f)) {

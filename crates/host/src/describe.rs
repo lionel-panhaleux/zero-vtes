@@ -4334,3 +4334,114 @@ pub fn kind(c: &Choice) -> OptionKind {
         Choice::EndCombat => K::EndCombat,
     }
 }
+
+/// Public/viewer-known reasons why hand cards in `req.seat`'s hand are not
+/// offered in `shown` (checking Smart Pass filtering before engine gates).
+pub fn unplayable(
+    e: &Engine,
+    req: &DecisionRequest,
+    shown: &[usize],
+) -> Vec<zvtes_api::message::UnplayableCard> {
+    use zvtes::explain::{ExpectedTiming as Et, UnplayableKind as Uk};
+    use zvtes_api::ids::{ExpectedWindow as Ew, UnplayableReason as Ur};
+
+    let seat = req.seat;
+    let hand = &e.state.seats[seat.index()].hand;
+    if hand.is_empty() {
+        return Vec::new();
+    }
+    let hand_len = hand.len();
+    let hand_card_of = |c: &Choice| -> Option<u16> {
+        match *c {
+            Choice::Play { card, .. } | Choice::BurnForVote { card, .. }
+                if (card as usize) < hand_len =>
+            {
+                Some(hand[card as usize])
+            }
+            Choice::Discard(i) | Choice::Bottom(i) if (i as usize) < hand_len => {
+                Some(hand[i as usize])
+            }
+            Choice::TakeFrom {
+                zone: zvtes::decision::Zone::Hand,
+                card,
+            }
+            | Choice::EmployFromHand { card, .. } => Some(card),
+            _ => None,
+        }
+    };
+
+    let mut shown_cards = std::collections::HashSet::new();
+    for &idx in shown {
+        if let Some(c) = req.options.get(idx).and_then(hand_card_of) {
+            shown_cards.insert(c);
+        }
+    }
+    let mut legal_cards = std::collections::HashSet::new();
+    for opt in &req.options {
+        if let Some(c) = hand_card_of(opt) {
+            legal_cards.insert(c);
+        }
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for &card in hand.iter() {
+        if !seen.insert(card) || shown_cards.contains(&card) {
+            continue;
+        }
+        let id = LIBRARY[card as usize].id;
+        if legal_cards.contains(&card) {
+            out.push(zvtes_api::message::UnplayableCard {
+                id,
+                reason: Ur::HiddenBySmartPass,
+                expected: None,
+                source: None,
+                detail: None,
+            });
+            continue;
+        }
+        let diag = e.explain_unplayable_card(req, card);
+        out.push(zvtes_api::message::UnplayableCard {
+            id,
+            reason: match diag.reason {
+                Uk::WrongWindow => Ur::WrongWindow,
+                Uk::NoMasterPhaseAction => Ur::NoMasterPhaseAction,
+                Uk::MandatoryActionDue => Ur::MandatoryActionDue,
+                Uk::OutOfTurnLimit => Ur::OutOfTurnLimit,
+                Uk::UniqueInPlay => Ur::UniqueInPlay,
+                Uk::AlreadyPlayedGame => Ur::AlreadyPlayedGame,
+                Uk::AlreadyPlayedTurn => Ur::AlreadyPlayedTurn,
+                Uk::LimitedBleedUsed => Ur::LimitedBleedUsed,
+                Uk::Barred => Ur::Barred,
+                Uk::NoActor => Ur::NoActor,
+                Uk::MissingDiscipline => Ur::MissingDiscipline,
+                Uk::MissingRequirement => Ur::MissingRequirement,
+                Uk::InsufficientPool => Ur::InsufficientPool,
+                Uk::InsufficientBlood => Ur::InsufficientBlood,
+                Uk::InsufficientConvictions => Ur::InsufficientConvictions,
+                Uk::WrongCombatRange => Ur::WrongCombatRange,
+                Uk::NoPreventableDamage => Ur::NoPreventableDamage,
+                Uk::NotNeeded => Ur::NotNeeded,
+                Uk::NoTarget => Ur::NoTarget,
+                Uk::ConditionNotMet => Ur::ConditionNotMet,
+            },
+            expected: diag.expected.map(|et| match et {
+                Et::MasterPhase => Ew::MasterPhase,
+                Et::MinionPhase => Ew::MinionPhase,
+                Et::ActionAnnounced => Ew::ActionAnnounced,
+                Et::BlockWindow => Ew::BlockWindow,
+                Et::BlocksDeclined => Ew::BlocksDeclined,
+                Et::AfterResolution => Ew::AfterResolution,
+                Et::Combat => Ew::Combat,
+                Et::Referendum => Ew::Referendum,
+                Et::UnlockPhase => Ew::UnlockPhase,
+                Et::DiscardPhase => Ew::DiscardPhase,
+                Et::AsPlayed => Ew::AsPlayed,
+                Et::Reaction => Ew::Reaction,
+            }),
+            source: diag.source.map(|s| LIBRARY[s as usize].id),
+            detail: diag.detail,
+        });
+    }
+    out
+}

@@ -1,17 +1,41 @@
 <script lang="ts">
+  import type { TableView } from '@krcg/zvtes-client'
+  import { formatActiveEffect } from '../../lib/game/interaction'
   import { t } from '../../lib/i18n'
   import { RULES_CONCEPTS } from '../../lib/tutorial/engine'
   import { tutorial as defaultTutorial, type TutorialStore } from '../../lib/tutorial/index.svelte'
 
   interface Props {
+    view?: TableView | null
+    viewerSeat?: number | null
+    onHoverCard?: (cardId: number | null) => void
+    onInspectCard?: (cardId: number) => void
     onPausePacing?: (reason: string) => void
     onResumePacing?: (reason: string) => void
     store?: TutorialStore
   }
 
-  let { onPausePacing, onResumePacing, store = defaultTutorial }: Props = $props()
+  let {
+    view = null,
+    viewerSeat = null,
+    onHoverCard,
+    onInspectCard,
+    onPausePacing,
+    onResumePacing,
+    store = defaultTutorial,
+  }: Props = $props()
 
-  let tab = $state<'rules' | 'rims' | 'keys'>('rules')
+  let tab = $state<'rules' | 'rims' | 'keys' | 'effects'>('rules')
+
+  let activeEffects = $derived(
+    view?.active_effects?.map((eff) => formatActiveEffect(eff, view, viewerSeat)) ?? [],
+  )
+
+  $effect(() => {
+    if (!view && tab === 'effects') {
+      tab = 'rules'
+    }
+  })
 
   $effect(() => {
     if (!store.quickRefOpen) return
@@ -77,10 +101,52 @@
         >
           {t('tutorial.quickRef.tabKeys')}
         </button>
+        {#if view}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'effects'}
+            class="qr-tab"
+            class:is-active={tab === 'effects'}
+            onclick={() => { tab = 'effects' }}
+          >
+            {activeEffects.length > 0
+              ? t('tutorial.quickRef.tabActiveEffectsCount', { n: activeEffects.length })
+              : t('tutorial.quickRef.tabActiveEffects')}
+          </button>
+        {/if}
       </div>
 
       <div class="qr-body">
-        {#if tab === 'rules'}
+        {#if tab === 'effects' && view}
+          {#if activeEffects.length === 0}
+            <p class="qr-item-body">{t('tutorial.quickRef.activeEffectsEmpty')}</p>
+          {:else}
+            <div class="qr-effect-list">
+              {#each activeEffects as item, idx (`${idx}-${item.scopeLabel}-${item.summary}`)}
+                <div class="qr-effect-row">
+                  <span class="qr-effect-scope">{item.scopeLabel}</span>
+                  {#if item.cardId != null}
+                    <button
+                      type="button"
+                      class="qr-effect-card"
+                      onclick={() => {
+                        store.closeQuickRef()
+                        onInspectCard?.(item.cardId!)
+                      }}
+                      onmouseenter={() => onHoverCard?.(item.cardId!)}
+                      onmouseleave={() => onHoverCard?.(null)}
+                    >
+                      {item.summary}
+                    </button>
+                  {:else}
+                    <span class="qr-effect-summary">{item.summary}</span>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {:else if tab === 'rules'}
           {#each RULES_CONCEPTS as concept (concept.id)}
             <section class="qr-item">
               <h4 class="qr-item-title">{t(concept.titleKey)}</h4>
@@ -198,20 +264,22 @@
 
   .qr-tabs {
     display: flex;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 2px 4px;
     padding: 8px 12px 0;
     border-bottom: 1px solid var(--border-subtle);
   }
 
   .qr-tab {
-    padding: 5px 10px 7px;
-    font-size: 11.5px;
+    padding: 5px 8px 7px;
+    font-size: 11px;
     font-weight: 700;
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
     border-radius: 0;
     color: var(--ink-muted);
+    white-space: nowrap;
   }
 
   .qr-tab.is-active {
@@ -319,5 +387,59 @@
     font-size: 10.5px;
     font-weight: 700;
     flex-shrink: 0;
+  }
+
+  .qr-effect-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .qr-effect-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+  }
+
+  .qr-effect-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .qr-effect-scope {
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--silver);
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .qr-effect-summary {
+    color: var(--ink-primary);
+    line-height: 1.4;
+  }
+
+  .qr-effect-card {
+    padding: 0;
+    margin: 0;
+    background: none;
+    border: none;
+    color: var(--ink-primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: underline dotted rgba(168, 159, 152, 0.55);
+    cursor: pointer;
+  }
+
+  .qr-effect-card:hover {
+    color: var(--silver);
+    background: none;
   }
 </style>

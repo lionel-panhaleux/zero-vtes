@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{
-    ActionKind, ActionStep, CopyId, DecisionNo, KrcgId, MarkerKind, MinionKind, Phase, Range,
-    ReferendumStep, Seat, Sect, StrikeKind, Trait, VoteSource,
+    ActionKind, ActionStep, ActiveEffectKind, ActiveEffectScope, CopyId, DecisionNo, KrcgId,
+    MarkerKind, MinionKind, Phase, Range, ReferendumStep, Seat, Sect, StatSourceKind, StrikeKind,
+    Trait, VoteSource,
 };
 use crate::option::{DisciplineLevel, Effect, Mode};
 
@@ -34,6 +35,39 @@ pub struct TableView {
     /// Fortunes); the prey is still to the left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub turns_reversed: bool,
+    /// Public active table/seat/minion/action/combat effects and restrictions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub active_effects: Vec<ActiveEffectView>,
+}
+
+/// One signed contributor in a live stat breakdown (`bleed`, `stealth`,
+/// `intercept`, or combat strike damage).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct StatPart {
+    pub n: i32,
+    pub kind: StatSourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<KrcgId>,
+}
+
+/// Public active effect, lasting ash-heap effect, timed modifier, or turn /
+/// action / combat restriction visible on the table.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ActiveEffectView {
+    pub kind: ActiveEffectKind,
+    pub scope: ActiveEffectScope,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<KrcgId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<Seat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minion: Option<CopyId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// A physical card: its copy where the viewer may follow it, its KRCG id
@@ -321,6 +355,15 @@ pub struct ActionView {
     /// table helps the attempt before the round ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub declining: bool,
+    /// Public source-attributed breakdown summing to `bleed`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bleed_breakdown: Vec<StatPart>,
+    /// Public source-attributed breakdown summing to `stealth`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stealth_breakdown: Vec<StatPart>,
+    /// Public source-attributed breakdown summing to `intercept`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intercept_breakdown: Vec<StatPart>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -375,6 +418,9 @@ pub struct Strike {
     /// English, when the seat's settings ask for text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Public source-attributed breakdown summing to `n` for damage strikes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub breakdown: Vec<StatPart>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -1918,6 +1918,7 @@ export function appendEventsToLog(
       case 'referendum_state':
       case 'combat_state':
       case 'strike_declared':
+      case 'active_effects':
         break
       default: {
         const _exhaustive: never = ev

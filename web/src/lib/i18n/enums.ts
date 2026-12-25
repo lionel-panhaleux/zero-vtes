@@ -2,18 +2,23 @@ import type {
   ActionKind,
   ActionOutcome,
   ActionStep,
+  ActiveEffectKind,
+  ActiveEffectScope,
   CauseRule,
   DueKind,
   EndReason,
+  ExpectedWindow,
   MarkerKind,
   Phase,
   Range,
   ReferendumOutcome,
   ReferendumStep,
   Sect,
+  StatSourceKind,
   StrikeKind,
   Title,
   Trait,
+  UnplayableReason,
   Window,
   Zone,
 } from '@krcg/zvtes-client'
@@ -410,6 +415,87 @@ export const PATH_KEYS: Readonly<Record<string, MessageKey>> = {
   power_and_the_inner_voice: 'path.power_and_the_inner_voice',
 }
 
+export const UNPLAYABLE_REASON_KEYS: Readonly<Record<UnplayableReason, MessageKey>> = {
+  wrong_window: 'unplayable.wrong_window',
+  no_master_phase_action: 'unplayable.no_master_phase_action',
+  mandatory_action_due: 'unplayable.mandatory_action_due',
+  out_of_turn_limit: 'unplayable.out_of_turn_limit',
+  hidden_by_smart_pass: 'unplayable.hidden_by_smart_pass',
+  unique_in_play: 'unplayable.unique_in_play',
+  already_played_game: 'unplayable.already_played_game',
+  already_played_turn: 'unplayable.already_played_turn',
+  limited_bleed_used: 'unplayable.limited_bleed_used',
+  barred: 'unplayable.barred',
+  no_actor: 'unplayable.no_actor',
+  missing_discipline: 'unplayable.missing_discipline',
+  missing_requirement: 'unplayable.missing_requirement',
+  insufficient_pool: 'unplayable.insufficient_pool',
+  insufficient_blood: 'unplayable.insufficient_blood',
+  insufficient_convictions: 'unplayable.insufficient_convictions',
+  wrong_combat_range: 'unplayable.wrong_combat_range',
+  no_preventable_damage: 'unplayable.no_preventable_damage',
+  not_needed: 'unplayable.not_needed',
+  no_target: 'unplayable.no_target',
+  condition_not_met: 'unplayable.condition_not_met',
+  unknown: 'unplayable.unknown',
+}
+
+export const EXPECTED_WINDOW_KEYS: Readonly<Record<ExpectedWindow, MessageKey>> = {
+  master_phase: 'expectedWindow.master_phase',
+  minion_phase: 'expectedWindow.minion_phase',
+  action_announced: 'expectedWindow.action_announced',
+  block_window: 'expectedWindow.block_window',
+  blocks_declined: 'expectedWindow.blocks_declined',
+  after_resolution: 'expectedWindow.after_resolution',
+  combat: 'expectedWindow.combat',
+  referendum: 'expectedWindow.referendum',
+  unlock_phase: 'expectedWindow.unlock_phase',
+  discard_phase: 'expectedWindow.discard_phase',
+  as_played: 'expectedWindow.as_played',
+  reaction: 'expectedWindow.reaction',
+  unknown: 'expectedWindow.unknown',
+}
+
+export const STAT_SOURCE_KIND_KEYS: Readonly<Record<StatSourceKind, MessageKey>> = {
+  base: 'statSource.base',
+  card: 'statSource.card',
+  modifier: 'statSource.modifier',
+  reduction: 'statSource.reduction',
+  cap: 'statSource.cap',
+  unknown: 'statSource.unknown',
+}
+
+export const ACTIVE_EFFECT_SCOPE_KEYS: Readonly<Record<ActiveEffectScope, MessageKey>> = {
+  table: 'activeEffectScope.table',
+  seat: 'activeEffectScope.seat',
+  minion: 'activeEffectScope.minion',
+  action: 'activeEffectScope.action',
+  combat: 'activeEffectScope.combat',
+  unknown: 'activeEffectScope.unknown',
+}
+
+export const ACTIVE_EFFECT_KIND_KEYS: Readonly<Record<ActiveEffectKind, MessageKey>> = {
+  turns_reversed: 'activeEffect.turns_reversed',
+  card_barred: 'activeEffect.card_barred',
+  clan_block_ban: 'activeEffect.clan_block_ban',
+  blocker_clan_ban: 'activeEffect.blocker_clan_ban',
+  blind_spot: 'activeEffect.blind_spot',
+  no_modifiers: 'activeEffect.no_modifiers',
+  no_more_modifiers: 'activeEffect.no_more_modifiers',
+  no_discipline_cards: 'activeEffect.no_discipline_cards',
+  modifier_bar: 'activeEffect.modifier_bar',
+  unblockable: 'activeEffect.unblockable',
+  block_restriction: 'activeEffect.block_restriction',
+  equipment_barred: 'activeEffect.equipment_barred',
+  retainers_silenced: 'activeEffect.retainers_silenced',
+  no_strike_cards: 'activeEffect.no_strike_cards',
+  no_fortitude_prevention: 'activeEffect.no_fortitude_prevention',
+  forced_bleed: 'activeEffect.forced_bleed',
+  lasting_effect: 'activeEffect.lasting_effect',
+  timed_modifier: 'activeEffect.timed_modifier',
+  unknown: 'activeEffect.unknown',
+}
+
 export function formatPhase(phase: string, locale: LocaleCode = getLocale()): string {
   const key = PHASE_KEYS[phase as Phase]
   return key ? t(key, undefined, locale) : phase.replace(/_/g, ' ')
@@ -467,6 +553,31 @@ export function formatCauseRule(
   if (!rule || rule === 'unknown') return null
   const key = CAUSE_RULE_KEYS[rule as CauseRule]
   return key ? t(key, undefined, locale) : null
+}
+
+export function formatExpectedWindow(
+  window: string | null | undefined,
+  locale: LocaleCode = getLocale(),
+): string | null {
+  if (!window || window === 'unknown') return null
+  const key = EXPECTED_WINDOW_KEYS[window as ExpectedWindow]
+  return key ? t(key, undefined, locale) : null
+}
+
+export function formatStatSourceKind(
+  kind: string,
+  locale: LocaleCode = getLocale(),
+): string {
+  const key = STAT_SOURCE_KIND_KEYS[kind as StatSourceKind]
+  return key ? t(key, undefined, locale) : t('statSource.unknown', undefined, locale)
+}
+
+export function formatActiveEffectScope(
+  scope: string,
+  locale: LocaleCode = getLocale(),
+): string {
+  const key = ACTIVE_EFFECT_SCOPE_KEYS[scope as ActiveEffectScope]
+  return key ? t(key, undefined, locale) : t('activeEffectScope.unknown', undefined, locale)
 }
 
 export function formatReferendumOutcome(

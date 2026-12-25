@@ -107,7 +107,7 @@ impl Engine {
             .collect()
     }
 
-    pub(super) fn actor_candidates(
+    pub(crate) fn actor_candidates(
         &self,
         seat: SeatId,
         mode: &cards::ModeDef,

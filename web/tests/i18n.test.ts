@@ -2,17 +2,22 @@ import type {
   ActionKind,
   ActionOutcome,
   ActionStep,
+  ActiveEffectKind,
+  ActiveEffectScope,
   CauseRule,
   DueKind,
   EndReason,
+  ExpectedWindow,
   MarkerKind,
   Phase,
   Range,
   ReferendumOutcome,
   ReferendumStep,
   Sect,
+  StatSourceKind,
   StrikeKind,
   Trait,
+  UnplayableReason,
   Window,
   Zone,
 } from '@krcg/zvtes-client'
@@ -30,6 +35,8 @@ import {
   ACTION_OUTCOME_KEYS,
   ACTION_STEP_KEYS,
   ACTION_STEP_TIP_KEYS,
+  ACTIVE_EFFECT_KIND_KEYS,
+  ACTIVE_EFFECT_SCOPE_KEYS,
   CARD_TYPE_KEYS,
   CAUSE_RULE_KEYS,
   COMBAT_WINDOW_KEYS,
@@ -39,6 +46,7 @@ import {
   DUE_KIND_KEYS,
   DUE_KIND_REQUIRED_KEYS,
   END_REASON_KEYS,
+  EXPECTED_WINDOW_KEYS,
   LOCALE_STORAGE_KEY,
   LOCALES,
   MANDATORY_WINDOW_KEYS,
@@ -50,9 +58,11 @@ import {
   REFERENDUM_STEP_KEYS,
   REFERENDUM_STEP_TIP_KEYS,
   SECT_KEYS,
+  STAT_SOURCE_KIND_KEYS,
   STRIKE_KIND_KEYS,
   TITLE_ID_KEYS,
   TRAIT_KEYS,
+  UNPLAYABLE_REASON_KEYS,
   ZONE_KEYS,
   createLocaleStore,
   detectBrowserLocale,
@@ -472,6 +482,13 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
     const _trait: Readonly<Record<Trait, MessageKey>> = TRAIT_KEYS
     const _markerKind: Readonly<Record<MarkerKind, MessageKey>> = MARKER_KIND_KEYS
     const _endReason: Readonly<Record<EndReason['type'], MessageKey>> = END_REASON_KEYS
+    const _unplayableReason: Readonly<Record<UnplayableReason, MessageKey>> = UNPLAYABLE_REASON_KEYS
+    const _expectedWindow: Readonly<Record<ExpectedWindow, MessageKey>> = EXPECTED_WINDOW_KEYS
+    const _statSourceKind: Readonly<Record<StatSourceKind, MessageKey>> = STAT_SOURCE_KIND_KEYS
+    const _activeEffectScope: Readonly<Record<ActiveEffectScope, MessageKey>> =
+      ACTIVE_EFFECT_SCOPE_KEYS
+    const _activeEffectKind: Readonly<Record<ActiveEffectKind, MessageKey>> =
+      ACTIVE_EFFECT_KIND_KEYS
 
     const allMaps = [
       _phase,
@@ -492,6 +509,11 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
       _trait,
       _markerKind,
       _endReason,
+      _unplayableReason,
+      _expectedWindow,
+      _statSourceKind,
+      _activeEffectScope,
+      _activeEffectKind,
       COMBAT_WINDOW_KEYS,
       COMBAT_WINDOW_TIP_KEYS,
       MANDATORY_WINDOW_KEYS,

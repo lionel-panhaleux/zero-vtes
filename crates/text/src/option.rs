@@ -1317,6 +1317,9 @@ mod tests {
             joint_blocker: None,
             declined: vec![],
             declining: true,
+            bleed_breakdown: vec![],
+            stealth_breakdown: vec![],
+            intercept_breakdown: vec![],
         });
         let with = |e: Option<Effect>| {
             let mut o = bare_pass();

@@ -17,13 +17,14 @@ use zvtes::library::LIBRARY;
 use zvtes::referendum::{RefKind, RefStep, Source};
 use zvtes::state::{CardId, GameState, MinionKind as Mk, HIDDEN};
 use zvtes_api::ids::{
-    ActionKind, ActionStep, MarkerKind, MinionKind, Phase, Range, ReferendumStep, Sect, StrikeKind,
-    Trait, VoteSource,
+    ActionKind, ActionStep, ActiveEffectKind, ActiveEffectScope, MarkerKind, MinionKind, Phase,
+    Range, ReferendumStep, Sect, StatSourceKind, StrikeKind, Trait, VoteSource,
 };
 use zvtes_api::option::{DisciplineLevel, Mode};
 use zvtes_api::view::{
-    ActionView, Allocated, Card, CombatSide, CombatView, InPlayView, Marker, MinionView,
-    ReferendumView, SeatView, SlotView, Strike, TableView, Target, Terms, Title, Vote,
+    ActionView, ActiveEffectView, Allocated, Card, CombatSide, CombatView, InPlayView, Marker,
+    MinionView, ReferendumView, SeatView, SlotView, StatPart, Strike, TableView, Target, Terms,
+    Title, Vote,
 };
 
 use crate::numbering::{Decks, MinionNames, Numbering, Seen};
@@ -247,6 +248,54 @@ impl Build<'_> {
         self.known(*self.st.cards[c.index()].copy)
     }
 
+    fn active_effects(&self) -> Vec<ActiveEffectView> {
+        use zvtes::explain::{ActiveEffectTag as T, ActiveScope as S};
+        self.e
+            .active_effects()
+            .into_iter()
+            .map(|ef| ActiveEffectView {
+                kind: match ef.kind {
+                    T::TurnsReversed => ActiveEffectKind::TurnsReversed,
+                    T::CardBarred => ActiveEffectKind::CardBarred,
+                    T::ClanBlockBan => ActiveEffectKind::ClanBlockBan,
+                    T::BlockerClanBan => ActiveEffectKind::BlockerClanBan,
+                    T::BlindSpot => ActiveEffectKind::BlindSpot,
+                    T::NoModifiers => ActiveEffectKind::NoModifiers,
+                    T::NoMoreModifiers => ActiveEffectKind::NoMoreModifiers,
+                    T::NoDisciplineCards => ActiveEffectKind::NoDisciplineCards,
+                    T::ModifierBar => ActiveEffectKind::ModifierBar,
+                    T::Unblockable => ActiveEffectKind::Unblockable,
+                    T::BlockRestriction => ActiveEffectKind::BlockRestriction,
+                    T::EquipmentBarred => ActiveEffectKind::EquipmentBarred,
+                    T::RetainersSilenced => ActiveEffectKind::RetainersSilenced,
+                    T::NoStrikeCards => ActiveEffectKind::NoStrikeCards,
+                    T::NoFortitudePrevention => ActiveEffectKind::NoFortitudePrevention,
+                    T::ForcedBleed => ActiveEffectKind::ForcedBleed,
+                    T::LastingEffect => ActiveEffectKind::LastingEffect,
+                    T::TimedModifier => ActiveEffectKind::TimedModifier,
+                },
+                scope: match ef.scope {
+                    S::Table => ActiveEffectScope::Table,
+                    S::Seat => ActiveEffectScope::Seat,
+                    S::Minion => ActiveEffectScope::Minion,
+                    S::Action => ActiveEffectScope::Action,
+                    S::Combat => ActiveEffectScope::Combat,
+                },
+                card: ef.card.map(|c| {
+                    if ef.crypt {
+                        CRYPT[c as usize].id
+                    } else {
+                        LIBRARY[c as usize].id
+                    }
+                }),
+                seat: ef.seat.map(|s| s.0),
+                minion: ef.minion.and_then(|m| self.known_minion(m)),
+                n: ef.n,
+                detail: ef.detail,
+            })
+            .collect()
+    }
+
     fn table(&self) -> TableView {
         let e = self.e;
         let st = self.st;
@@ -305,6 +354,11 @@ impl Build<'_> {
                     .and_then(|m| self.known_minion(m)),
                     declined: a.declined.iter().map(|s| s.0).collect(),
                     declining: a.declining(&e.state),
+                    bleed_breakdown: stat_parts(e.bleed_breakdown()),
+                    stealth_breakdown: stat_parts(e.stealth_breakdown()),
+                    intercept_breakdown: blocker
+                        .map(|m| stat_parts(e.intercept_breakdown(m)))
+                        .unwrap_or_default(),
                 }
             }),
             combat: e.combat().map(|c| CombatView {
@@ -329,7 +383,11 @@ impl Build<'_> {
                             let standing = c.second_swap.as_ref().is_none_or(|sw| sw.0 != i);
                             let hit = (s.strike_at.is_none() && !s.strike_at_second && standing)
                                 .then(|| c.strike_told(&e.state, e.action(), i, k));
-                            told(strike(k, card), hit.flatten())
+                            let mut st_view = told(strike(k, card), hit.flatten());
+                            if hit.flatten().is_some() {
+                                st_view.breakdown = stat_parts(e.strike_breakdown(i, k));
+                            }
+                            st_view
                         }),
                         maneuvers: s.maneuvers,
                         presses: s.presses,
@@ -348,6 +406,7 @@ impl Build<'_> {
             }),
             transfers: e.transfers_left(),
             turns_reversed: st.turn_reversed.0 > 0,
+            active_effects: self.active_effects(),
             referendum: e.referendum().map(|r| {
                 let ((votes_for, votes_against), (ballots_for, ballots_against)) =
                     r.tally_with_ballots(&e.state);
@@ -986,6 +1045,7 @@ pub(crate) fn strike(k: Sk, card: Option<u32>) -> Strike {
         card,
         resolved: None,
         text: None,
+        breakdown: Vec::new(),
     };
     s.kind = match k {
         Sk::Hand { bonus } => {
@@ -1068,6 +1128,30 @@ pub(crate) fn told(mut s: Strike, hit: Option<zvtes::combat::StrikeHit>) -> Stri
         s.aggravated = h.aggravated;
     }
     s
+}
+
+fn stat_parts(terms: Vec<zvtes::explain::StatTerm>) -> Vec<StatPart> {
+    use zvtes::explain::StatTermKind as K;
+    terms
+        .into_iter()
+        .map(|t| StatPart {
+            n: t.n,
+            kind: match t.kind {
+                K::Base => StatSourceKind::Base,
+                K::Card => StatSourceKind::Card,
+                K::Modifier => StatSourceKind::Modifier,
+                K::Reduction => StatSourceKind::Reduction,
+                K::Cap => StatSourceKind::Cap,
+            },
+            card: t.card.map(|c| {
+                if t.crypt {
+                    CRYPT[c as usize].id
+                } else {
+                    LIBRARY[c as usize].id
+                }
+            }),
+        })
+        .collect()
 }
 
 /// A minion's name as numbering reads it: its printed name, every ghoul
@@ -1560,6 +1644,14 @@ mod tests {
                         "must show Charming Lobby's mode, not unplayed hand card's"
                     );
                     assert_eq!(av.x, None);
+                    let reckless_id = zvtes::library::LIBRARY[reckless_idx as usize].id;
+                    assert!(
+                        av.stealth_breakdown
+                            .iter()
+                            .chain(av.bleed_breakdown.iter())
+                            .all(|p| p.card != Some(reckless_id)),
+                        "breakdowns must not leak unplayed Charming Lobby hand card"
+                    );
                 }
             }
             if req.window == WindowLabel::MinionPhase {

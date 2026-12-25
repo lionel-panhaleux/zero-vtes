@@ -1,6 +1,6 @@
-/* zvtes protocol 3.17.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.18.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.17.0'
+export const PROTOCOL_VERSION = '3.18.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -420,6 +420,8 @@ export type ActionStep =
 export type ActionView = {
     acting: number
     bleed?: number | null
+    /** Public source-attributed breakdown summing to `bleed`. */
+    bleed_breakdown?: StatPart[]
     /** The Methuselah bled, for a bleed. */
     bleed_target?: number | null
     /** The minion attempting the block, or that blocked, and its intercept. */
@@ -435,6 +437,8 @@ export type ActionView = {
      */
     declining?: boolean
     intercept?: number | null
+    /** Public source-attributed breakdown summing to `intercept`. */
+    intercept_breakdown?: StatPart[]
     /**
      * The second vampire of a joint block attempt (Coterie Tactics), or of
      * a joint block the one not picked as the blocker.
@@ -447,9 +451,50 @@ export type ActionView = {
     /** The card in play granting the action (a location's, an equipment's). */
     source?: number | null
     stealth: number
+    /** Public source-attributed breakdown summing to `stealth`. */
+    stealth_breakdown?: StatPart[]
     step: ActionStep
     target?: Target | null
     x?: number | null
+}
+
+/** Kind of public active effect or restriction (`ActiveEffectView::kind`). */
+export type ActiveEffectKind = 
+    | 'turns_reversed'
+    | 'card_barred'
+    | 'clan_block_ban'
+    | 'blocker_clan_ban'
+    | 'blind_spot'
+    | 'no_modifiers'
+    | 'no_more_modifiers'
+    | 'no_discipline_cards'
+    | 'modifier_bar'
+    | 'unblockable'
+    | 'block_restriction'
+    | 'equipment_barred'
+    | 'retainers_silenced'
+    | 'no_strike_cards'
+    | 'no_fortitude_prevention'
+    | 'forced_bleed'
+    | 'lasting_effect'
+    | 'timed_modifier'
+    | 'unknown'
+
+/** Scope of a public active effect (`ActiveEffectView::scope`). */
+export type ActiveEffectScope = 'table' | 'seat' | 'minion' | 'action' | 'combat' | 'unknown'
+
+/**
+ * Public active effect, lasting ash-heap effect, timed modifier, or turn /
+ * action / combat restriction visible on the table.
+ */
+export type ActiveEffectView = {
+    card?: number | null
+    detail?: string | null
+    kind: ActiveEffectKind
+    minion?: number | null
+    n?: number | null
+    scope: ActiveEffectScope
+    seat?: number | null
 }
 
 /** Points allocated to a Methuselah or a card in play. */
@@ -687,10 +732,7 @@ export type Decision = {
      * its player, acting minion, mode, target, and announced terms.
      */
     play?: PlayView | null
-    /**
-     * What is chosen, in English ("Camarilla's Iron Fist: choose the
-     * Methuselah who gains 1 pool"), when the seat's settings ask for text.
-     */
+    /** English prompt (`text` setting). */
     prompt?: string | null
     /** What an effect asks the choice for, when one does. */
     purpose?: Purpose | null
@@ -703,6 +745,11 @@ export type Decision = {
     source?: CardRef | null
     /** `Command::Undo` would take back the seat's previous decision. */
     undo: boolean
+    /**
+     * Public/viewer-known reasons why unplayable hand cards are not offered
+     * in this decision (`docs/protocol.md` §8).
+     */
+    unplayable?: UnplayableCard[]
     view: TableView
     votes?: VoteTotals | null
     window: Window
@@ -1600,6 +1647,15 @@ type EventStrikes = {
     sides: StruckSide[]
 }
 
+/**
+ * Public active effects and restrictions (`TableView.active_effects`),
+ * told when they changed since the last view.
+ */
+type EventActiveEffects = {
+    effects: ActiveEffectView[]
+    kind: 'active_effects'
+}
+
 type EventCombatEnds = {
     kind: 'combat_ends'
 }
@@ -1658,8 +1714,25 @@ export type Event = {
     | EventCombatState
     | EventStrikeDeclared
     | EventStrikes
+    | EventActiveEffects
     | EventCombatEnds
 )
+
+/** Natural timing window hint when `UnplayableReason::WrongWindow`. */
+export type ExpectedWindow = 
+    | 'master_phase'
+    | 'minion_phase'
+    | 'action_announced'
+    | 'block_window'
+    | 'blocks_declined'
+    | 'after_resolution'
+    | 'combat'
+    | 'referendum'
+    | 'unlock_phase'
+    | 'discard_phase'
+    | 'as_played'
+    | 'reaction'
+    | 'unknown'
 
 export type GameResult = {
     /**
@@ -2525,6 +2598,19 @@ export type SlotView = {
 }
 
 /**
+ * One signed contributor in a live stat breakdown (`bleed`, `stealth`,
+ * `intercept`, or combat strike damage).
+ */
+export type StatPart = {
+    card?: number | null
+    kind: StatSourceKind
+    n: number
+}
+
+/** Contributor kind in a live stat breakdown (`StatPart::kind`). */
+export type StatSourceKind = 'base' | 'card' | 'modifier' | 'reduction' | 'cap' | 'unknown'
+
+/**
  * Per-window stop / auto-pass override (`Settings::stops`,
  * docs/protocol.md §8).
  */
@@ -2532,6 +2618,8 @@ export type StopMode = 'stop' | 'auto_pass' | 'unknown'
 
 export type Strike = {
     aggravated?: boolean
+    /** Public source-attributed breakdown summing to `n` for damage strikes. */
+    breakdown?: StatPart[]
     /** The card it comes from (a weapon, a strike card). */
     card?: number | null
     kind: StrikeKind
@@ -2582,6 +2670,8 @@ export type StruckSide = {
 export type TableView = {
     action?: ActionView | null
     active: number
+    /** Public active table/seat/minion/action/combat effects and restrictions. */
+    active_effects?: ActiveEffectView[]
     combat?: CombatView | null
     /** The next decision's number. */
     decision: number
@@ -2715,6 +2805,48 @@ export type Trait =
     | 'path_of_cathari'
     | 'path_of_death_and_the_soul'
     | 'path_of_power_and_the_inner_voice'
+    | 'unknown'
+
+/**
+ * Public reason why a card currently in the deciding seat's hand cannot be
+ * played in this decision.
+ */
+export type UnplayableCard = {
+    /** Discipline or requirement tag when relevant (e.g. `dom`, `OBL`). */
+    detail?: string | null
+    expected?: ExpectedWindow | null
+    id: number
+    reason: UnplayableReason
+    /** Public source card causing a restriction (`reason == barred`). */
+    source?: number | null
+}
+
+/**
+ * Public reason why a card in the deciding seat's hand cannot be played
+ * in the current decision (`Decision::unplayable`).
+ */
+export type UnplayableReason = 
+    | 'wrong_window'
+    | 'no_master_phase_action'
+    | 'mandatory_action_due'
+    | 'out_of_turn_limit'
+    | 'hidden_by_smart_pass'
+    | 'unique_in_play'
+    | 'already_played_game'
+    | 'already_played_turn'
+    | 'limited_bleed_used'
+    | 'barred'
+    | 'no_actor'
+    | 'missing_discipline'
+    | 'missing_requirement'
+    | 'insufficient_pool'
+    | 'insufficient_blood'
+    | 'insufficient_convictions'
+    | 'wrong_combat_range'
+    | 'no_preventable_damage'
+    | 'not_needed'
+    | 'no_target'
+    | 'condition_not_met'
     | 'unknown'
 
 type UserMethuselah = {

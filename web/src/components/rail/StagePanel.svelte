@@ -12,6 +12,7 @@
     formatDisciplineName,
     formatPrisciTally,
     formatReferendumTerms,
+    formatStatBreakdown,
     formatVoteAllButtons,
     getBoardCardChoices,
     getCombatDirectChoices,
@@ -207,6 +208,7 @@
   {#if view.action}
     {@const actionLabel = resolveActionLabel(view)}
     {@const actionDisciplines = resolveActionDisciplines(view)}
+    {@const stealthTip = formatStatBreakdown(view.action.stealth_breakdown, view.action.stealth)}
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">{t('stage.actionTag')}</span>
@@ -238,7 +240,14 @@
             </span>
           {/each}
           {#if view.action.bleed != null}
-            <span class="stat-badge stat-crimson">{t('tabletop.actionBleed', { n: view.action.bleed })}</span>
+            {@const bleedTip = formatStatBreakdown(view.action.bleed_breakdown, view.action.bleed)}
+            <span
+              class="stat-badge stat-crimson"
+              class:has-tip={Boolean(bleedTip)}
+              title={bleedTip ?? undefined}
+            >
+              {t('tabletop.actionBleed', { n: view.action.bleed })}
+            </span>
           {/if}
           {#if actionTargetInfo}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -266,11 +275,22 @@
         </div>
       </div>
       <div class="meter-row">
-        <span class="meter-chip">{t('stage.stealth')} <strong>{view.action.stealth}</strong></span>
+        <span
+          class="meter-chip"
+          class:has-tip={Boolean(stealthTip)}
+          title={stealthTip ?? undefined}
+        >
+          {t('stage.stealth')} <strong>{view.action.stealth}</strong>
+        </span>
         {#if view.action.blocker != null}
+          {@const interceptTip =
+            view.action.intercept != null
+              ? formatStatBreakdown(view.action.intercept_breakdown, view.action.intercept)
+              : null}
+          {@const stepTip = formatActionStepTip(view.action.step, false)}
           <span
             class="meter-chip meter-block has-tip"
-            title={formatActionStepTip(view.action.step, false)}
+            title={interceptTip ? `${interceptTip}\n${stepTip}` : stepTip}
           >
             {t('stage.intercept')} <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
           </span>
@@ -324,6 +344,10 @@
         </div>
       {/if}
       {#each view.combat.sides as side, i}
+        {@const strikeTip =
+          side.strike?.n != null
+            ? formatStatBreakdown(side.strike.breakdown, side.strike.n)
+            : null}
         <div class="combat-side">
           <span class="side-name">{findMinionName(side.minion)}</span>
           <span class="side-meta">
@@ -343,7 +367,11 @@
                 {t('stage.pressShort', { n: side.presses })}
               </span>
             {/if}
-            <span class="side-detail">
+            <span
+              class="side-detail"
+              class:has-tip={Boolean(strikeTip)}
+              title={strikeTip ?? undefined}
+            >
               {#if side.strike}
                 {formatStrikeKind(side.strike.kind)}{side.strike.n != null
                   ? ` ${side.strike.n}`

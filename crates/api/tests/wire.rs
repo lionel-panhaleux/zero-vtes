@@ -57,6 +57,7 @@ fn view() -> TableView {
         referendum: None,
         transfers: None,
         turns_reversed: false,
+        active_effects: vec![],
     }
 }
 
@@ -186,6 +187,7 @@ fn a_decision_reads_flat() {
             allocation: None,
             votes: None,
             prompt: None,
+            unplayable: vec![],
             view: view(),
         }),
     };
@@ -505,6 +507,7 @@ fn card_as_played_play_view_round_trips() {
             allocation: None,
             votes: None,
             prompt: None,
+            unplayable: vec![],
             view: view(),
         }),
     };

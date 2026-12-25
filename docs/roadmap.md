@@ -35,24 +35,16 @@ Active short-term asks sit on [`../BOARD.md`](../BOARD.md) (player-reported
 rules/UI fixes and `p24` bot upgrades). Beyond that, **post-v1 priorities**
 (in order, pulled onto `BOARD.md` via `/intake` when ready):
 
-1. **Player clarity & anti-misinterpretation (`zvtes-web` + additive `3.x`)**:
-   reduce false bug reports and board misreadings while keeping the tabletop
-   lean with zero added chrome at rest and respecting the *Quiet optionality*
-   rule ([`web-ui.md`](web-ui.md) §2). Pass 1 is shipped (collapsed official
-   KRCG rulings in `Z` Zoom, hoverable pool/blood log causes, and factual
-   rulebook timing tooltips on existing Stage step pills); Pass 2 follows:
-   - Engine-backed `UnplayableReason` (reusing `plays/options.rs` predicates,
-     strictly public/viewer-known facts so hidden zones never leak): surfaced
-     strictly on hover in the existing Loupe hint strip while unplayable cards
-     stay visually quiet at rest (e.g. *Giant's Blood* already played by
-     Seat X, missing `[DOM]`, wrong combat range, 0 incoming damage, no
-     MPA/pool).
-   - Live stat & restriction breakdowns on hover in the Loupe and Action/Combat
-     Stage (`Bleed 3 = 1 base + 2 Govern [dom]`, `Stealth 2 vs Intercept 1`,
-     source of bars/restrictions from `GameState::layers`).
-   - On-demand in-game `Active Effects` tab inside the existing `?` Quick
-     Reference drawer (skipping any new Smart Pass footer toggle unless player
-     feedback asks for it).
+1. **Player clarity & anti-misinterpretation (`zvtes-web` + additive `3.18.0`,
+   shipped)**:
+   collapsed official KRCG rulings in `Z` Zoom, hoverable pool/blood log
+   causes, factual rulebook timing tooltips on existing Stage step pills,
+   engine-backed `UnplayableReason` (including Smart Pass) strictly on hover in
+   the existing Loupe hint strip with unplayable cards kept quiet at rest,
+   live source-attributed Bleed/Stealth/Intercept/Strike breakdowns on Stage
+   badge hovers, and an on-demand in-game `Active Effects` tab inside the
+   existing `?` Quick Reference drawer (respecting *Quiet optionality* in
+   [`web-ui.md`](web-ui.md) §2 with zero added rest-state chrome).
 2. **Official formats — 2-player Open Test & Official V5**:
    - **2-player Open Test**: wire `zvtes-web` to the existing VEKN 2p rules,
      validator (`POST /decks/check?seats=2`), and catalog

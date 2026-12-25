@@ -7,6 +7,23 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.18.0
+
+Additive public clarity diagnostics on decisions, views, and events (no field
+or id removed):
+
+- Add optional `Decision.unplayable` (`UnplayableCard[]` with
+  `UnplayableReason`, optional `ExpectedWindow`, public bar `source`, and
+  `detail`) reporting strictly public/viewer-known reasons why hand cards are
+  not offered in the current decision, including `hidden_by_smart_pass`.
+- Add optional source-attributed `StatPart[]` breakdowns
+  (`ActionView.bleed_breakdown`, `ActionView.stealth_breakdown`,
+  `ActionView.intercept_breakdown`, and `Strike.breakdown`) summing to the
+  live stat values without leaking hidden hand cards.
+- Add optional `TableView.active_effects` (`ActiveEffectView[]`) and
+  `EventKind::ActiveEffects` (`"active_effects"`: `effects`) synchronizing
+  public lasting effects, timed modifiers, and turn/action/combat restrictions.
+
 ## 3.17.0
 
 Additive in-flight play context on `card_as_played` decisions (no field or id

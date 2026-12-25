@@ -271,6 +271,14 @@
 />
 
 <QuickReferenceDrawer
+  view={mode === 'game' ? controller.view : null}
+  viewerSeat={controller.joined?.seat ?? controller.view?.viewer ?? null}
+  onHoverCard={(cardId) => {
+    controller.hovered = cardId != null ? { cardId } : null
+  }}
+  onInspectCard={(cardId) => {
+    controller.openLoupeZoom({ cardId })
+  }}
   onPausePacing={(reason) => controller.suspendPacing(reason)}
   onResumePacing={(reason) => controller.unsuspendPacing(reason)}
 />

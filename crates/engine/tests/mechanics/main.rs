@@ -9,6 +9,7 @@ mod contests;
 mod draws;
 mod effective_cost;
 mod equipment;
+mod explain;
 mod in_play;
 mod relevance;
 mod scenarios;
