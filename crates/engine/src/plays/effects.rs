@@ -171,8 +171,9 @@ impl Engine {
         let irq_start = self.interrupts.len();
         let outer = self.begin_cause(Cause::Effect(played));
         for effect in mode.effects.iter().filter(|_| !payer_burned) {
-            // Ousted mid-resolution: remaining effects do not resolve.
-            if self.state.seats[s.index()].ousted {
+            // Ousted mid-resolution or game over: remaining effects stop
+            // (ANK 20220210).
+            if self.state.seats[s.index()].ousted || self.state.living() <= 1 {
                 break;
             }
             match *effect {
@@ -467,6 +468,11 @@ impl Engine {
             self.burn_library_top(seat, n);
         }
         self.interrupts.extend(deferred_irqs);
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            self.ousted_during_play = true;
+            return false;
+        }
         // Search queues behind replacement draw choices (spec §1.9.1).
         if let (Some((left, filter, from)), Some(card)) = (search, in_play) {
             self.interrupts.push(Interrupt::StoreSearch {
@@ -480,6 +486,11 @@ impl Engine {
         // "After another Methuselah plays a master" waits for full resolution
         // (PIB 20130715).
         self.others_master_draws(&ctx);
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            self.ousted_during_play = true;
+            return false;
+        }
         // Effect-ousted active seat passes turn unless batch oust already did.
         let ousted_by_effects = self.state.seats[s.index()].ousted;
         if ousted_by_effects && own_turn {

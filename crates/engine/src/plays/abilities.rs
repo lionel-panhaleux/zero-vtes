@@ -1518,6 +1518,10 @@ impl Engine {
             let toll = self.unlock_toll(mode.effects, actor.or(host), target, host, &[]);
             if toll > 0 {
                 let moved = self.pay_pool_for_ability(seat, toll);
+                if self.state.living() <= 1 {
+                    self.flow = Flow::GameOver;
+                    return true;
+                }
                 if self.state.seats[seat.index()].ousted {
                     return moved;
                 }
@@ -2899,6 +2903,9 @@ impl Engine {
         }
         let mut moved = false;
         for e in mode.effects {
+            if self.state.living() <= 1 {
+                break;
+            }
             // Skip effects a target was immune to when played (LSJ 20031223).
             if let AbilitySource::Card(c) = source {
                 if self
@@ -4915,6 +4922,10 @@ impl Engine {
                 },
             }
         }
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            return true;
+        }
         moved || self.state.seats[ctx.seat.index()].ousted
     }
 
@@ -4934,6 +4945,10 @@ impl Engine {
             return self.oust_and_pass(seat);
         }
         self.oust(seat);
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            return true;
+        }
         // A combatant's: the combat ends at once (ANK 20220210).
         self.combat.is_some() && self.combat_ousts()
     }

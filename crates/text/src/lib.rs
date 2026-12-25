@@ -41,7 +41,7 @@ pub trait Cards {
 pub struct Names<'a> {
     cards: &'a dyn Cards,
     seats: Vec<String>,
-    /// Each seat's prey, as the last view showed.
+    /// Each seat's prey, as the last view and oust events showed.
     prey: Vec<Seat>,
     minions: HashMap<CopyId, String>,
     /// Cards on the table by copy, as the table names them: a card on a
@@ -160,9 +160,18 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// Learn the names an event shows (a minion come into play before a
-    /// view shows it).
+    /// Learn the names and prey links an event shows before a view arrives.
     pub fn hear(&mut self, e: &EventKind) {
+        if let EventKind::Ousted { seat } | EventKind::Withdrew { seat } = e {
+            if let Some(&next) = self.prey.get(*seat as usize) {
+                for p in &mut self.prey {
+                    if *p == *seat {
+                        *p = next;
+                    }
+                }
+            }
+            return;
+        }
         if let EventKind::EntersPlay {
             card,
             minion: Some(kind),

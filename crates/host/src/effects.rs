@@ -416,6 +416,10 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
             ..of(K::Move)
         }),
         E::AddVotes(v) => push(n(K::Votes, i(v))),
+        E::AddVotesAgainst(v) => push(Effect {
+            favor: Some(false),
+            ..n(K::Votes, i(v))
+        }),
         E::MethuselahVotes { n: v, favor } | E::PlayerVotes { n: v, favor } => push(Effect {
             favor: Some(favor),
             ..n(K::Votes, i(v))
@@ -1526,7 +1530,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PutOnActorIfHuntSuccessful => {}
         // Vote (the referendum underway).
         E::ActingAbstains
-        | E::AddVotesAgainst(..)
         | E::AddVotesPerReadySect(..)
         | E::AddVotesXLinear { .. }
         | E::BarNonCamarillaVotes

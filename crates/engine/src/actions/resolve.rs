@@ -623,6 +623,11 @@ impl Engine {
         if self.release_held_oust() {
             return;
         }
+        // Game ends at once once only one Methuselah remains (ANK 20220210).
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            return;
+        }
         // Queued combat lost on failure (LSJ 20090826); runs on success
         // (ANK 20250613), fizzles included (LSJ 20090826).
         let successful = self
@@ -939,6 +944,10 @@ impl Engine {
     /// A combat begun in the after-resolution window is over: the window
     /// opens again, every Methuselah may play anew.
     pub(crate) fn back_to_after_resolution(&mut self) {
+        if self.state.living() <= 1 {
+            self.flow = Flow::GameOver;
+            return;
+        }
         let st = &self.state;
         let a = self.action.as_mut().expect("action context");
         a.order.retain(|s| !st.seats[s.index()].ousted);

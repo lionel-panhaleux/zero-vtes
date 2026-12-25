@@ -1349,6 +1349,105 @@ mod tests {
         assert_eq!(ranges, vec![Some(Range::Long), Some(Range::Close)]);
     }
 
+    #[test]
+    fn protected_district_resolves_votes_in_referendum_and_bleed_in_action() {
+        use zvtes::decision::WindowLabel;
+        use zvtes_api::option::EffectKind;
+
+        let run_case = |referendum: bool| -> (String, Vec<zvtes_api::option::Effect>) {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            let caller = e.add_minion(SeatId(0), zvtes::state::find_card("Arika"), 11, false);
+            let primogen = zvtes::crypt::CRYPT
+                .iter()
+                .position(|c| c.title == zvtes::crypt::Title::Primogen)
+                .expect("a Primogen") as u16;
+            e.add_minion(SeatId(1), primogen, 5, false);
+            if referendum {
+                e.state.seats[0]
+                    .hand
+                    .push(find_library("Ancilla Empowerment"));
+            }
+            e.state.seats[1]
+                .hand
+                .push(find_library("Protected District"));
+            for seat in &mut e.state.seats {
+                seat.library.push(find_library("Blood Doll"));
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            s.observe(false);
+            let seat_names = vec!["Ann".into(), "Ben".into(), "Cal".into()];
+            let mut v = crate::view::Viewer::new(None);
+            let view = v.view(&s.engine, &s.dealt, &seat_names);
+            let mut known = zvtes_text::Names::new(crate::cards::cards());
+            known.see(&view);
+            let pd = find_library("Protected District");
+            let ae = find_library("Ancilla Empowerment");
+            let mut found = None;
+            for _ in 0..40 {
+                let Step::Decision(req) = s.engine.run() else {
+                    break;
+                };
+                s.observe(true);
+                for t in s.take_told() {
+                    if let Some(ev) = v.event(&s.engine, &s.dealt, &t) {
+                        known.hear(&ev);
+                        if let EventKind::Resolved { effects, .. } = &ev {
+                            let txt = zvtes_text::event(&ev, &known).unwrap_or_default();
+                            if txt.starts_with("Protected District") {
+                                found = Some((txt, effects.clone()));
+                            }
+                        }
+                    }
+                }
+                if found.is_some() {
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| match *c {
+                        Choice::Play { card, .. } if referendum && req.seat == SeatId(0) => {
+                            s.engine.state.seats[0].hand[card as usize] == ae
+                        }
+                        Choice::TakeAction {
+                            minion,
+                            action: ActionKind::Bleed,
+                            ..
+                        } if !referendum && minion == caller => true,
+                        Choice::Play { card, .. } if req.seat == SeatId(1) => {
+                            let ok_win = if referendum {
+                                req.window == WindowLabel::ReferendumPolling
+                            } else {
+                                req.window == WindowLabel::ActionBlock
+                            };
+                            ok_win && s.engine.state.seats[1].hand[card as usize] == pd
+                        }
+                        _ => false,
+                    })
+                    .or_else(|| req.options.iter().position(|c| matches!(c, Choice::Pass)))
+                    .unwrap_or(0);
+                s.engine.choose(pick);
+            }
+            found.expect("Protected District resolved")
+        };
+
+        let (ref_txt, ref_eff) = run_case(true);
+        assert_eq!(ref_txt, "Protected District resolves: +3 votes against");
+        assert!(ref_eff.iter().any(|ef| {
+            ef.kind == EffectKind::Votes && ef.n == Some(3) && ef.favor == Some(false)
+        }));
+        assert!(!ref_eff.iter().any(|ef| ef.kind == EffectKind::Bleed));
+
+        let (bld_txt, bld_eff) = run_case(false);
+        assert_eq!(bld_txt, "Protected District resolves: -3 bleed");
+        assert!(bld_eff
+            .iter()
+            .any(|ef| ef.kind == EffectKind::Bleed && ef.n == Some(-3)));
+        assert!(!bld_eff.iter().any(|ef| ef.kind == EffectKind::Votes));
+    }
+
     /// An optional maneuver (Darkness Within [OBT]) is banked, taken later
     /// either way: offered, it names no range.
     #[test]

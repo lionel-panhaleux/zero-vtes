@@ -1906,7 +1906,11 @@ impl Engine {
             {
                 continue;
             }
-            if matches!(self.flow, Flow::GameOver) {
+            if matches!(self.flow, Flow::GameOver)
+                || (self.ousting.is_none()
+                    && self.state.seats.len() > 1
+                    && self.state.living() <= 1)
+            {
                 // An action and a combat the game's end cut short end with
                 // it (ANK 20220210), the action's card placed as it would
                 // have been.

@@ -2988,12 +2988,12 @@ fn astrid_thomas_silences_a_tremere_s_protected_district_votes() {
         if cast_first {
             pick_when(&mut e, votes(r, false));
             pick_when(&mut e, votes(t, false));
-            pick_when(&mut e, play(0, 0, t));
+            pick_when(&mut e, play(0, 1, t));
             request(&mut e);
             assert_eq!(tally_now(&e), (1, 7));
             assert!(!passes(&mut e), "cast first");
         } else {
-            pick_when(&mut e, play(0, 0, t));
+            pick_when(&mut e, play(0, 1, t));
             pick_when(&mut e, votes(t, false));
             request(&mut e);
             assert_eq!(tally_now(&e), (1, 5));

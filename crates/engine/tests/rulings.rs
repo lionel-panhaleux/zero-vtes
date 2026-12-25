@@ -1593,11 +1593,12 @@ fn protected_district_cannot_be_used_by_a_minion_voting_in_favor() {
     pick(&mut t.e, votes(t.alexa, true));
     pick(&mut t.e, Choice::Pass); // seat 1
     let req = expect(&mut t.e, SeatId(2), WindowLabel::ReferendumPolling);
-    assert!(plays(&req).contains(&play(0, 0, t.lenny)));
+    assert!(plays(&req).contains(&play(0, 1, t.lenny)));
     pick(&mut t.e, votes(t.lenny, true));
     let lenny = t.lenny;
     drive(&mut t.e, |_, req| {
         assert!(!plays(req).contains(&play(0, 0, lenny)), "{req:?}");
+        assert!(!plays(req).contains(&play(0, 1, lenny)), "{req:?}");
         (req.window != WindowLabel::MinionPhase).then(|| fallback(req))
     });
     assert_eq!(t.e.state.seats[2].hand.len(), 1);

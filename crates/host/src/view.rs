@@ -1122,9 +1122,9 @@ pub fn mode(card: u16, mode: u8) -> Mode {
     out
 }
 
-/// What sets a mode apart from the other modes its printed line splits
-/// into: its effects that not all of them have ("gain 3 blood" against
-/// "gain 2 blood and unlock").
+/// What sets a mode apart from the other modes sharing its printed tags:
+/// its effects that not all of them have ("gain 3 blood" against "gain 2
+/// blood and unlock").
 fn apart(card: u16, mode: usize) -> Vec<zvtes_api::option::Effect> {
     let Some(def) = zvtes::cards::lookup(card) else {
         return Vec::new();
@@ -1132,9 +1132,15 @@ fn apart(card: u16, mode: usize) -> Vec<zvtes_api::option::Effect> {
     let Some(own) = def.modes.get(mode) else {
         return Vec::new();
     };
-    let printed = zvtes::cards::library_mode(card, mode);
+    let tags_of = |m: usize| {
+        LIBRARY[card as usize]
+            .modes
+            .get(zvtes::cards::library_mode(card, m))
+            .map_or(&[][..], |m| m.tags)
+    };
+    let tags = tags_of(mode);
     let siblings = (0..def.modes.len())
-        .filter(|&i| i != mode && zvtes::cards::library_mode(card, i) == printed)
+        .filter(|&i| i != mode && tags_of(i) == tags)
         .map(|i| &def.modes[i]);
     apart_from(own, siblings)
 }

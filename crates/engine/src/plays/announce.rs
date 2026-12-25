@@ -3605,6 +3605,10 @@ impl Engine {
         if self.ousted_during_play {
             self.ousted_during_play = false;
             self.state.pre_woken.clear();
+            if self.state.living() <= 1 {
+                self.flow = Flow::GameOver;
+                return;
+            }
             if matches!(self.flow, Flow::SceneResume(_)) {
                 self.deferred_as_played_close = true;
             } else {

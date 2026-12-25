@@ -1092,13 +1092,16 @@ impl Replayer {
         let shown = loop {
             let shown = match self.session.advance() {
                 Next::Over => {
-                    // Game ended before a final rider order (LSJ 20080106:
-                    // unlock burn ousting on pass): read past it.
+                    // Game ended before a final rider order (LSJ 20080106) or
+                    // a pre-ANK 20220210 trailing post-game Pass: read past it.
                     let rest = self.replay.decisions.get(self.next..).unwrap_or_default();
-                    if rest
-                        .iter()
-                        .all(|d| d.choice.kind == zvtes_api::ids::OptionKind::ResolveRider)
-                    {
+                    if rest.iter().all(|d| {
+                        matches!(
+                            d.choice.kind,
+                            zvtes_api::ids::OptionKind::ResolveRider
+                                | zvtes_api::ids::OptionKind::Pass
+                        )
+                    }) {
                         self.next += rest.len();
                     }
                     let before = self.told();

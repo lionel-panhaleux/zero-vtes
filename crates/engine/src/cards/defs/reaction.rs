@@ -165,18 +165,29 @@ pub static PARTY_OUT_OF_BOUNDS: CardDef = CardDef {
 /// 20031115, 20031119).
 pub static PROTECTED_DISTRICT: CardDef = CardDef {
     name: "Protected District",
-    modes: &[mode_of(
-        &[Window::Referendum, Window::ReactionDuringAction],
-        Actor::ReactingMinion,
-        &[
-            Requirement::ActorTitleIn(&[TitleClass::Primogen]),
-            Requirement::AnyOf(&[
-                &[Requirement::DirectedAtYou, Requirement::IsBleed],
-                &[Requirement::PollingStep, Requirement::ActorNotVotingFor],
-            ]),
-        ],
-        &[Effect::ReduceBleed(3), Effect::AddVotesAgainst(3)],
-    )],
+    lines: &[0, 0],
+    modes: &[
+        mode_of(
+            &[Window::ReactionDuringAction],
+            Actor::ReactingMinion,
+            &[
+                Requirement::ActorTitleIn(&[TitleClass::Primogen]),
+                Requirement::DirectedAtYou,
+                Requirement::IsBleed,
+            ],
+            &[Effect::ReduceBleed(3)],
+        ),
+        mode_of(
+            &[Window::Referendum],
+            Actor::ReactingMinion,
+            &[
+                Requirement::ActorTitleIn(&[TitleClass::Primogen]),
+                Requirement::PollingStep,
+                Requirement::ActorNotVotingFor,
+            ],
+            &[Effect::AddVotesAgainst(3)],
+        ),
+    ],
     ..CARD
 };
 

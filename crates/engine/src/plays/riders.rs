@@ -1123,14 +1123,25 @@ impl Engine {
                 purpose: crate::draws::MinionPurpose::GuessChosen { card: id, pool },
             });
         }
+        let finish = |e: &mut Self, next: Flow| {
+            e.flow = if e.state.living() <= 1 {
+                Flow::GameOver
+            } else {
+                next
+            };
+        };
         if let Some(host) = lifeless {
             self.lifeless(host);
-            self.flow = resume;
+            finish(self, resume);
             return;
         }
         if let Some((h, n)) = host_damage.filter(|&(h, _)| self.state.minions[h.index()].present())
         {
             self.damage_out_of_combat(h, n, false);
+            if self.state.living() <= 1 {
+                self.flow = Flow::GameOver;
+                return;
+            }
         }
         if burn_self {
             if emptied {
@@ -1138,12 +1149,12 @@ impl Engine {
             } else {
                 self.burn_card_in_play(id);
             }
-            self.flow = resume;
+            finish(self, resume);
             return;
         }
         if let Some(m) = self.state.cards[id.index()].body.filter(|_| remove_self) {
             self.remove_from_game(m);
-            self.flow = resume;
+            finish(self, resume);
             return;
         }
         if per_counter && self.rider_effect(id, Effect::BurnSelfUnlessPool(1)) {
@@ -1158,14 +1169,14 @@ impl Engine {
         let counters = self.state.cards[id.index()].counters;
         if burn_at.is_some_and(|n| counters >= n) {
             self.burn_card_in_play(id);
-            self.flow = resume;
+            finish(self, resume);
             return;
         }
         // Controller's pool (rules-qa 32.7).
         if let Some((_, pool)) = burn_gain.filter(|&(at, _)| counters >= at) {
             self.burn_card_in_play(id);
             self.state.gain_pool(controller, pool as i32);
-            self.flow = resume;
+            finish(self, resume);
             return;
         }
         if per_counter && counters > 0 {
@@ -1176,7 +1187,7 @@ impl Engine {
             };
             return;
         }
-        self.flow = resume;
+        finish(self, resume);
     }
 
     /// One unit of rider payment: 1 pool, or 1 blood from a non-empty

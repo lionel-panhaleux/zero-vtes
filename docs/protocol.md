@@ -496,7 +496,7 @@ seat 2; burn 2 pool to keep card 9.)
   `target` (`{"kind":"seat","seat":n}` or `{"kind":"card","copy":n}`), `action`,
   `mode` (`index`, `line`, `disciplines` with levels, `card_type` for a
   multi-type card, `apart`: the effects setting it apart from the other modes
-  its printed line splits into, offered or not), `amount`, `favor`, `blood`,
+  sharing its printed tags, offered or not), `amount`, `favor`, `blood`,
   `zone` (where a card taken or played is: `find_card`'s library, hand or ash
   heap and whose, none for a card only named (Master: Discipline, `name_card`)
   or stored on a card; `take_from`'s, `ash_vampire`'s, its crypt or the ash heap
@@ -1060,28 +1060,29 @@ round of passes that closed it; the engines from 22cf131 to it, never
 deployed, left no record read; one from before LSJ 20080106, whose
 engine ordered Anarch Revolt's burn among the unlock-phase riders, reads
 past the rider orders the engine no longer offers by their key, a last
-one too as the game ends before it; one from before 2.12.0 passes unread
-the burn option of a master card requiring a ready Seraph (Watchtower:
-Four Ride Forth), never offered then; one from before spec §2.1.1
-(protocol before 2.15.0), whose engine polled the combatants' Methuselahs
-alone, passes unread a combat's ordered window asked of a Methuselah
-outside the combat; one from before spec §3.7.6's correction
-(2026-11-13), whose engine gave an undirected action's impulse clockwise
-from the acting Methuselah, the predator last, reads the decision of the
-seat asked now when the passes before it are those of seats that order
-asked first and the prey, then the predator, order asks after it, those
-passes read at their seats' turns (a play among them, the record stops);
-and any record reads past a Pass recorded by a seat this engine elides
-there, as sure as the digest of the decision after it: a second Wall of
-Filth before spec §1.1.3, refused, left the seat a lone Pass; from
-2.42.0 the engine uses keyed `ChaCha8` sub-streams (`library[seat]`,
-`crypt[seat]`, `effect`) with Lemire exact bounded sampling while
-pre-2.42.0 records continue to replay under legacy single-stream
-`SplitMix64`; generic `Pass`-imputation (`imputed: true`) speculatively
-passes up to 8 newly added optional windows when doing so lands on the
-exact next recorded `(seat, window, choice, digest)` without advancing
-the record entry; and offline replay resyncs past a mid-turn divergence
-to the next valid Turn `T+1` `checkpoint`). Kept two years, to train and
+one too as the game ends before it (and likewise trailing post-game `Pass`
+decisions recorded before ANK 20220210 cut off after-resolution on the
+final oust); one from before 2.12.0 passes unread the burn option of a
+master card requiring a ready Seraph (Watchtower: Four Ride Forth), never
+offered then; one from before spec §2.1.1 (protocol before 2.15.0), whose
+engine polled the combatants' Methuselahs alone, passes unread a combat's
+ordered window asked of a Methuselah outside the combat; one from before
+spec §3.7.6's correction (2026-11-13), whose engine gave an undirected
+action's impulse clockwise from the acting Methuselah, the predator last,
+reads the decision of the seat asked now when the passes before it are
+those of seats that order asked first and the prey, then the predator,
+order asks after it, those passes read at their seats' turns (a play
+among them, the record stops); and any record reads past a Pass recorded
+by a seat this engine elides there, as sure as the digest of the decision
+after it: a second Wall of Filth before spec §1.1.3, refused, left the
+seat a lone Pass; from 2.42.0 the engine uses keyed `ChaCha8` sub-streams
+(`library[seat]`, `crypt[seat]`, `effect`) with Lemire exact bounded
+sampling while pre-2.42.0 records continue to replay under legacy
+single-stream `SplitMix64`; generic `Pass`-imputation (`imputed: true`)
+speculatively passes up to 8 newly added optional windows when doing so
+lands on the exact next recorded `(seat, window, choice, digest)` without
+advancing the record entry; and offline replay resyncs past a mid-turn
+divergence to the next valid Turn `T+1` `checkpoint`). Kept two years, to
 test the engine; anonymous.
 
 ## 12. Open sets

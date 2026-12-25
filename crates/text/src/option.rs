@@ -182,8 +182,12 @@ fn base(
             if let Some(Target::Card { copy }) = k.target {
                 s += &format!(" ({})", n.minion_bare(copy));
             } else if k.action == Some(ActionKind::Bleed) {
-                // A bleed's target: the prey.
-                s += &format!(" → {}", n.seat(n.prey(seat)?));
+                // A bleed's target: explicit seat when told, else the prey.
+                let target = match k.target {
+                    Some(Target::Seat { seat: t }) => t,
+                    _ => n.prey(seat)?,
+                };
+                s += &format!(" → {}", n.seat(target));
             }
             s
         }
@@ -1162,7 +1166,7 @@ fn declares(o: &OptionView, kind: ActionKind) -> bool {
         .any(|e| e.kind == EffectKind::Action && e.detail.is_none() && e.action == Some(kind))
 }
 
-/// What sets a mode apart from the others its printed line splits into,
+/// What sets a mode apart from the others sharing its printed tags,
 /// in parentheses.
 fn apart(m: &Mode, n: &Names) -> String {
     match label(&m.apart, n) {

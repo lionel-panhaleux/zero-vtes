@@ -1361,3 +1361,70 @@ fn card_as_played_disguised_weapon_hides_hand_named_equipment() {
         "leaked weapon in prompt: {prompt}"
     );
 }
+
+#[test]
+fn second_tradition_domain_duplicate_tag_modes_are_told_apart() {
+    use zvtes::cards::Lasting;
+    use zvtes::decision::WindowLabel;
+    use zvtes::state::Expiry;
+
+    let mut e = game(2);
+    let actor = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.state.minions[actor.index()]
+        .timed
+        .push((Lasting::Stealth(1), Expiry::EndOfTurn, SeatId(0)));
+    let anneke = e.add_minion(SeatId(1), find_card("Anneke"), 8, false);
+    e.state.minions[anneke.index()].locked = true;
+    e.state.seats[1].hand.push(find_library("Eyes of Argus"));
+    e.state.seats[1]
+        .hand
+        .push(find_library("Second Tradition: Domain"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let eyes = find_library("Eyes of Argus");
+    let second = find_library("Second Tradition: Domain");
+    let req = drive(
+        &mut e,
+        |e, c| {
+            matches!(
+                c,
+                Choice::TakeAction {
+                    action: ActionKind::Bleed,
+                    ..
+                } | Choice::DeclareBlock { .. }
+            ) || matches!(
+                c,
+                Choice::Play { card, mode: 1, .. } if e.playable_card(SeatId(1), *card) == eyes
+            )
+        },
+        |e, req| {
+            req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && req
+                    .options
+                    .iter()
+                    .filter(|c| matches!(c, Choice::Play { card, .. } if e.playable_card(SeatId(1), *card) == second))
+                    .count()
+                    == 2
+        },
+    );
+    let d = told(&e, &req);
+    let secs: Vec<_> = d
+        .options
+        .iter()
+        .filter(|o| {
+            o.key.card.as_ref().and_then(|c| c.id)
+                == Some(LIBRARY[find_library("Second Tradition: Domain") as usize].id)
+        })
+        .collect();
+    assert_eq!(secs.len(), 2);
+    let t0 = secs[0].text.as_deref().expect("text 0");
+    let t1 = secs[1].text.as_deref().expect("text 1");
+    assert_ne!(t0, t1, "duplicate Second Tradition labels: {t0}");
+    assert_ne!(
+        secs[0].key.mode.as_ref().map(|m| &m.apart),
+        secs[1].key.mode.as_ref().map(|m| &m.apart)
+    );
+}

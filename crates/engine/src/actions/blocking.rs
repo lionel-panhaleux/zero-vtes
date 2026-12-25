@@ -1486,7 +1486,11 @@ impl Engine {
             Choice::TakeDamageAfterResolution => {
                 a.window.play();
                 self.after_resolution_harms();
-                self.flow = Flow::Action;
+                self.flow = if self.state.living() <= 1 {
+                    Flow::GameOver
+                } else {
+                    Flow::Action
+                };
             }
             Choice::TakeFrom { card, .. } => {
                 a.ash_to_top = None;
@@ -1503,7 +1507,11 @@ impl Engine {
                 if self.state.minions[m.index()].ready() {
                     self.minions_to_torpor(&[m]);
                 }
-                self.flow = Flow::Action;
+                self.flow = if self.state.living() <= 1 {
+                    Flow::GameOver
+                } else {
+                    Flow::Action
+                };
             }
             Choice::DrawCrypt => {
                 let (m, n) = a.crypt_for_blood.take().expect("a crypt draw for blood");

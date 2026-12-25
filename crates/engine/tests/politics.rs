@@ -1114,7 +1114,7 @@ fn protected_district_votes_against() {
     pick(&mut e, play(0, 0, alexa));
     pick(&mut e, votes(alexa, true));
     pick(&mut e, Choice::Pass); // seat 1
-    pick(&mut e, play(0, 0, lenny));
+    pick(&mut e, play(0, 1, lenny));
     pick(&mut e, Choice::Pass); // seat 0 keeps its card vote
     pick(&mut e, Choice::Pass); // seat 1 (Kevin abstains)
                                 // Lenny again, against only.

@@ -891,4 +891,53 @@ mod tests {
             "Torn Signpost: strike"
         );
     }
+
+    #[test]
+    fn ousted_and_withdrew_update_prey_before_next_view() {
+        use zvtes_api::ids::{ActionKind, OptionKind, Window};
+        use zvtes_api::option::{ChoiceKey, OptionView};
+        let cards = Two;
+        let mut n = Names::new(&cards);
+        n.seats = vec!["Ana".into(), "Ben".into(), "Cal".into()];
+        n.prey = vec![1, 2, 0];
+        n.minions.insert(10, "Shalmath".into());
+        let bleed_opt = OptionView {
+            index: 0,
+            key: ChoiceKey {
+                kind: OptionKind::TakeAction,
+                card: None,
+                actor: Some(10),
+                minion: None,
+                target: None,
+                action: Some(ActionKind::Bleed),
+                mode: None,
+                amount: None,
+                favor: None,
+                blood: None,
+                zone: None,
+                value: None,
+                ability: None,
+                slot: None,
+            },
+            effects: vec![],
+            abilities: None,
+            apart: vec![],
+            user: None,
+            low_impact: false,
+            count: None,
+            text: None,
+        };
+        assert_eq!(
+            crate::option(&bleed_opt, Window::MinionPhase, None, None, 0, &[], &n).as_deref(),
+            Some("Bleed with Shalmath → Ben")
+        );
+        n.hear(&EventKind::Ousted { seat: 1 });
+        assert_eq!(n.prey(0), Some(2));
+        assert_eq!(
+            crate::option(&bleed_opt, Window::MinionPhase, None, None, 0, &[], &n).as_deref(),
+            Some("Bleed with Shalmath → Cal")
+        );
+        n.hear(&EventKind::Withdrew { seat: 2 });
+        assert_eq!(n.prey(0), Some(0));
+    }
 }

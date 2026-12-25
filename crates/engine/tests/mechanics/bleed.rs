@@ -728,3 +728,78 @@ fn archon_investigation_costs_one_more_against_a_secure_haven() {
     assert!(!e.state.minions[t.a.index()].in_play);
     assert_eq!(e.state.seats[1].pool, 26, "3 + 1");
 }
+
+// [ANK 20220210] When the final bleed oust drops the survivor's hand size
+// (The Bitter and Sweet Story leaves play), the game ends at once without
+// prompting DiscardDown or ActionAfterResolution.
+#[test]
+fn final_oust_dropping_hand_size_ends_game_without_discard_down() {
+    let mut e = Engine::bare(2);
+    let actor = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.state.seats[0].half_vps = 2;
+    e.state.seats[1].pool = 1;
+    let card = find_library("Bitter and Sweet Story, The");
+    let id = zvtes::state::CardId(e.state.cards.len() as u32);
+    e.state
+        .cards
+        .push(zvtes::state::CardInPlay::new(card, SeatId(1), None, 0));
+    e.state.layers.push(zvtes::cards::Layer {
+        scope: zvtes::cards::Scope::InPlay,
+        modifier: zvtes::cards::Modifier::HandSizePerVp(2),
+        source: id,
+    });
+    for _ in 0..9 {
+        e.state.seats[0].hand.push(find_library("Blood Doll"));
+    }
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+    pick(
+        &mut e,
+        Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        },
+    );
+    match e.run() {
+        zvtes::game::Step::Over(vps) => assert_eq!(vps, vec![6, 0]),
+        zvtes::game::Step::Decision(req) => {
+            panic!("unexpected post-game decision: {:?}", req.window)
+        }
+    }
+}
+
+// [ANK 20220210] A master play (Personal Involvement) ousting the sole
+// opponent ends the game immediately instead of resuming MasterPhase.
+#[test]
+fn master_play_ousting_last_opponent_ends_game_immediately() {
+    let mut e = Engine::bare(2);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.state.seats[0].pool = 4;
+    e.state.seats[1].pool = 3;
+    e.state.seats[0]
+        .hand
+        .push(find_library("Personal Involvement"));
+    e.state.seats[0].hand.push(find_library("Blood Doll"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+    e.at_master_phase();
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: None,
+            target: Target::None,
+        },
+    );
+    // Seat 1 declines to cancel Personal Involvement (burning 2 pool).
+    pick(&mut e, Choice::Pass);
+    match e.run() {
+        zvtes::game::Step::Over(vps) => assert_eq!(vps, vec![4, 0]),
+        zvtes::game::Step::Decision(req) => {
+            panic!("unexpected post-game decision: {:?}", req.window)
+        }
+    }
+}
