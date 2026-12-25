@@ -9784,3 +9784,36 @@ describe('views: steps split scene-end cuts', () => {
     }
   })
 })
+
+describe('unlock_abilities hand plays', () => {
+  it('allows playing Regarhagan’s Hold from hand during another Methuselah’s unlock_abilities window', () => {
+    const REGARHAGANS_HOLD = 101584
+    const fx = buildFivePlayerChaosFixture()
+    const view = structuredClone(fx.view)
+    view.active = 0
+    view.phase = 'unlock'
+    view.seats[2]!.hand = [{ id: REGARHAGANS_HOLD }]
+
+    const dec: Decision = {
+      decision: 624,
+      seat: 2,
+      undo: true,
+      window: 'unlock_abilities',
+      view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'play', card: { id: REGARHAGANS_HOLD } },
+      ],
+    }
+
+    const inter = computeInteraction(dec, view, {})
+    expect(inter.usableHandIds.has(REGARHAGANS_HOLD)).toBe(true)
+    expect(inter.lowImpactHandIds.has(REGARHAGANS_HOLD)).toBe(false)
+    expect(inter.passOption?.index).toBe(0)
+    expect(getMandatoryPromptCue(dec, view, inter, 2)).toBeNull()
+    expect(clickHandCard(dec, { id: REGARHAGANS_HOLD }, 0, {}, view)).toEqual({
+      kind: 'submit',
+      option: dec.options[1],
+    })
+  })
+})

@@ -4683,6 +4683,38 @@ fn gualtiero_adds_damage_to_a_giovanni_necromancy_strike() {
     });
 }
 
+/// Gualtiero Ghiberti's strike boost (`Window::CombatStrikeAnnounced`) is
+/// offered in `Step::BetweenStrikes` before the opposing combatant chooses
+/// their strike.
+#[test]
+fn gualtiero_boosts_necromancy_strike_between_strikes() {
+    let (mut e, gu, g, _, x) = gualtiero_table(false);
+    hand(&mut e, 0, &["Breath of Thanatos"]);
+    hand(&mut e, 1, &["Dodge"]);
+    fight(&mut e, g, x);
+    pick_when(&mut e, play(0, 1, g));
+    let req = request(&mut e);
+    assert_eq!(req.window, WindowLabel::CombatBeforeResolution);
+    assert_eq!(req.seat, SeatId(0));
+    let boost = req
+        .options
+        .iter()
+        .copied()
+        .find(|o| uses_own(o, gu, 1))
+        .expect("Gualtiero offered between strikes before defender chooses");
+    pick(&mut e, boost);
+    let def_req = request(&mut e);
+    assert_eq!(def_req.window, WindowLabel::CombatStrike);
+    assert_eq!(def_req.seat, SeatId(1));
+    pick(&mut e, Choice::HandStrike);
+    to_minion_phase(&mut e, SeatId(0));
+    assert_eq!(blood(&e, gu), 3);
+    assert!(
+        e.state.minions[x.index()].in_torpor,
+        "2 agg sent X to torpor"
+    );
+}
+
 /// Demdemeh (seat 0), a plain vampire, seat 1's; `retainers` on him: (name,
 /// version, counters), each with its version's layers; a Gehenna event in
 /// play if `gehenna`. Seat 0's unlock phase reached.

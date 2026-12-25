@@ -5690,4 +5690,89 @@ mod tests {
             }
         }
     }
+
+    /// `Regarhagan's Hold` prompts in `UnlockAbilities` during another
+    /// Methuselah's unlock phase under both `PromptMode::All` and
+    /// `PromptMode::Smart`.
+    #[test]
+    fn regarhagans_hold_prompts_during_others_unlock_under_all_and_smart() {
+        let hold_card = find_library("Regarhagan's Hold");
+        let wake = find_library("Wake with Evening's Freshness");
+        for mode in [PromptMode::All, PromptMode::Smart] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            e.state.active = SeatId(1);
+            e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+            e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+            for seat in &mut e.state.seats {
+                for _ in 0..4 {
+                    seat.library.put(find_library("Blood Doll"), CopyId::NONE);
+                }
+            }
+            e.state.seats[0].ash.put(wake, CopyId::NONE);
+            e.state.seats[1].hand.put(hold_card, CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            s.set_prompt_mode(mode);
+
+            let mut prompted = false;
+            for _ in 0..40 {
+                let next = s.advance();
+                let req = s.request().expect("pending decision").clone();
+                if req.seat == SeatId(1)
+                    && req.window == WindowLabel::UnlockAbilities
+                    && s.engine.state.active == SeatId(0)
+                {
+                    let idx = req
+                        .options
+                        .iter()
+                        .position(|o| {
+                            matches!(*o, Choice::Play { card, .. }
+                                if s.engine.playable_card(SeatId(1), card) == hold_card)
+                        })
+                        .expect("Regarhagan's Hold offered in engine");
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("expected Ask for Regarhagan's Hold under {mode:?}");
+                    };
+                    assert!(
+                        shown.contains(&idx),
+                        "Regarhagan's Hold shown under {mode:?}"
+                    );
+                    let t = s.human();
+                    s.take(idx, t);
+                    prompted = true;
+                    break;
+                }
+                match next {
+                    Next::Take { index, taken } => s.take(index, taken),
+                    Next::Ask { shown, .. } => {
+                        let pass = shown
+                            .iter()
+                            .copied()
+                            .find(|&i| req.options[i] == Choice::Pass)
+                            .unwrap_or(shown[0]);
+                        let t = s.human();
+                        s.take(pass, t);
+                    }
+                    Next::Over => break,
+                }
+            }
+            assert!(prompted, "expected UnlockAbilities prompt under {mode:?}");
+            // Advance past elided single-reaction store interrupt.
+            let _ = s.advance();
+            let h = s
+                .engine
+                .state
+                .cards
+                .iter()
+                .position(|c| c.in_play && c.card == hold_card)
+                .map(|i| CardId(i as u32))
+                .expect("Regarhagan's Hold in play");
+            assert_eq!(s.engine.state.card_controller(h), SeatId(0));
+            assert_eq!(
+                s.engine.state.cards[h.index()].stored.to_cards(),
+                vec![wake]
+            );
+        }
+    }
 }

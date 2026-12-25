@@ -4622,6 +4622,222 @@ fn regarhagans_hold_is_bought_off_with_pool() {
     assert!(!e.state.cards[h.index()].in_play, "2 counters: burned");
 }
 
+/// Regarhagan's Hold: "Master: out-of-turn. Put this card in play under the
+/// control of another Methuselah during his or her unlock phase and move a
+/// reaction card from that Methuselah's ash heap to this card. The chosen
+/// reaction card costs that Methuselah's vampires an additional blood. ...
+/// A Methuselah can have only 1 Regarhagan's Hold."
+#[test]
+fn regarhagans_hold_played_from_hand_during_others_unlock_phase() {
+    let hold_card = find_library("Regarhagan's Hold");
+    let wake = find_library("Wake with Evening's Freshness");
+    let defl = find_library("Deflection");
+
+    // 1. Played from hand by Seat 1 during Seat 0's unlock phase (under both
+    // All and Smart filter): moves chosen reaction from Seat 0's ash heap,
+    // stays in play under Seat 0 (!effect_only, not in ash), taxes that
+    // reaction by +1 blood, bars a second out-of-turn master before Seat 1's
+    // next turn, and consumes Seat 1's next master phase action.
+    let mut e = game(3);
+    e.state.active = SeatId(2);
+    let a = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    let c = e.add_minion(SeatId(2), plain("Toreador", 0), 4, false);
+    e.add_minion(SeatId(2), plain("Toreador", 1), 4, false);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Blood Doll"); 6]);
+    }
+    e.state.seats[0].ash.put(wake, zvtes::copies::CopyId::NONE);
+    e.state.seats[0].ash.put(defl, zvtes::copies::CopyId::NONE);
+    hand(&mut e, 0, &["Wake with Evening's Freshness", "Blood Doll"]);
+    hand(
+        &mut e,
+        1,
+        &["Regarhagan's Hold", "Sudden Reversal", "Blood Doll"],
+    );
+    hand(&mut e, 2, &["Blood Doll"]);
+
+    let play_hold = play_at(0, 0, None, Target::None);
+    let req = to_window(&mut e, SeatId(1), WindowLabel::UnlockAbilities);
+    assert_eq!(e.state.active, SeatId(0));
+    let idx = req
+        .options
+        .iter()
+        .position(|o| *o == play_hold)
+        .expect("Regarhagan's Hold offered to Seat 1 in Seat 0's unlock phase");
+    assert!(
+        matches!(e.smart_filter(&req), zvtes::relevance::SmartDecision::Ask(shown) if shown.contains(&idx)),
+        "Regarhagan's Hold must stay shown under smart_filter"
+    );
+    pick(&mut e, play_hold);
+    // Two reactions in Seat 0's ash heap: Seat 1 chooses Wake.
+    pick(&mut e, Choice::FindCard(wake));
+    // Seat 0's master phase: Seat 1 cannot play a second out-of-turn master
+    // (Sudden Reversal) even if Seat 0 plays a master card.
+    let h = e
+        .state
+        .cards
+        .iter()
+        .position(|card| card.in_play && card.card == hold_card)
+        .map(|i| CardId(i as u32))
+        .expect("Regarhagan's Hold in play");
+    assert!(!e.state.cards[h.index()].effect_only);
+    assert_eq!(e.state.card_controller(h), SeatId(0));
+    assert!(!e.state.seats[1].ash.contains(&hold_card));
+    assert_eq!(e.state.cards[h.index()].stored.to_cards(), vec![wake]);
+    assert!(!e.state.seats[0].ash.contains(&wake));
+    assert!(e.state.seats[0].ash.contains(&defl));
+    assert_eq!(pool(&e)[1], 8, "Seat 1 paid 2 pool");
+    assert!(
+        e.state.seats[1].out_of_turn.is_some(),
+        "out-of-turn master recorded for Seat 1"
+    );
+
+    let assert_never_offered_card = |e: &mut Engine,
+                                     for_seat: SeatId,
+                                     stop_seat: SeatId,
+                                     stop_win: WindowLabel,
+                                     target_card: u16| {
+        for _ in 0..100 {
+            let req = request(e);
+            if req.seat == for_seat {
+                assert!(
+                        !req.options.iter().any(|o| {
+                            matches!(*o, Choice::Play { card, .. } if e.playable_card(for_seat, card) == target_card)
+                        }),
+                        "card {} unexpectedly offered to {for_seat:?} at {:?}",
+                        zvtes::library::LIBRARY[target_card as usize].name,
+                        req.window
+                    );
+            }
+            if (req.seat, req.window) == (stop_seat, stop_win) {
+                return;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        panic!("never reached ({stop_seat:?}, {stop_win:?})");
+    };
+
+    // Seat 0 plays Blood Doll in Seat 0's master phase: Seat 1's Sudden
+    // Reversal is NOT offered (second out-of-turn master barred), and Seat 1's
+    // next MPA is consumed (Blood Doll never offered in Seat 1's master phase).
+    let req0 = to_window(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    let play_bd = req0
+        .options
+        .iter()
+        .copied()
+        .find(|o| matches!(*o, Choice::Play { card, .. } if e.playable_card(SeatId(0), card) == find_library("Blood Doll")))
+        .expect("Seat 0 can play Blood Doll");
+    pick(&mut e, play_bd);
+    for _ in 0..100 {
+        let req = request(&mut e);
+        if req.seat == SeatId(1) {
+            assert!(
+                !req.options
+                    .iter()
+                    .any(|o| matches!(*o, Choice::Play { card, .. }
+                    if e.playable_card(SeatId(1), card) == find_library("Sudden Reversal"))),
+                "second out-of-turn master (Sudden Reversal) must not be offered"
+            );
+            assert!(
+                req.window != WindowLabel::MasterPhase
+                    || !req
+                        .options
+                        .iter()
+                        .any(|o| matches!(*o, Choice::Play { card, .. }
+                        if e.playable_card(SeatId(1), card) == find_library("Blood Doll"))),
+                "next master phase action must be consumed"
+            );
+        }
+        if (req.seat, req.window) == (SeatId(1), WindowLabel::MinionPhase) {
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert_eq!(e.state.active, SeatId(1));
+    assert!(e.state.seats[1].out_of_turn.is_none());
+    assert_eq!(e.state.seats[1].mpa, 0, "next master phase action consumed");
+
+    // Seat 2 bleeds Seat 0 while Seat 0's vampire is locked; Wake costs +1.
+    to_window(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    e.state.minions[a.index()].locked = true;
+    pick(&mut e, bleed(c));
+    let wake_play = play_at(0, 0, Some(a), Target::None);
+    pick_when(&mut e, wake_play);
+    request(&mut e);
+    assert_eq!(blood(&e, a), 3, "chosen reaction taxed +1 blood");
+
+    // 2. Rejected on own turn (`NotOwnTurn`), even with reaction in ash heap.
+    let mut e = game(2);
+    e.state.active = SeatId(1);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Blood Doll"); 4]);
+    }
+    e.state.seats[0].ash.put(wake, zvtes::copies::CopyId::NONE);
+    hand(&mut e, 0, &["Regarhagan's Hold"]);
+    assert_never_offered_card(
+        &mut e,
+        SeatId(0),
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        hold_card,
+    );
+
+    // 3. Rejected when active Methuselah has no reaction in ash heap (even with
+    // non-reaction cards there).
+    let mut e = game(2);
+    e.state.active = SeatId(1);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Blood Doll"); 4]);
+    }
+    e.state.seats[0]
+        .ash
+        .put(find_library("Villein"), zvtes::copies::CopyId::NONE);
+    hand(&mut e, 1, &["Regarhagan's Hold"]);
+    assert_never_offered_card(
+        &mut e,
+        SeatId(1),
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        hold_card,
+    );
+
+    // 4. Rejected when active Methuselah already controls a Regarhagan's Hold.
+    let mut e = game(2);
+    e.state.active = SeatId(1);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Blood Doll"); 4]);
+    }
+    let _existing = hold_fixture(&mut e, "Regarhagan's Hold", "Deflection");
+    e.state.seats[0].ash.put(wake, zvtes::copies::CopyId::NONE);
+    hand(&mut e, 1, &["Regarhagan's Hold"]);
+    assert_never_offered_card(
+        &mut e,
+        SeatId(1),
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        hold_card,
+    );
+}
+
 /// Liberty Club Intrigue: "Choose up to two Anarch vampires with
 /// capacities of 5 or less. Each chosen vampire is locked and does not
 /// unlock as normal on his or her next unlock phase." Two of seat 1's,

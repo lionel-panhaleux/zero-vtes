@@ -49,7 +49,7 @@ impl Engine {
 
     /// Unlock-phase ordered window clockwise from active seat: mandatory
     /// riders/contests before passing (spec §1.1.2), phase-end riders on
-    /// pass (LSJ 20080106), then others' abilities.
+    /// pass (LSJ 20080106), then others' plays and abilities.
     pub(crate) fn abilities_request(
         &self,
         window: &OrderedWindow,
@@ -95,6 +95,7 @@ impl Engine {
                     .map(|minion| Choice::UnlockInfernal { minion }),
             );
         }
+        options.extend(self.play_options(seat, &[Window::UnlockPhaseAny], None));
         options.extend(self.ability_options(seat, Window::UnlockPhaseAny));
         if seat == self.state.active {
             options.extend(self.ability_options(seat, Window::UnlockPhaseOwn));

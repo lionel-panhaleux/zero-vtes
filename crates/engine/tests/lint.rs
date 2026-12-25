@@ -1687,3 +1687,430 @@ fn core_comments_are_parsimonious() {
         100.0 * host_cmt as f64 / host_tot.max(1) as f64
     );
 }
+
+/// Strip `//` line comments from Rust source without touching string literals.
+fn strip_line_comments(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    for line in src.lines() {
+        let code = match trailing_comment(line) {
+            Some(c) => &line[..line.len() - c.len()],
+            None => line,
+        };
+        out.push_str(code);
+        out.push('\n');
+    }
+    out
+}
+
+/// Extract every `Window::<Variant>` identifier in `src`.
+fn window_variants_in(src: &str) -> Vec<String> {
+    let bytes = src.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while let Some(rel) = src[i..].find("Window::") {
+        let start = i + rel;
+        let left_ok =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+        let name_start = start + "Window::".len();
+        let mut end = name_start;
+        while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
+            end += 1;
+        }
+        if left_ok && end > name_start && bytes[name_start].is_ascii_uppercase() {
+            out.push(src[name_start..end].to_string());
+        }
+        i = end.max(start + 1);
+    }
+    out
+}
+
+/// Extract the balanced slice inside `(open, close)` starting at `open_pos`.
+fn balanced_block(src: &str, open_pos: usize, open: u8, close: u8) -> Option<&str> {
+    let bytes = src.as_bytes();
+    if bytes.get(open_pos) != Some(&open) {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    for i in open_pos..bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+        } else if b == open {
+            depth += 1;
+        } else if b == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(&src[open_pos + 1..i]);
+            }
+        }
+    }
+    None
+}
+
+/// Split top-level comma-separated arguments (respecting `()`, `[]`, `{}`).
+fn split_top_level(src: &str, sep: u8) -> Vec<&str> {
+    let bytes = src.as_bytes();
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut start = 0usize;
+    for i in 0..bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            c if c == sep && depth == 0 => {
+                out.push(src[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(src[start..].trim());
+    out
+}
+
+/// Extract the body `{ ... }` of the first function whose header has `sig`.
+fn fn_body<'a>(src: &'a str, sig: &str) -> Option<&'a str> {
+    let pos = src.find(sig)?;
+    let open = src[pos..].find('{')? + pos;
+    balanced_block(src, open, b'{', b'}')
+}
+
+/// Resolve a simple local binding (`w`, `&w`, `&[w]`, `w[0]`, `windows`) from
+/// the nearest preceding `let <ident> = ...;` in `prefix`.
+fn resolve_local_windows(prefix: &str, arg: &str) -> Vec<String> {
+    let trimmed = arg
+        .trim()
+        .trim_start_matches('&')
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim();
+    let ident = trimmed.split('[').next().unwrap_or("").trim();
+    if ident.is_empty()
+        || !ident
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Vec::new();
+    }
+    let needle = format!("let {ident}");
+    let Some(pos) = prefix.rfind(&needle) else {
+        return Vec::new();
+    };
+    let rest = &prefix[pos..];
+    let Some(semi) = rest.find(';') else {
+        return Vec::new();
+    };
+    window_variants_in(&rest[..semi])
+}
+
+/// Split top-level arms of `match <expr> { ... }` into `(pattern, body)`.
+fn split_match_arms(body: &str) -> Vec<(&str, &str)> {
+    let bytes = body.as_bytes();
+    let mut arms = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let pat_start = i;
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut esc = false;
+        let mut arrow = None;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if in_str {
+                if esc {
+                    esc = false;
+                } else if b == b'\\' {
+                    esc = true;
+                } else if b == b'"' {
+                    in_str = false;
+                }
+                i += 1;
+                continue;
+            }
+            match b {
+                b'"' => in_str = true,
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                b'=' if depth == 0 && bytes.get(i + 1) == Some(&b'>') => {
+                    arrow = Some(i);
+                    break;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let Some(arrow_pos) = arrow else { break };
+        let pat = body[pat_start..arrow_pos].trim();
+        i = arrow_pos + 2;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let val_start = i;
+        if bytes.get(i) == Some(&b'{') {
+            let Some(inner) = balanced_block(body, i, b'{', b'}') else {
+                break;
+            };
+            i = i + inner.len() + 2;
+            arms.push((pat, inner));
+        } else {
+            let mut depth = 0usize;
+            let mut in_str = false;
+            let mut esc = false;
+            while i < bytes.len() {
+                let b = bytes[i];
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if b == b'\\' {
+                        esc = true;
+                    } else if b == b'"' {
+                        in_str = false;
+                    }
+                    i += 1;
+                    continue;
+                }
+                match b {
+                    b'"' => in_str = true,
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                    b',' if depth == 0 => break,
+                    _ => {}
+                }
+                i += 1;
+            }
+            arms.push((pat, body[val_start..i].trim()));
+        }
+    }
+    arms
+}
+
+/// Every `Window` declared by a `CardDef` mode must have a `play_options`
+/// dispatch site, and every `Window` declared by a `CardDef` or `VampireDef`
+/// ability must have an `ability_options` dispatch site.
+#[test]
+fn every_declared_window_is_dispatched() {
+    use std::collections::{BTreeMap, HashMap};
+    use zvtes::cards::{
+        defs::DEFS,
+        vampires::{MERGED, VAMPIRES},
+    };
+
+    let mut mode_windows: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
+    let mut ability_windows: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
+    for def in DEFS {
+        for m in def.modes {
+            for w in m.windows {
+                mode_windows
+                    .entry(format!("{w:?}"))
+                    .or_default()
+                    .push(def.name);
+            }
+        }
+        for a in def.abilities {
+            for w in a.windows {
+                ability_windows
+                    .entry(format!("{w:?}"))
+                    .or_default()
+                    .push(def.name);
+            }
+        }
+    }
+    for v in VAMPIRES.iter().chain(MERGED.iter()) {
+        for a in v.abilities {
+            for w in a.windows {
+                ability_windows
+                    .entry(format!("{w:?}"))
+                    .or_default()
+                    .push(v.name);
+            }
+        }
+    }
+
+    let sources: HashMap<String, String> = engine_sources()
+        .into_iter()
+        .filter(|(rel, _)| !rel.starts_with("env/"))
+        .map(|(rel, src)| (rel, strip_line_comments(production_slice(&src))))
+        .collect();
+
+    let mut play_dispatched: HashSet<String> = HashSet::new();
+    let mut ability_dispatched: HashSet<String> = HashSet::new();
+
+    // 1. Direct `play_options*`, `ability_options`, `impulse_options` calls.
+    let opts_src = sources.get("plays/options.rs").expect("plays/options.rs");
+    let imp_body = fn_body(opts_src, "fn impulse_options(").expect("impulse_options");
+    assert!(
+        imp_body.contains("self.play_options(") && imp_body.contains("self.ability_options("),
+        "impulse_options must dispatch both play_options and ability_options"
+    );
+
+    for src in sources.values() {
+        for (needle, adds_play, adds_ability) in [
+            (".play_options(", true, false),
+            (".play_options_in(", true, false),
+            (".play_options_by(", true, false),
+            (".ability_options(", false, true),
+            (".impulse_options(", true, true),
+        ] {
+            let mut pos = 0usize;
+            while let Some(rel) = src[pos..].find(needle) {
+                let call_pos = pos + rel;
+                let paren_pos = call_pos + needle.len() - 1;
+                let Some(args_str) = balanced_block(src, paren_pos, b'(', b')') else {
+                    pos = paren_pos + 1;
+                    continue;
+                };
+                let args = split_top_level(args_str, b',');
+                if let Some(&win_arg) = args.get(1) {
+                    let mut found = window_variants_in(win_arg);
+                    if found.is_empty() {
+                        found = resolve_local_windows(&src[..call_pos], win_arg);
+                    }
+                    for w in found {
+                        if adds_play {
+                            play_dispatched.insert(w.clone());
+                        }
+                        if adds_ability {
+                            ability_dispatched.insert(w);
+                        }
+                    }
+                }
+                pos = paren_pos + 1;
+            }
+        }
+    }
+
+    // 2. `actions/blocking.rs`: `action_windows` passed to `impulse_options`.
+    let blocking = sources
+        .get("actions/blocking.rs")
+        .expect("actions/blocking.rs");
+    let action_win_body = fn_body(blocking, "fn action_windows(").expect("action_windows");
+    let action_req_body = fn_body(blocking, "fn action_request(").expect("action_request");
+    assert!(
+        action_req_body.contains("Self::action_windows(")
+            && action_req_body.contains("self.impulse_options("),
+        "action_request must pass action_windows to impulse_options"
+    );
+    for w in window_variants_in(action_win_body) {
+        play_dispatched.insert(w.clone());
+        ability_dispatched.insert(w);
+    }
+
+    // 3. `control.rs`: `Wait::windows` -> `play_options` (`answer_plays`).
+    let control = sources.get("control.rs").expect("control.rs");
+    let wait_win_body = fn_body(control, "fn windows(self)").expect("Wait::windows");
+    let answer_body = fn_body(control, "fn answer_plays(").expect("answer_plays");
+    assert!(
+        answer_body.contains("w.windows()") && answer_body.contains("self.play_options("),
+        "answer_plays must pass Wait::windows to play_options"
+    );
+    for w in window_variants_in(wait_win_body) {
+        play_dispatched.insert(w);
+    }
+
+    // 4. `combat/ctx.rs` + `combat/flow.rs`: per-`Step` `combat_request` arms.
+    let cctx = sources.get("combat/ctx.rs").expect("combat/ctx.rs");
+    let cwin_body = fn_body(cctx, "fn windows(&self) -> Vec<Window>").expect("CombatCtx::windows");
+    let cwin_match_open = cwin_body.find('{').expect("match self.step {");
+    let cwin_match = balanced_block(cwin_body, cwin_match_open, b'{', b'}').expect("step match");
+    let cflow = sources.get("combat/flow.rs").expect("combat/flow.rs");
+    let creq_body = fn_body(cflow, "fn combat_request(").expect("combat_request");
+    let creq_match_pos = creq_body.find("match c.step").expect("match c.step");
+    let creq_match_open = creq_body[creq_match_pos..].find('{').unwrap() + creq_match_pos;
+    let creq_match = balanced_block(creq_body, creq_match_open, b'{', b'}').expect("c.step match");
+    let creq_arms = split_match_arms(creq_match);
+    let fallback_body = creq_arms
+        .iter()
+        .find(|(pat, _)| *pat == "_")
+        .map(|(_, b)| *b)
+        .expect("combat_request _ arm");
+
+    for (pat, arm_body) in split_match_arms(cwin_match) {
+        let step_wins = window_variants_in(arm_body);
+        for part in pat.split('|') {
+            let step_name = part
+                .trim()
+                .strip_prefix("Step::")
+                .unwrap_or("")
+                .split(['(', '{', ' '])
+                .next()
+                .unwrap_or("");
+            if step_name.is_empty() {
+                continue;
+            }
+            let needle = format!("Step::{step_name}");
+            let mut bodies: Vec<&str> = creq_arms
+                .iter()
+                .filter(|(p, _)| p.contains(&needle))
+                .map(|(_, b)| *b)
+                .collect();
+            let has_unguarded = creq_arms
+                .iter()
+                .any(|(p, _)| p.contains(&needle) && !p.contains(" if "));
+            if !has_unguarded {
+                bodies.push(fallback_body);
+            }
+            let has_impulse = bodies.iter().any(|b| b.contains("self.impulse_options("));
+            let has_play = has_impulse || bodies.iter().any(|b| b.contains("self.play_options("));
+            let has_ability =
+                has_impulse || bodies.iter().any(|b| b.contains("self.ability_options("));
+            for w in &step_wins {
+                if has_play {
+                    play_dispatched.insert(w.clone());
+                }
+                if has_ability {
+                    ability_dispatched.insert(w.clone());
+                }
+            }
+        }
+    }
+
+    let missing_modes: Vec<String> = mode_windows
+        .iter()
+        .filter(|(w, _)| !play_dispatched.contains(*w))
+        .map(|(w, cards)| format!("mode Window::{w} (e.g. {})", cards[0]))
+        .collect();
+    let missing_abilities: Vec<String> = ability_windows
+        .iter()
+        .filter(|(w, _)| !ability_dispatched.contains(*w))
+        .map(|(w, cards)| format!("ability Window::{w} (e.g. {})", cards[0]))
+        .collect();
+    assert!(
+        missing_modes.is_empty() && missing_abilities.is_empty(),
+        "declared windows without a matching dispatch site:\n{}\n{}",
+        missing_modes.join("\n"),
+        missing_abilities.join("\n")
+    );
+}

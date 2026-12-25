@@ -1114,11 +1114,13 @@ impl Engine {
                     options,
                 ))
             }
-            // Only `CombatStrikeAnnounced` plays; no general impulse here.
+            // Only `CombatStrikeAnnounced` options; no general impulse here.
             Step::BetweenStrikes => {
                 let seat = c.window.current()?;
+                let w = Window::CombatStrikeAnnounced;
                 let mut options = vec![Choice::Pass];
-                options.extend(self.play_options(seat, &c.windows(), None));
+                options.extend(self.play_options(seat, &[w], None));
+                options.extend(self.ability_options(seat, w));
                 Some(DecisionRequest::new(seat, c.label(), options))
             }
             Step::AdditionalStrikes if c.round_over || !c.both_ready(&self.state) => None,
