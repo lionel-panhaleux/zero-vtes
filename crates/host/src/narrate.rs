@@ -676,9 +676,9 @@ pub(crate) fn changes(
     for (s, (&was, &now)) in before.withdrawal.iter().zip(&after.withdrawal).enumerate() {
         let seat = SeatId(s as u8);
         match (was, now) {
-            ((_, false), (_, true)) => tell(out, Fact::Withdrew { seat }, told),
+            ((_, false), (_, true)) => tell(out, Fact::Withdrew { seat }, true),
             ((false, _), (true, _)) => tell(out, Fact::WithdrawalAnnounced { seat }, told),
-            ((true, _), (false, _)) => tell(out, Fact::WithdrawalBroken { seat }, told),
+            ((true, _), (false, _)) => tell(out, Fact::WithdrawalBroken { seat }, true),
             _ => {}
         }
     }
@@ -687,7 +687,7 @@ pub(crate) fn changes(
             let fact = Fact::Ousted {
                 seat: SeatId(s as u8),
             };
-            tell(out, fact, told);
+            tell(out, fact, true);
         }
     }
     // The Edge changing hands is told always: no option says it.

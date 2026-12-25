@@ -160,8 +160,25 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// Learn the names and prey links an event shows before a view arrives.
+    /// Learn names, prey links, and action/referendum state from an event
+    /// before a view arrives.
     pub fn hear(&mut self, e: &EventKind) {
+        if let EventKind::ActionState { action } = e {
+            self.action = Some((**action).clone());
+            return;
+        }
+        if let EventKind::ActionEnds { .. } = e {
+            self.action = None;
+            return;
+        }
+        if let EventKind::ReferendumState { referendum } = e {
+            self.referendum = Some((**referendum).clone());
+            return;
+        }
+        if let EventKind::ReferendumEnds { .. } = e {
+            self.referendum = None;
+            return;
+        }
         if let EventKind::Ousted { seat } | EventKind::Withdrew { seat } = e {
             if let Some(&next) = self.prey.get(*seat as usize) {
                 for p in &mut self.prey {
@@ -380,5 +397,93 @@ fn minion_name(kind: MinionKind, name: &str) -> String {
     match kind {
         MinionKind::Token => "a ghoul token".into(),
         _ => name.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zvtes_api::event::{ActionOutcome, ActionRef, EventKind, ReferendumOutcome};
+    use zvtes_api::ids::{ActionKind, ActionStep, KrcgId, ReferendumStep};
+    use zvtes_api::view::{ActionView, ReferendumView, Terms};
+
+    use super::{Cards, Names};
+
+    struct NoCards;
+    impl Cards for NoCards {
+        fn name(&self, _: KrcgId) -> Option<&str> {
+            None
+        }
+    }
+
+    #[test]
+    fn hear_updates_and_clears_referendum_and_action_state() {
+        let mut names = Names::new(&NoCards);
+        let ref_view = ReferendumView {
+            caller: 0,
+            step: ReferendumStep::Terms,
+            calling: None,
+            card: None,
+            votes_for: 0,
+            votes_against: 0,
+            ballots_for: 0,
+            ballots_against: 0,
+            terms: Terms {
+                pending: vec![1, 2, 3],
+                ..Default::default()
+            },
+            votes: Vec::new(),
+        };
+        names.hear(&EventKind::ReferendumState {
+            referendum: Box::new(ref_view),
+        });
+        assert_eq!(names.referendum().unwrap().terms.pending, vec![1, 2, 3]);
+        names.hear(&EventKind::ReferendumEnds {
+            outcome: ReferendumOutcome::Passes,
+            votes_for: 1,
+            votes_against: 0,
+            action: None,
+            hunted: None,
+        });
+        assert!(names.referendum().is_none());
+
+        let act_view = ActionView {
+            seat: 0,
+            acting: 1,
+            kind: ActionKind::Bleed,
+            step: ActionStep::Open,
+            card: None,
+            mode: None,
+            x: None,
+            source: None,
+            target: None,
+            bleed_target: Some(1),
+            bleed: Some(1),
+            stealth: 0,
+            blocker: None,
+            intercept: None,
+            joint_blocker: None,
+            declined: Vec::new(),
+            declining: false,
+            bleed_breakdown: Vec::new(),
+            stealth_breakdown: Vec::new(),
+            intercept_breakdown: Vec::new(),
+        };
+        names.hear(&EventKind::ActionState {
+            action: Box::new(act_view),
+        });
+        assert_eq!(names.action().unwrap().acting, 1);
+        names.hear(&EventKind::ActionEnds {
+            seat: 0,
+            acting: 1,
+            action: ActionRef {
+                kind: ActionKind::Bleed,
+                card: None,
+                source: None,
+                target: None,
+            },
+            outcome: ActionOutcome::Succeeds,
+            blocker: None,
+        });
+        assert!(names.action().is_none());
     }
 }

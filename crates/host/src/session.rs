@@ -723,6 +723,14 @@ impl Session {
         let req = self.pending.take().expect("a decision pending");
         let asked_shown = self.asked.take().map(|(_, s)| s);
         let decision = self.decision();
+        let replaced = match req.options[index] {
+            Choice::DeclareBlock { minion } => self.engine.action().and_then(|a| match a.state {
+                zvtes::actions::ActionState::Attempt(prev) if prev != minion => Some(prev),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let decided_at = self.told.len();
         self.told.push(Told::new(Fact::Decided(decision), false));
         let said = !untold_effects(&req.options[index]);
         match taken {
@@ -808,7 +816,25 @@ impl Session {
         }
         self.prune_wake_declined();
         self.history.push((req.seat, taken));
-        self.observe(!said);
+        // A synchronous self-oust runs oust cascades (predator pool, yielded
+        // contests, seized cards) that the option text never narrates.
+        let oust_occurred = self.mark.as_ref().is_some_and(|m| {
+            m.ledger
+                .ousted
+                .iter()
+                .zip(&self.engine.state.seats)
+                .any(|(&was, now)| !was && now.ousted)
+        });
+        self.observe(!said || oust_occurred);
+        if let Some(prev) = replaced {
+            if let Some(rel) = self.told[decided_at + 1..]
+                .iter()
+                .position(|t| matches!(t.fact, Fact::BlockFails { minion } if minion == prev))
+            {
+                let failed = self.told.remove(decided_at + 1 + rel);
+                self.told.insert(decided_at, failed);
+            }
+        }
         stepping && self.engine.has_scene_resume()
     }
 
@@ -1183,13 +1209,82 @@ pub fn searched(req: &DecisionRequest) -> Vec<u16> {
         .collect()
 }
 
-/// True for choices whose pool/blood effects are narrated in prose by
-/// engine notes rather than by the option itself.
+/// True unless `c`'s option text already states its only synchronous
+/// pool/blood/withdrawal change (exhaustive so new variants are audited).
 fn untold_effects(c: &Choice) -> bool {
-    matches!(
-        c,
-        Choice::ResolveRider { .. } | Choice::ResolvePrinted { .. } | Choice::UseAbility { .. }
-    )
+    match c {
+        Choice::Transfer { .. }
+        | Choice::Withdraw { .. }
+        | Choice::BurnEdge
+        | Choice::FollowPath { .. }
+        | Choice::UnlockInfernal { .. }
+        | Choice::BurnBloodForIntercept { .. }
+        | Choice::BurnBloodFrom { .. }
+        | Choice::WithdrawFromGame
+        | Choice::CastCardVote { .. } => false,
+        Choice::Pass
+        | Choice::PayContest(_)
+        | Choice::YieldContest(_)
+        | Choice::Play { .. }
+        | Choice::UseAbility { .. }
+        | Choice::ResolveRider { .. }
+        | Choice::ResolvePrinted { .. }
+        | Choice::BurnInPlay { .. }
+        | Choice::BurnPool
+        | Choice::SetX(_)
+        | Choice::Discard(_)
+        | Choice::FindCard(_)
+        | Choice::TakeFrom { .. }
+        | Choice::Slot(_)
+        | Choice::AshVampire(_)
+        | Choice::DrawLibrary
+        | Choice::DrawStored { .. }
+        | Choice::Bottom(_)
+        | Choice::TakeEquipment { .. }
+        | Choice::TakeAction { .. }
+        | Choice::DeclareBlock { .. }
+        | Choice::PayRescue { .. }
+        | Choice::CastVotes { .. }
+        | Choice::CastEdge { .. }
+        | Choice::BurnForVote { .. }
+        | Choice::AllocateTo { .. }
+        | Choice::ChooseSeat(_)
+        | Choice::ChooseMinion(_)
+        | Choice::ChooseClan(_)
+        | Choice::ChooseCircle(_)
+        | Choice::ChooseDiscipline(_)
+        | Choice::ChooseCard(_)
+        | Choice::AllocateToCard { .. }
+        | Choice::DrawCrypt
+        | Choice::InfluenceOut { .. }
+        | Choice::Merge { .. }
+        | Choice::HandStrike
+        | Choice::UseManeuver
+        | Choice::UsePress
+        | Choice::UsePrevent
+        | Choice::PayBlockToll
+        | Choice::PayToCancel
+        | Choice::StrikeCombatEnds
+        | Choice::RoundStrike { .. }
+        | Choice::TakeDamageAfterResolution
+        | Choice::CommittedStrike
+        | Choice::BurnWeaponStrike { .. }
+        | Choice::EmployFromHand { .. }
+        | Choice::UnlockForBlood { .. }
+        | Choice::ContinueAction
+        | Choice::GainStrength
+        | Choice::BurnBloodToAvoid
+        | Choice::BurnCorruptionToFail { .. }
+        | Choice::BurnCorruptionToUnlock { .. }
+        | Choice::Diablerise
+        | Choice::CancelCombat
+        | Choice::SkipTurn
+        | Choice::TorporAfterResolution
+        | Choice::MeetAs { .. }
+        | Choice::EndCombat
+        | Choice::CastGrantedVotes { .. }
+        | Choice::Version { .. } => true,
+    }
 }
 
 #[cfg(test)]

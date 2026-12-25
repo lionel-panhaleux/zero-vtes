@@ -981,6 +981,7 @@ impl Game {
                 &step,
                 crate::replay::Then::default(),
             )?;
+            self.update_views();
             self.take(i, Taken::Order, By::Order, msgs);
         }
         self.advance(msgs, &mut |_| {});
@@ -1527,6 +1528,10 @@ impl Game {
                 match self.session.allocate(sid, decision, &amounts) {
                     Ok(picks) => {
                         for (step, i) in picks.into_iter().enumerate() {
+                            if step > 0 {
+                                self.session.ready();
+                                self.update_views();
+                            }
                             let taken = if step == 0 {
                                 self.session.human()
                             } else {
@@ -2179,18 +2184,13 @@ impl Game {
                 if !vs.joined || vs.settings.views != zvtes_api::spec::Views::Steps {
                     return;
                 }
+                let prev = vs.last_view.clone();
                 let told = std::mem::take(&mut vs.pending_told);
                 let v = vs.update_view(e, decks, names, req, struck, &told);
                 let r = vs.recipient();
                 let decided = per_viewer.remove(&r).flatten();
                 let events = vs.told_with(decision, decided);
-                if events.is_empty() {
-                    return;
-                }
-                msgs.entry(r).or_default().push(Message::Events {
-                    events,
-                    view: Some(v),
-                });
+                push_events(msgs.entry(r).or_default(), events, true, prev, Some(v));
             };
             for vs in self.viewers.values_mut() {
                 deliver_steps(vs);
@@ -2247,6 +2247,13 @@ impl Game {
             deliver_decisions(&mut self.spectator);
             return;
         }
+        let prev_views: BTreeMap<Recipient, TableView> = self
+            .viewers
+            .values()
+            .chain(std::iter::once(&self.spectator))
+            .filter(|vs| vs.joined && vs.settings.views == zvtes_api::spec::Views::Steps)
+            .filter_map(|vs| Some((vs.recipient(), vs.last_view.clone()?)))
+            .collect();
         let views = self.update_views();
         self.record.entries.push(Entry::Decision {
             decision,
@@ -2268,14 +2275,15 @@ impl Game {
             let r = vs.recipient();
             let decided = per_viewer.remove(&r).flatten();
             let events = vs.told_with(decision, decided);
-            if events.is_empty() {
-                return;
-            }
             let steps = vs.settings.views == zvtes_api::spec::Views::Steps;
             let view = steps.then(|| views.get(&r).cloned()).flatten();
-            msgs.entry(r)
-                .or_default()
-                .push(Message::Events { events, view });
+            push_events(
+                msgs.entry(r).or_default(),
+                events,
+                steps,
+                prev_views.get(&r).cloned(),
+                view,
+            );
         };
         for vs in self.viewers.values_mut() {
             deliver(vs);
@@ -2673,6 +2681,41 @@ fn empty_view(viewer: Option<Seat>) -> TableView {
         turns_reversed: false,
         active_effects: Vec::new(),
     }
+}
+
+/// Emits `events`, splitting any pre-`Decided` prefix (e.g. hoisted
+/// `BlockFails`) into its own message under `views: steps`.
+fn push_events(
+    out: &mut Vec<Message>,
+    mut events: Vec<Event>,
+    steps: bool,
+    prev_view: Option<TableView>,
+    view: Option<TableView>,
+) {
+    if events.is_empty() {
+        return;
+    }
+    if steps {
+        if let Some(at) = events
+            .iter()
+            .position(|e| {
+                matches!(
+                    e.kind,
+                    EventKind::Decided { .. } | EventKind::AutoPassed { .. }
+                )
+            })
+            .filter(|&at| at > 0)
+        {
+            let rest = events.split_off(at);
+            out.push(Message::Events {
+                events,
+                view: prev_view,
+            });
+            out.push(Message::Events { events: rest, view });
+            return;
+        }
+    }
+    out.push(Message::Events { events, view });
 }
 
 /// The view's strikes and markers in English (`Strike::text`,
@@ -5975,5 +6018,1349 @@ mod tests {
         assert!(entered_modes.contains(&(stray_id, 1)));
         assert!(entered_modes.contains(&(stray_id, 0)));
         assert!(entered_modes.contains(&(raven_id, 1)));
+    }
+
+    fn custom_text_game(
+        id: &str,
+        names: &[&str],
+        views: zvtes_api::spec::Views,
+        engine: zvtes::game::Engine,
+    ) -> Game {
+        let decks = crate::deck::catalog();
+        let spec = GameSpec {
+            seed: Some(zvtes_api::format_seed(42)),
+            client: None,
+            time_limit: None,
+            spectator_delay: None,
+            bot_pool: None,
+            seats: names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| SeatSpec {
+                    name: (*name).into(),
+                    deck: zvtes_api::DeckList::from(decks[i % decks.len()].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            views,
+                            text: true,
+                            ..Settings::default()
+                        },
+                    },
+                })
+                .collect(),
+        };
+        let mut g = Game::new(id.into(), spec, &NoBots, Box::new(SystemClock)).expect("game");
+        *g.session.engine_mut() = engine;
+        for seat in 0..names.len() as u8 {
+            g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            );
+        }
+        g
+    }
+
+    fn plain_vampire(cap: u8) -> u16 {
+        (0..zvtes::crypt::CRYPT.len() as u16)
+            .find(|&i| {
+                let c = &zvtes::crypt::CRYPT[i as usize];
+                c.capacity == cap && !c.imbued && zvtes::cards::vampire(i).is_none()
+            })
+            .expect("plain vampire")
+    }
+
+    fn seat0_events(d: &Delivery) -> Vec<Event> {
+        d.get(&Recipient::Seat(0))
+            .into_iter()
+            .flatten()
+            .filter_map(|o| match &o.message {
+                Message::Events { events, .. } => Some(events.iter().cloned()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    #[test]
+    fn take_from_ally_and_retainer_searches_narrate_pool_enters_and_oust() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::Zone as EngineZone;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library, CardInPlay};
+        use zvtes_api::ids::MinionKind;
+
+        let summon = find_library("Summoning, The");
+        let carlton = find_library("Carlton Van Wyk");
+        let carlton_id = zvtes::library::LIBRARY[carlton as usize].id;
+        let filler = find_library("Blood Doll");
+        let arika = find_card("Arika");
+        let plain4 = plain_vampire(4);
+
+        let mut e = Engine::bare(3);
+        e.notes = Some(Vec::new());
+        let a = e.add_minion(SeatId(0), arika, 11, false);
+        let b = e.add_minion(SeatId(1), plain4, 4, false);
+        let c = e.add_minion(SeatId(2), plain4, 4, false);
+        for (i, m) in [a, b, c].into_iter().enumerate() {
+            e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(10 + i as u16));
+        }
+        e.state.seats[0].pool = 2;
+        e.state.seats[0].hand.put(summon, CopyId(100));
+        for k in 0..6u16 {
+            e.state.seats[0].hand.put(filler, CopyId(120 + k));
+        }
+        e.state.seats[0].library.put(carlton, CopyId(101));
+        e.state.seats[0].library.put(filler, CopyId(102));
+        for (s, seat) in e.state.seats.iter_mut().enumerate().skip(1) {
+            seat.library.put(filler, CopyId(110 + s as u16));
+        }
+
+        let mut g = custom_text_game(
+            "take-from-ally",
+            &["Ann", "Ben", "Cal"],
+            zvtes_api::spec::Views::Decisions,
+            e,
+        );
+        let mut played = false;
+        let mut took = false;
+        let mut events = Vec::new();
+        for _ in 0..40 {
+            if g.is_over() || took {
+                break;
+            }
+            let Some(req) = g.session.request().cloned() else {
+                break;
+            };
+            let dec = g.session.decision();
+            let seat = req.seat.0;
+            let pick = req
+                .options
+                .iter()
+                .position(|o| {
+                    !played
+                        && matches!(*o, Choice::Play { card, mode: 1, .. }
+                            if g.session.engine().playable_card(SeatId(0), card) == summon)
+                })
+                .inspect(|_| played = true)
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|o| {
+                            matches!(
+                                *o,
+                                Choice::TakeFrom {
+                                    zone: EngineZone::Library,
+                                    card
+                                } if card == carlton
+                            )
+                        })
+                        .inspect(|_| took = true)
+                })
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let d = g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            events.extend(seat0_events(&d));
+        }
+        assert!(
+            played && took,
+            "played Summoning and took Carlton via TakeFrom"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    ev.kind,
+                    EventKind::Pool {
+                        seat: 0,
+                        delta: -2,
+                        ..
+                    }
+                ) && ev.text.as_deref().is_some_and(|t| t.contains("−2 pool"))
+            }),
+            "ally search pool cost narrated: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::EntersPlay {
+                        card,
+                        minion: Some(MinionKind::Ally),
+                        ..
+                    } if card.id == Some(carlton_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains("Carlton Van Wyk comes into play"))
+            }),
+            "ally search minion-enters narrated: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(ev.kind, EventKind::Ousted { seat: 0 })
+                    && ev.text.as_deref() == Some("Ann is ousted")
+            }),
+            "ally search lethal oust narrated: {events:?}"
+        );
+
+        let trophy = find_library("Trophy: Retainers");
+        let ghoul = find_library("Ghoul Retainer");
+        let ghoul_id = zvtes::library::LIBRARY[ghoul as usize].id;
+        let mut e2 = Engine::bare(3);
+        e2.notes = Some(Vec::new());
+        let a2 = e2.add_minion(SeatId(0), arika, 11, false);
+        let b2 = e2.add_minion(SeatId(1), plain4, 4, false);
+        let c2 = e2.add_minion(SeatId(2), plain4, 4, false);
+        for (i, m) in [a2, b2, c2].into_iter().enumerate() {
+            e2.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(20 + i as u16));
+        }
+        let mut card_in_play = CardInPlay::new(trophy, SeatId(0), Some(a2), 0);
+        card_in_play.copy = zvtes::copies::Untracked(CopyId(200));
+        e2.state.cards.push(card_in_play);
+        for k in 0..7u16 {
+            e2.state.seats[0].hand.put(filler, CopyId(220 + k));
+        }
+        e2.state.seats[0].library.put(ghoul, CopyId(201));
+        e2.state.seats[0].library.put(filler, CopyId(202));
+        for (s, seat) in e2.state.seats.iter_mut().enumerate().skip(1) {
+            seat.library.put(filler, CopyId(210 + s as u16));
+        }
+        e2.state.active = SeatId(2);
+
+        let mut g2 = custom_text_game(
+            "take-from-retainer",
+            &["Ann", "Ben", "Cal"],
+            zvtes_api::spec::Views::Decisions,
+            e2,
+        );
+        let mut used = false;
+        let mut took_retainer = false;
+        let mut events2 = Vec::new();
+        for _ in 0..30 {
+            if g2.is_over() || took_retainer {
+                break;
+            }
+            let Some(req) = g2.session.request().cloned() else {
+                break;
+            };
+            let dec = g2.session.decision();
+            let seat = req.seat.0;
+            let pick = req
+                .options
+                .iter()
+                .position(|o| !used && matches!(*o, Choice::UseAbility { .. }))
+                .inspect(|_| used = true)
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|o| {
+                            matches!(
+                                *o,
+                                Choice::TakeFrom {
+                                    zone: EngineZone::Library,
+                                    card
+                                } if card == ghoul
+                            )
+                        })
+                        .inspect(|_| took_retainer = true)
+                })
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let d = g2.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            events2.extend(seat0_events(&d));
+        }
+        assert!(
+            used && took_retainer,
+            "used Trophy: Retainers and took Ghoul Retainer"
+        );
+        assert!(
+            events2.iter().any(|ev| {
+                matches!(
+                    ev.kind,
+                    EventKind::Pool {
+                        seat: 0,
+                        delta: -2,
+                        ..
+                    }
+                ) && ev.text.as_deref().is_some_and(|t| t.contains("−2 pool"))
+            }),
+            "retainer search pool cost narrated: {events2:?}"
+        );
+        assert!(
+            events2.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::EntersPlay {
+                        card,
+                        minion: None,
+                        ..
+                    } if card.id == Some(ghoul_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains("Ghoul Retainer comes into play"))
+            }),
+            "retainer search enters-play narrated: {events2:?}"
+        );
+
+        let smith = find_library("Magic of the Smith");
+        let bike = find_library("Sport Bike");
+        let bike_id = zvtes::library::LIBRARY[bike as usize].id;
+        let mut e3 = Engine::bare(3);
+        e3.notes = Some(Vec::new());
+        let a3 = e3.add_minion(SeatId(0), plain4, 4, false);
+        e3.state.minions[a3.index()].gained_levels.push("tha");
+        let b3 = e3.add_minion(SeatId(1), plain4, 4, false);
+        let c3 = e3.add_minion(SeatId(2), plain4, 4, false);
+        for (i, m) in [a3, b3, c3].into_iter().enumerate() {
+            e3.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(30 + i as u16));
+        }
+        e3.state.seats[0].hand.put(smith, CopyId(300));
+        for k in 0..6u16 {
+            e3.state.seats[0].hand.put(filler, CopyId(320 + k));
+        }
+        e3.state.seats[0].library.put(bike, CopyId(301));
+        e3.state.seats[0].library.put(filler, CopyId(302));
+        for (s, seat) in e3.state.seats.iter_mut().enumerate().skip(1) {
+            seat.library.put(filler, CopyId(310 + s as u16));
+        }
+
+        let mut g3 = custom_text_game(
+            "find-equip",
+            &["Ann", "Ben", "Cal"],
+            zvtes_api::spec::Views::Decisions,
+            e3,
+        );
+        let mut played_smith = false;
+        let mut found_bike = false;
+        let mut events3 = Vec::new();
+        for _ in 0..40 {
+            if g3.is_over() || found_bike {
+                break;
+            }
+            let Some(req) = g3.session.request().cloned() else {
+                break;
+            };
+            let dec = g3.session.decision();
+            let seat = req.seat.0;
+            let pick = req
+                .options
+                .iter()
+                .position(|o| {
+                    !played_smith
+                        && matches!(*o, Choice::Play { card, mode: 0, .. }
+                            if g3.session.engine().playable_card(SeatId(0), card) == smith)
+                })
+                .inspect(|_| played_smith = true)
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|o| *o == Choice::FindCard(bike))
+                        .inspect(|_| found_bike = true)
+                })
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let d = g3.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            events3.extend(seat0_events(&d));
+        }
+        assert!(
+            played_smith && found_bike,
+            "played Magic of the Smith and found Sport Bike"
+        );
+        assert!(
+            events3.iter().any(|ev| {
+                matches!(
+                    ev.kind,
+                    EventKind::Pool {
+                        seat: 0,
+                        delta: -1,
+                        ..
+                    }
+                ) && ev.text.as_deref().is_some_and(|t| t.contains("−1 pool"))
+            }),
+            "equipment search pool cost narrated: {events3:?}"
+        );
+        assert!(
+            events3.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::EntersPlay {
+                        card,
+                        minion: None,
+                        ..
+                    } if card.id == Some(bike_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains("Sport Bike comes into play"))
+            }),
+            "equipment search enters-play narrated: {events3:?}"
+        );
+    }
+
+    #[test]
+    fn referendum_choose_and_shortfall_narrate_pool_and_oust() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::WindowLabel;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+
+        let arika = find_card("Arika");
+        let plain4 = plain_vampire(4);
+        let filler = find_library("Blood Doll");
+
+        {
+            let reins = find_library("Reins of Power");
+            let mut e = Engine::bare(3);
+            e.notes = Some(Vec::new());
+            let a = e.add_minion(SeatId(0), arika, 11, false);
+            let b = e.add_minion(SeatId(1), plain4, 4, false);
+            let c = e.add_minion(SeatId(2), plain4, 4, false);
+            for (i, m) in [a, b, c].into_iter().enumerate() {
+                e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(10 + i as u16));
+            }
+            e.state.seats[1].pool = 3;
+            e.state.seats[0].hand.put(reins, CopyId(100));
+            for (s, seat) in e.state.seats.iter_mut().enumerate() {
+                seat.library.put(filler, CopyId(110 + s as u16));
+            }
+
+            let mut g = custom_text_game(
+                "reins-choose",
+                &["Ann", "Ben", "Cal"],
+                zvtes_api::spec::Views::Decisions,
+                e,
+            );
+            let mut played = false;
+            let mut choices = 0usize;
+            let mut events = Vec::new();
+            for _ in 0..50 {
+                if g.is_over() || choices == 3 && g.session.engine().referendum().is_none() {
+                    break;
+                }
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        !played
+                            && matches!(*o, Choice::Play { card, .. }
+                                if g.session.engine().playable_card(SeatId(0), card) == reins)
+                    })
+                    .inspect(|_| played = true)
+                    .or_else(|| {
+                        req.options
+                            .iter()
+                            .position(|o| matches!(*o, Choice::CastVotes { favor: true, .. }))
+                    })
+                    .or_else(|| {
+                        (req.window == WindowLabel::ReferendumTerms)
+                            .then(|| {
+                                req.options
+                                    .iter()
+                                    .position(|o| matches!(*o, Choice::ChooseMinion(_)))
+                            })
+                            .flatten()
+                            .inspect(|_| choices += 1)
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+            }
+            assert!(
+                played && choices == 3,
+                "Reins of Power resolved via ChooseMinion"
+            );
+            assert!(
+                events.iter().any(|ev| {
+                    matches!(ev.kind, EventKind::Pool { seat: 1, delta, .. } if delta < 0)
+                        && ev.text.as_deref().is_some_and(|t| t.contains("Ben:"))
+                }),
+                "Reins of Power pool burn narrated: {events:?}"
+            );
+            assert!(
+                events.iter().any(|ev| {
+                    matches!(ev.kind, EventKind::Ousted { seat: 1 })
+                        && ev.text.as_deref() == Some("Ben is ousted")
+                }),
+                "Reins of Power oust narrated: {events:?}"
+            );
+        }
+
+        {
+            let ancient = find_library("Ancient Influence");
+            let mut e = Engine::bare(3);
+            e.notes = Some(Vec::new());
+            let a = e.add_minion(SeatId(0), arika, 11, false);
+            let b = e.add_minion(SeatId(1), plain4, 4, false);
+            let c = e.add_minion(SeatId(2), plain4, 4, false);
+            for (i, m) in [a, b, c].into_iter().enumerate() {
+                e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(20 + i as u16));
+            }
+            e.state.seats[1].pool = 1;
+            e.state.seats[0].hand.put(ancient, CopyId(200));
+            for (s, seat) in e.state.seats.iter_mut().enumerate() {
+                seat.library.put(filler, CopyId(210 + s as u16));
+            }
+
+            let mut g = custom_text_game(
+                "ancient-choose",
+                &["Ann", "Ben", "Cal"],
+                zvtes_api::spec::Views::Decisions,
+                e,
+            );
+            let mut played = false;
+            let mut final_pass = false;
+            let mut events = Vec::new();
+            for _ in 0..50 {
+                if g.is_over() || final_pass && g.session.engine().referendum().is_none() {
+                    break;
+                }
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        !played
+                            && matches!(*o, Choice::Play { card, .. }
+                                if g.session.engine().playable_card(SeatId(0), card) == ancient)
+                    })
+                    .inspect(|_| played = true)
+                    .or_else(|| {
+                        req.options
+                            .iter()
+                            .position(|o| matches!(*o, Choice::CastVotes { favor: true, .. }))
+                    })
+                    .or_else(|| {
+                        if req.window == WindowLabel::ReferendumTerms && seat < 2 {
+                            req.options
+                                .iter()
+                                .position(|o| matches!(*o, Choice::ChooseMinion(_)))
+                        } else if req.window == WindowLabel::ReferendumTerms && seat == 2 {
+                            final_pass = true;
+                            req.options.iter().position(|o| *o == Choice::Pass)
+                        } else {
+                            None
+                        }
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+            }
+            assert!(
+                played && final_pass,
+                "Ancient Influence resolved via final Pass"
+            );
+            assert!(
+                events.iter().any(|ev| {
+                    matches!(
+                        ev.kind,
+                        EventKind::Pool {
+                            seat: 0,
+                            delta: 6,
+                            ..
+                        }
+                    ) && ev
+                        .text
+                        .as_deref()
+                        .is_some_and(|t| t.contains("Ann: +6 pool"))
+                }),
+                "Ancient Influence pool gain narrated: {events:?}"
+            );
+            assert!(
+                events.iter().any(|ev| {
+                    matches!(ev.kind, EventKind::Ousted { seat: 1 })
+                        && ev.text.as_deref() == Some("Ben is ousted")
+                }),
+                "Ancient Influence oust narrated: {events:?}"
+            );
+        }
+
+        {
+            let queen_anne = find_card("Queen Anne");
+            let parity = find_library("Parity Shift");
+            let pressure = find_library("Business Pressure");
+            let mut e = Engine::bare(3);
+            e.notes = Some(Vec::new());
+            let a = e.add_minion(SeatId(0), queen_anne, 10, false);
+            let b = e.add_minion(SeatId(1), plain4, 4, false);
+            let c = e.add_minion(SeatId(2), plain4, 4, false);
+            for (i, m) in [a, b, c].into_iter().enumerate() {
+                e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(30 + i as u16));
+            }
+            e.state.seats[0].pool = 2;
+            e.state.seats[1].pool = 3;
+            e.state.seats[2].pool = 5;
+            e.state.seats[0].hand.put(parity, CopyId(300));
+            e.state.seats[0].hand.put(pressure, CopyId(301));
+            for (s, seat) in e.state.seats.iter_mut().enumerate() {
+                seat.library.put(filler, CopyId(310 + s as u16));
+            }
+
+            let mut g = custom_text_game(
+                "parity-shortfall",
+                &["Ann", "Ben", "Cal"],
+                zvtes_api::spec::Views::Decisions,
+                e,
+            );
+            let mut played_parity = false;
+            let mut played_pressure = false;
+            let mut ben_burned = false;
+            let mut saw_shortfall = false;
+            let mut events = Vec::new();
+            for _ in 0..60 {
+                if g.is_over() || saw_shortfall && g.session.engine().referendum().is_none() {
+                    break;
+                }
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                let in_shortfall = g.session.engine().referendum().is_some_and(|r| {
+                    matches!(r.step, zvtes::referendum::RefStep::Shortfall { .. })
+                });
+                let in_pressure = g
+                    .session
+                    .engine()
+                    .referendum()
+                    .is_some_and(|r| r.pressure.is_some());
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        !played_parity
+                            && matches!(*o, Choice::Play { card, .. }
+                                if g.session.engine().playable_card(SeatId(0), card) == parity)
+                    })
+                    .inspect(|_| played_parity = true)
+                    .or_else(|| {
+                        (req.window == WindowLabel::ReferendumTerms)
+                            .then(|| {
+                                req.options
+                                    .iter()
+                                    .position(|o| *o == Choice::ChooseSeat(SeatId(1)))
+                            })
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        (!in_shortfall && req.window == WindowLabel::ReferendumTerms)
+                            .then(|| {
+                                req.options.iter().position(|o| {
+                                    *o == Choice::AllocateTo {
+                                        seat: SeatId(0),
+                                        n: 2,
+                                    }
+                                })
+                            })
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        (in_shortfall && req.window == WindowLabel::ReferendumTerms)
+                            .then(|| {
+                                saw_shortfall = true;
+                                req.options.iter().position(|o| {
+                                    *o == Choice::AllocateTo {
+                                        seat: SeatId(0),
+                                        n: 1,
+                                    }
+                                })
+                            })
+                            .flatten()
+                    })
+                    .or_else(|| {
+                        (!played_pressure && req.window == WindowLabel::ReferendumPolling && seat == 0)
+                            .then(|| {
+                                req.options.iter().position(|o| {
+                                    matches!(*o, Choice::Play { card, mode: 1, .. }
+                                        if g.session.engine().playable_card(SeatId(0), card) == pressure)
+                                })
+                            })
+                            .flatten()
+                            .inspect(|_| played_pressure = true)
+                    })
+                    .or_else(|| {
+                        (in_pressure && !ben_burned && seat == 1)
+                            .then(|| {
+                                req.options
+                                    .iter()
+                                    .position(|o| *o == Choice::CastCardVote { favor: false })
+                            })
+                            .flatten()
+                            .inspect(|_| ben_burned = true)
+                    })
+                    .or_else(|| {
+                        (!in_pressure && seat == 0 && req.window == WindowLabel::ReferendumPolling)
+                            .then(|| {
+                                req.options.iter().position(|o| {
+                                    matches!(
+                                        *o,
+                                        Choice::CastVotes { favor: true, .. }
+                                            | Choice::CastCardVote { favor: true }
+                                    )
+                                })
+                            })
+                            .flatten()
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+            }
+            assert!(
+                played_parity && played_pressure && ben_burned && saw_shortfall,
+                "Parity Shift reached RefStep::Shortfall"
+            );
+            assert!(
+                events.iter().any(|ev| {
+                    matches!(
+                        ev.kind,
+                        EventKind::Pool {
+                            seat: 1,
+                            delta: -2,
+                            ..
+                        }
+                    ) && ev
+                        .text
+                        .as_deref()
+                        .is_some_and(|t| t.contains("Ben: −2 pool"))
+                }),
+                "Shortfall pool burn narrated: {events:?}"
+            );
+            assert!(
+                events.iter().any(|ev| {
+                    matches!(ev.kind, EventKind::Ousted { seat: 1 })
+                        && ev.text.as_deref() == Some("Ben is ousted")
+                }),
+                "Shortfall oust narrated: {events:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn command_allocate_refreshes_viewer_state_between_steps() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::WindowLabel;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::spec::Views;
+
+        let arika = find_card("Arika");
+        let plain4 = plain_vampire(4);
+        let krc = find_library("Kine Resources Contested");
+        let filler = find_library("Blood Doll");
+
+        for views in [Views::Decisions, Views::Steps] {
+            let mut e = Engine::bare(4);
+            e.notes = Some(Vec::new());
+            for (s, card) in [arika, plain4, plain4, plain4].into_iter().enumerate() {
+                let m = e.add_minion(SeatId(s as u8), card, if s == 0 { 11 } else { 4 }, false);
+                e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(10 + s as u16));
+                e.state.seats[s].library.put(filler, CopyId(110 + s as u16));
+            }
+            e.state.seats[0].hand.put(krc, CopyId(100));
+
+            let mut g = custom_text_game("alloc-steps", &["Ann", "Ben", "Cal", "Dan"], views, e);
+            let mut played = false;
+            let mut alloc_texts = Vec::new();
+            for _ in 0..40 {
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                if req.window == WindowLabel::ReferendumTerms
+                    && g.session.allocation(&req).is_some()
+                {
+                    let d = g.handle_all(
+                        seat,
+                        In {
+                            id: None,
+                            command: Command::Allocate {
+                                decision: dec,
+                                amounts: vec![1, 1, 1, 1],
+                            },
+                        },
+                    );
+                    for ev in seat0_events(&d) {
+                        if let EventKind::Decided { choice, .. } = &ev.kind {
+                            if choice.key.kind == OptionKind::AllocateTo {
+                                alloc_texts.push(ev.text.clone().expect("allocation text"));
+                            }
+                        }
+                    }
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        !played
+                            && matches!(*o, Choice::Play { card, .. }
+                                if g.session.engine().playable_card(SeatId(0), card) == krc)
+                    })
+                    .inspect(|_| played = true)
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+            }
+            assert_eq!(
+                alloc_texts,
+                vec![
+                    "Allocate 1 to Ann (burns 1 pool) — then Ben, Cal, Dan",
+                    "Allocate 1 to Ben (burns 1 pool) — then Cal, Dan",
+                    "Allocate 1 to Cal (burns 1 pool) — the rest goes to Dan",
+                ],
+                "views={views:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn political_passed_riders_attribute_to_their_own_ledger_frame() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::WindowLabel;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::event::{Cause, CauseKind};
+
+        let lutz_card = find_card("Lutz von Hohenzollern");
+        let lutz_id = zvtes::crypt::CRYPT[lutz_card as usize].id;
+        let donald_card = find_card("Donald Cargill");
+        let donald_id = zvtes::crypt::CRYPT[donald_card as usize].id;
+        let plain4 = plain_vampire(4);
+        let krc = find_library("Kine Resources Contested");
+        let krc_id = zvtes::library::LIBRARY[krc as usize].id;
+        let treachery = find_library("Treachery");
+        let treachery_id = zvtes::library::LIBRARY[treachery as usize].id;
+        let filler = find_library("Blood Doll");
+
+        let mut e = Engine::bare(3);
+        e.notes = Some(Vec::new());
+        let lutz = e.add_minion(SeatId(0), lutz_card, 11, false);
+        let donald = e.add_minion(SeatId(1), donald_card, 1, false);
+        e.state.minions[donald.index()].gained_levels.push("pre");
+        let cal = e.add_minion(SeatId(2), plain4, 4, false);
+        for (i, m) in [lutz, donald, cal].into_iter().enumerate() {
+            e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(10 + i as u16));
+        }
+        e.state.seats[0].hand.put(krc, CopyId(100));
+        e.state.seats[1].hand.put(treachery, CopyId(101));
+        for (s, seat) in e.state.seats.iter_mut().enumerate() {
+            seat.library.put(filler, CopyId(110 + s as u16));
+        }
+
+        let mut g = custom_text_game(
+            "lutz-riders",
+            &["Ann", "Ben", "Cal"],
+            zvtes_api::spec::Views::Decisions,
+            e,
+        );
+        let mut played_krc = false;
+        let mut played_treachery = false;
+        let mut voted = false;
+        let mut events = Vec::new();
+        for _ in 0..50 {
+            let Some(req) = g.session.request().cloned() else {
+                break;
+            };
+            if voted && g.session.engine().action().is_none() {
+                break;
+            }
+            let dec = g.session.decision();
+            let seat = req.seat.0;
+            if req.window == WindowLabel::ReferendumTerms && g.session.allocation(&req).is_some() {
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Allocate {
+                            decision: dec,
+                            amounts: vec![0, 2, 2],
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+                continue;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| {
+                    !played_krc
+                        && matches!(*o, Choice::Play { card, .. }
+                            if g.session.engine().playable_card(SeatId(0), card) == krc)
+                })
+                .inspect(|_| played_krc = true)
+                .or_else(|| {
+                    (!played_treachery && req.window == WindowLabel::ReferendumPolling && seat == 1)
+                        .then(|| {
+                            req.options.iter().position(|o| {
+                                matches!(*o, Choice::Play { card, mode: 0, .. }
+                                    if g.session.engine().playable_card(SeatId(1), card) == treachery)
+                            })
+                        })
+                        .flatten()
+                        .inspect(|_| played_treachery = true)
+                })
+                .or_else(|| {
+                    (played_treachery && !voted && req.window == WindowLabel::ReferendumPolling)
+                        .then(|| {
+                            req.options.iter().position(|o| {
+                                matches!(*o, Choice::CastVotes { favor: true, .. })
+                            })
+                        })
+                        .flatten()
+                        .inspect(|_| voted = true)
+                })
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let d = g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            events.extend(seat0_events(&d));
+        }
+        assert!(played_krc && played_treachery && voted);
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::Pool {
+                        seat: 1,
+                        delta: -2,
+                        cause: Some(Cause {
+                            kind: CauseKind::Effect,
+                            card: Some(c),
+                            rule: None,
+                        }),
+                        ..
+                    } if c.id == Some(krc_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains(", by Kine Resources Contested"))
+            }),
+            "KRC pool burn attributed to KRC: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::Pool {
+                        seat: 1,
+                        delta: -1,
+                        cause: Some(Cause {
+                            kind: CauseKind::Effect,
+                            card: Some(c),
+                            rule: None,
+                        }),
+                        ..
+                    } if c.id == Some(lutz_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains(", by Lutz von Hohenzollern"))
+            }),
+            "Lutz pool burn in separate frame attributed to Lutz: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::Pool {
+                        seat: 0,
+                        delta: -1,
+                        cause: Some(Cause {
+                            kind: CauseKind::Effect,
+                            card: Some(c),
+                            rule: None,
+                        }),
+                        ..
+                    } if c.id == Some(treachery_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains(", by Treachery"))
+            }),
+            "Treachery caller pool burn attributed to Treachery: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::Blood {
+                        delta: -1,
+                        cause: Some(Cause {
+                            kind: CauseKind::Effect,
+                            card: Some(c),
+                            rule: None,
+                        }),
+                        ..
+                    } if c.id == Some(donald_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains(", by Donald Cargill"))
+            }),
+            "Donald Cargill blood burn attributed to Donald Cargill: {events:?}"
+        );
+    }
+
+    #[test]
+    fn direct_blocker_switch_emits_block_fails_before_declare_block() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::{ActionKind, WindowLabel};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::find_library;
+        use zvtes_api::spec::Views;
+
+        let plain4 = plain_vampire(4);
+        let plain5 = plain_vampire(5);
+        let filler = find_library("Blood Doll");
+
+        for views in [Views::Decisions, Views::Steps] {
+            let mut e = Engine::bare(3);
+            e.notes = Some(Vec::new());
+            let acting = e.add_minion(SeatId(0), plain4, 2, false);
+            let b1 = e.add_minion(SeatId(1), plain4, 4, false);
+            let b2 = e.add_minion(SeatId(1), plain5, 5, false);
+            let other = e.add_minion(SeatId(2), plain4, 4, false);
+            for (i, m) in [acting, b1, b2, other].into_iter().enumerate() {
+                e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(10 + i as u16));
+            }
+            for (s, seat) in e.state.seats.iter_mut().enumerate() {
+                seat.library.put(filler, CopyId(110 + s as u16));
+            }
+
+            let mut g = custom_text_game("blocker-switch", &["Ann", "Ben", "Cal"], views, e);
+            let mut hunted = false;
+            let mut first_block = false;
+            let mut switched = false;
+            let mut switch_messages: Vec<Vec<Event>> = Vec::new();
+            for _ in 0..30 {
+                if switched {
+                    break;
+                }
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                let mut is_switch = false;
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        !hunted
+                            && *o
+                                == Choice::TakeAction {
+                                    minion: acting,
+                                    action: ActionKind::Hunt,
+                                    target: None,
+                                }
+                    })
+                    .inspect(|_| hunted = true)
+                    .or_else(|| {
+                        (!first_block && req.window == WindowLabel::ActionBlock && seat == 1)
+                            .then(|| {
+                                req.options
+                                    .iter()
+                                    .position(|o| *o == Choice::DeclareBlock { minion: b1 })
+                            })
+                            .flatten()
+                            .inspect(|_| first_block = true)
+                    })
+                    .or_else(|| {
+                        (first_block
+                            && !switched
+                            && req.window == WindowLabel::ActionBlock
+                            && seat == 1)
+                            .then(|| {
+                                req.options
+                                    .iter()
+                                    .position(|o| *o == Choice::DeclareBlock { minion: b2 })
+                            })
+                            .flatten()
+                            .inspect(|_| {
+                                switched = true;
+                                is_switch = true;
+                            })
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                if is_switch {
+                    for o in d.get(&Recipient::Seat(0)).into_iter().flatten() {
+                        if let Message::Events { events, .. } = &o.message {
+                            switch_messages.push(events.clone());
+                        }
+                    }
+                }
+            }
+            assert!(
+                hunted && first_block && switched,
+                "direct blocker switch reached"
+            );
+            let flat: Vec<Event> = switch_messages.iter().flatten().cloned().collect();
+            let fails_at = flat
+                .iter()
+                .position(|ev| {
+                    matches!(ev.kind, EventKind::BlockFails { .. })
+                        && ev
+                            .text
+                            .as_deref()
+                            .is_some_and(|t| t.ends_with(" fails to block"))
+                })
+                .expect("prior BlockFails event");
+            let declare_at = flat
+                .iter()
+                .position(|ev| {
+                    matches!(
+                        &ev.kind,
+                        EventKind::Decided { choice, .. } if choice.key.kind == OptionKind::DeclareBlock
+                    ) && ev.text.as_deref().is_some_and(|t| t.starts_with("Block with "))
+                })
+                .expect("next DeclareBlock event");
+            assert!(
+                fails_at < declare_at,
+                "BlockFails must precede DeclareBlock (views={views:?}): {flat:?}"
+            );
+            if views == Views::Steps {
+                assert!(
+                    switch_messages.len() >= 2
+                        && matches!(switch_messages[0][0].kind, EventKind::BlockFails { .. })
+                        && matches!(switch_messages[1][0].kind, EventKind::Decided { .. }),
+                    "views: steps splits BlockFails before Decided: {switch_messages:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lethal_self_oust_transfer_narrates_oust_cascade() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::WindowLabel;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_library, CardInPlay, UncontrolledSlot};
+
+        let plain4 = plain_vampire(4);
+        let dreams = find_library("Dreams of the Sphinx");
+        let dreams_id = zvtes::library::LIBRARY[dreams as usize].id;
+        let filler = find_library("Blood Doll");
+
+        let mut e = Engine::bare(3);
+        e.notes = Some(Vec::new());
+        for s in 0..3u8 {
+            let m = e.add_minion(SeatId(s), plain4, 4, false);
+            e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(10 + u16::from(s)));
+            e.state.seats[s as usize]
+                .library
+                .put(filler, CopyId(110 + u16::from(s)));
+        }
+        e.state.seats[0].pool = 1;
+        e.state.seats[2].pool = 10;
+        e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+            card: plain4,
+            copy: zvtes::copies::Untracked(CopyId(20)),
+            counters: 0,
+            banished: None,
+        });
+        for (i, seat) in [SeatId(0), SeatId(1)].into_iter().enumerate() {
+            let mut c = CardInPlay::new(dreams, seat, None, 0);
+            c.copy = zvtes::copies::Untracked(CopyId(200 + i as u16));
+            c.contested = true;
+            e.state.cards.push(c);
+        }
+
+        let mut g = custom_text_game(
+            "lethal-transfer-oust",
+            &["Ann", "Ben", "Cal"],
+            zvtes_api::spec::Views::Decisions,
+            e,
+        );
+        let mut transferred = false;
+        let mut events = Vec::new();
+        for _ in 0..30 {
+            if g.is_over() || transferred {
+                break;
+            }
+            let Some(req) = g.session.request().cloned() else {
+                break;
+            };
+            let dec = g.session.decision();
+            let seat = req.seat.0;
+            let pick = (req.window == WindowLabel::InfluenceTransfers && seat == 0)
+                .then(|| {
+                    req.options
+                        .iter()
+                        .position(|o| matches!(*o, Choice::Transfer { slot: 0 }))
+                })
+                .flatten()
+                .inspect(|_| transferred = true)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let d = g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pick as u32,
+                        card: None,
+                    },
+                },
+            );
+            events.extend(seat0_events(&d));
+        }
+        assert!(transferred, "seat 0 transferred last pool");
+        assert!(
+            events.iter().any(|ev| {
+                matches!(ev.kind, EventKind::Ousted { seat: 0 })
+                    && ev.text.as_deref() == Some("Ann is ousted")
+            }),
+            "self-oust narrated: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    ev.kind,
+                    EventKind::Pool {
+                        seat: 2,
+                        delta: 6,
+                        pool: 16,
+                        ..
+                    }
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains("Cal: +6 pool (16), by the oust"))
+            }),
+            "predator +6 oust pool narrated: {events:?}"
+        );
+        assert!(
+            events.iter().any(|ev| {
+                matches!(
+                    &ev.kind,
+                    EventKind::EntersPlay {
+                        card,
+                        minion: None,
+                        ..
+                    } if card.id == Some(dreams_id)
+                ) && ev
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.contains("Dreams of the Sphinx comes into play"))
+            }),
+            "yielded-contest card re-entry narrated: {events:?}"
+        );
     }
 }

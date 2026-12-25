@@ -400,7 +400,7 @@ pub struct ActionCtx {
     pub disciplines_played: Vec<(MinionId, &'static str)>,
     pub lock_if_no_block: Vec<MinionId>,
     pub hunt_successful: bool,
-    pub caller_pool_if_passed: u8,
+    pub caller_pool_if_passed: Vec<(u8, crate::notes::Source)>,
     pub lock_if_passed: Vec<MinionId>,
     pub memory: Vec<(SeatId, MinionId)>,
     /// Cards played this action (including canceled): `(minion, card, copy)`.

@@ -2936,7 +2936,9 @@ impl Engine {
                 crate::state::PrintedCtx::default(),
             );
             if n > 0 {
-                self.state.gain_blood(m, n as u8);
+                self.caused(Cause::Effect(notes::Source::Minion(m)), |e| {
+                    e.state.gain_blood(m, n as u8);
+                });
             }
         }
         let hunted = if passed && ctx.is_blood_hunt() {
@@ -4321,8 +4323,8 @@ impl Engine {
         if a.kind != crate::decision::ActionKind::Political || !a.referendum_passed {
             return;
         }
-        let mut loss = vec![0i32; self.state.seats.len()];
-        let mut burns = Vec::new();
+        let mut pool_burns: Vec<(SeatId, i32, notes::Source)> = Vec::new();
+        let mut blood_burns = Vec::new();
         for m in 0..self.state.minions.len() {
             let v = &self.state.minions[m];
             if !v.present() {
@@ -4333,14 +4335,19 @@ impl Engine {
             if seat.ousted || seat.oust_pending {
                 continue;
             }
+            let minion = MinionId(m as u32);
             let hook = cards::Hook::PoliticalReferendumPassed;
-            for r in self.printed_riders(MinionId(m as u32), hook, None) {
+            for r in self.printed_riders(minion, hook, None) {
                 for e in r.effects {
                     match *e {
                         cards::Effect::PreyBurnsPool(n) => {
-                            loss[self.state.prey(s).index()] += n as i32;
+                            pool_burns.push((
+                                self.state.prey(s),
+                                i32::from(n),
+                                notes::Source::Minion(minion),
+                            ));
                         }
-                        cards::Effect::HostBurnBlood(n) => burns.push((MinionId(m as u32), n)),
+                        cards::Effect::HostBurnBlood(n) => blood_burns.push((minion, n)),
                         other => unreachable!("not a referendum rider effect: {other:?}"),
                     }
                 }
@@ -4351,13 +4358,39 @@ impl Engine {
         let caller = self.state.minions[a.acting.index()].owner;
         let seat = &self.state.seats[caller.index()];
         if !seat.ousted && !seat.oust_pending {
-            loss[caller.index()] += a.caller_pool_if_passed as i32;
+            for &(n, src) in &a.caller_pool_if_passed {
+                pool_burns.push((caller, i32::from(n), src));
+            }
         }
-        if loss.iter().any(|&n| n > 0) {
-            self.burn_pool_batch(&loss);
+        let mut burned = Vec::new();
+        for (s, n, src) in pool_burns {
+            if self.state.seats[s.index()].ousted || n <= 0 {
+                continue;
+            }
+            self.caused(Cause::Effect(src), |e| {
+                e.state.seats[s.index()].lose_pool(n);
+            });
+            if !burned.contains(&s) {
+                burned.push(s);
+            }
         }
-        for (m, n) in burns {
-            self.state.burn_blood(m, n);
+        let mut ousted = Vec::new();
+        for i in 0..self.state.seats.len() {
+            let s = SeatId(i as u8);
+            if burned.contains(&s) {
+                self.note_pool_burned(s);
+                if self.state.seats[i].pool <= 0 {
+                    ousted.push(s);
+                }
+            }
+        }
+        if !ousted.is_empty() {
+            self.oust_batch(&ousted);
+        }
+        for (m, n) in blood_burns {
+            self.caused(Cause::Effect(notes::Source::Minion(m)), |e| {
+                e.state.burn_blood(m, n);
+            });
         }
     }
 
@@ -4695,7 +4728,7 @@ impl Engine {
             }
             cards::Effect::CallerBurnsPoolIfPasses(n) => {
                 if let Some(a) = self.action.as_mut() {
-                    a.caller_pool_if_passed += n;
+                    a.caller_pool_if_passed.push((n, play.source()));
                 }
             }
             cards::Effect::LockTargetAtEndIfReferendumPasses => {
