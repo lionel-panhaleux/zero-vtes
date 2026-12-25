@@ -3,7 +3,8 @@
 //! `cards[].{id, count}`), resolved against the engine's pool; and the
 //! bots' deal (`contest`, `deal`) the server and the deck measure share.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use zvtes::crypt::CRYPT;
 use zvtes::decks::Deck;
@@ -21,6 +22,52 @@ pub struct Resolved {
     pub library: Vec<(u16, u8)>,
 }
 
+struct CardIndex {
+    by_id: HashMap<u32, (bool, u16)>,
+    library_by_lower: HashMap<String, u32>,
+    crypt_by_lower: HashMap<String, Vec<usize>>,
+    multi_group: HashSet<&'static str>,
+}
+
+fn index() -> &'static CardIndex {
+    static INDEX: OnceLock<CardIndex> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        let mut by_id = HashMap::with_capacity(CRYPT.len() + LIBRARY.len());
+        let mut library_by_lower = HashMap::with_capacity(LIBRARY.len());
+        let mut crypt_by_lower: HashMap<String, Vec<usize>> = HashMap::with_capacity(CRYPT.len());
+        let mut first_group: HashMap<&'static str, u8> = HashMap::with_capacity(CRYPT.len());
+        let mut multi_group = HashSet::new();
+        for (i, c) in CRYPT.iter().enumerate() {
+            by_id.entry(c.id).or_insert((true, i as u16));
+            crypt_by_lower
+                .entry(c.name.to_lowercase())
+                .or_default()
+                .push(i);
+            match first_group.get(c.name) {
+                None => {
+                    first_group.insert(c.name, c.group);
+                }
+                Some(&g) if g != c.group => {
+                    multi_group.insert(c.name);
+                }
+                Some(_) => {}
+            }
+        }
+        for (i, c) in LIBRARY.iter().enumerate() {
+            by_id.entry(c.id).or_insert((false, i as u16));
+            library_by_lower
+                .entry(c.name.to_lowercase())
+                .or_insert(c.id);
+        }
+        CardIndex {
+            by_id,
+            library_by_lower,
+            crypt_by_lower,
+            multi_group,
+        }
+    })
+}
+
 /// A decklist key: a KRCG id or card name as `GET /cards` returns it
 /// (case-insensitive); a shared-name vampire takes its group/ADV suffix,
 /// or bare selects the single base vampire.
@@ -28,24 +75,25 @@ fn id_of(key: &str) -> Option<u32> {
     if let Ok(id) = key.parse::<u32>() {
         return Some(id);
     }
-    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
-    if let Some(c) = LIBRARY.iter().find(|c| same(c.name, key)) {
-        return Some(c.id);
+    let idx = index();
+    if let Some(&id) = idx.library_by_lower.get(&key.to_lowercase()) {
+        return Some(id);
     }
     let (base, suffix) = match key.strip_suffix(')').and_then(|k| k.rsplit_once(" (")) {
         Some((base, suffix))
             if suffix
                 .split(' ')
-                .all(|t| same(t, "adv") || group(t).is_some()) =>
+                .all(|t| t.eq_ignore_ascii_case("adv") || group(t).is_some()) =>
         {
             (base, Some(suffix))
         }
         _ => (key, None),
     };
-    let named = CRYPT.iter().filter(|c| same(c.name, base));
+    let indices = idx.crypt_by_lower.get(&base.to_lowercase())?;
+    let named = indices.iter().map(|&i| &CRYPT[i]);
     let found: Vec<u32> = match suffix {
         Some(suffix) => {
-            let adv = suffix.split(' ').any(|t| same(t, "adv"));
+            let adv = suffix.split(' ').any(|t| t.eq_ignore_ascii_case("adv"));
             let g = suffix.split(' ').find_map(group);
             named
                 .filter(|c| c.adv == adv && g.is_none_or(|g| c.group == g))
@@ -71,7 +119,7 @@ fn id_of(key: &str) -> Option<u32> {
 /// they are of others (`G2`), `ADV` an advanced one.
 pub fn suffix(c: &zvtes::crypt::CryptCard) -> Option<String> {
     let mut suffix = Vec::new();
-    if CRYPT.iter().any(|o| o.name == c.name && o.group != c.group) {
+    if index().multi_group.contains(c.name) {
         suffix.push(format!("G{}", c.group));
     }
     if c.adv {
@@ -100,6 +148,7 @@ pub fn cards() -> Vec<(u32, String)> {
 /// future shared card names cannot alter a recorded deck; rejects any
 /// unknown key.
 pub fn by_id(seat: Seat, list: &DeckList) -> Result<DeckList, SpecError> {
+    let idx = index();
     let mut out = DeckList::new();
     let mut unsupported = Vec::new();
     for (key, &n) in list {
@@ -107,7 +156,7 @@ pub fn by_id(seat: Seat, list: &DeckList) -> Result<DeckList, SpecError> {
             continue;
         }
         match id_of(key) {
-            Some(id) if CRYPT.iter().any(|c| c.id == id) || LIBRARY.iter().any(|c| c.id == id) => {
+            Some(id) if idx.by_id.contains_key(&id) => {
                 let copies = out.entry(id.to_string()).or_default();
                 *copies = copies.saturating_add(n);
             }
@@ -128,6 +177,7 @@ pub fn by_id(seat: Seat, list: &DeckList) -> Result<DeckList, SpecError> {
 /// card counted past 255 refused, not clamped.
 pub fn resolve(seat: Seat, list: &DeckList) -> Result<Resolved, SpecError> {
     let list = by_id(seat, list)?;
+    let idx = index();
     let mut out = Resolved {
         crypt: Vec::new(),
         library: Vec::new(),
@@ -138,12 +188,16 @@ pub fn resolve(seat: Seat, list: &DeckList) -> Result<Resolved, SpecError> {
         let k: u32 = id.parse().expect("by_id's keys");
         over |= n > u8::MAX as u32;
         let copies = n.min(u8::MAX as u32) as u8;
-        if let Some(i) = CRYPT.iter().position(|c| c.id == k) {
-            out.crypt.push((i as u16, copies));
-            crypt = crypt.saturating_add(n);
-        } else if let Some(i) = LIBRARY.iter().position(|c| c.id == k) {
-            out.library.push((i as u16, copies));
-            library = library.saturating_add(n);
+        match idx.by_id.get(&k) {
+            Some(&(true, i)) => {
+                out.crypt.push((i, copies));
+                crypt = crypt.saturating_add(n);
+            }
+            Some(&(false, i)) => {
+                out.library.push((i, copies));
+                library = library.saturating_add(n);
+            }
+            None => {}
         }
     }
     if over || (crypt as usize) < UNCONTROLLED_START || (library as usize) < HAND_SIZE {
@@ -280,11 +334,19 @@ pub fn list_of(deck: &Deck) -> DeckList {
         .collect()
 }
 
+/// Every deck the engine ships, in catalog order, cached once.
+pub(crate) fn catalog_ref() -> &'static [(String, DeckList)] {
+    static CATALOG: OnceLock<Vec<(String, DeckList)>> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        Deck::all()
+            .map(|d| (d.name.to_string(), list_of(&d)))
+            .collect()
+    })
+}
+
 /// Every deck the engine ships, in catalog order.
 pub fn catalog() -> Vec<(String, DeckList)> {
-    Deck::all()
-        .map(|d| (d.name.to_string(), list_of(&d)))
-        .collect()
+    catalog_ref().to_vec()
 }
 
 /// Catalog decks in order with kind (precon, starter, or TWDA metadata).
@@ -351,14 +413,17 @@ pub fn two_player_catalog() -> Vec<(String, DeckList)> {
 /// A deck resolved for a two-player game, within the variant's rules: a
 /// library of 40 to 60, every card on its list; else the cards off it.
 pub fn two_player_legal(seat: Seat, deck: &Resolved) -> Result<(), SpecError> {
-    let allowed = &two_player().allowed;
-    let ok = |id: u32| allowed.iter().any(|a| a.id == id);
+    static ALLOWED: OnceLock<HashSet<u32>> = OnceLock::new();
+    let allowed = ALLOWED.get_or_init(|| two_player().allowed.iter().map(|a| a.id).collect());
     let ids = deck
         .crypt
         .iter()
         .map(|&(c, _)| CRYPT[c as usize].id)
         .chain(deck.library.iter().map(|&(c, _)| LIBRARY[c as usize].id));
-    let cards: Vec<String> = ids.filter(|&id| !ok(id)).map(|id| id.to_string()).collect();
+    let cards: Vec<String> = ids
+        .filter(|id| !allowed.contains(id))
+        .map(|id| id.to_string())
+        .collect();
     let library: u32 = deck.library.iter().map(|&(_, n)| u32::from(n)).sum();
     if cards.is_empty() && (40..=60).contains(&library) {
         return Ok(());

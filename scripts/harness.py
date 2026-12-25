@@ -10,6 +10,8 @@ cycle is one line deleted. The last upkeep is the latest commit carrying an
     python3 scripts/harness.py age       each line's cycles since touched
     python3 scripts/harness.py due       whether an upkeep pass is due
     python3 scripts/harness.py orphans   docs pages docs/index.md does not reach
+    python3 scripts/harness.py fmt-check parallel rustfmt --check across crates/
+    python3 scripts/harness.py rust-test build and run Rust test binaries in parallel
     python3 scripts/harness.py friction  Friction: trailers since last upkeep
     python3 scripts/harness.py stale <base>|<a>..<b>
         names a change removes (code identifiers, headings, paths) that pages
@@ -817,6 +819,146 @@ def friction():
             print(f"  {text}")
 
 
+def fmt_check():
+    import concurrent.futures
+    import json
+    import os
+
+    meta = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+            cwd=ROOT,
+            text=True,
+        )
+    )
+    by_path = {}
+    for p in meta["packages"]:
+        pkg_edition = p.get("edition", "2021")
+        for t in p["targets"]:
+            src = t["src_path"]
+            if Path(src).is_file():
+                by_path.setdefault(src, t.get("edition") or pkg_edition)
+    roots = sorted(
+        by_path.items(),
+        key=lambda item: Path(item[0]).stat().st_size,
+        reverse=True,
+    )
+    if not roots:
+        return 0
+    workers = min(os.cpu_count() or 4, len(roots))
+
+    def run(item):
+        path, edition = item
+        return subprocess.run(
+            ["rustfmt", "--edition", edition, "--check", path],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+
+    rc = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+        for res in ex.map(run, roots):
+            if res.stdout:
+                sys.stdout.write(res.stdout)
+            if res.stderr:
+                sys.stderr.write(res.stderr)
+            if res.returncode != 0:
+                rc = res.returncode
+    return rc
+
+
+def rust_test():
+    import concurrent.futures
+    import json
+    import os
+    import threading
+
+    args = sys.argv[2:]
+    env = os.environ.copy()
+    if "--full" in args:
+        args = [a for a in args if a != "--full"]
+        env.pop("ZVTEST_QUICK", None)
+    build = subprocess.run(
+        [
+            "cargo",
+            "test",
+            "--profile",
+            "ci",
+            "--workspace",
+            "--exclude",
+            "zvtes-py",
+            "--lib",
+            "--bins",
+            "--tests",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    if build.returncode != 0:
+        return build.returncode
+    bins = []
+    for line in build.stdout.splitlines():
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (
+            msg.get("reason") == "compiler-artifact"
+            and msg.get("executable")
+            and msg.get("profile", {}).get("test")
+        ):
+            cwd = Path(msg["manifest_path"]).parent if msg.get("manifest_path") else ROOT
+            bins.append((msg["target"]["name"], msg["executable"], cwd))
+    if not bins:
+        sys.stderr.write("error: cargo test --no-run produced no test binaries\n")
+        return 1
+    heavy = {"events", "game", "elision", "obs", "records", "keys", "contract", "bots"}
+    bins.sort(key=lambda item: (0 if item[0] in heavy else 1, item[0]))
+    slots = os.cpu_count() or 4
+    free = slots
+    cond = threading.Condition()
+
+    def run(item):
+        nonlocal free
+        name, exe, cwd = item
+        cost = min(4, slots) if name in heavy else 1
+        with cond:
+            cond.wait_for(lambda: free >= cost)
+            free -= cost
+        try:
+            res = subprocess.run(
+                [exe, "-q", *args],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+        finally:
+            with cond:
+                free += cost
+                cond.notify_all()
+        return name, res
+
+    rc = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=slots) as ex:
+        for name, res in ex.map(run, bins):
+            if res.returncode != 0:
+                rc = res.returncode
+                sys.stderr.write(f"\n=== FAIL {name} ===\n")
+                if res.stdout:
+                    sys.stderr.write(res.stdout)
+                if res.stderr:
+                    sys.stderr.write(res.stderr)
+    if rc == 0:
+        print(f"ok: {len(bins)} Rust test binaries passed")
+    return rc
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     commands = {
@@ -824,6 +966,8 @@ if __name__ == "__main__":
         "age": age,
         "due": due,
         "orphans": orphans,
+        "fmt-check": fmt_check,
+        "rust-test": rust_test,
         "friction": friction,
         "stale": stale,
     }

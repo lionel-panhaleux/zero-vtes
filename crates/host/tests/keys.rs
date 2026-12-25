@@ -10,8 +10,14 @@ use zvtes::agent::RandomLegal;
 use zvtes::game::{Engine, Step};
 use zvtes_host::describe::{key, EngineNames};
 
+fn catalog() -> &'static [(String, zvtes_api::DeckList)] {
+    static CATALOG: std::sync::OnceLock<Vec<(String, zvtes_api::DeckList)>> =
+        std::sync::OnceLock::new();
+    CATALOG.get_or_init(zvtes_host::catalog)
+}
+
 fn engine(seed: u64) -> Engine {
-    let decks = zvtes_host::catalog();
+    let decks = catalog();
     let resolved: Vec<_> = (0..4)
         .map(|i| {
             zvtes_host::deck::resolve(0, &decks[(seed as usize + i * 3) % decks.len()].1)
@@ -25,10 +31,15 @@ fn engine(seed: u64) -> Engine {
     Engine::with_lists(seed, &lists)
 }
 
+fn quick() -> bool {
+    std::env::var_os("ZVTEST_QUICK").is_some()
+}
+
 #[test]
 fn two_options_of_a_decision_never_share_a_key_and_name_what_they_are_about() {
     use zvtes::decision::{ActionKind, Choice as C};
-    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(60, |s| s.parse().unwrap());
+    let default = if quick() { 24 } else { 60 };
+    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     let next = std::sync::atomic::AtomicU64::new(1);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
@@ -207,7 +218,9 @@ fn a_found_card_names_the_zone_it_is_in() {
     use zvtes::decision::Choice;
     use zvtes::draws::Interrupt;
     use zvtes_api::ids::Zone;
-    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(60, |s| s.parse().unwrap());
+    let default = if quick() { 12 } else { 60 };
+    let extra = if quick() { 8 } else { 12 };
+    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     // Another seat's ash heap: Trochomancy's, added to a deck with
     // Necromancy.
     let nec = |id: &String| {
@@ -215,11 +228,12 @@ fn a_found_card_names_the_zone_it_is_in() {
             c.id.to_string() == *id && c.disciplines.iter().any(|d| d.eq_ignore_ascii_case("nec"))
         })
     };
-    let mut troch = zvtes_host::catalog()
-        .into_iter()
+    let mut troch = catalog()
+        .iter()
         .find(|(_, d)| d.keys().any(nec))
         .expect("a deck with Necromancy")
-        .1;
+        .1
+        .clone();
     *troch.entry("102026".into()).or_default() += 8;
     let mut scrounge = troch.clone();
     *scrounge.entry("101700".into()).or_default() += 8;
@@ -227,70 +241,101 @@ fn a_found_card_names_the_zone_it_is_in() {
     let scrounge = zvtes_host::deck::resolve(0, &scrounge).expect("Scrounging's deck");
     let lists = vec![(troch.crypt.as_slice(), troch.library.as_slice()); 4];
     let scrounging = vec![(scrounge.crypt.as_slice(), scrounge.library.as_slice()); 4];
-    let mut met: HashMap<(Zone, bool), usize> = HashMap::new();
-    let mut looked = 0;
     let kept = [129].into_iter().filter(|&s| s > seeds);
-    let deck = (seeds + 1..=seeds + 12).map(|s| (s, Some(&lists)));
-    let scrounged = (seeds + 13..=seeds + 24).map(|s| (s, Some(&scrounging)));
-    let played = (1..=seeds)
+    let deck = (seeds + 1..=seeds + extra).map(|s| (s, 1u8));
+    let scrounged = (seeds + extra + 1..=seeds + 2 * extra).map(|s| (s, 2u8));
+    let jobs: Vec<(u64, u8)> = (1..=seeds)
         .chain(kept)
-        .map(|s| (s, None))
+        .map(|s| (s, 0u8))
         .chain(deck)
-        .chain(scrounged);
-    for (seed, lists) in played {
-        let mut e = match lists {
-            Some(lists) => Engine::with_lists(seed, lists),
-            None => engine(seed),
-        };
-        let mut agent = RandomLegal::new(seed);
-        for _ in 0..20_000 {
-            match e.run() {
-                Step::Over(_) => break,
-                Step::Decision(req) => {
-                    for c in &req.options {
-                        let Choice::FindCard(card) = *c else {
-                            continue;
+        .chain(scrounged)
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(jobs.len().max(1));
+    let parts: Vec<_> = std::thread::scope(|sc| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                sc.spawn(|| {
+                    let mut met: HashMap<(Zone, bool), usize> = HashMap::new();
+                    let mut looked = 0usize;
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&(seed, kind)) = jobs.get(i) else {
+                            break;
                         };
-                        let k = key(&e, &req, c, &EngineNames);
-                        let named = matches!(
-                            e.interrupt(),
-                            Some(
-                                Interrupt::NameMasterDiscipline { .. }
-                                    | Interrupt::StoredToLibraryTop { .. }
-                            )
-                        ) || e.play_terms().is_some_and(names_a_card);
-                        let Some(z) = k.zone else {
-                            assert!(
-                                named,
-                                "seed {seed}, {:?}: {c:?} without its zone",
-                                req.window
-                            );
-                            continue;
+                        let mut e = match kind {
+                            1 => Engine::with_lists(seed, &lists),
+                            2 => Engine::with_lists(seed, &scrounging),
+                            _ => engine(seed),
                         };
-                        let s = &e.state.seats[z.seat as usize];
-                        let cards = match z.zone {
-                            Zone::Library => &s.library,
-                            Zone::Hand => &s.hand,
-                            Zone::AshHeap => &s.ash,
-                            Zone::Research => &s.research,
-                            other => panic!("seed {seed}: {c:?} found in {other:?}"),
-                        };
-                        assert!(
-                            cards.contains(&card),
-                            "seed {seed}, {:?}: {c:?} not in {z:?}",
-                            req.window
-                        );
-                        *met.entry((z.zone, z.seat == req.seat.0)).or_default() += 1;
-                        looked += usize::from(matches!(
-                            e.interrupt(),
-                            Some(Interrupt::LookedToHand { .. })
-                        ));
+                        let mut agent = RandomLegal::new(seed);
+                        for _ in 0..20_000 {
+                            match e.run() {
+                                Step::Over(_) => break,
+                                Step::Decision(req) => {
+                                    for c in &req.options {
+                                        let Choice::FindCard(card) = *c else {
+                                            continue;
+                                        };
+                                        let k = key(&e, &req, c, &EngineNames);
+                                        let named = matches!(
+                                            e.interrupt(),
+                                            Some(
+                                                Interrupt::NameMasterDiscipline { .. }
+                                                    | Interrupt::StoredToLibraryTop { .. }
+                                            )
+                                        ) || e.play_terms().is_some_and(names_a_card);
+                                        let Some(z) = k.zone else {
+                                            assert!(
+                                                named,
+                                                "seed {seed}, {:?}: {c:?} without its zone",
+                                                req.window
+                                            );
+                                            continue;
+                                        };
+                                        let s = &e.state.seats[z.seat as usize];
+                                        let cards = match z.zone {
+                                            Zone::Library => &s.library,
+                                            Zone::Hand => &s.hand,
+                                            Zone::AshHeap => &s.ash,
+                                            Zone::Research => &s.research,
+                                            other => {
+                                                panic!("seed {seed}: {c:?} found in {other:?}")
+                                            }
+                                        };
+                                        assert!(
+                                            cards.contains(&card),
+                                            "seed {seed}, {:?}: {c:?} not in {z:?}",
+                                            req.window
+                                        );
+                                        *met.entry((z.zone, z.seat == req.seat.0)).or_default() +=
+                                            1;
+                                        looked += usize::from(matches!(
+                                            e.interrupt(),
+                                            Some(Interrupt::LookedToHand { .. })
+                                        ));
+                                    }
+                                    let pick = agent.choose(&req);
+                                    e.choose(pick);
+                                }
+                            }
+                        }
                     }
-                    let pick = agent.choose(&req);
-                    e.choose(pick);
-                }
-            }
+                    (met, looked)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut met: HashMap<(Zone, bool), usize> = HashMap::new();
+    let mut looked = 0usize;
+    for (m, l) in parts {
+        for (k, v) in m {
+            *met.entry(k).or_default() += v;
         }
+        looked += l;
     }
     eprintln!("found cards by zone and own seat: {met:?}");
     for want in [
@@ -321,39 +366,66 @@ fn a_pass_on_its_own_attempt_tells_it() {
     use zvtes::decision::{Choice, WindowLabel};
     use zvtes_api::option::EffectKind;
     use zvtes_host::describe::effects;
-    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(60, |s| s.parse().unwrap());
-    let (mut short, mut meets) = (0usize, 0usize);
-    for seed in 1..=seeds {
-        let mut e = engine(seed);
-        let mut agent = RandomLegal::new(seed);
-        for _ in 0..20_000 {
-            match e.run() {
-                Step::Over(_) => break,
-                Step::Decision(req) => {
-                    let a = e
-                        .action()
-                        .filter(|_| req.window == WindowLabel::ActionBlock);
-                    if let Some((a, ActionState::Attempt(m))) = a.map(|a| (a, a.state)) {
-                        if e.state.minions[m.index()].owner == req.seat
-                            && req.options.contains(&Choice::Pass)
-                        {
-                            let declines = a.intercept_of(&e.state, m) < a.stealth(&e.state);
-                            let told = effects(&e, &req, &Choice::Pass, &EngineNames);
-                            let block = told.iter().find(|f| f.kind == EffectKind::Block);
-                            assert!(
-                                block.is_some_and(|f| f.copy.is_some()
-                                    && (f.detail.as_deref() == Some("declines")) == declines),
-                                "seed {seed}: the pass on its own attempt told {told:?}"
-                            );
-                            *if declines { &mut short } else { &mut meets } += 1;
+    let default = if quick() { 12 } else { 60 };
+    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
+    let next = std::sync::atomic::AtomicU64::new(1);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(seeds.max(1) as usize);
+    let parts: Vec<(usize, usize)> = std::thread::scope(|sc| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                sc.spawn(|| {
+                    let (mut short, mut meets) = (0usize, 0usize);
+                    loop {
+                        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if seed > seeds {
+                            break;
+                        }
+                        let mut e = engine(seed);
+                        let mut agent = RandomLegal::new(seed);
+                        for _ in 0..20_000 {
+                            match e.run() {
+                                Step::Over(_) => break,
+                                Step::Decision(req) => {
+                                    let a = e
+                                        .action()
+                                        .filter(|_| req.window == WindowLabel::ActionBlock);
+                                    if let Some((a, ActionState::Attempt(m))) =
+                                        a.map(|a| (a, a.state))
+                                    {
+                                        if e.state.minions[m.index()].owner == req.seat
+                                            && req.options.contains(&Choice::Pass)
+                                        {
+                                            let declines =
+                                                a.intercept_of(&e.state, m) < a.stealth(&e.state);
+                                            let told =
+                                                effects(&e, &req, &Choice::Pass, &EngineNames);
+                                            let block =
+                                                told.iter().find(|f| f.kind == EffectKind::Block);
+                                            assert!(
+                                                block.is_some_and(|f| f.copy.is_some()
+                                                    && (f.detail.as_deref() == Some("declines"))
+                                                        == declines),
+                                                "seed {seed}: the pass on its own attempt told {told:?}"
+                                            );
+                                            *if declines { &mut short } else { &mut meets } += 1;
+                                        }
+                                    }
+                                    let pick = agent.choose(&req);
+                                    e.choose(pick);
+                                }
+                            }
                         }
                     }
-                    let pick = agent.choose(&req);
-                    e.choose(pick);
-                }
-            }
-        }
-    }
+                    (short, meets)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let short: usize = parts.iter().map(|p| p.0).sum();
+    let meets: usize = parts.iter().map(|p| p.1).sum();
     eprintln!("passes on an own attempt: {short} short, {meets} meeting");
     assert!(short > 0 && meets > 0, "{short} short, {meets} meeting");
 }

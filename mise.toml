@@ -7,62 +7,129 @@ node = "24"
 uv = "latest"
 
 [tasks.test]
-description = "Run fast test suite (Rust + server + ts-test, pytest, card-test, web-test in parallel, then lint-check)"
+description = "Run fast test suite (ZVTEST_QUICK=1 Rust + server, parallel pytest, JS/web tests & checks, and parallel lint/gates)"
 run = [
-  { tasks = ["rust-test", "py-test", "card-test", "web-test"] },
-  { task = "lint-check" },
+  { tasks = ["rust-test-quick", "py-test", "js-all", "fmt-check", "py-gates"] },
+  { tasks = ["rust-lint", "ts-npm-test"] },
+]
+
+[tasks.test-full]
+description = "Run full unreduced test suite (all sweep seeds, server, ts-test, pytest, JS/web tests & checks, and lint-check)"
+run = [
+  { tasks = ["rust-test-full", "py-test", "js-all", "fmt-check", "py-gates"] },
+  { tasks = ["rust-lint", "ts-npm-test"] },
+]
+
+[tasks.rust-test-quick]
+hide = true
+description = "Run ZVTEST_QUICK=1 Rust workspace + server tests in parallel and build zvtes-server (ci profile)"
+env = { ZVTEST_QUICK = "1" }
+run = [
+  "python3 scripts/harness.py rust-test --skip random_games",
+  "cargo build -p zvtes-server --profile ci",
+]
+
+[tasks.rust-test-full]
+hide = true
+description = "Run full unreduced Rust workspace + server tests in parallel and build zvtes-server (ci profile)"
+run = [
+  "python3 scripts/harness.py rust-test --full --skip random_games",
+  "cargo build -p zvtes-server --profile ci",
 ]
 
 [tasks.rust-test]
-description = "Run Rust workspace (skipping full random_games sweep), server, and sdk/ts tests (ci profile)"
+description = "Run fast Rust workspace (ZVTEST_QUICK=1, skipping random_games), server, and sdk/ts tests (ci profile)"
 run = [
-  "cargo test --profile ci -q -- --skip random_games",
-  "cargo test -p zvtes-server --profile ci -q",
-  { task = "ts-test" },
+  { task = "rust-test-quick" },
+  { task = "ts-npm-test" },
 ]
 
 [tasks.py-test]
-description = "Run Python test suite (train/tests and scripts/tests)"
-run = "uv run pytest -q"
+description = "Run Python test suite in parallel (train/tests and scripts/tests)"
+run = "uv run pytest -n auto --dist worksteal -q"
+
+[tasks.fmt-check]
+description = "Check Rust formatting in parallel across workspace targets"
+run = "python3 scripts/harness.py fmt-check"
+
+[tasks.rust-lint]
+hide = true
+description = "Run Cargo-based lint and contract checks (clippy, schema test, defs export)"
+run = [
+  "cargo clippy --workspace --exclude zvtes-py --all-targets --profile ci -- -D warnings",
+  "cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings",
+  "cargo test -p zvtes-api --features schema --profile ci -q",
+  { task = "defs-check" },
+]
+
+[tasks.py-gates]
+hide = true
+description = "Run Python schema, rulings, window-matrix, digest, and docs-orphan checks in parallel"
+run = [
+  { parallel = [
+    "python3 scripts/gen_ts.py --check crates/api/protocol.ts",
+    "python3 scripts/schema_compat.py --check",
+    "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
+    "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
+    "python3 scripts/digest_index.py --check",
+    "python3 scripts/harness.py orphans",
+  ] },
+]
+
+[tasks.js-checks]
+hide = true
+description = "Run sdk/ts and sdk/card checks first, then web-check (avoids dist/ races)"
+run = [
+  { tasks = ["ts-check", "card-check"] },
+  { task = "web-check" },
+]
+
+[tasks.js-all]
+hide = true
+description = "Run sdk/ts check and sdk/card check+test first, then web check+test (avoids dist/ races)"
+run = [
+  { tasks = ["ts-check", "card-check", "card-test"] },
+  { tasks = ["web-check", "web-test"] },
+]
+
+[tasks.gates-fast]
+hide = true
+description = "Run non-Cargo domain, schema, and TypeScript/web checks in parallel"
+run = [
+  { tasks = ["js-checks", "py-gates"] },
+]
 
 [tasks.lint-check]
 description = "Check formatting, clippy, wire schema, and domain gates (no file changes)"
 run = [
-  "cargo fmt --check",
-  "cargo clippy --all-targets --profile ci -- -D warnings",
-  "cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings",
-  "cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings",
-  { task = "gates" },
+  { tasks = ["rust-lint", "fmt-check", "gates-fast"] },
 ]
 
 [tasks.lint]
 description = "Auto-format Rust and run clippy + domain gates"
 run = [
   "cargo fmt",
-  "cargo clippy --all-targets --profile ci -- -D warnings",
-  "cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings",
-  "cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings",
-  { task = "gates" },
+  { tasks = ["rust-lint", "gates-fast"] },
+]
+
+[tasks.gates-cargo]
+hide = true
+description = "Run Cargo-based schema and card-AST export checks"
+run = [
+  { task = "schema-rust" },
+  { task = "defs-check" },
 ]
 
 [tasks.gates]
 description = "Run wire-schema, card-AST export, sdk/ts check, sdk/card check, web check, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
 run = [
-  { task = "schema-check" },
-  { task = "defs-check" },
-  { task = "ts-check" },
-  { task = "card-check" },
-  { task = "web-check" },
-  "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
-  "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
-  "python3 scripts/digest_index.py --check",
-  "python3 scripts/harness.py orphans",
+  { tasks = ["gates-fast", "gates-cargo"] },
 ]
 
 [tasks.card-check]
-description = "Build and type-check sdk/card (@krcg/vtes-card) with svelte-check and tsc --noEmit"
+description = "Build (if stale) and type-check sdk/card (@krcg/vtes-card) with svelte-check and tsc --noEmit"
 run = [
-  "npm run build --prefix sdk/card",
+  { task = "card-build" },
   "npm run check --prefix sdk/card",
 ]
 
@@ -72,6 +139,8 @@ run = "npm test --prefix sdk/card"
 
 [tasks.card-build]
 description = "Build sdk/card (@krcg/vtes-card) core, Web Component bundle, types, and CSS into sdk/card/dist"
+sources = ["sdk/card/src/**/*", "sdk/card/package.json", "sdk/card/svelte.config.js", "sdk/card/vite.config.*.ts", "sdk/card/tsconfig*.json"]
+outputs = ["sdk/card/dist/core.js", "sdk/card/dist/vtes-card.js", "sdk/card/dist/vtes-card.css", "sdk/card/dist/types/core.d.ts"]
 run = "npm run build --prefix sdk/card"
 
 [tasks.web-check]
@@ -95,11 +164,16 @@ run = "npm run dev --prefix web -- --host 127.0.0.1 --port 5173"
 description = "Type-check and build sdk/ts (@krcg/zvtes-client) with tsc --strict"
 run = "npm run check --prefix sdk/ts"
 
+[tasks.ts-npm-test]
+hide = true
+description = "Run sdk/ts integration tests against an already-built zvtes-server (ci profile)"
+run = "npm test --prefix sdk/ts"
+
 [tasks.ts-test]
 description = "Build zvtes-server (ci profile) and run sdk/ts integration tests against it"
 run = [
   "cargo build -p zvtes-server --profile ci",
-  "npm test --prefix sdk/ts",
+  { task = "ts-npm-test" },
 ]
 
 [tasks.defs-check]
@@ -109,10 +183,15 @@ run = [
   "cargo test -p zero-vtes-engine --features export --profile ci --test export -q",
 ]
 
+[tasks.schema-rust]
+hide = true
+description = "Run zvtes-api schema tests"
+run = "cargo test -p zvtes-api --features schema --profile ci -q"
+
 [tasks.schema-check]
 description = "Verify crates/api JSON Schema, OpenAPI, TypeScript types, and semver compatibility"
 run = [
-  "cargo test -p zvtes-api --features schema --profile ci -q",
+  { task = "schema-rust" },
   "python3 scripts/gen_ts.py --check crates/api/protocol.ts",
   "python3 scripts/schema_compat.py --check",
 ]

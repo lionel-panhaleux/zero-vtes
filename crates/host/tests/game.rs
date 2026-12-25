@@ -35,8 +35,14 @@ impl Clock for Ticks {
     }
 }
 
+fn catalog() -> &'static [(String, zvtes_api::DeckList)] {
+    static CATALOG: std::sync::OnceLock<Vec<(String, zvtes_api::DeckList)>> =
+        std::sync::OnceLock::new();
+    CATALOG.get_or_init(zvtes_host::catalog)
+}
+
 fn spec(seed: u64, human: usize, settings: Settings) -> GameSpec {
-    let decks = zvtes_host::catalog();
+    let decks = catalog();
     let styles = ["aggro_bleed", "wall", "random"];
     GameSpec {
         seed: Some(zvtes_api::format_seed(u128::from(seed))),
@@ -143,9 +149,14 @@ fn pending(outs: &[Out]) -> Option<&zvtes_api::Decision> {
     })
 }
 
+fn quick() -> bool {
+    std::env::var_os("ZVTEST_QUICK").is_some()
+}
+
 #[test]
 fn games_play_to_their_end_through_handle() {
-    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(12, |s| s.parse().unwrap());
+    let default = if quick() { 4 } else { 12 };
+    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
@@ -436,7 +447,8 @@ type Source = (Option<u32>, Option<u32>);
 fn decision_views_name_abilities_due_minions_and_markers() {
     use std::collections::HashMap;
     use zvtes_api::ids::{MarkerKind, MinionKind};
-    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(40, |s| s.parse().unwrap());
+    let default = if quick() { 32 } else { 40 };
+    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     let all: Vec<u32> = (1..=seeds)
         .chain([47, 109, 383].into_iter().filter(|&k| k > seeds))
         .collect();
@@ -675,7 +687,8 @@ fn amounts(a: &zvtes_api::option::Allocation, rng: &mut Rng) -> Option<Vec<u8>> 
 /// the undo depth as they left it.
 #[test]
 fn a_game_resumed_from_its_record_plays_on_as_it_was() {
-    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(8, |s| s.parse().unwrap());
+    let default = if quick() { 4 } else { 8 };
+    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
@@ -840,13 +853,14 @@ fn an_undo_to_a_decision_now_passed_resumes_as_it_was() {
         }))
     };
     let found = std::sync::Mutex::new(None);
+    let done = std::sync::atomic::AtomicBool::new(false);
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 s.spawn(|| loop {
-                    if found.lock().unwrap().is_some() {
+                    if done.load(std::sync::atomic::Ordering::Relaxed) {
                         break;
                     }
                     let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -865,7 +879,11 @@ fn an_undo_to_a_decision_now_passed_resumes_as_it_was() {
                     let Some(mut d) = send(&mut g, join()) else {
                         continue;
                     };
-                    for _ in 0..200 {
+                    for step in 0..200usize {
+                        if step.is_multiple_of(8) && done.load(std::sync::atomic::Ordering::Relaxed)
+                        {
+                            return;
+                        }
                         let option = d.options[rng.below(d.options.len())].index;
                         let answer = Command::Answer {
                             decision: d.decision,
@@ -902,6 +920,7 @@ fn an_undo_to_a_decision_now_passed_resumes_as_it_was() {
                                 let mut slot = found.lock().unwrap();
                                 if slot.is_none() {
                                     *slot = Some((g.record().clone(), d.decision));
+                                    done.store(true, std::sync::atomic::Ordering::Relaxed);
                                 }
                                 return;
                             }
@@ -997,7 +1016,7 @@ fn a_resumed_game_keeps_its_vote_orders_and_allocations() {
                     let mut steps = 0usize;
                     while !g.is_over() && taken.is_none() {
                         steps += 1;
-                        if steps.is_multiple_of(32)
+                        if steps.is_multiple_of(8)
                             && voted.load(std::sync::atomic::Ordering::Relaxed)
                             && allocated.load(std::sync::atomic::Ordering::Relaxed)
                         {
@@ -1222,7 +1241,7 @@ fn precon_midgame(seed: u32, answers: usize) -> zvtes_api::record::GameRecord {
         "Malkavian (Fifth Edition)",
         "Nosferatu (Fifth Edition)",
     ];
-    let catalog = zvtes_host::catalog();
+    let catalog = catalog();
     played(seed, answers, |seed| {
         let mut s = spec(seed.into(), seed as usize % 4, Settings::default());
         for (seat, name) in s.seats.iter_mut().zip(DECKS) {
@@ -1698,10 +1717,11 @@ fn undo_against_bots_walks_back_across_their_decisions_and_reveals() {
     let keys = |d: &zvtes_api::Decision| -> Vec<_> {
         d.options.iter().map(|o| (o.index, o.key.clone())).collect()
     };
+    let limit = if quick() { 6 } else { 24 };
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
-        .min(24);
+        .min(limit as usize);
     let parts: Vec<(usize, usize, usize)> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
@@ -1709,7 +1729,7 @@ fn undo_against_bots_walks_back_across_their_decisions_and_reveals() {
                     let (mut crossed, mut revealed, mut checked) = (0, 0, 0);
                     loop {
                         let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if seed > 24 {
+                        if seed > limit {
                             break;
                         }
                         let mut g = game(seed, Settings::default());
@@ -1834,6 +1854,7 @@ fn undo_against_bots_takes_back_a_vote_order() {
             .as_ref()
             .is_some_and(|r| r.step == zvtes_api::ids::ReferendumStep::Polling)
     };
+    let want = if quick() { 1 } else { 3 };
     let political = political_deck();
     let checked = std::sync::atomic::AtomicUsize::new(0);
     let next = std::sync::atomic::AtomicU64::new(1);
@@ -1842,7 +1863,7 @@ fn undo_against_bots_takes_back_a_vote_order() {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 sc.spawn(|| loop {
-                    if checked.load(std::sync::atomic::Ordering::Relaxed) >= 3 {
+                    if checked.load(std::sync::atomic::Ordering::Relaxed) >= want {
                         break;
                     }
                     let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1864,8 +1885,8 @@ fn undo_against_bots_takes_back_a_vote_order() {
                     let mut outs = g.handle(human, join());
                     let mut ordered: Option<(zvtes_api::Decision, bool)> = None;
                     for step in 0..3000usize {
-                        if step.is_multiple_of(32)
-                            && checked.load(std::sync::atomic::Ordering::Relaxed) >= 3
+                        if step.is_multiple_of(8)
+                            && checked.load(std::sync::atomic::Ordering::Relaxed) >= want
                         {
                             break;
                         }
@@ -1949,7 +1970,7 @@ fn undo_against_bots_takes_back_a_vote_order() {
         }
     });
     assert!(
-        checked.load(std::sync::atomic::Ordering::Relaxed) >= 3,
+        checked.load(std::sync::atomic::Ordering::Relaxed) >= want,
         "decisions asked under a vote order"
     );
 }

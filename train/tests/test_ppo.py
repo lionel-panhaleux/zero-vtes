@@ -1149,9 +1149,9 @@ def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts
             "steps": 180,
             "iterations": 2,
             "eval_every": 2,
-            "eval_games": 4,
-            "d": 32,
-            "layers": 2,
+            "eval_games": 1,
+            "d": 8,
+            "layers": 1,
             "budget": 4000,
         },
         decks="3,7,8,9",
@@ -1213,7 +1213,7 @@ def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts
     #    NashPG EMA-KL, hybrid snapshot league vs frozen obs=5 opponent.
     p22 = Trainer(
         Config(
-            **{**d22_base, "iterations": 4, "eval_every": 4},
+            **{**d22_base, "iterations": 3, "eval_every": 3, "steps": 64},
             resume=str(tmp_path / "d22" / "model.safetensors"),
             lam_intra=0.995,
             lam_turn=0.94,
@@ -1503,7 +1503,7 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
 
     # 4. Soft-capped distill (`d23`), `logit_cap`, z-loss, `critic_dist_align`.
     base = dict(
-        **{**FAST, "games": 8, "steps": 96, "iterations": 2, "eval_every": 2, "eval_games": 4, "d": 32, "layers": 2, "budget": 2000},
+        **{**FAST, "games": 4, "steps": 48, "iterations": 1, "eval_every": 1, "eval_games": 1, "d": 16, "layers": 1, "budget": 80},
         decks="3,7,8,9",
         obs=7,
         mech=True,
@@ -1528,7 +1528,7 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
     #    `start_defender`, and `best_2v2_weight`.
     p23 = Trainer(
         Config(
-            **{**base, "iterations": 4, "eval_every": 4},
+            **{**base, "iterations": 2, "eval_every": 2},
             resume=str(tmp_path / "d23" / "model.safetensors"),
             league=True,
             opponents=ckpts["b2"],

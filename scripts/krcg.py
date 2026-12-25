@@ -9,18 +9,41 @@ beside it, else downloads it. The old schema stays under `data/v4/`.
 import json
 import os
 import re
+import time
 import urllib.request
 
 ROOT_URL = "https://static.krcg.org/data/"
 EXPANSIONS_URL = ROOT_URL + "v5/expansions.json"
+CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "target", "krcg-cache")
+CACHE_TTL_SECONDS = 24 * 3600
 
 
 def _load(path, url):
     if path:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
-    with urllib.request.urlopen(url) as f:
-        return json.load(f)
+    name = os.path.basename(url)
+    cached = os.path.join(CACHE_DIR, name)
+    refresh = bool(os.environ.get("KRCG_REFRESH"))
+    if not refresh and os.path.exists(cached):
+        if time.time() - os.path.getmtime(cached) < CACHE_TTL_SECONDS:
+            with open(cached, encoding="utf-8") as f:
+                return json.load(f)
+    try:
+        with urllib.request.urlopen(url) as f:
+            raw = f.read()
+    except OSError:
+        if os.path.exists(cached):
+            with open(cached, encoding="utf-8") as f:
+                return json.load(f)
+        raise
+    data = json.loads(raw)
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = f"{cached}.{os.getpid()}.tmp"
+    with open(tmp, "wb") as f:
+        f.write(raw)
+    os.replace(tmp, cached)
+    return data
 
 
 def load_cards(path=None):

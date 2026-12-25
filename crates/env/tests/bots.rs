@@ -21,24 +21,28 @@ fn precons(seed: u64) -> Vec<Deck> {
         .collect()
 }
 
+fn quick() -> bool {
+    std::env::var_os("ZVTEST_QUICK").is_some()
+}
+
 /// One bot against three random players, the bot's seat and the decks
 /// rotating. Measured over 200 games (2026-09-27): 83–94% game wins and
 /// 3.3–3.75 VPs a game per style, against 0.1–0.2 for a random seat; the
 /// bounds leave room for engine changes, not for a broken heuristic.
 #[test]
 fn each_style_beats_random_play() {
-    const GAMES: u64 = 24;
+    let games: u64 = if quick() { 10 } else { 24 };
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     for style in STYLES {
         let next = std::sync::atomic::AtomicU64::new(0);
         let totals: Vec<(u64, u32)> = std::thread::scope(|s| {
-            let handles: Vec<_> = (0..threads.min(GAMES as usize))
+            let handles: Vec<_> = (0..threads.min(games as usize))
                 .map(|_| {
                     s.spawn(|| {
                         let (mut wins, mut half_vps) = (0u64, 0u32);
                         loop {
                             let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if seed >= GAMES {
+                            if seed >= games {
                                 break;
                             }
                             let bot = (seed % 4) as usize;
@@ -64,10 +68,10 @@ fn each_style_beats_random_play() {
         let wins: u64 = totals.iter().map(|t| t.0).sum();
         let half_vps: u64 = totals.iter().map(|t| t.1 as u64).sum();
         assert!(
-            wins * 10 >= GAMES * 6,
-            "{style:?}: {wins}/{GAMES} game wins"
+            wins * 10 >= games * 6,
+            "{style:?}: {wins}/{games} game wins"
         );
-        assert!(half_vps >= GAMES * 4, "{style:?}: {half_vps} half-VPs");
+        assert!(half_vps >= games * 4, "{style:?}: {half_vps} half-VPs");
     }
 }
 
@@ -77,7 +81,8 @@ fn each_style_beats_random_play() {
 /// twice, from twin bots.
 #[test]
 fn bots_answer_from_their_legal_view() {
-    for seed in 0..6u64 {
+    let limit = if quick() { 2u64 } else { 6u64 };
+    for seed in 0..limit {
         let mut e = Engine::with_decks(seed, &precons(seed));
         let mut bots: Vec<Scripted> = (0..4)
             .map(|s| Scripted::new(STYLES[(seed as usize + s) % 2], seed * 10 + s as u64))
@@ -108,13 +113,27 @@ fn bots_answer_from_their_legal_view() {
 /// someone.
 #[test]
 fn every_decklist_plays_out() {
-    let decks: Vec<Deck> = Deck::all().collect();
+    let all_decks: Vec<Deck> = Deck::all().collect();
     assert_eq!(
-        decks.len(),
+        all_decks.len(),
         28 + zvtes::crypt::ANNIVERSARY_PRECONS.len()
             + zvtes::crypt::SABBAT_PRECONS.len()
             + zvtes::twda::TWDA.len()
     );
+    let decks: Vec<Deck> = if quick() {
+        // One 4-seat table of each deck kind: precons, mini-starters,
+        // anniversary/Sabbat precons, and TWDA decks.
+        let mut sample = Vec::with_capacity(16);
+        sample.extend_from_slice(&all_decks[0..4]);
+        sample.extend_from_slice(&all_decks[14..18]);
+        sample.extend_from_slice(&all_decks[28..32]);
+        let twda_start =
+            28 + zvtes::crypt::ANNIVERSARY_PRECONS.len() + zvtes::crypt::SABBAT_PRECONS.len();
+        sample.extend_from_slice(&all_decks[twda_start..twda_start + 4]);
+        sample
+    } else {
+        all_decks
+    };
     let tables = decks.len().div_ceil(4);
     let total = tables * (STYLES.len() + 1);
     let next = std::sync::atomic::AtomicUsize::new(0);

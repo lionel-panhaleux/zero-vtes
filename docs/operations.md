@@ -37,10 +37,12 @@ Prefer `mise run <target>` over raw shell chains:
 
 | Target | Purpose |
 |---|---|
-| `test` | Full fast suite (`rust-test`, `py-test`, `card-test`, `web-test`, `lint-check`) |
-| `rust-test` | Rust workspace (skipping `random_games`), server, and `ts-test` |
-| `py-test` | Python test suite (`train/tests`, `scripts/tests`) |
-| `lint-check` | `cargo fmt --check`, clippy (all targets), and `gates` |
+| `test` | Full fast suite (`ZVTEST_QUICK=1` Rust + server + `ts-test`, parallel `py-test`, `card-test`, `web-test`, `lint-check`) |
+| `test-full` | Full unreduced suite (all stochastic sweep seeds, no `ZVTEST_QUICK`, plus `lint-check`) |
+| `rust-test` | Fast Rust workspace (`ZVTEST_QUICK=1`, skipping `random_games`), server, and `ts-test` |
+| `py-test` | Parallel Python test suite (`train/tests`, `scripts/tests` via `pytest-xdist`) |
+| `fmt-check` | Parallel `rustfmt --check` across workspace targets |
+| `lint-check` | `fmt-check`, clippy (workspace + export), and `gates` (parallelized) |
 | `lint` | Auto-format Rust (`cargo fmt`), clippy, and `gates` |
 | `gates` | `schema-check`, `defs-check`, `ts`/`card`/`web` checks, ledgers, orphans |
 | `stale` | Check diff vs `main` for stale citations, line width, stubs |
@@ -69,12 +71,18 @@ touched surfaces plus `mise run lint-check` and `mise run stale`. Once review
 approves (`/ship` step 5), run the full `mise run test` and `mise run stale`
 once before committing (or the underlying commands directly):
 
-- **Rust & server**: `cargo fmt --check`, `cargo clippy --all-targets --profile
-  ci -- -D warnings`, `cargo clippy -p zero-vtes-engine --features export
-  --all-targets --profile ci -- -D warnings`, `cargo clippy -p zvtes-server
-  --all-targets --profile ci -- -D warnings`, `cargo test --profile ci -q --
-  --skip random_games`, and `cargo test -p zvtes-server --profile ci -q` (`ci`
-  profile gives release speed with debug assertions and overflow checks). Full
+- **Rust & server**: `python3 scripts/harness.py fmt-check` (parallel
+  `rustfmt --check`), `cargo clippy --workspace --exclude zvtes-py
+  --all-targets --profile ci -- -D warnings`, `cargo clippy -p zero-vtes-engine
+  --features export --all-targets --profile ci -- -D warnings`, and `python3
+  scripts/harness.py rust-test --skip random_games` (builds `--workspace
+  --exclude zvtes-py` under `--profile ci` and runs all test binaries in
+  parallel; `ci` profile gives release speed with debug assertions and
+  overflow checks). `mise run test` sets `ZVTEST_QUICK=1` to scale down
+  multi-seed stochastic sweeps (`elision`, `events`, `game`, `keys`,
+  `contract`, `obs`, `bots`, and host unit sweeps) while keeping all
+  deterministic tests and all `data/records` human replays intact; `mise run
+  test-full` (and GitHub Actions CI) runs every sweep at full seed counts. Full
   fuzz + perft runs via `mise run fuzz` (`mise run fuzz-quick` for fast seed
   checks).
 - **Wire contract (`mise run schema-check`)**: `cargo test -p zvtes-api
@@ -113,12 +121,15 @@ once before committing (or the underlying commands directly):
   `/?fixture=card-gallery` for the offline stress harness).
 - **Domain ledgers & docs (`mise run gates` / `mise run stale`)**:
   `python3 scripts/rulings_v5.py --check data/rulings-v5.csv`,
-  `python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv`,
+  `python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv`
+  (`scripts/krcg.py` caches `vtes.json` and `expansions.json` in
+  `target/krcg-cache/` for 24 h; set `KRCG_REFRESH=1` to bypass),
   `python3 scripts/digest_index.py --check`, `python3 scripts/harness.py
   orphans`, and `python3 scripts/harness.py stale main` (plus `DESIGN.md` §11's
   definition count when cards change).
 - **Python & PyO3**: `uv sync` rebuilds `zvtes-py` when Rust sources move;
-  `uv run pytest -q` runs `train/tests` and `scripts/tests`;
+  `uv run pytest -n auto --dist worksteal -q` runs `train/tests` and
+  `scripts/tests` in parallel;
   `PYO3_PYTHON=$PWD/.venv/bin/python cargo clippy -p zvtes-py --profile ci --
   -D warnings`.
 

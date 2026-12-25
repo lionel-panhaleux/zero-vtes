@@ -10,7 +10,7 @@ cuda12 = ["mlx[cuda12]>=0.30"]
 cuda13 = ["mlx[cuda13]>=0.30"]
 
 [dependency-groups]
-dev = ["maturin>=1.9,<2", "pytest>=8"]
+dev = ["maturin>=1.9,<2", "pytest>=8", "pytest-xdist>=3"]
 # deploy/ (pyinfra, the server-setup way): `uv run --group deploy …`
 deploy = ["server-setup", "pyinfra>=3", "jinja2>=3"]
 

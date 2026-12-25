@@ -2763,7 +2763,7 @@ mod tests {
     }
 
     fn game_viewed(seed: u64, views: zvtes_api::spec::Views) -> Game {
-        let decks = crate::catalog();
+        let decks = crate::deck::catalog_ref();
         let styles = ["aggro_bleed", "wall", "random"];
         let spec = GameSpec {
             seed: Some(zvtes_api::format_seed(u128::from(seed))),
@@ -3339,7 +3339,12 @@ mod tests {
 
     #[test]
     fn the_views_keep_the_copy_rules() {
-        let seeds: u32 = std::env::var("HOST_SEEDS").map_or(16, |s| s.parse().unwrap());
+        let default = if std::env::var_os("ZVTEST_QUICK").is_some() {
+            4
+        } else {
+            16
+        };
+        let seeds: u32 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
         // 355: a card in training, in sight.
         let all: Vec<u32> = (1..=seeds)
             .chain([355].into_iter().filter(|&s| s > seeds))
@@ -3451,8 +3456,13 @@ mod tests {
     fn a_record_replays_by_key_as_by_index() {
         use crate::describe::{key, EngineNames};
         use zvtes::game::Step;
+        let limit = if std::env::var_os("ZVTEST_QUICK").is_some() {
+            6u64
+        } else {
+            24u64
+        };
         // A seed past 32 bits too (protocol 2.0.0): the largest.
-        let all: Vec<u64> = (1..=24u64).chain([zvtes_api::SEED_MAX]).collect();
+        let all: Vec<u64> = (1..=limit).chain([zvtes_api::SEED_MAX]).collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
         let threads = std::thread::available_parallelism()
             .map_or(4, |n| n.get())
@@ -3764,16 +3774,21 @@ mod tests {
     fn a_settings_change_never_takes_the_decision_shown() {
         use zvtes_api::event::EventKind;
         use zvtes_api::spec::SettingsPatch;
+        let quick = std::env::var_os("ZVTEST_QUICK").is_some();
         let next = std::sync::atomic::AtomicU32::new(1);
+        let found = std::sync::atomic::AtomicBool::new(false);
         let threads = std::thread::available_parallelism()
             .map_or(4, |n| n.get())
-            .min(24);
+            .min(if quick { 6 } else { 24 });
         let kept: usize = std::thread::scope(|s| {
             let handles: Vec<_> = (0..threads)
                 .map(|_| {
                     s.spawn(|| {
                         let mut local = 0usize;
                         loop {
+                            if quick && found.load(std::sync::atomic::Ordering::Relaxed) {
+                                break;
+                            }
                             let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             if seed > 24 {
                                 break;
@@ -3790,6 +3805,12 @@ mod tests {
                             );
                             let mut on = true;
                             for step in 0..3000usize {
+                                if quick
+                                    && step.is_multiple_of(16)
+                                    && found.load(std::sync::atomic::Ordering::Relaxed)
+                                {
+                                    break;
+                                }
                                 let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
                                     Message::Decision(d) => Some(d.clone()),
                                     _ => None,
@@ -3843,6 +3864,7 @@ mod tests {
                                     let shown = g.session.shown(&req);
                                     if !on && shown.len() == 1 && d.options.len() > 1 {
                                         local += 1;
+                                        found.store(true, std::sync::atomic::Ordering::Relaxed);
                                     }
                                 }
                                 let pick =

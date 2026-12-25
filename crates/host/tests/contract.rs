@@ -52,8 +52,14 @@ fn named(d: &zvtes_api::Decision) -> Option<u32> {
     (d.options.first()?.key.kind == OptionKind::NameCard).then(|| zvtes::library::LIBRARY[0].id)
 }
 
+fn catalog() -> &'static [(String, zvtes_api::DeckList)] {
+    static CATALOG: std::sync::OnceLock<Vec<(String, zvtes_api::DeckList)>> =
+        std::sync::OnceLock::new();
+    CATALOG.get_or_init(zvtes_host::catalog)
+}
+
 fn game(seed: u32) -> Game {
-    let decks = zvtes_host::catalog();
+    let decks = catalog();
     let styles = ["aggro_bleed", "wall", "random"];
     let human = seed as usize % 4;
     let settings = Settings {
@@ -175,9 +181,14 @@ fn schema(def: &str) -> jsonschema::Validator {
     jsonschema::validator_for(&root).expect("the schema compiles")
 }
 
+fn quick() -> bool {
+    std::env::var_os("ZVTEST_QUICK").is_some()
+}
+
 #[test]
 fn every_message_and_record_validates_against_the_schema() {
-    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(12, |s| s.parse().unwrap());
+    let default = if quick() { 4 } else { 12 };
+    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     let (out, record) = (schema("Out"), schema("GameRecord"));
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism()
@@ -239,7 +250,8 @@ fn every_message_and_record_validates_against_the_schema() {
 
 #[test]
 fn a_game_is_deterministic() {
-    for seed in [3, 8, 21] {
+    let seeds: &[u32] = if quick() { &[3, 8] } else { &[3, 8, 21] };
+    for &seed in seeds {
         let a = serde_json::to_string(&play(seed).0).unwrap();
         let b = serde_json::to_string(&play(seed).0).unwrap();
         assert!(a == b, "seed {seed}: the same game told otherwise");
@@ -254,7 +266,8 @@ fn a_game_is_deterministic() {
 fn another_seats_hidden_choices_name_no_card() {
     use zvtes_api::event::EventKind;
     use zvtes_api::ids::{Window, Zone};
-    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(24, |s| s.parse().unwrap());
+    let default = if quick() { 6 } else { 24 };
+    let seeds: u32 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
@@ -323,23 +336,33 @@ fn another_seats_hidden_choices_name_no_card() {
 fn another_seats_secret_number_is_not_told() {
     use zvtes_api::event::EventKind;
     use zvtes_api::ids::Window;
-    let precon = zvtes_host::catalog()
-        .into_iter()
+    let precon = catalog()
+        .iter()
         .find(|(name, _)| name.contains("Malkavian"))
         .expect("a Malkavian precon")
-        .1;
-    let mut deck = precon.clone();
+        .1
+        .clone();
+    let mut deck = precon;
     *deck.entry("100800".into()).or_default() += 8;
+    let is_quick = quick();
+    let got_hidden = std::sync::atomic::AtomicBool::new(false);
+    let got_own = std::sync::atomic::AtomicBool::new(false);
     let next = std::sync::atomic::AtomicU32::new(1);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
-        .min(30);
+        .min(if is_quick { 4 } else { 30 });
     let parts: Vec<(usize, usize)> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 s.spawn(|| {
                     let (mut hidden, mut own) = (0usize, 0usize);
                     loop {
+                        if is_quick
+                            && got_hidden.load(std::sync::atomic::Ordering::Relaxed)
+                            && got_own.load(std::sync::atomic::Ordering::Relaxed)
+                        {
+                            break;
+                        }
                         let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         if seed > 30 {
                             break;
@@ -398,9 +421,11 @@ fn another_seats_secret_number_is_not_told() {
                                 }
                                 if *seat == g.human() {
                                     own += 1;
+                                    got_own.store(true, std::sync::atomic::Ordering::Relaxed);
                                     assert!(choice.key.amount.is_some(), "the human's own pick");
                                 } else {
                                     hidden += 1;
+                                    got_hidden.store(true, std::sync::atomic::Ordering::Relaxed);
                                     // No number: no amount, index 0,
                                     // no effects.
                                     assert!(

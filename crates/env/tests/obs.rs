@@ -172,29 +172,30 @@ fn lightens_v2(v2: &Obs, v3: &Obs, omniscient: bool, what: &str) {
         }
     }
     assert_eq!(k as usize, v3.tok_ids.len(), "{what}: token count");
-    let moved = |ids: &[i32]| -> Vec<i32> {
-        ids.iter()
-            .enumerate()
-            .map(|(j, &p)| {
-                if (2..5).contains(&j) {
-                    map[p as usize]
-                } else {
-                    p
-                }
-            })
-            .collect()
+    let moved4 = |ids: [i32; 4]| -> [i32; 4] {
+        [ids[0], ids[1], map[ids[2] as usize], map[ids[3] as usize]]
+    };
+    let moved6 = |ids: [i32; 6]| -> [i32; 6] {
+        [
+            ids[0],
+            ids[1],
+            map[ids[2] as usize],
+            map[ids[3] as usize],
+            map[ids[4] as usize],
+            ids[5],
+        ]
     };
     let kept = (0..v2.tok_ids.len()).filter(|&i| !gone(&v2.tok_ids[i]));
     for (i, j) in kept.zip(0..) {
         let (a, b) = (v2.tok_ids[i], v3.tok_ids[j]);
         // An event's pointer may have named a face-down slot: now 0.
-        assert!(moved(&a) == b, "{what}: token {a:?} → {b:?}");
+        assert!(moved4(a) == b, "{what}: token {a:?} → {b:?}");
         if a[0] != T_SEAT && a[0] != T_CONTEXT {
             assert!(v2.tok_f[i] == v3.tok_f[j], "{what}: features of {a:?}");
         }
     }
-    for (a, b) in v2.opt_ids.iter().zip(&v3.opt_ids) {
-        assert!(moved(a) == b.to_vec(), "{what}: option {a:?} → {b:?}");
+    for (&a, &b) in v2.opt_ids.iter().zip(&v3.opt_ids) {
+        assert!(moved6(a) == b, "{what}: option {a:?} → {b:?}");
     }
     assert!(v2.opt_f == v3.opt_f, "{what}: option features");
 }
@@ -322,7 +323,12 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             &what,
         );
         stats.tokens_v3 = stats.tokens_v3.max(seeing_v3.tok_ids.len());
-        if e.decisions.is_multiple_of(2) {
+        let view_stride = if std::env::var_os("ZVTEST_QUICK").is_some() {
+            4
+        } else {
+            2
+        };
+        if e.decisions.is_multiple_of(view_stride) {
             let mut view = e.clone();
             view.state = e.state.legal_view(req.seat);
             assert!(
@@ -431,9 +437,12 @@ fn random(seed: u64, n: usize) -> Vec<Box<dyn Agent>> {
 
 #[test]
 fn observations_read_only_the_legal_view() {
+    let quick = std::env::var_os("ZVTEST_QUICK").is_some();
+    let precon_seeds = if quick { 4u64 } else { 12u64 };
+    let table_seeds = if quick { 2u64 } else { 6u64 };
     type Job = (String, Engine, Vec<Box<dyn Agent>>);
     let mut jobs: Vec<Job> = Vec::new();
-    for seed in 0..12u64 {
+    for seed in 0..precon_seeds {
         // Precon games: two bots, two random seats.
         let e = Engine::new(seed, 4);
         let mut agents = random(seed, 4);
@@ -441,7 +450,7 @@ fn observations_read_only_the_legal_view() {
         agents[2] = Box::new(Scripted::new(Style::Wall, seed));
         jobs.push((format!("precon {seed}"), e, agents));
     }
-    for seed in 0..6u64 {
+    for seed in 0..table_seeds {
         for (name, e) in [
             ("midgame", table(seed, SLICE, &[])),
             ("precon table", table(seed, PRECON_SLICE, &["OBF"])),

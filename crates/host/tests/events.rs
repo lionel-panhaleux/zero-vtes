@@ -68,8 +68,20 @@ const KEPT: [u32; 30] = [
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept
-/// ones past it, the pinned, the imbued and the two-player ones.
+/// ones past it, the pinned, the imbued and the two-player ones. Under
+/// `ZVTEST_QUICK=1` (when `HOST_SEEDS`/`HOST_SEED_FROM` are unset), runs
+/// a representative fast slice covering 4p, open-hand, imbued, and 2p.
 fn seeds() -> Vec<u32> {
+    if std::env::var_os("ZVTEST_QUICK").is_some()
+        && std::env::var_os("HOST_SEEDS").is_none()
+        && std::env::var_os("HOST_SEED_FROM").is_none()
+    {
+        return (1..=10)
+            .chain(PINNED.iter().map(|&(s, _)| s))
+            .chain(IMBUED.into_iter().take(2))
+            .chain(TWO.take(20))
+            .collect();
+    }
     let to: u32 = std::env::var("HOST_SEEDS").map_or(40, |s| s.parse().unwrap());
     let kept = KEPT.into_iter().filter(|&s| s > to && from() == 1);
     let pinned = PINNED.iter().map(|&(s, _)| s).filter(|_| from() == 1);
@@ -216,6 +228,16 @@ const IMBUED: [u32; 4] = [1007, 1011, 1014, 1016];
 /// play.
 const TWO: std::ops::RangeInclusive<u32> = 2001..=2040;
 
+fn host_trace() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("HOST_TRACE").is_some())
+}
+
+fn host_reduce() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("HOST_REDUCE").is_some())
+}
+
 /// A copy the viewer's numbering lacks, told by its sentinel (`u32::MAX`):
 /// a seat reading it would look for a card that does not exist.
 fn unnumbered(x: &serde_json::Value) -> bool {
@@ -313,12 +335,24 @@ fn political(decks: &[(String, zvtes_api::DeckList)]) -> usize {
     })
 }
 
+fn catalog() -> &'static [(String, zvtes_api::DeckList)] {
+    static CATALOG: std::sync::OnceLock<Vec<(String, zvtes_api::DeckList)>> =
+        std::sync::OnceLock::new();
+    CATALOG.get_or_init(zvtes_host::catalog)
+}
+
+fn two_player_catalog() -> &'static [(String, zvtes_api::DeckList)] {
+    static CATALOG: std::sync::OnceLock<Vec<(String, zvtes_api::DeckList)>> =
+        std::sync::OnceLock::new();
+    CATALOG.get_or_init(zvtes_host::two_player_catalog)
+}
+
 fn game(seed: u64, settings: Settings) -> Game {
     let n = if TWO.contains(&(seed as u32)) { 2 } else { 4 };
     // Two seats play VEKN's suggested lists, the variant's decks.
     let decks = match n {
-        2 => zvtes_host::two_player_catalog(),
-        _ => zvtes_host::catalog(),
+        2 => two_player_catalog(),
+        _ => catalog(),
     };
     let styles = ["aggro_bleed", "wall", "random"];
     let human = seed as usize % n;
@@ -335,7 +369,7 @@ fn game(seed: u64, settings: Settings) -> Game {
                 let pick = if n == 2 && seed.is_multiple_of(2) {
                     seed as usize % decks.len()
                 } else if i == human && seed.is_multiple_of(2) {
-                    political(&decks)
+                    political(decks)
                 } else {
                     (seed as usize + i * 5) % decks.len()
                 };
@@ -462,7 +496,7 @@ struct Stream {
     /// Discard-phase discard-and-replace steps checked: [opponent, active].
     discard_replaces: [usize; 2],
     /// Per kind of state, its changes between two decisions' views.
-    changes: std::collections::BTreeMap<String, usize>,
+    changes: std::collections::BTreeMap<&'static str, usize>,
     /// Scene-end `Events` frames carrying a `TableView`: [action, combat,
     /// referendum].
     scene_cuts: [usize; 3],
@@ -1043,9 +1077,7 @@ impl Stream {
         }
         // The kinds of state a view changed, each told (`reduce`).
         if let Some(p) = self.prev.take() {
-            for (kind, _) in changed(&p, v) {
-                *self.changes.entry(kind).or_default() += 1;
-            }
+            record_changes(&p, v, &mut self.changes);
         }
         self.prev = Some(v.clone());
     }
@@ -1053,7 +1085,7 @@ impl Stream {
     /// The table the events kept since the last decision's view is this
     /// one (`over`'s: the phase over); then this view is the table.
     fn reduce(&mut self, v: &TableView, at: &str, over: bool) {
-        if std::env::var_os("HOST_TRACE").is_some() {
+        if host_trace() {
             eprintln!("view {} {at}", self.seed);
         }
         let mut open = Default::default();
@@ -1066,7 +1098,7 @@ impl Stream {
             self.reduced += 1;
             self.into_open += t.into_open;
             for (path, example) in missed {
-                if std::env::var_os("HOST_REDUCE").is_some() {
+                if host_reduce() {
                     eprintln!("seed {} {at}: {path}: {example}", self.seed);
                 }
                 let e = self.unreduced.entry(path).or_insert((0, String::new()));
@@ -1091,7 +1123,7 @@ impl Stream {
 
     /// Every card `x` names by its copy and id (a view's card, an
     /// option's or an event's): the card its copy first named.
-    fn faces(&mut self, x: &impl serde::Serialize) {
+    fn faces(&mut self, val: &serde_json::Value) {
         fn walk(x: &serde_json::Value, out: &mut Vec<(u64, u64)>) {
             match x {
                 serde_json::Value::Object(o) => {
@@ -1108,7 +1140,7 @@ impl Stream {
             }
         }
         let mut cards = Vec::new();
-        walk(&serde_json::to_value(x).expect("serializes"), &mut cards);
+        walk(val, &mut cards);
         for (c, id) in cards {
             let c = c as u32;
             let was = *self.faces.entry(c).or_insert(id);
@@ -1138,9 +1170,10 @@ impl Stream {
             if let Message::Decision(d) = &o.message {
                 self.asked_at.insert(d.decision, self.seq);
             }
-            self.faces(&o.message);
+            let val = serde_json::to_value(&o.message).expect("serializes");
+            self.faces(&val);
             assert!(
-                !unnumbered(&serde_json::to_value(&o.message).expect("serializes")),
+                !unnumbered(&val),
                 "seed {}: a copy unnumbered: {:?}",
                 self.seed,
                 o.message
@@ -1377,7 +1410,7 @@ fn the_events_tell_what_the_views_show() {
         unreduced: std::collections::BTreeMap<String, (usize, String)>,
         unordered: std::collections::BTreeMap<&'static str, usize>,
         reduced: usize,
-        changes: std::collections::BTreeMap<String, usize>,
+        changes: std::collections::BTreeMap<&'static str, usize>,
         misses: Vec<(u32, (String, String))>,
         scene_cuts: [usize; 3],
         replayed_cuts: usize,
@@ -1861,7 +1894,7 @@ fn the_events_tell_what_the_views_show() {
 #[test]
 fn every_option_and_choice_is_told() {
     let seeds = seeds();
-    let decks = zvtes_host::catalog();
+    let decks = catalog();
     #[derive(Default)]
     struct ToldAcc {
         options: usize,
@@ -2170,107 +2203,117 @@ fn every_option_and_choice_is_told() {
     );
 }
 
-/// The table's state a view shows (the zones' cards aside: the minions'
-/// and cards' own state, the phase, the action, combat and referendum
-/// under way), each entry keyed by its kind and what it is about.
-fn state(v: &TableView) -> std::collections::BTreeMap<(String, String), String> {
-    let mut m = std::collections::BTreeMap::new();
-    let mut put = |kind: &str, of: String, x: &dyn std::fmt::Debug| {
-        m.insert((kind.to_string(), of), format!("{x:?}"));
+/// Count state-kind changes between consecutive views without JSON or
+/// debug-string allocations.
+fn record_changes(
+    a: &TableView,
+    b: &TableView,
+    changes: &mut std::collections::BTreeMap<&'static str, usize>,
+) {
+    let mut bump = |kind: &'static str| {
+        *changes.entry(kind).or_default() += 1;
     };
-    put("phase", String::new(), &v.phase);
-    put("transfers", String::new(), &v.transfers);
-    for s in &v.seats {
-        let n = s.seat;
-        put("edge", n.to_string(), &s.edge);
-        put("withdrawal", n.to_string(), &(s.withdrawing, s.withdrew));
-        put("vp_halves", n.to_string(), &s.vp_halves);
-        put("prey", n.to_string(), &(s.prey, s.predator));
-        for (i, u) in s.uncontrolled.iter().enumerate() {
-            // By its place (`seat:slot`), and its copy if the viewer sees
-            // it (`seat:slot:copy`): a slot leaving shifts the rest.
-            let of = u
-                .card
-                .copy
-                .map_or(format!("{n}:{i}"), |c| format!("{n}:{i}:{c}"));
-            put("slot counters", of.clone(), &u.counters);
-            put("slot banished", of, &u.banished);
-        }
-        let mut cards: Vec<&zvtes_api::view::InPlayView> = s.in_play.iter().collect();
-        for mi in s.minions() {
-            let Some(c) = mi.card.copy else { continue };
-            let c = c.to_string();
-            put("minion contested", c.clone(), &mi.contested);
-            put("minion name", c.clone(), &(&mi.name, mi.kind));
-            // A contested minion is out of play: its state told as it
-            // enters play again.
-            if !mi.contested {
-                put("minion locked", c.clone(), &mi.locked);
-                put("minion capacity", c.clone(), &mi.capacity);
-                put("minion title", c.clone(), &mi.title);
-                let markers: Vec<_> = mi
-                    .markers
-                    .iter()
-                    .map(|k| (k.kind, k.seat, k.n, k.card))
-                    .collect();
-                put("minion markers", c.clone(), &markers);
-                put("minion traits", c.clone(), &mi.traits);
-                put("minion owner", c.clone(), &mi.owner);
-                put("minion controller", c, &n);
+    if a.phase != b.phase {
+        bump("phase");
+    }
+    if a.transfers != b.transfers {
+        bump("transfers");
+    }
+    if let (Some(aa), Some(ba)) = (&a.action, &b.action) {
+        if aa.seat == ba.seat && aa.acting == ba.acting {
+            if aa.step != ba.step {
+                bump("action.step");
             }
-            cards.extend(&mi.cards);
-        }
-        for c in cards {
-            let Some(k) = c.card.copy else { continue };
-            let k = k.to_string();
-            put("card contested", k.clone(), &c.contested);
-            // A contested card is out of play: its state told as it
-            // enters play again.
-            if !c.contested {
-                put("card locked", k.clone(), &c.locked);
-                put("card counters", k.clone(), &c.counters);
-                put("card controller", k, &c.controller);
+            if aa.stealth != ba.stealth {
+                bump("action.stealth");
+            }
+            if aa.bleed != ba.bleed {
+                bump("action.bleed");
+            }
+            if aa.intercept != ba.intercept {
+                bump("action.intercept");
             }
         }
     }
-    let mut obj = |what: &str, of: String, x: serde_json::Value| {
-        if let serde_json::Value::Object(o) = x {
-            for (f, x) in o {
-                m.insert((format!("{what}.{f}"), of.clone()), x.to_string());
+    if let (Some(ar), Some(br)) = (&a.referendum, &b.referendum) {
+        if ar.caller == br.caller {
+            if ar.votes != br.votes {
+                bump("referendum.votes");
+            }
+            if ar.terms != br.terms {
+                bump("referendum.terms");
+            }
+            if ar.step != br.step {
+                bump("referendum.step");
             }
         }
-    };
-    if let Some(a) = &v.action {
-        obj(
-            "action",
-            format!("{}:{}", a.seat, a.acting),
-            serde_json::to_value(a).unwrap(),
-        );
     }
-    if let Some(c) = &v.combat {
-        obj(
-            "combat",
-            format!("{:?}", c.minions),
-            serde_json::to_value(c).unwrap(),
-        );
+    for (sa, sb) in a.seats.iter().zip(&b.seats) {
+        for (i, ua) in sa.uncontrolled.iter().enumerate() {
+            if let Some(ub) = sb.uncontrolled.get(i) {
+                if ua.card.copy == ub.card.copy && ua.counters != ub.counters {
+                    bump("slot counters");
+                }
+            }
+        }
     }
-    if let Some(r) = &v.referendum {
-        obj(
-            "referendum",
-            r.caller.to_string(),
-            serde_json::to_value(r).unwrap(),
-        );
+    let b_minions: HashMap<u32, &zvtes_api::view::MinionView> = b
+        .seats
+        .iter()
+        .flat_map(|s| s.minions())
+        .filter_map(|m| Some((m.card.copy?, m)))
+        .collect();
+    let b_cards: HashMap<u32, &zvtes_api::view::InPlayView> = b
+        .seats
+        .iter()
+        .flat_map(|s| s.in_play.iter().chain(s.minions().flat_map(|m| &m.cards)))
+        .filter_map(|c| Some((c.card.copy?, c)))
+        .collect();
+    for sa in &a.seats {
+        for ma in sa.minions() {
+            let (Some(copy), false) = (ma.card.copy, ma.contested) else {
+                continue;
+            };
+            if let Some(&mb) = b_minions.get(&copy) {
+                if !mb.contested {
+                    if ma.locked != mb.locked {
+                        bump("minion locked");
+                    }
+                    if ma.capacity != mb.capacity {
+                        bump("minion capacity");
+                    }
+                    if ma.title != mb.title {
+                        bump("minion title");
+                    }
+                    if ma.markers.len() != mb.markers.len()
+                        || ma.markers.iter().zip(&mb.markers).any(|(x, y)| {
+                            (x.kind, x.seat, x.n, x.card) != (y.kind, y.seat, y.n, y.card)
+                        })
+                    {
+                        bump("minion markers");
+                    }
+                }
+            }
+        }
+        for ca in sa.in_play.iter().chain(sa.minions().flat_map(|m| &m.cards)) {
+            let (Some(copy), false) = (ca.card.copy, ca.contested) else {
+                continue;
+            };
+            if let Some(&cb) = b_cards.get(&copy) {
+                if !cb.contested {
+                    if ca.locked != cb.locked {
+                        bump("card locked");
+                    }
+                    if ca.counters != cb.counters {
+                        bump("card counters");
+                    }
+                    if ca.controller != cb.controller {
+                        bump("card controller");
+                    }
+                }
+            }
+        }
     }
-    m
-}
-
-/// What changed between two views: the entries in both, unequal.
-fn changed(a: &TableView, b: &TableView) -> Vec<(String, String)> {
-    let (a, b) = (state(a), state(b));
-    a.iter()
-        .filter(|&(k, x)| b.get(k).is_some_and(|y| y != x))
-        .map(|(k, _)| k.clone())
-        .collect()
 }
 
 /// An extra draw's offer names what brings it, a vampire's text or Learjet.

@@ -42,7 +42,12 @@ use zvtes::ids::SeatId;
 use zvtes::library::{CardType, LIBRARY};
 
 const SEEDS: u64 = 150;
+const QUICK_SEEDS: u64 = 40;
 const DECISION_BUDGET: u64 = 200_000;
+
+fn quick() -> bool {
+    std::env::var_os("ZVTEST_QUICK").is_some()
+}
 
 /// A choice that depends on the cards in the deciding seat's hand.
 fn from_hand(e: &Engine, seat: SeatId, c: &Choice) -> bool {
@@ -78,10 +83,35 @@ fn survivor(e: &Engine, req: &DecisionRequest) -> Option<usize> {
     (rest.len() == 1).then(|| rest[0])
 }
 
-/// The library cards X cannot play, one of which fills X's hand: combat
-/// cards, modifiers and reactions requiring a clan none of X's minions
-/// has, those requiring Disciplines they lack too first.
-fn fillers(e: &Engine, x: SeatId) -> Vec<u16> {
+/// Static subset of library cards eligible as unplayable fillers: defined
+/// combat/modifier/reaction cards carrying both a clan and a Discipline
+/// requirement (~60 cards instead of scanning all of `LIBRARY` per sample).
+fn filler_candidates() -> &'static [u16] {
+    static CANDIDATES: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
+    CANDIDATES.get_or_init(|| {
+        LIBRARY
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                zvtes::cards::lookup(*i as u16).is_some()
+                    && !c.clans.is_empty()
+                    && !c.disciplines.is_empty()
+                    && c.types.iter().all(|t| {
+                        matches!(
+                            t,
+                            CardType::Combat | CardType::ActionModifier | CardType::Reaction
+                        )
+                    })
+            })
+            .map(|(i, _)| i as u16)
+            .collect()
+    })
+}
+
+/// Up to `TRIES` library cards X cannot play, one of which fills X's hand:
+/// combat cards, modifiers and reactions requiring a clan none of X's
+/// minions has, those requiring Disciplines they lack too first.
+fn fillers(e: &Engine, x: SeatId) -> [Option<u16>; TRIES] {
     let st = &e.state;
     let mine: Vec<zvtes::ids::MinionId> = (0..st.minions.len())
         .filter(|&i| st.minions[i].in_play && st.minions[i].owner == x)
@@ -91,34 +121,38 @@ fn fillers(e: &Engine, x: SeatId) -> Vec<u16> {
         .iter()
         .filter_map(|m| st.minions[m.index()].clan())
         .collect();
-    let cards: Vec<u16> = LIBRARY
-        .iter()
-        .enumerate()
-        .filter(|(i, c)| {
-            zvtes::cards::lookup(*i as u16).is_some()
-                && !c.clans.is_empty()
-                && !c.disciplines.is_empty()
-                && c.types.iter().all(|t| {
-                    matches!(
-                        t,
-                        CardType::Combat | CardType::ActionModifier | CardType::Reaction
-                    )
-                })
-                && !c.clans.iter().any(|k| clans.contains(k))
-        })
-        .map(|(i, _)| i as u16)
-        .collect();
-    // Those whose Disciplines X's minions lack first (at the fuzz tables
-    // every seat has them all: the clan alone bars them there).
-    let lacks = |&card: &u16| {
-        LIBRARY[card as usize]
+    let mut best = [None; TRIES];
+    let mut best_n = 0usize;
+    let mut fallback = [None; TRIES];
+    let mut fb_n = 0usize;
+    for &card in filler_candidates() {
+        let c = &LIBRARY[card as usize];
+        if c.clans.iter().any(|k| clans.contains(k)) {
+            continue;
+        }
+        let lacks = c
             .disciplines
             .iter()
-            .all(|d| mine.iter().all(|&m| st.discipline_level(m, d) == 0))
-    };
-    let mut cards = cards;
-    cards.sort_by_key(|c| !lacks(c));
-    cards
+            .all(|d| mine.iter().all(|&m| st.discipline_level(m, d) == 0));
+        if lacks {
+            best[best_n] = Some(card);
+            best_n += 1;
+            if best_n == TRIES {
+                return best;
+            }
+        } else if fb_n < TRIES {
+            fallback[fb_n] = Some(card);
+            fb_n += 1;
+        }
+    }
+    for card in fallback.into_iter().take(fb_n) {
+        if best_n == TRIES {
+            break;
+        }
+        best[best_n] = card;
+        best_n += 1;
+    }
+    best
 }
 
 /// Filler cards tried per sample: X's own options may still read one (an
@@ -354,30 +388,32 @@ fn compare(name: &str, seed: u64, e: &Engine, step: &Step, s: &Swap) -> Option<S
             );
         }
     }
-    let contexts = |e: &Engine| {
-        [
-            ("action", format!("{:#?}", e.action())),
-            ("combat", format!("{:#?}", e.combat())),
-            ("referendum", format!("{:#?}", e.referendum())),
-        ]
-    };
-    for ((what, a), (_, b)) in contexts(e).into_iter().zip(contexts(c)) {
-        if a != b {
-            panic!(
-                "{}",
-                at(&format!(
-                    "the {what} under way differs, while {y:?} decides in {:?}, {}",
-                    ra.window,
-                    first_diff(&a, &b)
-                ))
-            );
-        }
+    macro_rules! check_ctx {
+        ($what:literal, $a:expr, $b:expr) => {
+            if $a.is_some() || $b.is_some() {
+                if format!("{:?}", $a) != format!("{:?}", $b) {
+                    panic!(
+                        "{}",
+                        at(&format!(
+                            "the {} under way differs, while {y:?} decides in {:?}, {}",
+                            $what,
+                            ra.window,
+                            first_diff(&format!("{:#?}", $a), &format!("{:#?}", $b))
+                        ))
+                    );
+                }
+            }
+        };
     }
+    check_ctx!("action", e.action(), c.action());
+    check_ctx!("combat", e.combat(), c.combat());
+    check_ctx!("referendum", e.referendum(), c.referendum());
     None
 }
 
 /// One random game from `start(seed)`, comparing every sampled elision.
 fn game(name: &str, seed: u64, start: &dyn Fn(u64) -> Engine, stats: &mut Stats) {
+    let trace = std::env::var_os("ELISION_TRACE").is_some();
     let mut e = start(seed);
     let mut agent = RandomLegal::new(seed ^ 0x00c0_ffee);
     let mut swap: Option<Swap> = None;
@@ -388,7 +424,7 @@ fn game(name: &str, seed: u64, start: &dyn Fn(u64) -> Engine, stats: &mut Stats)
         );
         let step = e.run();
         if let Some(s) = &mut swap {
-            if std::env::var("ELISION_TRACE").is_ok() {
+            if trace {
                 let show = |st: &Step| match st {
                     Step::Decision(r) => format!("{:?} {:?} {:?}", r.seat, r.window, r.options),
                     Step::Over(_) => "over".into(),
@@ -416,7 +452,7 @@ fn game(name: &str, seed: u64, start: &dyn Fn(u64) -> Engine, stats: &mut Stats)
                 stats.qualifying += 1;
                 let x = req.seat;
                 let n = e.state.seats[x.index()].hand.len();
-                for card in fillers(&e, x).into_iter().take(TRIES) {
+                for card in fillers(&e, x).into_iter().flatten() {
                     let mut clone = e.clone();
                     clone.state.seats[x.index()].hand = vec![card; n].into();
                     let next = clone.run();
@@ -473,7 +509,8 @@ fn game(name: &str, seed: u64, start: &dyn Fn(u64) -> Engine, stats: &mut Stats)
 fn sweep(name: &str, start: &(dyn Fn(u64) -> Engine + Sync), kinds: &[&str]) {
     let from = std::env::var("SEED_FROM").ok().and_then(|v| v.parse().ok());
     let trace = std::env::var("ELISION_TRACE").is_ok();
-    let all_seeds: Vec<u64> = (from.unwrap_or(0)..SEEDS).collect();
+    let count = if quick() { QUICK_SEEDS } else { SEEDS };
+    let all_seeds: Vec<u64> = (from.unwrap_or(0)..count).collect();
     let mut stats = Stats::default();
     if from.is_some() || trace {
         for seed in all_seeds {
@@ -632,48 +669,80 @@ fn run_stepping_matches_run_bit_for_bit() {
         ("precon", |seed| table(seed, PRECON_SLICE, &["OBF"])),
         ("allies", |seed| table(seed, ALLY_SLICE, &[])),
     ];
-    let mut total_yields = 0usize;
-    for (name, make) in fixtures {
-        for seed in 1u64..=12 {
-            let mut a = make(seed);
-            let mut b = make(seed);
-            let mut agent = RandomLegal::new(seed * 31 + 7);
-            loop {
-                let sa = a.run();
-                let sb = loop {
-                    match b.run_stepping() {
-                        RunStep::SceneEnd => total_yields += 1,
-                        RunStep::Decision(r) => break Step::Decision(r),
-                        RunStep::Over(v) => break Step::Over(v),
+    let per_fixture = if quick() { 3u64 } else { 12u64 };
+    let jobs: Vec<(&str, Make, u64)> = fixtures
+        .into_iter()
+        .flat_map(|(name, make)| (1u64..=per_fixture).map(move |seed| (name, make, seed)))
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(jobs.len());
+    let total_yields: usize = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut yields = 0usize;
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&(name, make, seed)) = jobs.get(i) else {
+                            break;
+                        };
+                        let mut a = make(seed);
+                        let mut b = make(seed);
+                        let mut agent = RandomLegal::new(seed * 31 + 7);
+                        loop {
+                            let sa = a.run();
+                            let sb = loop {
+                                match b.run_stepping() {
+                                    RunStep::SceneEnd => yields += 1,
+                                    RunStep::Decision(r) => break Step::Decision(r),
+                                    RunStep::Over(v) => break Step::Over(v),
+                                }
+                            };
+                            match (sa, sb) {
+                                (Step::Over(va), Step::Over(vb)) => {
+                                    assert_eq!(va, vb, "{name} seed {seed}: VPs differ");
+                                    assert_eq!(
+                                        a.state, b.state,
+                                        "{name} seed {seed}: final GameState differs"
+                                    );
+                                    break;
+                                }
+                                (Step::Decision(ra), Step::Decision(rb)) => {
+                                    assert_eq!(
+                                        ra.seat, rb.seat,
+                                        "{name} seed {seed}: seat differs"
+                                    );
+                                    assert_eq!(
+                                        ra.window, rb.window,
+                                        "{name} seed {seed}: window differs"
+                                    );
+                                    assert_eq!(
+                                        ra.options, rb.options,
+                                        "{name} seed {seed}: options differ"
+                                    );
+                                    assert_eq!(
+                                        a.state,
+                                        b.state,
+                                        "{name} seed {seed} decision {}: GameState differs",
+                                        a.log.len()
+                                    );
+                                    let idx = agent.choose(&ra);
+                                    a.choose(idx);
+                                    b.choose_stepping(idx);
+                                }
+                                _ => {
+                                    panic!("{name} seed {seed}: run vs run_stepping stop mismatch")
+                                }
+                            }
+                        }
                     }
-                };
-                match (sa, sb) {
-                    (Step::Over(va), Step::Over(vb)) => {
-                        assert_eq!(va, vb, "{name} seed {seed}: VPs differ");
-                        assert_eq!(
-                            a.state, b.state,
-                            "{name} seed {seed}: final GameState differs"
-                        );
-                        break;
-                    }
-                    (Step::Decision(ra), Step::Decision(rb)) => {
-                        assert_eq!(ra.seat, rb.seat, "{name} seed {seed}: seat differs");
-                        assert_eq!(ra.window, rb.window, "{name} seed {seed}: window differs");
-                        assert_eq!(ra.options, rb.options, "{name} seed {seed}: options differ");
-                        assert_eq!(
-                            a.state,
-                            b.state,
-                            "{name} seed {seed} decision {}: GameState differs",
-                            a.log.len()
-                        );
-                        let i = agent.choose(&ra);
-                        a.choose(i);
-                        b.choose_stepping(i);
-                    }
-                    _ => panic!("{name} seed {seed}: run vs run_stepping stop mismatch"),
-                }
-            }
-        }
-    }
+                    yields
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    });
     assert!(total_yields > 0, "run_stepping never yielded SceneEnd");
 }
