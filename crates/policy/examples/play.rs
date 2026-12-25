@@ -29,9 +29,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zvtes::agent::Agent;
-use zvtes::cards::{self, Effect, Modifier, Target as CardTarget};
+use zvtes::cards::{self, Effect, Target as CardTarget};
 use zvtes::crypt::{ANNIVERSARY_PRECONS, CRYPT, PRECONS, SABBAT_PRECONS};
-use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
+use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
 use zvtes::decks::Deck;
 use zvtes::game::Engine;
 use zvtes::library::{Cost, LIBRARY};
@@ -43,7 +43,7 @@ use zvtes_api::record::{BotRecord, Entry, GameRecord};
 use zvtes_api::spec::{PromptMode, Settings, SettingsPatch, Views};
 use zvtes_api::view::{MinionView, TableView, Target};
 use zvtes_api::{Command, DeckList, GameSpec, In, Player, Seat, SeatSpec};
-use zvtes_env::{obs, politics};
+use zvtes_env::{mech, obs, politics};
 use zvtes_host::deck::{self, Crypt};
 use zvtes_host::replay::{Read, Replayer, Step as ReplayStep};
 use zvtes_host::{Bots, Clock, Game};
@@ -1417,58 +1417,56 @@ fn opt_label(d: &Read, req: &DecisionRequest, idx: usize) -> String {
     }
 }
 
-/// Observational polarity classification from CardDef effects alone (never per-card names).
+/// Target-polarity anomaly aligned with `obs=9` AST polarity.
 fn target_polarity_anomaly(
     e: &Engine,
     req: &DecisionRequest,
     chosen: usize,
 ) -> Option<&'static str> {
-    let Choice::Play {
-        card,
-        mode,
-        target: CardTarget::Minion(t),
-        ..
-    } = req.options[chosen]
-    else {
-        return None;
+    let st = &e.state;
+    let seat_of = |t: CardTarget| match t {
+        CardTarget::Minion(m) => Some(st.minions[m.index()].owner),
+        CardTarget::Card(c) => Some(st.card_controller(c)),
+        CardTarget::Seat(s) => Some(s),
+        CardTarget::Uncontrolled(_) | CardTarget::None => None,
     };
-    let card_id = e.playable_card(req.seat, card);
-    let owner = e.state.minions[t.index()].owner;
-    let is_own = owner == req.seat;
-    let def = cards::lookup(card_id)?;
-    let m = def.modes.get(mode as usize)?;
-    let mut helpful = false;
-    let mut harmful = false;
-    for eff in m.effects {
-        match eff {
-            Effect::Layer(Modifier::DisciplineLevel(_) | Modifier::BearerSuperiorDiscipline(_))
-            | Effect::PreventOnTarget(_)
-            | Effect::PreventOnTargetXPlus(_)
-            | Effect::TargetLeavesTorpor => helpful = true,
-            Effect::PutOnTarget => {
-                if def.riders.iter().any(|r| {
-                    r.effects.iter().any(|re| {
-                        matches!(
-                            re,
-                            Effect::TheirControllerBurnsPool(_)
-                                | Effect::HostBurnsBloodOrBurnSelf { .. }
-                                | Effect::TargetToTorpor
-                        )
-                    })
-                }) {
-                    harmful = true;
-                }
-            }
-            Effect::BurnTargetMinion
-            | Effect::BurnTargetConviction(_)
-            | Effect::TargetToTorpor
-            | Effect::RemoveActorToBurnTarget => harmful = true,
-            _ => {}
+    let (target_seat, ben, hos) = match req.options[chosen] {
+        Choice::Play {
+            card, mode, target, ..
+        } => {
+            let mid = mech::library_play_mode_id(e.playable_card(req.seat, card), mode);
+            let (ben, hos) = mech::mode_id_target_polarity(mid);
+            (seat_of(target), ben, hos)
         }
+        Choice::UseAbility {
+            source,
+            ability,
+            target,
+            ..
+        } => {
+            let mid = mech::ability_mode_id(st, source, ability);
+            let (ben, hos) = mech::mode_id_target_polarity(mid);
+            (seat_of(target), ben, hos)
+        }
+        Choice::TakeAction {
+            action: ActionKind::Rescue,
+            target: Some(m),
+            ..
+        } => (Some(st.minions[m.index()].owner), true, false),
+        Choice::TakeAction {
+            action: ActionKind::Diablerie | ActionKind::BurnImbued | ActionKind::RedListHunt,
+            target: Some(m),
+            ..
+        } => (Some(st.minions[m.index()].owner), false, true),
+        _ => return None,
+    };
+    let ts = target_seat?;
+    if !(ben ^ hos) {
+        return None;
     }
-    if is_own && harmful && !helpful {
+    if ts == req.seat && hos {
         Some("self_harm_target")
-    } else if !is_own && helpful && !harmful {
+    } else if ts != req.seat && !st.seats[ts.index()].ousted && ben {
         Some("help_opp_target")
     } else {
         None
@@ -2253,5 +2251,116 @@ mod tests {
         };
         let label = opt_label(&collapsed, &req, 1);
         assert_eq!(label, format!("Name {}", LIBRARY[1].name));
+    }
+
+    #[test]
+    fn target_polarity_flags_hostile_contract_and_aligns_with_obs9() {
+        let lib_id = |name: &str| {
+            LIBRARY
+                .iter()
+                .position(|c| c.name == name)
+                .unwrap_or_else(|| panic!("missing library card {name}")) as u16
+        };
+        let crypt_id = |name: &str| {
+            CRYPT
+                .iter()
+                .position(|c| c.name == name)
+                .unwrap_or_else(|| panic!("missing crypt card {name}")) as u16
+        };
+        let mut e = Engine::bare(4);
+        let s0 = zvtes::ids::SeatId(0);
+        let s1 = zvtes::ids::SeatId(1);
+        let own_m = e.add_minion(s0, crypt_id("Arika"), 5, false);
+        let opp_m = e.add_minion(s1, crypt_id("Stanislava"), 5, false);
+        let cards_in_hand = [
+            lib_id("Dirty Contract"),
+            lib_id("Hand Contract"),
+            lib_id("Vessel"),
+            lib_id("Golconda: Inner Peace"),
+            lib_id("Rewilding"),
+        ];
+        for c in cards_in_hand {
+            e.state.seats[0].hand.put(c, zvtes::copies::CopyId::NONE);
+        }
+        let draeven = zvtes::state::CardInPlay::new(lib_id("Draeven Softfoot"), s0, None, 0);
+        let draeven_id = zvtes::state::CardId(e.state.cards.len() as u32);
+        e.state.cards.push(draeven);
+        let own_loc = zvtes::state::CardInPlay::new(lib_id("Academic Hunting Ground"), s0, None, 0);
+        let own_loc_id = zvtes::state::CardId(e.state.cards.len() as u32);
+        e.state.cards.push(own_loc);
+
+        let play = |idx: u8, t| Choice::Play {
+            card: idx,
+            mode: 0,
+            actor: None,
+            target: CardTarget::Minion(t),
+        };
+        let req = DecisionRequest {
+            seat: s0,
+            window: WindowLabel::MasterPhase,
+            options: vec![
+                play(0, own_m),
+                play(0, opp_m),
+                play(1, own_m),
+                play(2, opp_m),
+                play(2, own_m),
+                play(3, own_m),
+                play(3, opp_m),
+                Choice::UseAbility {
+                    source: cards::AbilitySource::Card(draeven_id),
+                    ability: 0,
+                    actor: None,
+                    target: CardTarget::Minion(opp_m),
+                },
+                Choice::TakeAction {
+                    minion: own_m,
+                    action: ActionKind::Rescue,
+                    target: Some(opp_m),
+                },
+                Choice::TakeAction {
+                    minion: own_m,
+                    action: ActionKind::Diablerie,
+                    target: Some(own_m),
+                },
+                Choice::Play {
+                    card: 4,
+                    mode: 0,
+                    actor: Some(own_m),
+                    target: CardTarget::Card(own_loc_id),
+                },
+            ],
+        };
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 0),
+            Some("self_harm_target")
+        );
+        assert_eq!(target_polarity_anomaly(&e, &req, 1), None);
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 2),
+            Some("self_harm_target")
+        );
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 3),
+            Some("help_opp_target")
+        );
+        assert_eq!(target_polarity_anomaly(&e, &req, 4), None);
+        assert_eq!(target_polarity_anomaly(&e, &req, 5), None);
+        assert_eq!(target_polarity_anomaly(&e, &req, 6), None);
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 7),
+            Some("help_opp_target")
+        );
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 8),
+            Some("help_opp_target")
+        );
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 9),
+            Some("self_harm_target")
+        );
+        assert_eq!(
+            target_polarity_anomaly(&e, &req, 10),
+            Some("self_harm_target")
+        );
     }
 }

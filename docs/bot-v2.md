@@ -1120,6 +1120,104 @@ Darby playtest feedback, 2026-12-18..19):
     `bc_rare_weight` upweighting (in `habits::is_rare_action`) plus a clean
     `d24` / lower initial `ema_kl` so `served-p23`'s own-minion curse prior
     does not anchor against the new polarity columns.
+- **Post-playtest `served-p23` waste-mode triage, `seat_unlock_drain` audit,
+  and `play xray` polarity alignment (`p24` prep, 2026-12-25)**: measured on
+  `runs/served-p23.zvp` (`obs=7`, `nudges=0`, `coalition=1`, `logit_cap=15`)
+  across `352` 4p self-play games at served `T=0.5` (`48` precons + `64` TWDA +
+  `48` *Zillah's Valley* + `48` *The Coven* + `48` *Bitter and Sweet Story* /
+  Events + `48` Infernal×Drain + `48` Upkeep/Ally-fetch×Drain; `avg 47.2`
+  turns, `1.1%` timeouts, `244,466` decisions), `32` TWDA 4p games at `T=1.0`
+  (`21,615` decisions), controlled counterfactual probes, `data/p22-holdout.txt`
+  (`15` strict full-read / `24` prefix+full unseen human wins), and the full
+  readable human-winner corpus (`305` games, `56,593` decisions; `1,257`
+  all-human-seat cross-check):
+
+  | Waste mode | `served-p23` self-play (`T=0.5`, `352` 4p games) | Held-out `p22-holdout` (human vs `p23 P(0.5)`) | Full human-winner corpus (`305g`, human vs `p23`) | Root cause |
+  |---|---|---|---|---|
+  | **1. Duplicate-unique uncontrolled investment** (*Zillah's Valley* & transfers) | **Transfers**: **`10.0%` (`1,225/12,300`)** all (`2.3%` `139/5,982` both-legal, **`17.2%` `1,086/6,318`** dup-only; TWDA `T=1.0` `11.8%` / `18.2%`). ***Zillah's Valley***: **`7.5%` (`19/254`)** all (`1.2%` `1/80` both-legal, **`10.3%` `18/174`** dup-only; precons `30.0%`; CF dup-only **`99.9%`**, `dL=+3.44`). **All unc-blood cards**: `28.5%` (`908/3,185`, `15.8%` both-legal; *Dreams* `21.7%`, *Govern* `16.4%`, *Unholy Sacrament* `25.5%`, free *Powerbase: Montreal* `77.5%`). | Transfers: **`0/184` (`0.0%`)** vs `p23` `1.4%` (`P(1.0)=4.0%`, dup-only `3.5%`). All unc-blood cards: `16.5%` (`15/91`, **`0/21` both-legal**; free *Powerbase: Montreal* / *Church* / *Ecoterrorists* only) vs `p23` `20.1%`. | Transfers: **`0.8%` (`14/1,711`)** (`0.4%` both-legal, `1.7%` dup-only) vs `p23` `2.3%` (`P(1.0)=5.1%`; dup-only `5.7%`/`9.7%`). ***Zillah***: `8.3%` (`1/12`, `0/6` both-legal). All unc-blood: `6.4%` (`107/1,677`, **`0.2%` `1/434` both-legal**; *Dreams* `0.2%`, *Powerbase: Montreal* free gift `36.5%`). | `obs=7` already carries `T_SLOT[S6_SELF_DUP]` (so both-legal avoidance works at `1.2–2.3%`), but post-`d22` nudge retirement leaves strong generic "spend transfer / play Master" priors on dup-only offers (`17.2%` / `10.3%` / CF `99.9%`) with no dup-only BC upweighting. |
+  | **2. Same-turn `+1/-1` influence transfer oscillation** | **`6.43%` (`655/10,179`)** of active influence turns (**`21.9%` `655/2,995`** of withdraw turns; precons `6.07%`/`29.4%`, TWDA `T=0.5` `6.46%`/`19.2%`, TWDA `T=1.0` **`10.04%`/`28.5%`**); **`4.9%` (`825/16,881`)** of same-slot reverse offers (`3.9%` `Withdraw` after `+1`, `8.9%` `+1` after `Withdraw`; cross-slot `2.15%`). | **`0/148` (`0.0%`)** turns (`0/260` reverse offers) vs `p23` **`2.4%`** (`P(1.0)=4.5%`, `top1=1.9%`). | **`0.17%` (`3/1,796`)** active turns (`1.9%` `3/155` withdraw turns; **`0.2%` `5/3,077`** reverse offers) vs `p23` **`2.9%`** (`P(1.0)=4.8%`, `top1=2.5%`). | `Choice::Withdraw` is omitted from `public_choice()` / `Engine::history`, and `T_SLOT` carries no same-turn transfer-direction bits — leaving the Markov policy blind to having just transferred to or withdrawn from the same slot. |
+  | **3. Full-blood *The Coven* `UnlockAbilities` activations** | **`15.2%` (`232/1,530`)** of `UnlockAbilities` *Coven* acts target a full-blood (`blood >= cap`) vampire (`17.3%` `326/1,883` all windows; TWDA `T=0.5` `13.3%`, `T=1.0` `18.7%`, *Coven* slice `18.7%`). Full when hungry sibling exists: **`8.0%` (`59/733`)** (TWDA `13.6%`/`19.0%`). **When all own ready vampires are full**: **`40.4%` (`173/428`)** (`47.1%` `165/350` own turn vs `10.3%` `8/78` opp turn; *Coven* slice `50.4%`, *BSS* `58.9%`). | **`0/2` (`0.0%`)** full in `UnlockAbilities` (`0/6` when hungry avail vs `p23 1.6%`). | **`0/37` (`0.0%`)** full in `UnlockAbilities` (`0/81` when hungry avail vs `p23 1.3%`; **`0/13` (`0.0%`)** when all full, `0/10` own turn vs `p23 P(0.5)=6.0%`, `P(1.0)=15.9%`; all windows `5.4%` `7/130`). | `T_MINION` exposes separate `blood/10` and `cap/11` without a crisp `blood_deficit`/`is_full` feature, and `chores.rs` guards `HuntingGroundBlood` with `blood < cap` while leaving pure `BloodToTarget` (*The Coven*) unguarded when full. |
+  | **4a. Self-harming 0-cost `DiscardPhase` Events** (*The Bitter and Sweet Story*) | ***Bitter & Sweet Story***: **`91.1%` (`92/101`)** overall; **strictly self-harming (`my_vp == 0 && max_opp_vp > 0`)**: **`71.4%` (`10/14`)** (*Zillah* `6/6`, *BSS* `3/3`, TWDA `1/3`); `all_vp == 0` `94.7%` (`72/76`). Counterfactual: **`Play z=+3.52` (`P(0.5)=100.0%`, `P(1.0)=99.7%`)** at `0 vs 2 VP`, identical to `z=+3.31` at `2 vs 0 VP` (`dL=+8.6` over `Pass`). | `0` BSS offers; other Events played selectively (`25%–100%`). | `0` BSS offers behind in VP (`3/4` at `0-all`/ahead vs `p23 100.0%`); humans selectively pass other Events (*NRA PAC* `22.2%`, *Recalled* `25.0%`, *Restricted Vitae* `33.3%`, *Dragonbound* `50.0%` vs `p23 55%–100%`). | Saturated 0-cost free-replacement logit prior (`+8.6` dLogit kills `Pass` exploration, identical to *Smiling Jack*); `mech.rs` has no VP-asymmetry / global-Event symmetry signal. |
+  | **4b. Optional upkeep & ally-fetch pool burns into lethal range** | **Upkeep** (`BurnSelfUnlessPool`/`PayOrBurn`/`PayContest`): `44.4%` (`533/1,201`) all; **`10.5%` (`2/19`)** into `pool <= 0`, **`20.0%` (`5/25`)** into `pool <= drain` (***Spectral Servitor*** `BurnSelfUnlessPool`: **`38.5%` `5/13`** lethal, CF **`69.0%` immediate self-oust at `pool = 1`**, `54.2%` at `pool = 2` + *Anarch Revolt* vs `53.3%` safe `pool = 10`!; `PayContest` `5.0%` `1/20`); `31.0%` (`9/29`) into `pool <= 2`. **Ally-fetch** (`AllySearch`, *Nephandus*): `85.7%` (`30/35`) all, `1/1` into `pool <= 0`, `1/3` into `pool <= drain` (CF *Antonio->Nephandus* `1.5%` at `pool=2`, `2.3%` at `pool=3+drain` vs `27.4%` safe); direct ally-play `13.3%` (`2/15`) into `pool <= 0`, `12.9%` (`4/31`) into `pool <= drain`. | Upkeep `0/0` lethal (`0/6` into `pool <= 2`); ally-play `0/9` lethal. | Upkeep `0/0` lethal (`0/7` into `pool <= 2` vs `p23 2.9%`); ally-fetch `0/0` (`1/2` safe all-human); ally-play **`0/10` (`0.0%`)** lethal (`p23 0.2%`). | `Choice::BurnPool` and `Choice::PayToCancel` are pointer-less zero-feature option kinds (`[kind,0,0,0,0]`) carrying neither pool cost nor triggering card, and `obs=7` lacks `self_unlock_drain`. |
+  | **5. Voluntary *Infernal* unlocks into mandatory unlock-phase self-ousts** | `UnlockInfernal` taken `48.2%` (`454/941`) all: **`41.2%` (`14/34`)** at **`pool == 1`** (immediate self-oust), **`41.9%` (`13/31`)** into **survivable same-phase mandatory unlock self-oust** (`pool > rem_drain && pool - 1 <= rem_drain`; `32.7%` `16/49` all same-phase ousts, `42.3%` `11/26` into `true_unlock_drain`) — nearly identical to safe `pool > 2` (`49.9%` `421/844`). Counterfactual: **`66.2%` (`P(1.0)=58.3%`) at `pool = 1`**, **`59.7%` at `pool = 2` + *Anarch Revolt*** vs `65.4%` at `pool = 10`. | `0` offers. | `38/73` (`52.1%`, all-human `56/97`) safe; **`0`** lethal self-ousts. | **Direct `obs` aliasing bug (`crates/env/src/obs.rs`)**: `Choice::UnlockInfernal` (1 **pool**, can oust) is folded into `Choice::UnlockForBlood` (kind `52`, 1 **blood**, cannot oust) with zero distinguishing feature, plus missing `self_unlock_drain`. |
+
+  - **`seat_unlock_drain` rider-`requires` audit (*Judgment: Camarilla
+    Segregation* and siblings)**: `seat_unlock_drain` does not exist in `HEAD`
+    (`b3c9c38b`) — it lives in the sibling `p24` `obs=10` branch
+    (`crates/env/src/context.rs`), where it sums `Hook::UnlockPhase |
+    Hook::UnlockPhaseEnd` rider effects **without checking `r.requires` or
+    `st.text_suppressed(cid)`**. Audited against exact rider-evaluated drain on
+    `UnlockAbilities`/`MasterPhase` decisions, omitting `r.requires` creates a
+    **`12.38%` (`670/5,413`) false-positive mismatch** on the `305`-game
+    human-winner corpus (`17.44%` `75/430` on `p22-holdout`) and **`15.48%`
+    (`4,813/31,093`)** on `served-p23` self-play — driven by ***Fame*** on a
+    ready vampire (`648` human / `3,801` self-play FPs ignoring
+    `Requirement::HostInTorpor`), ***Judgment: Camarilla Segregation*** on
+    pure-Camarilla seats (`46` human / `807` self-play FPs ignoring
+    `Requirement::ActiveControlsNonSect(Sect::Camarilla)`), plus *Contagion*
+    (`HostReady`), *Betrayer* (`ActiveIsAgainst`), *Extortion* (`CardMode(1)`),
+    *Army of Rats* (`OneCopyPerTurn` double-count), `TortureBurnPool`
+    (checking `ctrl == s` instead of whether `s` controls a tortured vampire),
+    and omitted `BurnPoolPerHuntingGround` / `ActiveBurnsPoolFixedX` / vampire
+    printed unlock riders (*Anu Diptinatpa*, *Marianna*). Before `p24` merges
+    `seat_unlock_drain`, it must evaluate `r.requires` for seat `s` (evaluating
+    `ActiveControlsNonSect` and `ActiveIsAgainst` against `s` rather than
+    `st.active`), guard `!st.text_suppressed(cid)`, and add boundary unit tests
+    for *Judgment: Camarilla Segregation* and *Fame*.
+  - **`play xray` polarity alignment (implemented,
+    `crates/policy/examples/play.rs`)**: replaced `target_polarity_anomaly`'s
+    partial ad-hoc effect list with `obs=9` AST polarity
+    (`zvtes_env::mech::{library_play_mode_id, ability_mode_id,
+    mode_id_target_polarity}` plus `TakeAction` `Rescue` / `Diablerie` /
+    `BurnImbued` / `RedListHunt` across `Minion` / `Card` / `Seat` targets) so
+    `play xray` flags hostile contracts like *Dirty Contract* and *Hand
+    Contract* on own minions (`self_harm_target`), beneficial plays/abilities
+    on opponents (`help_opp_target`), and keeps dual-polarity cards (*Golconda:
+    Inner Peace*) neutral, backed by a unit regression test.
+  - **`p24` action verdicts (honoring `docs/principles.md` & `rules-qa 17.4` —
+    engine legality untouched, zero per-card masks for non-dominated plays)**:
+    1. **Strictly-dominated agent guardrails (`crates/policy/src/chores.rs`,
+       zero retrain, AST/state-derived)**:
+       - **Full-blood pure `BloodToTarget` abilities (mode 3)**: withhold
+         `Choice::UseAbility` whose sole non-lock effect is
+         `Effect::BloodToTarget(_)` onto a controlled vampire already at
+         `blood >= capacity` (*The Coven*, `0/37` human vs `15.2%` / `40.4%`
+         all-full `p23`) whenever `Pass` or a hungry target is offered.
+       - **Voluntary immediate & same-phase mandatory self-ousts (modes 4b &
+         5)**: withhold `Choice::UnlockInfernal` when `pool <= 1` (`41.2%`
+         `p23`, CF `66.2%`) or when `pool > rem_mandatory_unlock_drain && pool
+         - 1 <= rem_mandatory_unlock_drain` (`41.9%` `p23`, CF `59.7%`), and
+         withhold optional non-VP-gaining pool burns (`Choice::BurnPool` beside
+         `Choice::BurnInPlay`, `Choice::PayToCancel` beside `Choice::Pass`,
+         `Choice::PayContest` beside `Choice::YieldContest`, `Choice::TakeFrom`
+         beside `Choice::Pass`) when `pool <= cost` (immediate self-oust, `0%`
+         human vs `10.5–100%` `p23`, CF `69.0%` on *Spectral Servitor*),
+         leaving `pool > cost` open to the policy.
+       - **Same-slot `+1/-1` influence oscillation (mode 2)**: record
+         `Choice::Withdraw` in `public_choice()` / `Engine::history` (or track
+         same-turn slot direction in `chores.rs`) and withhold reversing
+         `Transfer`/`Withdraw` on the same uncontrolled slot in the same
+         `InfluenceTransfers` phase when no `Modifier::CounterPerOwnTransfer`
+         layer targets that slot (`0.17%` human winners vs `6.43%` active /
+         `21.9%` withdraw turns `p23`).
+    2. **`p24` `obs` fixes (zero per-card masks)**:
+       - Un-alias `Choice::UnlockInfernal` from `Choice::UnlockForBlood` (kind
+         `52`) via a distinct choice kind or explicit `OPT_F` pool-cost bit,
+         and populate `OPT_F` pool-cost + card pointer on `Choice::BurnPool` /
+         `Choice::PayToCancel` / `Choice::PayContest` (modes **4b** & **5**).
+       - Land the `r.requires`-honoring `seat_unlock_drain` fix above (modes
+         **4b** & **5**).
+    3. **Non-dominated choices left unmasked — address via `p24` BC + logit
+       regularization (modes 1 & 4a)**:
+       - Keep duplicate-unique uncontrolled investments (mode **1**, where
+         free *Powerbase: Montreal* banking is `36.5%` in human winners) and
+         `DiscardPhase` Events (mode **4a**, *The Bitter and Sweet Story*)
+         unmasked; extend `habits::is_rare_action` (`bc_rare_weight=3.0`) to
+         cover dup-only `Choice::Transfer` / paid `BloodToUncontrolled`
+         decisions (`1,697` human-winner passes) and `DiscardPhase` Event
+         decisions, paired with `z_loss_coef` (`1e-4 -> 3e-4`) / `logit_cap`
+         (`15 -> 12`) and `d24` warm-start to break saturated `+8.6` free-Event
+         and dup-only Master logit priors.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)
