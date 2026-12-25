@@ -308,7 +308,7 @@ def apply_tok_ptrs(net, base, tok_ids, tok_keep, dt=mx.float32):
 
 def with_seat_ctx_v6(net, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=mx.float32):
     """`obs >= 6`: inject per-seat `SEAT_CTX` (`73d`) and `observed_mech`
-    (`108d`) onto `T_SEAT[0..N]`."""
+    (`MECH_DIM`) onto `T_SEAT[0..N]`."""
     if seat_ctx is not None and seat_ctx.shape[1] > 0 and net.seat_ctx is not None:
         base = _add_to_seats(base, _linear(net.seat_ctx, seat_ctx.astype(dt), dt), tok_ids, tok_keep, net.t_seat)
     if obs_mech is not None and obs_mech.shape[1] > 0 and net.obs_mech is not None:
@@ -468,7 +468,7 @@ class Policy(nn.Module):
         if self.obs >= 6:
             self.ctx = None
             self.seat_ctx = nn.Linear(schema.get("seat_ctx", 73), d, bias=False)
-            self.obs_mech = nn.Linear(schema.get("mech_dim", 108), d, bias=False)
+            self.obs_mech = nn.Linear(schema.get("mech_dim", 110), d, bias=False)
             # T_SEAT auxiliary heads (`seat_return_head` and `seat_draw_head`
             # export to `.zvp` as the public value head; the rest stay
             # training-only).
@@ -739,7 +739,7 @@ class Critic(nn.Module):
             self.value = None
             self.ctx = None
             self.seat_ctx = nn.Linear(schema.get("seat_ctx", 73), d, bias=False)
-            self.obs_mech = nn.Linear(schema.get("mech_dim", 108), d, bias=False)
+            self.obs_mech = nn.Linear(schema.get("mech_dim", 110), d, bias=False)
             self.dist_head = [nn.Linear(d, d), nn.GELU(), nn.Linear(d, 12)]
             self.draw_head = nn.Linear(2 * d, 1)
         else:

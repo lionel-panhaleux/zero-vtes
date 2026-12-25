@@ -1,6 +1,6 @@
-//! Compositional mechanical feature tables (`B1` / `obs=6`, docs/bot-v2.md
-//! §7.2): `vocab_mech()` (`108d` card/vampire AST vectors) and `mode_mech()`
-//! (`5,700 × 108` per-mode / per-ability vectors indexed by `opt_ids[5]`),
+//! Compositional mechanical feature tables (`B1` / `obs >= 6`, docs/bot-v2.md
+//! §7.2): `vocab_mech()` (`110d` card/vampire AST vectors) and `mode_mech()`
+//! (`5,700 × 110` per-mode / per-ability vectors indexed by `opt_ids[5]`),
 //! while re-exporting frozen `vocab_mech_v5()` (`96d`) for `obs <= 5`.
 
 use std::collections::HashMap;
@@ -8,8 +8,8 @@ use std::sync::OnceLock;
 
 use zvtes::cards::vampires::{GREAT_BEAST, MERGED, RECRUITED_SLAVE, REPRESENTED_RUSH};
 use zvtes::cards::{
-    self, AbilitySource, BlockRider, CardDef, Effect, ModeDef, Modifier, Printed, PrintedTo,
-    RefEffect, Requirement, Stat, StrikeKind, VampireDef, Window,
+    self, AbilitySource, Actor, BlockRider, CardDef, Effect, ModeDef, Modifier, Printed, PrintedTo,
+    RefEffect, Requirement, RiderScope, Stat, StrikeKind, TargetKind, VampireDef, Window,
 };
 use zvtes::crypt::{CryptCard, Sect, Title, CRYPT};
 use zvtes::decision::ActionKind;
@@ -24,8 +24,8 @@ pub use crate::mech_v5::{
     M_W_ACTION_DECLARE as M_W_ACTION_DECLARE_V5,
 };
 
-/// Width of each `obs=6` vocabulary/mode mechanical feature vector.
-pub const MECH_DIM: usize = 108;
+/// Width of each `obs >= 6` vocabulary/mode mechanical feature vector.
+pub const MECH_DIM: usize = 110;
 
 /// Index of the `is_crypt` indicator (1.0 for crypt cards).
 pub const MECH_IS_CRYPT: usize = 0;
@@ -109,8 +109,12 @@ pub const M_CANCEL: usize = 104;
 pub const M_REMOVAL: usize = 105;
 pub const M_PERMANENT: usize = 106;
 pub const M_COMPLEXITY: usize = 107;
-const _: () = assert!(M_COMPLEXITY + 1 == MECH_DIM);
-const _: () = assert!(M_AST_START + M_AST_LEN == MECH_DIM);
+/// Target-polarity columns (`108..110`, appended past `obs <= 8` width `108`).
+pub const M_TARGET_BENEFICIAL: usize = 108;
+pub const M_TARGET_HOSTILE: usize = 109;
+const _: () = assert!(M_COMPLEXITY + 1 == M_TARGET_BENEFICIAL);
+const _: () = assert!(M_AST_START + M_AST_LEN == M_TARGET_BENEFICIAL);
+const _: () = assert!(M_TARGET_HOSTILE + 1 == MECH_DIM);
 
 /// Opponent unseen library tactical-role target dimension (`M_TYPES[12]` +
 /// `28` AST mechanics = `40d`).
@@ -131,7 +135,7 @@ pub const OPP_HAND_COLS: [usize; OPP_HAND_DIM] = [
     M_BLEED,
 ];
 
-/// Cached `obs=6` `108d` mechanical table indexed by `obs` vocabulary id.
+/// Cached `obs >= 6` `110d` mechanical table indexed by `obs` vocabulary id.
 pub fn vocab_mech() -> &'static [[f32; MECH_DIM]] {
     static TABLE: OnceLock<Vec<[f32; MECH_DIM]>> = OnceLock::new();
     TABLE.get_or_init(build_vocab_table)
@@ -151,10 +155,18 @@ fn mode_table() -> &'static ModeTable {
     TABLE.get_or_init(build_mode_table)
 }
 
-/// Compile-time per-mode / per-ability `108d` feature table (`mode_id = 0` is
+/// Compile-time per-mode / per-ability `110d` feature table (`mode_id = 0` is
 /// zero padding, denoting card-level `vocab_mech`).
 pub fn mode_mech() -> &'static [[f32; MECH_DIM]] {
     &mode_table().rows
+}
+
+/// Target polarity `(beneficial, hostile)` of `mode_id` (`opt_ids[5]`).
+pub fn mode_id_target_polarity(mode_id: i32) -> (bool, bool) {
+    match mode_mech().get(mode_id.max(0) as usize) {
+        Some(row) => (row[M_TARGET_BENEFICIAL] > 0.5, row[M_TARGET_HOSTILE] > 0.5),
+        None => (false, false),
+    }
 }
 
 /// `mode_id` (`opt_ids[5]`) for a library card's play mode (`Choice::Play`,
@@ -460,6 +472,7 @@ fn encode_vampire_def(v: &mut [f32; MECH_DIM], def: &VampireDef) {
     }
     for m in def.abilities {
         encode_mode_def(v, m);
+        encode_target_polarity(v, m, None);
     }
     for r in def.riders {
         for e in r.effects {
@@ -490,6 +503,7 @@ fn encode_vampire_ability(
         set_disc(&mut v, d);
     }
     encode_mode_def(&mut v, ability);
+    encode_target_polarity(&mut v, ability, None);
     v
 }
 
@@ -646,6 +660,7 @@ fn encode_library_mode(
         }
     }
     encode_mode_def(&mut v, m);
+    encode_target_polarity(&mut v, m, Some(def));
     if cards::mode_redirects_bleed(index, mi as u8) {
         v[M_BOUNCE] = 1.0;
     }
@@ -659,6 +674,7 @@ fn encode_library_mode(
 fn encode_library_ability(card: &LibraryCard, ability: &ModeDef) -> [f32; MECH_DIM] {
     let mut v = encode_library_static(card, false);
     encode_mode_def(&mut v, ability);
+    encode_target_polarity(&mut v, ability, None);
     v
 }
 
@@ -674,12 +690,14 @@ fn encode_card_def(v: &mut [f32; MECH_DIM], index: u16, def: &CardDef) {
     }
     for (mi, m) in def.modes.iter().enumerate() {
         encode_mode_def(v, m);
+        encode_target_polarity(v, m, Some(def));
         if cards::mode_redirects_bleed(index, mi as u8) {
             v[M_BOUNCE] = 1.0;
         }
     }
     for a in def.abilities {
         encode_mode_def(v, a);
+        encode_target_polarity(v, a, None);
     }
     for r in def.riders {
         for e in r.effects {
@@ -1302,5 +1320,292 @@ fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
         || head.contains("PutOn")
     {
         v[M_PERMANENT] = 1.0;
+    }
+}
+
+/// AST-derived `(beneficial, hostile)` target polarity for a targeted mode or
+/// ability; untargeted modes return `(false, false)`, dual-polarity modes
+/// return `(true, true)`.
+pub fn mode_target_polarity(m: &ModeDef, def: Option<&CardDef>) -> (bool, bool) {
+    let Some(t) = m.target else {
+        return (false, false);
+    };
+    if !matches!(
+        t.kind,
+        TargetKind::Minion | TargetKind::Card | TargetKind::Seat
+    ) {
+        return (false, false);
+    }
+    let (mut ben, mut hos) = (false, false);
+    let mut attaches = false;
+    for e in m.effects {
+        if matches!(
+            e,
+            Effect::PutOnTarget
+                | Effect::PutOnTargetCard
+                | Effect::PutOnTargetCardStoring(_)
+                | Effect::TargetSeatTakesCard
+                | Effect::RememberTargetSeat
+        ) {
+            attaches = true;
+        }
+        let (b, h) = effect_polarity(e);
+        ben |= b;
+        hos |= h;
+    }
+    if attaches {
+        if let Some(d) = def {
+            for r in d.riders {
+                for re in r.effects {
+                    match *re {
+                        Effect::BlockerControllerBurnsPool(_)
+                        | Effect::BlockerBurnsBlood { .. }
+                        | Effect::BlockerBurnsBloodOrLife(_)
+                        | Effect::AddHostBlood(_)
+                        | Effect::MayAddHostBlood(_)
+                        | Effect::BearerBloodIfBledPrey(_) => ben = true,
+                        Effect::TheirControllerBurnsPool(_)
+                        | Effect::HostControllerBurnsPool(_)
+                        | Effect::HostControllerBurnsLibraryTop(_)
+                        | Effect::HostBurnBlood(_)
+                        | Effect::BurnHostUnlessUnlockPaid
+                        | Effect::BurnHostMinion
+                        | Effect::BurnHostVampire
+                        | Effect::HostBurnsBloodOrBurnedThenMoves(_)
+                        | Effect::HostBurnsBloodOrIsBurned(_)
+                        | Effect::HostBurnsBloodOrLifeElseTorpor(_)
+                        | Effect::DamageHost(_)
+                        | Effect::CoinFlipActionFails { .. }
+                        | Effect::HostBloodToBy(_)
+                        | Effect::CountersToVanquisher { .. } => hos = true,
+                        Effect::BurnPool(_) if r.scope == RiderScope::Controller => hos = true,
+                        _ => {}
+                    }
+                }
+            }
+            for a in d.abilities {
+                let host_actor =
+                    a.actor == Actor::Host || a.requires.contains(&Requirement::ActorIsHost);
+                let escape_action = a.effects.iter().any(|ae| {
+                    matches!(
+                        ae,
+                        Effect::DeclareAction(ActionKind::BurnCard)
+                            | Effect::BurnSource
+                            | Effect::MoveSourceToTarget
+                    )
+                });
+                if host_actor && !escape_action {
+                    for ae in a.effects {
+                        match *ae {
+                            Effect::HostBurnBloodToUnlock | Effect::MandatoryAction => hos = true,
+                            Effect::HostBloodToPool(_)
+                            | Effect::PoolToHostBlood(_)
+                            | Effect::AddHostBlood(_)
+                            | Effect::MayAddHostBlood(_)
+                            | Effect::Prevent(_)
+                            | Effect::Maneuver
+                            | Effect::OptionalManeuver
+                            | Effect::UnlockHost
+                            | Effect::AggravatedAsNormalThisCombat
+                            | Effect::BleedMod { .. }
+                            | Effect::TargetVotes(_)
+                            | Effect::HostVotes(_)
+                            | Effect::AttemptingIntercept(_)
+                            | Effect::AddStealth(_)
+                            | Effect::EnterCombatWithTarget
+                            | Effect::LockTarget
+                            | Effect::LockTargetCard
+                            | Effect::EquipFirstFound { .. } => ben = true,
+                            _ => {}
+                        }
+                    }
+                } else if !host_actor {
+                    for ae in a.effects {
+                        if matches!(
+                            ae,
+                            Effect::EnterCombatWithTarget | Effect::TakeControlOfHost
+                        ) {
+                            hos = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (ben, hos)
+}
+
+fn encode_target_polarity(v: &mut [f32; MECH_DIM], m: &ModeDef, def: Option<&CardDef>) {
+    let (ben, hos) = mode_target_polarity(m, def);
+    if ben {
+        v[M_TARGET_BENEFICIAL] = 1.0;
+    }
+    if hos {
+        v[M_TARGET_HOSTILE] = 1.0;
+    }
+}
+
+fn modifier_polarity(m: &Modifier) -> (bool, bool) {
+    match *m {
+        Modifier::Bearer { n, .. }
+        | Modifier::BearerOnNonHunt { n, .. }
+        | Modifier::ChosenStat { n, .. }
+        | Modifier::HandSizeForChosen(n)
+        | Modifier::HostInterceptVsChosen(n) => (n > 0, n < 0),
+        Modifier::HostCapacity(n) | Modifier::HostBaseStrength(n) | Modifier::WeaponDamage(n) => {
+            (n > 0, false)
+        }
+        Modifier::CostMod { pool, .. } => (pool < 0, pool > 0),
+        Modifier::ByInterceptVsBearer(n) | Modifier::ByInterceptVsBearerBleedingYou(n) => {
+            (n < 0, n > 0)
+        }
+        Modifier::DisciplineLevel(_)
+        | Modifier::BearerDisciplineLevel(_)
+        | Modifier::ChosenDisciplineLevel
+        | Modifier::BearerClanDisciplineLevel { .. }
+        | Modifier::BearerChosenDisciplineLevel
+        | Modifier::BearerClanChosenDisciplineLevel(_)
+        | Modifier::HostRecruitDiscount(_)
+        | Modifier::RescueDiscount { .. }
+        | Modifier::AlliesCannotBlockBearer
+        | Modifier::ClanCannotBlockBearer(_)
+        | Modifier::ChosenClanCannotBlockBearer
+        | Modifier::BlockerPlaysSuperiorCombat
+        | Modifier::VampireBlockersOfHostToll { .. }
+        | Modifier::EquipmentPreventsMore(_)
+        | Modifier::ImmuneToDirectedActions(_)
+        | Modifier::AllyImmuneToDirectedActions(_)
+        | Modifier::BearerPlaysStoredNamesAsIf
+        | Modifier::HostVoteWhenCalling(_)
+        | Modifier::ClanVotesUnlockedOrActing { .. }
+        | Modifier::CastsNoVotesInBloodHuntOnBearer
+        | Modifier::HostMayStayLocked
+        | Modifier::BearerDamageAggravatedOnInfernal
+        | Modifier::MeleeWeaponDamageImmune => (true, false),
+        Modifier::HostCapacityDown(_)
+        | Modifier::HostCannotBlock
+        | Modifier::HostCannotBlockBy
+        | Modifier::HostCannotBlockOlder
+        | Modifier::HostCannotBlockCardController
+        | Modifier::HostCannotBlockUndirected
+        | Modifier::HostDoesNotUnlock
+        | Modifier::CastsNoVotes
+        | Modifier::OnlyActions(_)
+        | Modifier::OnlyActionsBurningThis
+        | Modifier::BearerNoActionCards
+        | Modifier::HostCannotGainBlood
+        | Modifier::HostMustHunt
+        | Modifier::HostHuntsToTorpor { .. }
+        | Modifier::HostSterile
+        | Modifier::HostNoAdditionalStrikes
+        | Modifier::HostBleedToll(_)
+        | Modifier::HostBleedTollBloodOnly(_)
+        | Modifier::HostCombatCardsCost(_)
+        | Modifier::HostDisciplineCardsCost(_)
+        | Modifier::HostUnlockToll(_)
+        | Modifier::HostNoDirectedActions
+        | Modifier::HostNoRangedStrikes
+        | Modifier::HostNoMeleeWeapons
+        | Modifier::HostCannotBleed
+        | Modifier::BearerPlaysNoCards
+        | Modifier::HostDirectedToll(_)
+        | Modifier::BearerCannotPlayDisciplines
+        | Modifier::HostBurnsBloodAfterSuccessfulBleed(_)
+        | Modifier::HostDamagedOnUnlock { .. }
+        | Modifier::HostBurnedAtCountersOverCapacity
+        | Modifier::NoRangedWeaponsExcept(_)
+        | Modifier::NoEquipmentOrRetainers
+        | Modifier::HostBarredFromNewCombat
+        | Modifier::HostForgottenWhenBurned
+        | Modifier::BearerInfernal
+        | Modifier::InfernalBound
+        | Modifier::HostUnlockBound
+        | Modifier::HostPlaysHeldUntil(_)
+        | Modifier::VampiresInterceptVsBearer { .. } => (false, true),
+        _ => (false, false),
+    }
+}
+
+fn effect_polarity(e: &Effect) -> (bool, bool) {
+    match *e {
+        Effect::Layer(ref m) | Effect::ActionLayer(ref m) | Effect::DeclaredActionLayer(ref m) => {
+            modifier_polarity(m)
+        }
+        Effect::If { then, .. } => effect_polarity(then),
+        Effect::RemoveTargetForPool => (true, true),
+        Effect::PreventOnTarget(_)
+        | Effect::PreventOnTargetXPlus(_)
+        | Effect::PreventNonAggravatedOnTarget(_)
+        | Effect::BloodToTarget(_)
+        | Effect::BloodToTargetX
+        | Effect::BloodToTargetFull
+        | Effect::BloodToTargetToStart(_)
+        | Effect::ActorBloodToTarget(_)
+        | Effect::ActorBloodToTargetX
+        | Effect::HostBloodToTarget(_)
+        | Effect::UncontrolledSourceBloodToTarget(_)
+        | Effect::TargetGainsActorGain
+        | Effect::TargetLeavesTorpor
+        | Effect::RescueAction
+        | Effect::UnlockTarget
+        | Effect::UnlockTargetAtDiscard
+        | Effect::UnlockTargetHostAtDiscard
+        | Effect::SaveFromHuntBurn { .. }
+        | Effect::SaveFromCombatBurn
+        | Effect::TargetRoundStrikeOnce(_)
+        | Effect::RepresentsTitle(_) => (true, false),
+        Effect::TargetInterceptThisAction(n) => (n > 0, n < 0),
+        Effect::EnterCombatWithTarget
+        | Effect::FailsIntoCombatWithTarget
+        | Effect::OpponentEntersCombatWithTarget
+        | Effect::LockTarget
+        | Effect::LockTargetCard
+        | Effect::LockTargetCardHost
+        | Effect::TargetCannotBlock
+        | Effect::TargetCannotBlockClanThisTurn(_)
+        | Effect::TargetNoReactions
+        | Effect::TargetNoReactionsOrPowers
+        | Effect::Abstain { .. }
+        | Effect::BurnTargetMinion
+        | Effect::BurnTargetCard
+        | Effect::BurnRangedWeaponsOnTarget { .. }
+        | Effect::BurnTargetCryptTop { .. }
+        | Effect::TargetRetainerBurnsLife(_)
+        | Effect::RemoveTargetFromGame
+        | Effect::TargetToControllersUncontrolled
+        | Effect::TargetToTorpor
+        | Effect::UnpreventableDamageTarget(_)
+        | Effect::UnpreventableDamageTargetCardHost(_)
+        | Effect::TargetBurnsBlood(_)
+        | Effect::TargetBurnsBloodUpTo(_)
+        | Effect::StealBloodFromTarget(_)
+        | Effect::DiseaseTarget
+        | Effect::CorruptTarget
+        | Effect::CorruptTargetMinion
+        | Effect::CorruptTargetMayStealAtCapacity
+        | Effect::TargetLosesTitle
+        | Effect::TargetLosesHuntBlood
+        | Effect::TargetDiscardsAllOf { .. }
+        | Effect::TargetControllerBurnsPool(_)
+        | Effect::TargetClanOverride(_)
+        | Effect::StealTargetCard
+        | Effect::StealTargetAlly
+        | Effect::StealTargetVampire
+        | Effect::StealLocation
+        | Effect::TargetCardToActor
+        | Effect::AuctionControlOfTarget
+        | Effect::RedirectBleed
+        | Effect::RedirectBleedToActingPrey => (false, true),
+        Effect::DeclareAction(kind) => match kind {
+            ActionKind::Bleed
+            | ActionKind::Diablerie
+            | ActionKind::BurnImbued
+            | ActionKind::BurnCard
+            | ActionKind::StealCard
+            | ActionKind::RedListHunt => (false, true),
+            ActionKind::Rescue => (true, false),
+            _ => (false, false),
+        },
+        _ => (false, false),
     }
 }

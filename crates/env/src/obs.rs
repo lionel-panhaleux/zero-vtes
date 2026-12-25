@@ -21,7 +21,7 @@ pub const OPT_IDS: usize = 6;
 pub const ASH_IDS: usize = 3;
 /// Token and option feature widths.
 pub const TOK_F: usize = 72;
-pub const OPT_F: usize = 28;
+pub const OPT_F: usize = 32;
 
 /// Token types (`ids[0]`).
 pub const T_SEAT: i32 = 1;
@@ -69,7 +69,7 @@ pub enum Version {
     V5,
     /// `V5` + `TableView` parity (live action/block/combat/minion/slot/hand),
     /// `T_ACTION_CARD`, `opt_ids[5]` `mode_id`, packed `ash_ids` pooling,
-    /// `SEAT_CTX` (`73d`), and `observed_mech` (`108d`) on `T_SEAT[0..N]`.
+    /// `SEAT_CTX` (`73d`), and `observed_mech` (`MECH_DIM`) on `T_SEAT[0..N]`.
     V6,
     /// `V6` + tactical/role parity: `F_PREY`/`F_PREDATOR` on `T_MINION` and
     /// `T_CARD`, action bleed/role/unlocked features on `T_CONTEXT` (`C7_*`),
@@ -80,6 +80,9 @@ pub enum Version {
     /// `T_EVENT` `UseAbility` card-source pointer preservation, and tightened
     /// `hand_playability`.
     V8,
+    /// `V8` + `OPT_F[28..32]` target-ownership and AST target-polarity
+    /// alignment (`O9_*`), paired with `MECH_DIM` polarity columns `108..110`.
+    V9,
 }
 
 /// The vocabulary of `ids[1]`: 0 none, then the crypt, the library, a
@@ -177,8 +180,13 @@ const O7_TARGET_CROSS: usize = 22;
 const O7_UNLOCKED_AFTER: usize = 23;
 const O7_BLOCK_REACHES: usize = 24;
 const O7_BLOCK_MARGIN: usize = 25;
+const O9_TARGET_SELF: usize = 28;
+const O9_TARGET_OPP: usize = 29;
+const O9_POLARITY_MATCH: usize = 30;
+const O9_POLARITY_MISMATCH: usize = 31;
 const _: () = assert!(O_ACTION + N_ACTION_KINDS <= O7_TARGET_PREY);
-const _: () = assert!(O7_BLOCK_MARGIN < OPT_F);
+const _: () = assert!(O7_BLOCK_MARGIN < O9_TARGET_SELF);
+const _: () = assert!(O9_POLARITY_MISMATCH < OPT_F);
 
 // `V6` feature offsets reusing unused slots within `TOK_F = 64`, plus `V7`
 // tactical/role slots in `64..72` (zero-padded when loading `<= V6` weights):
@@ -233,9 +241,9 @@ const H6_COPIES: usize = 8;
 /// One observation: tokens and options, row by row; with `V3`, the
 /// viewer's library and crypt apart (`T_DECK` rows the network pools into
 /// the context token, or `T_SEAT[0..N]` in `V6`), empty before; in `V1`–`V5`,
-/// `ctx` (`context::LEN`) holds flat seat context; in `V6`, `ash_ids`
-/// (`[A, 3]`), `seat_ctx` (`[N, 73]`), and `obs_mech` (`[N, 108]`) pool ash
-/// heaps and per-seat context onto `T_SEAT[0..N]`.
+/// `ctx` (`context::LEN`) holds flat seat context; in `V6+`, `ash_ids`
+/// (`[A, 3]`), `seat_ctx` (`[N, 73]`), and `obs_mech` (`[N, MECH_DIM]`) pool
+/// ash heaps and per-seat context onto `T_SEAT[0..N]`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Obs {
     pub tok_ids: Vec<[i32; TOK_IDS]>,
@@ -618,8 +626,8 @@ fn table_contested_unique(st: &GameState, owner: SeatId, card: u16) -> bool {
         })
 }
 
-/// Public per-seat copy-weighted `observed_mech` (`[N, 108]`) over each seat's
-/// ash library cards and owned in-play `T_CARD`s, in relative seat order.
+/// Public per-seat copy-weighted `observed_mech` (`[N, MECH_DIM]`) over each
+/// seat's ash library cards and owned in-play `T_CARD`s, in relative order.
 fn observed_mech(st: &GameState, viewer: SeatId) -> Vec<[f32; crate::mech::MECH_DIM]> {
     let table = crate::mech::vocab_mech();
     let n = st.seats.len();
@@ -1611,6 +1619,35 @@ fn option(
                 f[O7_TARGET_PREY] = flag(is_prey);
                 f[O7_TARGET_PREDATOR] = flag(is_pred);
                 f[O7_TARGET_CROSS] = flag(!is_prey && !is_pred);
+            }
+        }
+        if v >= Version::V9 {
+            let target_self = target_seat == Some(viewer);
+            let target_opp =
+                target_seat.is_some_and(|ts| ts != viewer && !st.seats[ts.index()].ousted);
+            f[O9_TARGET_SELF] = flag(target_self);
+            f[O9_TARGET_OPP] = flag(target_opp);
+            let (ben, hos) = if mode_id > 0 {
+                crate::mech::mode_id_target_polarity(mode_id)
+            } else {
+                match *choice {
+                    Choice::TakeAction {
+                        action: ActionKind::Rescue,
+                        target: Some(_),
+                        ..
+                    } => (true, false),
+                    Choice::TakeAction {
+                        action:
+                            ActionKind::Diablerie | ActionKind::BurnImbued | ActionKind::RedListHunt,
+                        target: Some(_),
+                        ..
+                    } => (false, true),
+                    _ => (false, false),
+                }
+            };
+            if ben ^ hos {
+                f[O9_POLARITY_MATCH] = flag((ben && target_self) || (hos && target_opp));
+                f[O9_POLARITY_MISMATCH] = flag((ben && target_opp) || (hos && target_self));
             }
         }
         let locks_actor_mode = |md: &zvtes::cards::ModeDef| {

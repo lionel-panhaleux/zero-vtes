@@ -277,3 +277,75 @@ fn v5_encodes_minion_path_and_follow_path_choice_kind() {
     assert_eq!(v5.opt_f[1][2], 2.0, "FollowPath O_MODE = path");
     assert_eq!(v5.opt_f[1][5 + 2], 1.0, "FollowPath path one-hot");
 }
+
+#[test]
+fn target_polarity_classifies_hostile_beneficial_and_dual_modes() {
+    let pol = |name: &str, mode: u8| {
+        mech::mode_id_target_polarity(library_play_mode_id(find_library(name), mode))
+    };
+    for hostile in [
+        "Fame",
+        "Pentex(TM) Subversion",
+        "Haven Uncovered",
+        "Misdirection",
+        "Society of Leopold",
+        "Rötschreck",
+        "Seduction",
+        "Scalpel Tongue",
+        "Rewilding",
+        "XTC-Laced Blood",
+        "Antithesis",
+    ] {
+        assert_eq!(pol(hostile, 0), (false, true), "{hostile} must be hostile");
+    }
+    for beneficial in [
+        "Dominate",
+        "Protean",
+        "Oblivion",
+        "Auspex",
+        "Fortitude",
+        "Vessel",
+        "Giant's Blood",
+        "Life in the City",
+        "Charisma",
+        "Martyr's Resilience",
+        "Blood Doll",
+    ] {
+        assert_eq!(
+            pol(beneficial, 0),
+            (true, false),
+            "{beneficial} must be beneficial"
+        );
+    }
+    assert_eq!(
+        pol("Martyr's Resilience", 2),
+        (true, false),
+        "Martyr's Resilience superior minion prevent is beneficial"
+    );
+    assert_eq!(
+        pol("CrimethInc.", 1),
+        (true, false),
+        "CrimethInc. unlock target is beneficial"
+    );
+    assert_eq!(
+        mech::mode_id_target_polarity(library_ability_mode_id(find_library("Draeven Softfoot"), 0)),
+        (true, false),
+        "Draeven Softfoot prevent ability is beneficial"
+    );
+    let randall = zvtes::cards::vampire(find_card("Randall")).unwrap();
+    assert_eq!(
+        mech::mode_id_target_polarity(mech::vampire_ability_mode_id(randall, 0)),
+        (true, false),
+        "Randall prevent ability is beneficial"
+    );
+    assert_eq!(
+        pol("Golconda: Inner Peace", 0),
+        (true, true),
+        "Golconda is dual-polarity"
+    );
+    assert_eq!(
+        pol("Dreams of the Sphinx", 0),
+        (false, false),
+        "untargeted master has neutral polarity"
+    );
+}

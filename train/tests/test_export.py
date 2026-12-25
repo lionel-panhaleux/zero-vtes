@@ -352,7 +352,7 @@ def test_v7_policy_public_value_and_narrow_tok_opt_widening():
     mx.set_default_device(mx.cpu)
     mx.random.seed(47)
     schema = json.loads(zvtes_py.schema())
-    assert schema["tok_f"] == 72 and schema["opt_f"] == 28
+    assert schema["tok_f"] == 72 and schema["opt_f"] == 32
     vm = zvtes_py.vocab_mech(7)
     mm = zvtes_py.mode_mech()
     model = Policy(
@@ -383,7 +383,7 @@ def test_v7_policy_public_value_and_narrow_tok_opt_widening():
     legacy_zvp = dump(legacy_sd, zvtes_py.vocab_keys(), 32, 2, obs=6, coalition_politics=True)
     remapped = remap_vocab(legacy_sd, zvtes_py.vocab_keys(), zvtes_py.vocab_keys(), full_sd)
     assert remapped["tok_f.weight"].shape == (32, 72)
-    assert remapped["opt_f.weight"].shape == (32, 28)
+    assert remapped["opt_f.weight"].shape == (32, 32)
     assert not mx.any(remapped["tok_f.weight"][:, 64:] != 0).item()
     assert not mx.any(remapped["opt_f.weight"][:, 24:] != 0).item()
     v6_model = Policy(schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=6, mode_mech=mm).eval()
@@ -661,4 +661,99 @@ def test_v8_asymmetric_pointers_host_agg_parity_and_p23_warm_start():
         np.testing.assert_allclose(np.asarray(cv8), np.asarray(cv7), atol=1e-5)
         np.testing.assert_allclose(np.asarray(gw8), np.asarray(gw7), atol=1e-5)
         np.testing.assert_allclose(np.asarray(vp8), np.asarray(vp7), atol=1e-5)
+
+
+def test_v9_target_polarity_parity_and_backward_compat():
+    """`obs=9` widens `OPT_F` (`28 -> 32`) and `MECH_DIM` (`108 -> 110`) with
+    AST target-polarity features, matches Rust `<= 2e-4`, loads narrower
+    `obs <= 8` `.zvp` files identically, and warm-starts from `obs=7` (`p23`)
+    and `obs=8` at exact step-0 equivalence even on `obs=9` inputs."""
+    from train.model import Critic
+
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(79)
+    schema = json.loads(zvtes_py.schema())
+    assert schema["opt_f"] == 32 and schema["mech_dim"] == 110
+    vm = zvtes_py.vocab_mech(9)
+    mm = zvtes_py.mode_mech()
+    keys = zvtes_py.vocab_keys()
+
+    # 1. Rust/Python parity on `obs=9` with active target-polarity features.
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=9, mode_mech=mm, combat_gate=True
+    ).eval()
+    randomize_params(model, 0.15)
+    data = dump(
+        state_dict(model), keys, 32, 2, obs=9, coalition_politics=True, combat_gate=True
+    )
+    assert b"\nobs 9\n" in data
+    seen_pol = 0
+    for obs in observations(60, seed=83, obs=9):
+        compare(model, data, obs)
+        compare_public_value(model, data, obs)
+        seen_pol += int((obs["opt_f"][..., 28:] != 0).sum())
+    assert seen_pol > 0, "expected active V9 target-polarity option features"
+
+    # 2. Legacy `obs=7` (`p23` shape: opt_f=28, mech=108, deck_mech=216) loads
+    # in Rust `Net::load` and `remap_vocab` into `obs=9` at exact parity.
+    p7 = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm
+    ).eval()
+    c7 = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=7).eval()
+    randomize_params(p7, 0.15)
+    randomize_params(c7, 0.15)
+    p7_sd = state_dict(p7)
+    c7_sd = state_dict(c7)
+    narrow_p7 = dict(p7_sd)
+    narrow_p7["opt_f.weight"] = mx.array(p7_sd["opt_f.weight"][:, :28])
+    narrow_p7["mech_proj.weight"] = mx.array(p7_sd["mech_proj.weight"][:, :108])
+    narrow_p7["obs_mech.weight"] = mx.array(p7_sd["obs_mech.weight"][:, :108])
+    narrow_p7["deck_mech.weight"] = mx.concatenate(
+        [p7_sd["deck_mech.weight"][:, :108], p7_sd["deck_mech.weight"][:, 110:218]], axis=1
+    )
+    narrow_c7 = dict(c7_sd)
+    narrow_c7["mech_proj.weight"] = mx.array(c7_sd["mech_proj.weight"][:, :108])
+    narrow_c7["obs_mech.weight"] = mx.array(c7_sd["obs_mech.weight"][:, :108])
+    narrow_c7["deck_mech.weight"] = mx.concatenate(
+        [c7_sd["deck_mech.weight"][:, :108], c7_sd["deck_mech.weight"][:, 110:218]], axis=1
+    )
+
+    # Zero-padded `obs=7` reference matches narrow legacy `.zvp` in Rust.
+    p7_ref = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm
+    ).eval()
+    load_state_dict(p7_ref, remap_vocab(narrow_p7, keys, keys, state_dict(p7_ref)))
+    legacy_zvp = dump(narrow_p7, keys, 32, 2, obs=7, coalition_politics=True)
+    for obs in observations(15, seed=89, obs=7):
+        compare(p7_ref, legacy_zvp, obs)
+
+    # Warm-started `obs=9` Policy + Critic match narrow `obs=7` on `obs=9`
+    # inputs (new opt_f[28..32] and mech[108..110] columns are exact zeros).
+    p9 = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=9, mode_mech=mm
+    ).eval()
+    c9 = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=9).eval()
+    load_state_dict(p9, remap_vocab(narrow_p7, keys, keys, state_dict(p9)))
+    load_state_dict(c9, remap_vocab(narrow_c7, keys, keys, state_dict(c9)))
+    c7_ref = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=7).eval()
+    load_state_dict(c7_ref, remap_vocab(narrow_c7, keys, keys, state_dict(c7_ref)))
+    for obs in observations(20, seed=97, obs=9):
+        b = batch_of(obs)
+        l7, v7, aux7 = forward(p7_ref, b, drop_ids=False, return_aux=True)
+        l9, v9, aux9 = forward(p9, b, drop_ids=False, return_aux=True)
+        cv7, gw7, vp7, _ = c7_ref(
+            b["tok_ids"], b["tok_f"], b["tok_n"], b["deck_ids"], b["deck_f"], b["deck_n"], None,
+            ash_ids=b["ash_ids"], seat_ctx=b["seat_ctx"], obs_mech=b["obs_mech"], return_dist=True,
+        )
+        cv9, gw9, vp9, _ = c9(
+            b["tok_ids"], b["tok_f"], b["tok_n"], b["deck_ids"], b["deck_f"], b["deck_n"], None,
+            ash_ids=b["ash_ids"], seat_ctx=b["seat_ctx"], obs_mech=b["obs_mech"], return_dist=True,
+        )
+        mx.eval(l7, v7, l9, v9, aux7[2], aux9[2], cv7, gw7, vp7, cv9, gw9, vp9)
+        np.testing.assert_allclose(np.asarray(l9), np.asarray(l7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(v9), np.asarray(v7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(aux9[2]), np.asarray(aux7[2]), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(cv9), np.asarray(cv7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(gw9), np.asarray(gw7), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(vp9), np.asarray(vp7), atol=1e-5)
 

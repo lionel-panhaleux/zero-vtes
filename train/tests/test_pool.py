@@ -251,7 +251,7 @@ def test_each_network_reads_its_own_observation():
         pool.act(random_actions(obs, rng))
     assert all(seen.values())
     with pytest.raises(ValueError):
-        zvtes_py.GamePool(1, ["net:0"] * 4, obs=9)
+        zvtes_py.GamePool(1, ["net:0"] * 4, obs=10)
 
 
 def test_tables_start_from_an_owner_game():
@@ -349,7 +349,7 @@ def test_v6_mixed_obs_net_nudges_critic_obs_teacher_and_sidecar():
             if agent == 0:
                 assert (obs["opt_bias"][i, :o] == 0.0).all(), "obs=6 learner must be nudge-free"
                 assert obs["seat_ctx"][i].shape == (5, 73)
-                assert obs["obs_mech"][i].shape == (5, 108)
+                assert obs["obs_mech"][i].shape == (5, 110)
             else:
                 seen_v5_bias += int((obs["opt_bias"][i, :o] != 0.0).any())
         t_obs = pool.observe_teacher(0)
@@ -376,7 +376,7 @@ def test_v6_mixed_obs_net_nudges_critic_obs_teacher_and_sidecar():
         cobs = cpool.observe()
         assert cobs["seat_ctx"].shape[1] == 0
         assert cobs["critic_seat_ctx"].shape == (4, 5, 73)
-        assert cobs["critic_obs_mech"].shape == (4, 5, 108)
+        assert cobs["critic_obs_mech"].shape == (4, 5, 110)
         assert not (cobs["critic_tok_ids"][..., 0] == 9).any(), "obs=6 critic pools T_ASH out of attention"
         seen_critic_ash += int(cobs["critic_ash_n"].sum())
         if seen_critic_ash > 0:
@@ -394,7 +394,7 @@ def test_sidecar_targets_randomize_critic_rotates_live_viewers():
         assert tgts["critic_seat"].shape == (8,)
         assert tgts["critic_tok_ids"].shape[0] == 8
         assert tgts["critic_seat_ctx"].shape == (8, 5, 73)
-        assert tgts["critic_obs_mech"].shape == (8, 5, 108)
+        assert tgts["critic_obs_mech"].shape == (8, 5, 110)
         for j in range(8):
             cs = int(tgts["critic_seat"][j])
             assert 0 <= cs < int(obs["n_seats"][j])

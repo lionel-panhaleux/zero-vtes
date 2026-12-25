@@ -213,7 +213,8 @@ pub struct Net {
     ctx: Option<Vec<f32>>,
     /// Per-seat context projection onto `T_SEAT[0..N]` (`obs >= 6`, [d, 73]).
     seat_ctx: Option<Vec<f32>>,
-    /// Per-seat observed mechanics onto `T_SEAT[0..N]` (`obs >= 6`, [d, 108]).
+    /// Per-seat observed mechanics onto `T_SEAT[0..N]`
+    /// (`obs >= 6`, [d, MECH_DIM]).
     obs_mech: Option<Vec<f32>>,
     /// Role-bucketed remaining-deck projection (`B1`, [d, 2 * MECH_DIM(_V5)]);
     /// none in pre-B1 networks.
@@ -363,6 +364,7 @@ impl Net {
             6 => obs::Version::V6,
             7 => obs::Version::V7,
             8 => obs::Version::V8,
+            9 => obs::Version::V9,
             v => return Err(format!("unknown obs version {v}")),
         };
         let nudges = meta

@@ -276,8 +276,19 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         check(&critic_v7, &req, &what);
         let seeing_v8 = encode(&e, &req, Version::V8);
         check(&seeing_v8, &req, &what);
+        assert!(
+            seeing_v8
+                .opt_f
+                .iter()
+                .all(|f| f[28..].iter().all(|&x| x == 0.0)),
+            "{what}: V8 leaves V9 opt slots zero"
+        );
         let critic_v8 = encode_critic(&e, &req, Version::V8);
         check(&critic_v8, &req, &what);
+        let seeing_v9 = encode(&e, &req, Version::V9);
+        check(&seeing_v9, &req, &what);
+        let critic_v9 = encode_critic(&e, &req, Version::V9);
+        check(&critic_v9, &req, &what);
         assert!(
             seeing_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
             "{what}: V6 pools T_ASH out of attention"
@@ -342,6 +353,7 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             assert!(encode(&view, &req, Version::V6) == seeing_v6, "{what}: V6");
             assert!(encode(&view, &req, Version::V7) == seeing_v7, "{what}: V7");
             assert!(encode(&view, &req, Version::V8) == seeing_v8, "{what}: V8");
+            assert!(encode(&view, &req, Version::V9) == seeing_v9, "{what}: V9");
             assert!(
                 encode(&view, &req, Version::V2) == seeing_v2,
                 "{what}: {:?}",
@@ -1188,5 +1200,163 @@ fn v8_combat_sides_attachments_use_ability_and_playability() {
         (ev_v8[2], ev_v8[3]),
         (haven_mad_tok_v8, mad_tok_v8),
         "V8 preserves both card source and target on targeted UseAbility"
+    );
+}
+
+#[test]
+fn v9_encodes_target_ownership_and_polarity_alignment() {
+    use common::{hand, pick, until};
+    use zvtes::cards::Target;
+    use zvtes::decision::{Choice, WindowLabel};
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+
+    let mut e = Engine::bare(4);
+    e.state.turn = 4;
+    let own = e.add_minion(SeatId(0), find_card("Anneke"), 10, false);
+    let opp = e.add_minion(SeatId(1), find_card("Stanislava"), 11, false);
+    hand(
+        &mut e,
+        0,
+        &["Fame", "Potence", "Vessel", "Golconda: Inner Peace"],
+    );
+    let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    let v8 = encode(&e, &req, Version::V8);
+    let v9 = encode(&e, &req, Version::V9);
+    assert!(v8.opt_f.iter().all(|f| f[28..32] == [0.0; 4]));
+
+    let find_opt = |e: &Engine,
+                    req: &zvtes::decision::DecisionRequest,
+                    obs: &zvtes_env::obs::Obs,
+                    card_name: &str,
+                    tgt: Target|
+     -> [f32; 4] {
+        let cid = find_library(card_name);
+        let idx = req
+            .options
+            .iter()
+            .position(|c| {
+                matches!(
+                    *c,
+                    Choice::Play { card, target, .. }
+                        if e.playable_card(SeatId(0), card) == cid && target == tgt
+                )
+            })
+            .unwrap_or_else(|| panic!("option {card_name} -> {tgt:?}"));
+        [
+            obs.opt_f[idx][28],
+            obs.opt_f[idx][29],
+            obs.opt_f[idx][30],
+            obs.opt_f[idx][31],
+        ]
+    };
+
+    // [target_self, target_opp, polarity_match, polarity_mismatch]
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Fame", Target::Minion(own)),
+        [1.0, 0.0, 0.0, 1.0]
+    );
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Fame", Target::Minion(opp)),
+        [0.0, 1.0, 1.0, 0.0]
+    );
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Potence", Target::Minion(own)),
+        [1.0, 0.0, 1.0, 0.0]
+    );
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Potence", Target::Minion(opp)),
+        [0.0, 1.0, 0.0, 1.0]
+    );
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Vessel", Target::Minion(own)),
+        [1.0, 0.0, 1.0, 0.0]
+    );
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Vessel", Target::Minion(opp)),
+        [0.0, 1.0, 0.0, 1.0]
+    );
+    // Dual-polarity Golconda keeps match/mismatch neutral while exposing
+    // target ownership.
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Golconda: Inner Peace", Target::Minion(own)),
+        [1.0, 0.0, 0.0, 0.0]
+    );
+    assert_eq!(
+        find_opt(&e, &req, &v9, "Golconda: Inner Peace", Target::Minion(opp)),
+        [0.0, 1.0, 0.0, 0.0]
+    );
+    let pass_idx = req
+        .options
+        .iter()
+        .position(|c| *c == Choice::Pass)
+        .expect("pass");
+    assert_eq!(v9.opt_f[pass_idx][28..32], [0.0, 0.0, 0.0, 0.0]);
+
+    // Targeted combat prevention (Martyr's Resilience): beneficial to own
+    // combatant, mismatched on opposing combatant.
+    let mut ec = Engine::bare(4);
+    ec.state.turn = 4;
+    let fighter = ec.add_minion(SeatId(0), find_card("Theo Bell"), 6, false);
+    let helper = ec.add_minion(SeatId(0), find_card("Anneke"), 10, false);
+    ec.state.minions[helper.index()].gained_levels.push("for");
+    let enemy = ec.add_minion(SeatId(1), find_card("Madison"), 6, false);
+    hand(&mut ec, 0, &["Bum's Rush", "Martyr's Resilience"]);
+    let req_m = until(&mut ec, SeatId(0), WindowLabel::MinionPhase);
+    let rush = req_m
+        .options
+        .iter()
+        .find(|c| {
+            matches!(
+                *c,
+                Choice::Play {
+                    actor: Some(a),
+                    target: Target::Minion(t),
+                    ..
+                } if *a == fighter && *t == enemy
+            )
+        })
+        .cloned()
+        .expect("Bum's Rush");
+    pick(&mut ec, rush);
+    let req_prev = loop {
+        match ec.run() {
+            zvtes::game::Step::Decision(r)
+                if r.window == WindowLabel::CombatPrevention && r.seat == SeatId(0) =>
+            {
+                break r;
+            }
+            zvtes::game::Step::Decision(r) => {
+                let c = r
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::HandStrike)
+                    .or_else(|| r.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                ec.choose(c);
+            }
+            zvtes::game::Step::Over(_) => panic!("ended before damage prevention"),
+        }
+    };
+    let v9_c = encode(&ec, &req_prev, Version::V9);
+    assert_eq!(
+        find_opt(
+            &ec,
+            &req_prev,
+            &v9_c,
+            "Martyr's Resilience",
+            Target::Minion(fighter)
+        ),
+        [1.0, 0.0, 1.0, 0.0]
+    );
+    assert_eq!(
+        find_opt(
+            &ec,
+            &req_prev,
+            &v9_c,
+            "Martyr's Resilience",
+            Target::Minion(enemy)
+        ),
+        [0.0, 1.0, 0.0, 1.0]
     );
 }

@@ -533,9 +533,9 @@ impl Versions {
     }
 }
 
-/// Pack `V6` `ash_ids` (`[B, A, 3]`, `{prefix}ash_n` `[B]`), `seat_ctx`
-/// (`[B, S, 73]`), and `obs_mech` (`[B, S, 108]`) into `d`. When no row in
-/// `obs` is `V6` (`seat_ctx` empty), `S = 0` and `A = 0` (zero transfer cost).
+/// Pack `V6+` `ash_ids` (`[B, A, 3]`, `{prefix}ash_n` `[B]`), `seat_ctx`
+/// (`[B, S, 73]`), and `obs_mech` (`[B, S, MECH_DIM]`) into `d`. When no row in
+/// `obs` is `V6+` (`seat_ctx` empty), `S = 0` and `A = 0` (zero transfer cost).
 fn pack_v6(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, obs: &[&Obs]) -> PyResult<()> {
     let b = obs.len();
     let a = obs.iter().map(|o| o.ash_ids.len()).max().unwrap_or(0);
@@ -612,7 +612,8 @@ fn version(v: u8) -> PyResult<Version> {
         6 => Ok(Version::V6),
         7 => Ok(Version::V7),
         8 => Ok(Version::V8),
-        _ => Err(PyValueError::new_err("obs: 1 to 8")),
+        9 => Ok(Version::V9),
+        _ => Err(PyValueError::new_err("obs: 1 to 9")),
     }
 }
 
@@ -1672,7 +1673,7 @@ fn vocab_keys() -> Vec<String> {
 }
 
 /// Compositional mechanical feature matrix `[vocab, MECH_DIM]` (`obs >= 6`:
-/// `108d`; `obs <= 5`: `96d` `vocab_mech_v5`).
+/// `MECH_DIM`; `obs <= 5`: `96d` `vocab_mech_v5`).
 #[pyfunction]
 #[pyo3(signature = (obs=6))]
 fn vocab_mech<'py>(py: Python<'py>, obs: u8) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
@@ -1688,7 +1689,7 @@ fn vocab_mech<'py>(py: Python<'py>, obs: u8) -> PyResult<Bound<'py, numpy::PyArr
 }
 
 /// Compile-time per-mode / per-ability mechanical feature matrix
-/// `[mode_mech_len, 108]` (`obs=6`, indexed by `opt_ids[5]`).
+/// `[mode_mech_len, MECH_DIM]` (`obs >= 6`, indexed by `opt_ids[5]`).
 #[pyfunction]
 fn mode_mech<'py>(py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
     let table = zvtes_env::mech::mode_mech();

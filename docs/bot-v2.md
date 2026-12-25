@@ -986,7 +986,7 @@ Darby playtest feedback, 2026-12-18..19):
      - **Appended `mech.rs` columns (preserving frozen `obs <= 9` parity &
        exact step-0 warm-start)**: append normalized scalar magnitude columns
        for stealth, intercept, bleed-reduce, prevent, votes, and combat damage
-       (beside frozen binary columns `0..108`, mirroring `M_BLEED_MAG` beside
+       (past frozen `obs <= 9` columns `0..110`, mirroring `M_BLEED_MAG` beside
        `M_BLEED`) plus `eb33ff5a`'s mandatory controller-upkeep bit
        (`PoolToCounter`), keeping legacy `mech` widths zero-padded on load.
      - **Symmetric BC rare-action weighting (`crates/env/src/habits.rs`)**:
@@ -996,6 +996,97 @@ Darby playtest feedback, 2026-12-18..19):
        symmetrically with `ActionState::Declined` bleed-reduction plays
        (`63.5%` human play), plus `ActionWouldBeSuccessful` vampire-ability
        passes (`0/12` unusable *Andre*).
+- **`obs=9` target-polarity blindness audit, AST encoding, and M6 ablation
+  verdict (`p24` prep, 2026-12-25)**:
+  - **Diagnostic audit on `runs/served-p23.zvp`** (`obs=7`, `nudges=0`,
+    `coalition=1`, `logit_cap=15`) across `416` 4p self-play games at served
+    `T=0.5` (`96` precons + `128` TWDA + `128` targeted masters/skills + `64`
+    *Martyr's Resilience* slice; `353,984` decisions) plus `64` targeted games
+    at `T=1.0`, locked `data/p22-holdout.txt` (`24` games, `7,194` winner
+    decisions), and the full readable human-winner corpus (`314` games in
+    `data/records` + `data/server-records`, `71,193` decisions). "Both-legal"
+    counts decisions offering both right- and wrong-polarity targets; "all"
+    includes wrong-only offers:
+
+    | Target-polarity class | `served-p23` self-play (`T=0.5`, `416` 4p games) | Held-out `p22-holdout` (human vs `p23 P(0.5\|play)`) | Full human-winner corpus (`314g`, human vs `p23`) | Root cause |
+    |---|---|---|---|---|
+    | **Hostile targeted masters on own minions** (*Fame*, *Haven Uncovered*, *Pentex(TM) Subversion*, *Misdirection*, *Society of Leopold*, *Dirty/Hand Contract*, *Vampiric Disease*, *Shakar*, *Rötschreck*) | **`72.6%` (`491/676`)** both-legal (`73.9%` precons, `66.2%` TWDA, `67.1%` targeted, `79.3%` Martyr slice; `T=1.0` `70.4%`). Per-card: *Fame* `61.9–76.6%`, *Haven* `66.7–82.1%`, *Misdirection* `66.7–94.4%`, *Pentex* `20.0–50.0%`, *Society* `41.7–75.0%`. | Human **`0/2` (`0.0%`)** vs `p23` **`82.1%`** (`top1_w=87.5%`). | Human **`0/51` (`0.0%`)** vs `p23` **`70.7%`** (`top1_w=77.1%`; *Fame* `77.0%`/`97.9%`, *Haven* `89.5%`/`98.9%`, *Pentex* `56.4%`, *Misdirection* `80.5%`). | `mode_mech` omitted `def.riders`/`def.abilities` on `PutOnTarget` modes (collapsing *Fame*, *Haven*, *Vessel*, *Society* to identical `M_PERMANENT=1`), `mech` had no polarity axis, and `OPT_F` aliased self-targeted and untargeted options (`O7_TARGET_*=0`). |
+    | **Discipline skill cards on opponents** (`Master: Discipline`) | **`19.5%` (`92/471`)** both-legal (`23.7%` precons, `12.5%` TWDA, `20.7%` targeted; `T=1.0` `20.6%`), **`39.8%` (`251/630`)** all plays (`51–55%` when wrong-only). Worst: *Oblivion* `42.1–50.0%`, *Animalism* `40.0–43.1%`, *Dominate* `44.4%`, *Protean* `25.0–27.7%`. | `0` both-legal offers. | Human **`0/16` (`0.0%`)** both-legal (`3/15 = 20.0%` intentional Trifle *Oblivion* cycling when wrong-only — proving why per-card masks must not be added, `rules-qa 17.4`) vs `p23` **`11.8%`** (`T=1.0` `20.8%`), `52.9%` wrong-only. | Missing `O9_TARGET_SELF` vs `O9_TARGET_OPP` and explicit polarity alignment against `GainDiscipline` modes. |
+    | **Other beneficial masters on opponents** (*Vessel*, *Charisma*, *Giant's Blood*, *Life in the City*, *Libertas*) | **`10.5%` (`76/722`)** both-legal (`T=1.0` `16.1%`), driven by *Vessel* **`17.0%` (`59/347`; `T=1.0` `33.3%`)** and *Charisma* **`31.9%` (`15/47`)** (*Giant's Blood* `0.4%`). | Human **`0/13` (`0.0%`)** vs `p23` *Vessel* **`45.9%`**. | Human **`0/106` (`0.0%`)** both-legal vs `p23` **`10.3%`** (*Vessel* `22.2%`). | Same `PutOnTarget` rider blindness (*Vessel* / *Charisma*) + missing target ownership/polarity alignment. |
+    | **Targeted combat prevention on opponents** (*Martyr's Resilience*) | **`50.9%` (`27/53`)** both-legal (`50.0%` TWDA, `55.6%` targeted, `50.0%` `21/42` Martyr slice), **`59.4%` (`38/64`)** all plays (`P(w\|play)=45.4–62.1%`, `top1_w=42.4–80.0%`). | `0` offers. | `2` offers (`0` plays), `p23` `P(w\|play)=28.7%` (`T=1.0` `38.8%`). | `M_PREVENT` did not encode beneficial target polarity and `OPT_F` lacked `target_self` / polarity match bits on `TargetKind::Minion` combat plays. |
+    | **Other targeted non-masters** (*Seduction*, *Rewilding*, *CrimethInc.*) | `hostile_other` `4.3%` (`12/276`) both-legal. | — | Human `hostile_other` `0/48` vs `p23 8.8%` (*Rewilding* `96.6%`); *CrimethInc.* `0/7` vs `p23 79.4%` (`100%` top-1 wrong). | Same missing AST polarity & ownership alignment. |
+
+  - **Implementation (`obs::Version::V9`, zero per-card masks, full
+    backward-compatible loading)**:
+    - **`crates/env/src/mech.rs`**: appended 2 pure-AST columns past frozen
+      `obs <= 8` columns `0..108`, widening `MECH_DIM` `108 -> 110`
+      (`M_TARGET_BENEFICIAL = 108`, `M_TARGET_HOSTILE = 109`; `OPP_DECK_DIM =
+      40` untouched). `mode_target_polarity(m, def)` inspects targeted
+      `ModeDef` effects/layers (`TargetKind::Minion | Card | Seat`) plus the
+      attached permanent's `CardDef` `riders` and `abilities` (skipping host
+      curse-escape actions containing `BurnCard`, `BurnSource`, or
+      `MoveSourceToTarget` so *Haven Uncovered* and *Society of Leopold* stay
+      purely hostile; dual-polarity effects like `RemoveTargetForPool` on
+      *Golconda: Inner Peace* set both `(true, true)`).
+    - **`crates/env/src/obs.rs`**: widened `OPT_F` `28 -> 32` (`E_OPT + OPT_F
+      = 40 <= TOK_F = 72`) and added `obs::Version::V9`. Under `v >= V9` (and
+      `!is_event`), populates `O9_TARGET_SELF = 28`, `O9_TARGET_OPP = 29`,
+      `O9_POLARITY_MATCH = 30`, `O9_POLARITY_MISMATCH = 31` from target seat
+      ownership and `mode_id_target_polarity` (plus `TakeAction` `Rescue`
+      beneficial / `Diablerie | BurnImbued | RedListHunt` hostile). Match and
+      mismatch fire only on unambiguous polarity (`ben ^ hos`), leaving
+      dual-polarity cards neutral `(0, 0)` and `V8` slots `28..32` at `0.0`.
+    - **Compatibility & parity (`crates/policy`, `crates/py`,
+      `train/model.py`)**: `Net::load` and `remap_vocab` zero-pad narrow
+      `opt_f`, `mech_proj`, `deck_mech`, and `obs_mech` weights from
+      `obs <= 8` `.zvp` and `.safetensors` files — verified exact `0.00e+00`
+      step-0 warm-start equivalence on logits, values, and Critic from
+      `runs/served-p23.safetensors` and `<= 2e-4` Rust/Python `.zvp` parity.
+  - **200-iter M6 controlled bench ablation** (`obs=9` vs `obs=8`, warm-started
+    from `served-p23` iter `2350 -> 2550`, 8-deck bench `2,4,5,8,9,48,113,131`,
+    `games=256, steps=64, minibatch=512, ema_kl_coef=0.04, bc_coef=0.02,
+    sidecar_human_rate=0.10, critic_dist_align=0.0`, `0` panics / `0`
+    truncations across both arms, eval `temp=0.5`):
+
+    | Arm | Rust CPU / `.zvp` | `1v3` vs `p23` (`256g`, `2SE`) / GW | `2v2` vs `p23` (`128g`, `2SE`) / GW | Bot-masked `p22-holdout` BC (`nll` / `acc` / `<1%`) | Zero-shot *Martyr's Resilience* (`64g`, both / all / wrong-only) | Zero-shot `skill_master` (`128g`) / Holdout *Vessel* `P(w\|play)` |
+    |---|---|---|---|---|---|---|
+    | `obs=8@2400` (best) | `22.96 ms/dec` / `22.41 MB` | `0.975 ± 0.162` / `20.3%` | **`1.066 ± 0.151`** / `44.5%` | `0.8553` / `70.66%` / `1.56%` | — | — |
+    | `obs=8@2550` (final) | `22.96 ms/dec` / `22.41 MB` | `1.006 ± 0.167` / `20.3%` | `1.025 ± 0.160` / **`45.3%`** | `0.8217` / `70.06%` / `1.19%` | `56.7%` / `69.8%` / `8.3%` | `23.0%` / `64.7%` |
+    | **`obs=9@2550` (best)** | **`22.07 ms/dec`** (`+0.0 ms`) / `22.41 MB` | **`1.041 ± 0.173`** / **`23.8%`** | `0.953 ± 0.150` / `40.6%` | **`0.8117`** / **`71.54%`** / **`1.01%`** | **`37.1%` / `38.9%` / `0.6%`** (`-19.6pp` / `-30.9pp`) | **`20.1%`** / **`38.2%`** (`-26.5pp`) |
+
+    Head-to-head `obs=9@2550` vs `obs=8@2400`: `1v3` **`1.068 ± 0.176 VP` /
+    `24.2% GW`**, `2v2` **`1.109 ± 0.150 VP` / `49.2% GW`** (vs `obs=8@2550`:
+    `1v3` `0.920 ± 0.168 VP` / `20.7% GW`, `2v2` `1.066 ± 0.151 VP` /
+    `44.5% GW`). M6 iter wall-clock `21.38s -> 22.82s` (`+6.7%`, zero CPU
+    inference regression).
+  - **Training-dynamics finding & controlled `ema_kl`-free BC representation
+    probe**: in the 200-iter PPO run anchored by `ema_kl_coef=0.04` to
+    `served-p23`, `hostile_master` barely moved (`56.2%` `obs=9` vs `52.8%`
+    `obs=8`) because only `51` `hostile_master` plays exist in `53,886` BC
+    rows (~`9` sampled draws in 200 iters, not upweighted by `bc_rare_weight`),
+    leaving `opt_f[:, 31]` (`O9_POLARITY_MISMATCH`) at norm `0.259` (vs
+    `1.45–1.96` on existing `opt_f` cols; `mech_proj[:, 108:110]` norm `0.07`).
+    A controlled 200-step `ema_kl`-free BC probe from `served-p23` (`160`
+    non-holdout human-winner games, `5×` weight on targeted-polarity rows,
+    `obs=8` vs `obs=9`) confirmed that `obs=9` breaks polarity blindness across
+    both seen and zero-shot unseen cards once freed from `p23`'s saturated
+    own-minion curse anchor:
+
+    | Probe metric (`obs=8` -> `obs=9`, `T=0.5` self-play both-legal) | `obs=8` | `obs=9` | Delta |
+    |---|---|---|---|
+    | Held-out `p22-holdout` BC (`nll` / `acc`) | `0.8798` / `65.79%` | **`0.8491` / `69.05%`** | `-0.0307` / **`+3.26pp`** |
+    | Holdout `P(w\|play)`: `hostile_master` / `skill_master` / `buff_master` (*Vessel*) | `54.0%` / `38.2%` / `48.0%` (`46.4%`) | **`42.4%` / `2.3%` / `9.4%` (`9.3%`)** | `-11.6pp` / **`-35.9pp`** / **`-38.6pp`** |
+    | In-bench self-play (`64g`): `hostile_master` / `skill_master` / `buff_master` | `63.1%` / `51.9%` / `23.2%` | **`38.1%` / `12.0%` / `6.0%`** | **`-25.0pp` / `-39.9pp` / `-17.2pp`** |
+    | Zero-shot unseen skills+masters (`64g`): `hostile_master` / `skill_master` / `buff_master` | `66.7%` / `34.7%` / `23.0%` | **`38.5%` / `10.9%` / `14.5%`** | **`-28.2pp` / `-23.8pp` / `-8.5pp`** |
+    | Zero-shot *Martyr's Resilience* (`64g`): *Martyr's* / `hostile_master` / `buff_master` | `50.0%` (`top1 70.5%`) / `68.5%` / `26.1%` | **`0.0%` (`top1 18.0%`) / `45.8%` / `9.0%`** | **`-50.0pp` / `-22.7pp` / `-17.1pp`** |
+
+    **Verdict**: promote `obs=9` (`MECH_DIM=110`, `OPT_F=32`) for `p24` — zero
+    per-card masks, zero CPU overhead, beats `obs=8` on `1v3` vs `p23`, H2H,
+    held-out BC, and zero-shot *Martyr's Resilience* / *Vessel* / skills even
+    under tight `ema_kl=0.04` — and pair `p24` with targeted-polarity
+    `bc_rare_weight` upweighting (in `habits::is_rare_action`) plus a clean
+    `d24` / lower initial `ema_kl` so `served-p23`'s own-minion curse prior
+    does not anchor against the new polarity columns.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

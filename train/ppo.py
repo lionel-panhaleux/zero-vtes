@@ -2331,7 +2331,8 @@ class Trainer:
         chosen = mx.array([c for _, c in pairs], dtype=mx.int32)
         ash = b["ash_ids"] if b["ash_ids"] is not None else mx.zeros((len(rows_p), 0, 3), dtype=mx.int32)
         sc = b["seat_ctx"] if b["seat_ctx"] is not None else mx.zeros((len(rows_p), 0, 73), dtype=mx.float32)
-        om = b["obs_mech"] if b["obs_mech"] is not None else mx.zeros((len(rows_p), 0, 108), dtype=mx.float32)
+        mdim = self.schema.get("mech_dim", 110)
+        om = b["obs_mech"] if b["obs_mech"] is not None else mx.zeros((len(rows_p), 0, mdim), dtype=mx.float32)
         return self._bc_grad_fn(learner)(
             b["tok_ids"], b["tok_f"], b["tok_n"],
             b["opt_ids"], b["opt_f"], b["opt_n"],
@@ -2442,7 +2443,8 @@ class Trainer:
                         )
                         ash = batch["ash_ids"] if batch["ash_ids"] is not None else mx.zeros((len(part), 0, 3), dtype=mx.int32)
                         sc = batch["seat_ctx"] if batch["seat_ctx"] is not None else mx.zeros((len(part), 0, 73), dtype=mx.float32)
-                        om = batch["obs_mech"] if batch["obs_mech"] is not None else mx.zeros((len(part), 0, 108), dtype=mx.float32)
+                        mdim = self.schema.get("mech_dim", 110)
+                        om = batch["obs_mech"] if batch["obs_mech"] is not None else mx.zeros((len(part), 0, mdim), dtype=mx.float32)
                         stats_vec, g_p = self._policy_chunk_fn(learner, use_combat, critic)(
                             batch["tok_ids"], batch["tok_f"], batch["tok_n"],
                             batch["opt_ids"], batch["opt_f"], batch["opt_n"],
