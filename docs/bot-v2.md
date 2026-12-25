@@ -565,6 +565,39 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   prey-harm votes and opposing prey bloat ahead of small self-gains, keeping
   `polices_table` and `kingmaking_oust` first), and cover `RefKind::BloodHunt`
   plus the audited `RefEffect` pool/removal/title variants in `stake()`.
+- **Political guardrail defect fixes (`crates/env/src/politics.rs`,
+  2026-12-25)**:
+  - `seat_favor` checks `lethal_self_burn` first so any seat always opposes a
+    referendum burning lethal pool from itself even when its prey burns more
+    (and even as caller when a post-pass rider or *Treachery* turns the vote
+    lethal).
+  - `vote_mask` keeps `Choice::Pass` open (`force_free = false`) for
+    non-callers once `already_passing` holds against all non-allied public
+    uncast votes, Edge bonuses, granted votes, and Prisci block swings (or when
+    `auto_pass` / `forced_fail` fixes the outcome), avoiding unnecessary
+    over-voting and preventing masked `Pass` from inflating polling wakes while
+    preserving caller free-vote casting.
+  - 3-player `polices_table` lowers the leader threshold from `2 VP` to `1 VP`
+    (`half_vps >= 2` when `st.living() == 3`), and `seat_favor` never forces a
+    predator to vote for a `>= 1 VP` snowballing prey's political referendum on
+    a 3-player table.
+  - `stake` and `pool_burn_on` compute `base_pool_delta` (`gain - loss`,
+    honoring gain-before-loss) plus AST `Hook::PoliticalReferendumPassed`
+    `PreyBurnsPool` riders (*Lutz von Hohenzollern* and siblings, skipping
+    controllers ousted by base effects per ANK 20220808) and
+    `ActionCtx::caller_pool_if_passed` (*Treachery*).
+  - `terms_mask` audits opponent-harm `RefEffect` targets — including optional
+    follow-up picks (`Cold War` Cardinal/Regent location/seat, *The Secret Must
+    Be Kept* Magaji second card, multi-seat `ChooseSeats*`, *Hand Intervention*,
+    *Montecalme*, *Confiscation*, *Blood Siege*, and hostile minion-removal
+    referendums) — withholding self/own-card targets while keeping optional
+    `Pass` legal.
+  - Head-to-head `served-p23.zvp` eval (`T=0.5`, new vs. prior `politics.rs`):
+    precons `1v3` `0.910 ± 0.240 VP` / `21.1% GW` (`n=128`), precons `2v2`
+    (`64` swapped deals) NEW `0.955 ± 0.163` (`20.3% GW`) vs. OLD `0.977 ±
+    0.163` (`20.7% GW`); TWDA `1v3` `1.059 ± 0.257 VP` / `24.2% GW` (`n=128`),
+    TWDA `2v2` (`64` swapped deals) NEW `0.977 ± 0.172` (`24.2% GW`) vs. OLD
+    `0.975 ± 0.170` (`23.0% GW`) — no regression.
 - **Depletion-aware `B5` determinizer (`crates/policy/src/search.rs`)**:
   replace sampling with replacement from `ash + in_play` (which over-samples
   already-spent cards) with a discipline- and observed-card-conditioned

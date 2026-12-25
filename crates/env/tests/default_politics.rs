@@ -243,7 +243,52 @@ fn check(seats: usize, games: u64) -> Seen {
                     for (o, &ok) in req.options.iter().zip(&mask) {
                         match *o {
                             Choice::CastVotes { favor, .. } if r.caller == me => {
-                                assert_eq!(ok, favor, "game {g}: the caller votes for")
+                                // Caller votes for unless the referendum burns
+                                // lethal pool from itself (e.g. 2p KRC at 1
+                                // pool, Ancilla Empowerment, Lutz/Treachery).
+                                let alloc_burn: i32 = r
+                                    .terms
+                                    .alloc
+                                    .iter()
+                                    .filter(|(s, _)| *s == me)
+                                    .map(|(_, n)| *n as i32)
+                                    .sum();
+                                let self_burn = match effect {
+                                    Some(
+                                        RefEffect::BurnAllocated
+                                        | RefEffect::BurnAllocatedChosenDiscardsUpTo(_)
+                                        | RefEffect::LockChosenBurnAllocated,
+                                    ) => alloc_burn,
+                                    Some(RefEffect::BurnPerMinion { of, n, base }) => {
+                                        let count = e
+                                            .state
+                                            .minions_of(me)
+                                            .filter(|&m| {
+                                                let v = &e.state.minions[m.index()];
+                                                match of {
+                                                    zvtes::cards::PerMinion::Any => true,
+                                                    zvtes::cards::PerMinion::Locked => v.locked,
+                                                    zvtes::cards::PerMinion::VampireInTorpor => {
+                                                        v.is_vampire() && v.in_torpor
+                                                    }
+                                                    zvtes::cards::PerMinion::VampireOfClan(c) => {
+                                                        v.is_vampire() && v.clan() == Some(c)
+                                                    }
+                                                }
+                                            })
+                                            .count()
+                                            as i32;
+                                        base as i32 + n as i32 * count
+                                    }
+                                    _ => 0,
+                                };
+                                let lethal_caller =
+                                    self_burn > 0 && self_burn >= e.state.seats[me.index()].pool;
+                                assert_eq!(
+                                    ok,
+                                    favor ^ lethal_caller,
+                                    "game {g}: the caller votes for unless lethal self-oust"
+                                );
                             }
                             Choice::CastVotes { favor: true, .. }
                                 if burned && def_burns(r.def.map(|d| d.effect)) =>
@@ -271,23 +316,46 @@ fn check(seats: usize, games: u64) -> Seen {
                                     .map(|rec| rec.favor)
                                     .collect();
                                 if ok && free {
-                                    // Unmasked consistency fallback keeps Pass.
-                                    assert!(
-                                        !prior.is_empty() && prior.iter().all(|&f| f == prior[0]),
-                                        "game {g}: free votes are cast unless committed-only fallback"
+                                    let committed_only =
+                                        !prior.is_empty() && prior.iter().all(|&f| f == prior[0]);
+                                    let (yes, no) = r.tally(&e.state);
+                                    let kept_all_favor = req.options.iter().zip(&mask).all(
+                                        |(vo, &kept)| match *vo {
+                                            Choice::CastVotes { favor, .. }
+                                            | Choice::CastCardVote { favor }
+                                            | Choice::CastGrantedVotes { favor }
+                                            | Choice::CastEdge { favor }
+                                            | Choice::BurnForVote { favor, .. } => !kept || favor,
+                                            _ => true,
+                                        },
                                     );
-                                    for (vo, &kept) in req.options.iter().zip(&mask) {
-                                        if let Choice::CastVotes { favor, .. }
-                                        | Choice::CastCardVote { favor }
-                                        | Choice::CastGrantedVotes { favor }
-                                        | Choice::CastEdge { favor }
-                                        | Choice::BurnForVote { favor, .. } = *vo
-                                        {
-                                            assert_eq!(
-                                                kept,
-                                                favor == prior[0],
-                                                "game {g}: committed fallback polarity"
-                                            );
+                                    let non_caller_passing =
+                                        me != r.caller && yes > no && kept_all_favor;
+                                    assert!(
+                                        r.auto_pass
+                                            || r.forced_fail
+                                            || committed_only
+                                            || non_caller_passing,
+                                        "game {g}: free votes are cast unless fixed, committed-only, or non-caller already-passing"
+                                    );
+                                    if committed_only
+                                        && !non_caller_passing
+                                        && !r.auto_pass
+                                        && !r.forced_fail
+                                    {
+                                        for (vo, &kept) in req.options.iter().zip(&mask) {
+                                            if let Choice::CastVotes { favor, .. }
+                                            | Choice::CastCardVote { favor }
+                                            | Choice::CastGrantedVotes { favor }
+                                            | Choice::CastEdge { favor }
+                                            | Choice::BurnForVote { favor, .. } = *vo
+                                            {
+                                                assert_eq!(
+                                                    kept,
+                                                    favor == prior[0],
+                                                    "game {g}: committed fallback polarity"
+                                                );
+                                            }
                                         }
                                     }
                                 } else {
@@ -1648,4 +1716,1061 @@ fn unmasked_referendum_locks_committed_seat_polarity_while_keeping_pass() {
         }
         assert!(checked_after_vote, "first_favor={first_favor} checked");
     }
+}
+
+#[test]
+fn lethal_self_burn_opposes_even_when_prey_burns_more() {
+    use zvtes::state::find_card;
+
+    // Ancilla Empowerment: Seat 2 has 2 minions (burns 2) while prey Seat 3
+    // has 4 minions (burns 4). Non-lethal (pool 10) stays open (`None`);
+    // lethal (pool 2) must oppose (`Some(false)`).
+    for (s2_pool, expect) in [(10, None), (2, Some(false))] {
+        let mut e = Engine::bare(4);
+        let caller = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+        e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+        e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+        let s2 = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+        e.add_minion(SeatId(2), find_card("Donny Kowalczyk"), 4, false);
+        e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+        e.add_minion(SeatId(3), find_card("Colette"), 4, false);
+        e.add_minion(SeatId(3), find_card("Ashley"), 4, false);
+        e.add_minion(SeatId(3), find_card("Malachi"), 4, false);
+        e.state.seats[2].pool = s2_pool;
+        let mut saw_s2 = false;
+        poll_referendum(
+            e,
+            caller,
+            "Ancilla Empowerment",
+            |_, _| 0,
+            |e, req| {
+                if req.seat == SeatId(2) && !saw_s2 {
+                    saw_s2 = true;
+                    let label = format!("Ancilla Empowerment pool={s2_pool}");
+                    assert_cast_side(e, req, mask(e, req), s2, expect, &label);
+                    assert_cast_side(e, req, coalition_mask(e, req), s2, expect, &label);
+                }
+            },
+        );
+        assert!(saw_s2, "pool={s2_pool}: Seat 2 polled");
+    }
+
+    // Reckless Agitation (6 pool allocated among others): Seat 1 burns 2 at
+    // pool 2 (lethal) while prey Seat 2 burns 4 -> Seat 1 must oppose.
+    let mut e = Engine::bare(4);
+    let caller = e.add_minion(SeatId(0), find_card("Atiena"), 6, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let s1 = e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+    e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+    e.state.seats[1].pool = 2;
+    let mut saw_s1 = false;
+    poll_referendum(
+        e,
+        caller,
+        "Reckless Agitation",
+        |_, req| {
+            req.options
+                .iter()
+                .position(|c| {
+                    matches!(
+                        *c,
+                        Choice::AllocateTo {
+                            seat: SeatId(1),
+                            n: 2,
+                        } | Choice::AllocateTo {
+                            seat: SeatId(2),
+                            n: 4,
+                        } | Choice::AllocateTo {
+                            seat: SeatId(3),
+                            n: 0,
+                        }
+                    )
+                })
+                .unwrap_or(0)
+        },
+        |e, req| {
+            if req.seat == SeatId(1) && !saw_s1 {
+                saw_s1 = true;
+                assert_cast_side(
+                    e,
+                    req,
+                    mask(e, req),
+                    s1,
+                    Some(false),
+                    "lethal Reckless Agitation opposes despite prey burning 4",
+                );
+                assert_cast_side(
+                    e,
+                    req,
+                    coalition_mask(e, req),
+                    s1,
+                    Some(false),
+                    "lethal Reckless Agitation opposes (coalition)",
+                );
+            }
+        },
+    );
+    assert!(saw_s1, "Seat 1 polled on Reckless Agitation");
+}
+
+#[test]
+fn non_caller_not_forced_to_overvote_or_wake_when_already_passing() {
+    use zvtes::state::{find_card, find_library};
+
+    let banishment = find_library("Banishment");
+    let otqv = find_library("On the Qui Vive");
+
+    // Seat 0 calls Banishment on Seat 3 (prey of Seat 2, so Seat 2 favors).
+    // Seat 2 holds Anneke (3 votes), a locked vampire, and On the Qui Vive.
+    let run = |caller_vamp: (&str, u8),
+               s3_edge: bool,
+               s3_priscus: bool,
+               expect_pass_allowed: bool,
+               label: &str| {
+        let mut e = Engine::bare(4);
+        let caller = e.add_minion(SeatId(0), find_card(caller_vamp.0), caller_vamp.1, false);
+        e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+        // Untitled neutral Seat 1 (0 votes); Seat 3 Modius gives 2 opp votes.
+        e.add_minion(SeatId(1), find_card("Evan Klein"), 4, false);
+        let s2 = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+        let s2_locked = e.add_minion(SeatId(2), find_card("Ashley"), 3, false);
+        e.state.minions[s2_locked.index()].locked = true;
+        // Younger target for Banishment plus Modius (2 votes) as Seat 3 voter.
+        let s3_target = e.add_minion(SeatId(3), find_card("Colette"), 5, false);
+        e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+        if s3_priscus {
+            e.add_minion(SeatId(3), find_card("Khin Aye"), 7, false); // Priscus (+3 block)
+        }
+        e.state.seats[0].hand.push(banishment);
+        e.state.seats[0].library.extend([banishment; 7]);
+        e.state.seats[2].hand.push(otqv);
+        e.state.seats[3].has_edge = s3_edge;
+
+        let mut started = false;
+        let mut caller_cast = false;
+        let mut checked_s2 = false;
+        loop {
+            let req = match e.run() {
+                Step::Over(_) => break,
+                Step::Decision(r) => r,
+            };
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if started {
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        matches!(c, Choice::Play { card: p, actor: Some(m), .. }
+                            if *m == caller && e.playable_card(SeatId(0), *p) == banishment)
+                    })
+                    .expect("Banishment offered");
+                started = true;
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumTerms {
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| *c == Choice::ChooseMinion(s3_target))
+                    .expect("Seat 3 target offered");
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumPolling {
+                if req.seat == SeatId(0) && !caller_cast {
+                    // Caller casts vampire votes only (no card vote) so exact
+                    // tally equals caller's vampire votes.
+                    let pick = req
+                        .options
+                        .iter()
+                        .position(|c| {
+                            *c == Choice::CastVotes {
+                                minion: caller,
+                                favor: true,
+                            }
+                        })
+                        .expect("caller vote offered");
+                    caller_cast = true;
+                    e.choose(pick);
+                    continue;
+                }
+                if req.seat == SeatId(2) && !checked_s2 {
+                    checked_s2 = true;
+                    let mut view = e.clone();
+                    view.state = e.state.legal_view(SeatId(2));
+                    for (name, got, got_view) in [
+                        ("mask", mask(&e, &req), mask(&view, &req)),
+                        (
+                            "coalition_mask",
+                            coalition_mask(&e, &req),
+                            coalition_mask(&view, &req),
+                        ),
+                    ] {
+                        assert_eq!(got, got_view, "{label} ({name}): legal_view parity");
+                        let m = got.unwrap_or_else(|| panic!("{label} ({name}): expected Some"));
+                        let pass_i = req
+                            .options
+                            .iter()
+                            .position(|c| *c == Choice::Pass)
+                            .expect("Pass offered");
+                        assert_eq!(
+                            m[pass_i], expect_pass_allowed,
+                            "{label} ({name}): Pass allowed mismatch"
+                        );
+                        let wake_i = req
+                            .options
+                            .iter()
+                            .position(|c| {
+                                matches!(c, Choice::Play { card, .. }
+                                    if e.playable_card(SeatId(2), *card) == otqv)
+                            })
+                            .expect("On the Qui Vive offered");
+                        assert!(m[wake_i], "{label} ({name}): OtQV stays legal");
+                        for (o, &kept) in req.options.iter().zip(&m) {
+                            if let Choice::CastVotes { minion, favor } = *o {
+                                if minion == s2 {
+                                    assert_eq!(kept, favor, "{label} ({name}): polarity");
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(checked_s2, "{label}: Seat 2 polled");
+    };
+
+    // Modius (2 votes) vs Seat 3 Modius (2 votes): 2 > 2 is false -> must vote.
+    run(
+        ("Modius", 8),
+        false,
+        false,
+        false,
+        "2-0 vs 2 uncast opp forces non-caller free vote",
+    );
+    // Anneke/Alonso (3 votes) vs Seat 3 Modius (2 votes): 3 > 2 -> Pass open!
+    run(
+        ("Alonso Petrodon", 10),
+        false,
+        false,
+        true,
+        "3-0 vs 2 uncast opp keeps Pass open (no over-vote / OtQV inflation)",
+    );
+    // Same 3-0, but Seat 3 also holds Edge (2 + 1 = 3 uncast) -> must vote.
+    run(
+        ("Alonso Petrodon", 10),
+        true,
+        false,
+        false,
+        "3-0 vs 2+Edge=3 uncast opp forces non-caller free vote",
+    );
+    // Arika (4 votes) vs Seat 3 Modius + Edge (3 uncast): 4 > 3 -> Pass open!
+    run(
+        ("Arika", 11),
+        true,
+        false,
+        true,
+        "4-0 vs 2+Edge=3 uncast opp keeps Pass open",
+    );
+    // Arika (4 votes) vs Seat 3 Modius (2) + Priscus (+3 block = 5): must vote.
+    run(
+        ("Arika", 11),
+        false,
+        true,
+        false,
+        "4-0 vs 2+Priscus(3)=5 uncast opp forces non-caller free vote",
+    );
+
+    // Caller with a second uncast titled vampire is STILL forced to cast even
+    // at 3-0 vs 0 uncast opposition (preserves Voter Captivation margin).
+    let mut e = Engine::bare(4);
+    let c1 = e.add_minion(SeatId(0), find_card("Alonso Petrodon"), 10, false);
+    let c2 = e.add_minion(SeatId(0), find_card("Anneke"), 10, false);
+    let s3_target = e.add_minion(SeatId(3), find_card("Donny Kowalczyk"), 4, false);
+    e.state.seats[0].hand.push(banishment);
+    e.state.seats[0].library.extend([banishment; 7]);
+    let mut started = false;
+    let mut cast_c1 = false;
+    let mut checked_caller = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+            if started {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::Play { card: p, actor: Some(m), .. }
+                        if *m == c1 && e.playable_card(SeatId(0), *p) == banishment)
+                })
+                .expect("Banishment offered");
+            started = true;
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumTerms {
+            let pick = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::ChooseMinion(s3_target))
+                .expect("target offered");
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(0) {
+            if !cast_c1 {
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        *c == Choice::CastVotes {
+                            minion: c1,
+                            favor: true,
+                        }
+                    })
+                    .expect("c1 vote");
+                cast_c1 = true;
+                e.choose(pick);
+                continue;
+            }
+            checked_caller = true;
+            let m = mask(&e, &req).expect("caller mask");
+            let pass_i = req.options.iter().position(|c| *c == Choice::Pass).unwrap();
+            let c2_i = req
+                .options
+                .iter()
+                .position(|c| {
+                    *c == Choice::CastVotes {
+                        minion: c2,
+                        favor: true,
+                    }
+                })
+                .unwrap();
+            assert!(!m[pass_i], "caller still casts remaining free votes");
+            assert!(m[c2_i]);
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| *c == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(checked_caller, "checked caller second free vote");
+}
+
+#[test]
+fn three_player_predator_never_forced_to_support_1vp_prey_vote() {
+    use zvtes::state::{find_card, find_library};
+
+    let banishment = find_library("Banishment");
+    let iron_fist = find_library("Camarilla's Iron Fist");
+
+    // 3-player table: Seat 0 (caller = Seat 2's prey = Seat 1's predator).
+    // Here Seat 0 calls Banishment on Seat 1 (Seat 2's predator); Seat 2 is
+    // Seat 0's PREDATOR (so Seat 0 is Seat 2's prey).
+    for (caller_half_vps, expect_plain, expect_coalition, label) in [
+        (
+            2,
+            None,
+            Some(false),
+            "3p 1-VP prey Banishment: plain leaves open, coalition opposes",
+        ),
+        (
+            0,
+            Some(true),
+            Some(true),
+            "3p 0-VP prey Banishment: predator still supports",
+        ),
+    ] {
+        let mut e = Engine::bare(3);
+        let caller = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+        e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+        let s1_target = e.add_minion(SeatId(1), find_card("Modius"), 8, false);
+        let s2_pred = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+        e.state.seats[0].half_vps = caller_half_vps;
+        let mut saw_pred = false;
+        poll_referendum(
+            e,
+            caller,
+            "Banishment",
+            |_, req| {
+                req.options
+                    .iter()
+                    .position(|c| *c == Choice::ChooseMinion(s1_target))
+                    .expect("Seat 1 target")
+            },
+            |e, req| {
+                if req.seat == SeatId(2) && !saw_pred {
+                    saw_pred = true;
+                    assert_cast_side(e, req, mask(e, req), s2_pred, expect_plain, label);
+                    assert_cast_side(
+                        e,
+                        req,
+                        coalition_mask(e, req),
+                        s2_pred,
+                        expect_coalition,
+                        label,
+                    );
+                }
+            },
+        );
+        assert!(saw_pred, "{label}: predator polled");
+    }
+
+    // 3p 1-VP prey calls Camarilla's Iron Fist bribing predator Seat 2 (+1)
+    // and burning Seat 1 (5 pool, non-lethal at pool 10): neither plain nor
+    // coalition forces predator to vote FOR its 1-VP snowballing prey.
+    let mut e = Engine::bare(3);
+    let caller = e.add_minion(SeatId(0), find_card("Alonso Petrodon"), 10, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    e.add_minion(SeatId(1), find_card("Modius"), 8, false);
+    let s2_pred = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.state.seats[0].half_vps = 2;
+    e.state.seats[1].pool = 10;
+    e.state.seats[0].hand.push(iron_fist);
+    e.state.seats[0].library.extend([banishment; 7]);
+    let mut started = false;
+    let mut saw_bribe = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+            if started {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::Play { card: p, actor: Some(m), .. }
+                        if *m == caller && e.playable_card(SeatId(0), *p) == iron_fist)
+                })
+                .expect("Iron Fist offered");
+            started = true;
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumTerms {
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(
+                        *c,
+                        Choice::ChooseSeat(SeatId(2))
+                            | Choice::AllocateTo {
+                                seat: SeatId(1),
+                                n: 4,
+                            }
+                            | Choice::AllocateTo {
+                                seat: SeatId(0),
+                                n: 1,
+                            }
+                    )
+                })
+                .unwrap_or(0);
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(2) {
+            saw_bribe = true;
+            assert_cast_side(
+                &e,
+                &req,
+                mask(&e, &req),
+                s2_pred,
+                None,
+                "3p 1-VP prey Iron Fist bribe stays open (plain)",
+            );
+            assert_cast_side(
+                &e,
+                &req,
+                coalition_mask(&e, &req),
+                s2_pred,
+                None,
+                "3p 1-VP prey Iron Fist bribe stays open (coalition)",
+            );
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| *c == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(saw_bribe, "3p bribe case polled predator");
+}
+
+#[test]
+fn political_referendum_passed_riders_lutz_and_treachery() {
+    use zvtes::state::{find_card, find_library};
+
+    // 1. Ready Lutz on Seat 0 burns 1 pool from prey Seat 1 on ANY political
+    //    referendum passing (even Banishment targeting cross-table Seat 3):
+    //    Seat 1 opposes when Lutz is ready, stays open (`None`) when in torpor.
+    for (torpor, expect_s1, label) in [
+        (
+            false,
+            Some(false),
+            "ready Lutz makes prey oppose Banishment",
+        ),
+        (true, None, "torpid Lutz does not fire"),
+    ] {
+        let mut e = Engine::bare(4);
+        let lutz = e.add_minion(SeatId(0), find_card("Lutz von Hohenzollern"), 11, torpor);
+        let caller = if torpor {
+            e.add_minion(SeatId(0), find_card("Stanislava"), 11, false)
+        } else {
+            e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+            lutz
+        };
+        let s1 = e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+        e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+        let s3_target = e.add_minion(SeatId(3), find_card("Donny Kowalczyk"), 4, false);
+        let mut saw_s1 = false;
+        poll_referendum(
+            e,
+            caller,
+            "Banishment",
+            |_, req| {
+                req.options
+                    .iter()
+                    .position(|c| *c == Choice::ChooseMinion(s3_target))
+                    .expect("Seat 3 target")
+            },
+            |e, req| {
+                if req.seat == SeatId(1) && !saw_s1 {
+                    saw_s1 = true;
+                    assert_cast_side(e, req, mask(e, req), s1, expect_s1, label);
+                    assert_cast_side(e, req, coalition_mask(e, req), s1, expect_s1, label);
+                }
+            },
+        );
+        assert!(saw_s1, "{label}: Seat 1 polled");
+    }
+
+    // 2. Ready Lutz + KRC (2 on Seat 1, 2 on Seat 3) turns Seat 1's pool=3
+    //    into a lethal kingmaking oust (Seat 0 has 1 VP -> reaches 2 VP):
+    //    cross-table Seat 2 polices under coalition_mask.
+    let mut e = Engine::bare(4);
+    let lutz = e.add_minion(SeatId(0), find_card("Lutz von Hohenzollern"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let s1 = e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+    let s2 = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+    e.state.seats[0].half_vps = 2;
+    e.state.seats[1].pool = 3;
+    let mut saw = [false; 4];
+    poll_referendum(
+        e,
+        lutz,
+        "Kine Resources Contested",
+        |_, req| {
+            req.options
+                .iter()
+                .position(|c| {
+                    matches!(
+                        *c,
+                        Choice::AllocateTo {
+                            seat: SeatId(0) | SeatId(2),
+                            n: 0,
+                        } | Choice::AllocateTo {
+                            seat: SeatId(1) | SeatId(3),
+                            n: 2,
+                        }
+                    )
+                })
+                .unwrap_or(0)
+        },
+        |e, req| {
+            let idx = req.seat.index();
+            if saw[idx] {
+                return;
+            }
+            saw[idx] = true;
+            match req.seat {
+                SeatId(1) => assert_cast_side(
+                    e,
+                    req,
+                    mask(e, req),
+                    s1,
+                    Some(false),
+                    "KRC 2 + Lutz 1 at pool 3 is lethal",
+                ),
+                SeatId(2) => assert_cast_side(
+                    e,
+                    req,
+                    coalition_mask(e, req),
+                    s2,
+                    Some(false),
+                    "KRC 2 + Lutz 1 triggers kingmaking_oust policing on Seat 2",
+                ),
+                _ => {}
+            }
+        },
+    );
+    assert!(saw[1] && saw[2], "KRC + Lutz polled Seats 1 & 2");
+
+    // 3. Ready Lutz on an unaudited RefEffect (Political Flux, NextOustPool):
+    //    prey Seat 1 still opposes.
+    let mut e = Engine::bare(4);
+    let lutz = e.add_minion(SeatId(0), find_card("Lutz von Hohenzollern"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let s1 = e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+    e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+    let mut saw_flux = false;
+    poll_referendum(
+        e,
+        lutz,
+        "Political Flux",
+        |_, _| 0,
+        |e, req| {
+            if req.seat == SeatId(1) && !saw_flux {
+                saw_flux = true;
+                assert_cast_side(
+                    e,
+                    req,
+                    mask(e, req),
+                    s1,
+                    Some(false),
+                    "Lutz on unaudited Political Flux makes prey oppose",
+                );
+            }
+        },
+    );
+    assert!(saw_flux, "Political Flux + Lutz polled Seat 1");
+
+    // 4. Gain-before-loss offset: Seat 1 at pool 1 gains +2 from Consanguineous
+    //    Boon (2 Malkavians) BEFORE Seat 0's Lutz burns 1 (net +1, NOT lethal).
+    let mut e = Engine::bare(4);
+    let lutz = e.add_minion(SeatId(0), find_card("Lutz von Hohenzollern"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let s1 = e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+    e.add_minion(SeatId(1), find_card("Colette"), 4, false);
+    e.add_minion(SeatId(1), find_card("Ashley"), 4, false);
+    e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+    e.state.seats[1].pool = 1;
+    let mut saw_boon = false;
+    poll_referendum(
+        e,
+        lutz,
+        "Consanguineous Boon",
+        |_, req| {
+            req.options
+                .iter()
+                .position(|c| matches!(c, Choice::ChooseClan("Malkavian")))
+                .expect("Malkavian option")
+        },
+        |e, req| {
+            if req.seat == SeatId(1) && !saw_boon {
+                saw_boon = true;
+                assert_cast_side(
+                    e,
+                    req,
+                    mask(e, req),
+                    s1,
+                    Some(true),
+                    "Consanguineous Boon +2 offsets Lutz -1 at pool 1 (net +1, not lethal)",
+                );
+            }
+        },
+    );
+    assert!(saw_boon, "Consanguineous Boon + Lutz polled Seat 1");
+
+    // 4b. ANK 20220808: if base referendum effects oust Lutz's controller
+    //     (Seat 0 at pool 2 with 2 minions under Ancilla Empowerment), Lutz
+    //     does not fire on prey Seat 1 (0 minions -> untouched, stays open).
+    let mut e = Engine::bare(4);
+    e.add_minion(SeatId(0), find_card("Lutz von Hohenzollern"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    e.state.seats[0].pool = 2;
+    e.state.seats[1].has_edge = true; // lets 0-minion Seat 1 be polled
+    let caller = e.add_minion(SeatId(2), find_card("Stanislava"), 11, false);
+    e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+    e.state.active = SeatId(2);
+    let ae = find_library("Ancilla Empowerment");
+    e.state.seats[2].hand.push(ae);
+    e.state.seats[2].library.extend([ae; 7]);
+    let mut started_ank = false;
+    let mut checked_ank = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(2) {
+            if started_ank {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::Play { card: p, actor: Some(m), .. }
+                        if *m == caller && e.playable_card(SeatId(2), *p) == ae)
+                })
+                .expect("Ancilla Empowerment offered");
+            started_ank = true;
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(1) {
+            checked_ank = true;
+            // Seat 1 has 0 minions (stake 0), prey Seat 2 burns 2, predator
+            // Seat 0 burns 2 (ousted -> Lutz skipped): net = +8 -> supports.
+            let m = mask(&e, &req).expect("Seat 1 supports when Lutz controller ousts");
+            for (o, &ok) in req.options.iter().zip(&m) {
+                if let Choice::CastEdge { favor } = *o {
+                    assert_eq!(
+                        ok, favor,
+                        "ANK 20220808: ousted Lutz controller does not burn prey Seat 1"
+                    );
+                }
+            }
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| *c == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(checked_ank, "ANK 20220808 Lutz oust skip checked");
+
+    // 5. Treachery (`caller_pool_if_passed = 1`) turns caller's own referendum
+    //    lethal at pool 1: caller opposes instead of voting for self-oust.
+    let mut e = Engine::bare(4);
+    let caller = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let s1 = e.add_minion(SeatId(1), find_card("Modius"), 8, false);
+    let s2_target = e.add_minion(SeatId(2), find_card("Donny Kowalczyk"), 4, false);
+    e.add_minion(SeatId(3), find_card("Anneke"), 10, false);
+    e.state.seats[0].pool = 1;
+    let banishment = find_library("Banishment");
+    let treachery = find_library("Treachery");
+    e.state.seats[0].hand.push(banishment);
+    e.state.seats[0].library.extend([banishment; 7]);
+    e.state.seats[1].hand.push(treachery);
+    let mut started = false;
+    let mut played_treachery = false;
+    let mut checked_caller = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+            if started {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|c| {
+                    matches!(c, Choice::Play { card: p, actor: Some(m), .. }
+                        if *m == caller && e.playable_card(SeatId(0), *p) == banishment)
+                })
+                .expect("Banishment offered");
+            started = true;
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumTerms {
+            let pick = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::ChooseMinion(s2_target))
+                .expect("target");
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling {
+            if req.seat == SeatId(1) && !played_treachery {
+                if let Some(p) = req.options.iter().position(|c| {
+                    matches!(c, Choice::Play { card, actor: Some(m), .. }
+                        if *m == s1 && e.playable_card(SeatId(1), *card) == treachery)
+                }) {
+                    played_treachery = true;
+                    e.choose(p);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(0) && played_treachery && !checked_caller {
+                checked_caller = true;
+                assert_cast_side(
+                    &e,
+                    &req,
+                    mask(&e, &req),
+                    caller,
+                    Some(false),
+                    "Treachery at pool 1 makes caller oppose lethal self-oust",
+                );
+                break;
+            }
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| *c == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(
+        played_treachery && checked_caller,
+        "Treachery lethal caller checked"
+    );
+}
+
+#[test]
+fn terms_mask_guards_cold_war_and_optional_hostile_siblings() {
+    use zvtes::copies::CopyId;
+    use zvtes::state::{find_card, find_library, CardInPlay};
+
+    let check_parity = |e: &Engine, req: &zvtes::decision::DecisionRequest, label: &str| {
+        let mut view = e.clone();
+        view.state = e.state.legal_view(req.seat);
+        assert_eq!(mask(&view, req), mask(e, req), "{label}: mask legal_view");
+        assert_eq!(
+            coalition_mask(&view, req),
+            coalition_mask(e, req),
+            "{label}: coalition_mask legal_view"
+        );
+    };
+
+    // 1. Cold War (Cardinal):
+    //    (a) First pick forbids self seat and own location; keeps opponents.
+    //    (b) Optional second pick forbids own location, keeps Pass & opp loc;
+    //        when only own location exists, forces Pass.
+    for include_opp_loc in [true, false] {
+        let mut e = Engine::bare(4);
+        let cardinal = e.add_minion(
+            SeatId(0),
+            find_card("Aaradhya, The Callous Tyrant"),
+            10,
+            false,
+        );
+        e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+        e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+        let own_loc = e.state.cards.len() as u32;
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Barrens, The"),
+            CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        ));
+        let opp_loc = if include_opp_loc {
+            let id = e.state.cards.len() as u32;
+            e.state.cards.push(CardInPlay::entering(
+                find_library("Powerbase: Montreal"),
+                CopyId::NONE,
+                SeatId(1),
+                None,
+                0,
+            ));
+            Some(id)
+        } else {
+            None
+        };
+        let mut step = 0usize;
+        poll_referendum(
+            e,
+            cardinal,
+            "Cold War",
+            |e, req| {
+                check_parity(e, req, "Cold War");
+                let m = mask(e, req).expect("Cold War terms mask");
+                assert_eq!(coalition_mask(e, req), Some(m.clone()));
+                step += 1;
+                if step == 1 {
+                    for (o, &ok) in req.options.iter().zip(&m) {
+                        match *o {
+                            Choice::ChooseSeat(s) => assert_eq!(ok, s != SeatId(0)),
+                            Choice::ChooseCard(c) => assert_eq!(ok, c != own_loc),
+                            _ => {}
+                        }
+                    }
+                    req.options
+                        .iter()
+                        .position(|c| *c == Choice::ChooseSeat(SeatId(1)))
+                        .expect("Seat 1 offered")
+                } else {
+                    for (o, &ok) in req.options.iter().zip(&m) {
+                        match *o {
+                            Choice::Pass => assert!(ok, "optional Cold War pick keeps Pass"),
+                            Choice::ChooseCard(c) if c == own_loc => {
+                                assert!(!ok, "Cold War must never burn own location")
+                            }
+                            Choice::ChooseCard(c) if Some(c) == opp_loc => {
+                                assert!(ok, "Cold War allows burning opponent location")
+                            }
+                            _ => {}
+                        }
+                    }
+                    if !include_opp_loc {
+                        assert_eq!(
+                            m.iter().filter(|&&ok| ok).count(),
+                            1,
+                            "only Pass allowed when only own location exists"
+                        );
+                    }
+                    req.options.iter().position(|c| *c == Choice::Pass).unwrap()
+                }
+            },
+            |_, _| {},
+        );
+        assert_eq!(
+            step, 2,
+            "include_opp_loc={include_opp_loc}: both Cardinal steps visited"
+        );
+    }
+
+    // 2. The Secret Must Be Kept (Magaji optional 2nd ally/retainer pick):
+    //    Pick 1 excludes own retainer; optional Pick 2 (only own retainer left)
+    //    forbids own retainer and forces Pass.
+    let mut e = Engine::bare(4);
+    let magaji = e.add_minion(SeatId(0), find_card("Cesewayo"), 10, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let s1_v = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    let own_ret = e.state.cards.len() as u32;
+    e.state.cards.push(CardInPlay::entering(
+        find_library("Raven Spy"),
+        CopyId::NONE,
+        SeatId(0),
+        Some(magaji),
+        0,
+    ));
+    let opp_ret = e.state.cards.len() as u32;
+    e.state.cards.push(CardInPlay::entering(
+        find_library("Raven Spy"),
+        CopyId::NONE,
+        SeatId(1),
+        Some(s1_v),
+        0,
+    ));
+    let mut step = 0usize;
+    poll_referendum(
+        e,
+        magaji,
+        "Secret Must Be Kept, The",
+        |e, req| {
+            check_parity(e, req, "Secret Must Be Kept");
+            let m = mask(e, req).expect("Secret Must Be Kept mask");
+            step += 1;
+            if step == 1 {
+                for (o, &ok) in req.options.iter().zip(&m) {
+                    if let Choice::ChooseCard(c) = *o {
+                        assert_eq!(ok, c == opp_ret);
+                    }
+                }
+                req.options
+                    .iter()
+                    .position(|c| *c == Choice::ChooseCard(opp_ret))
+                    .unwrap()
+            } else {
+                for (o, &ok) in req.options.iter().zip(&m) {
+                    match *o {
+                        Choice::Pass => assert!(ok),
+                        Choice::ChooseCard(c) => assert!(!ok && c == own_ret),
+                        _ => {}
+                    }
+                }
+                req.options.iter().position(|c| *c == Choice::Pass).unwrap()
+            }
+        },
+        |_, _| {},
+    );
+    assert_eq!(step, 2, "Secret Must Be Kept visited both Magaji steps");
+
+    // 3. Neonate Breach (ChooseSeats min:1, optional extra picks): forbids
+    //    ChooseSeat(me) on both mandatory pick 1 and optional pick 2.
+    let mut e = Engine::bare(4);
+    let caller = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let mut step = 0usize;
+    poll_referendum(
+        e,
+        caller,
+        "Neonate Breach",
+        |e, req| {
+            check_parity(e, req, "Neonate Breach");
+            let m = mask(e, req).expect("Neonate Breach mask");
+            step += 1;
+            for (o, &ok) in req.options.iter().zip(&m) {
+                match *o {
+                    Choice::ChooseSeat(s) => assert_eq!(ok, s != SeatId(0)),
+                    Choice::Pass => assert!(ok),
+                    _ => {}
+                }
+            }
+            if step == 1 {
+                req.options
+                    .iter()
+                    .position(|c| *c == Choice::ChooseSeat(SeatId(1)))
+                    .unwrap()
+            } else {
+                req.options.iter().position(|c| *c == Choice::Pass).unwrap()
+            }
+        },
+        |_, _| {},
+    );
+    assert_eq!(step, 2, "Neonate Breach visited pick 1 and optional pick 2");
+
+    // 4. Hand Intervention (hostile PutInPlay HandSizeForChosen(-1)): forbids
+    //    ChooseSeat(me).
+    let mut e = Engine::bare(4);
+    let caller = e.add_minion(
+        SeatId(0),
+        find_card("Aaradhya, The Callous Tyrant"),
+        10,
+        false,
+    );
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let mut checked_hi = false;
+    poll_referendum(
+        e,
+        caller,
+        "Hand Intervention",
+        |e, req| {
+            check_parity(e, req, "Hand Intervention");
+            let m = mask(e, req).expect("Hand Intervention mask");
+            checked_hi = true;
+            for (o, &ok) in req.options.iter().zip(&m) {
+                if let Choice::ChooseSeat(s) = *o {
+                    assert_eq!(ok, s != SeatId(0));
+                }
+            }
+            req.options
+                .iter()
+                .position(|c| *c == Choice::ChooseSeat(SeatId(1)))
+                .unwrap()
+        },
+        |_, _| {},
+    );
+    assert!(checked_hi, "Hand Intervention terms checked");
 }

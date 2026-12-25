@@ -109,8 +109,9 @@ fn kingmaking_oust(e: &Engine, me: SeatId) -> bool {
 }
 
 /// Whether `me` should police the referendum (`B4`/`B4.1`, docs/bot-v2.md
-/// §7.6): (a) kingmaking oust, or (b) the caller already holds `>= 2 VP` and
-/// gains directly or harms their prey.
+/// §7.6): (a) kingmaking oust, or (b) the caller already holds a leader's VP
+/// count (`>= 2 VP`, or `>= 1 VP` in 3-player) and gains directly or harms
+/// their prey.
 fn polices_table(e: &Engine, me: SeatId) -> bool {
     let Some(r) = e.referendum() else {
         return false;
@@ -119,7 +120,8 @@ fn polices_table(e: &Engine, me: SeatId) -> bool {
         return false;
     }
     let st = &e.state;
-    if r.caller != me && st.seats[r.caller.index()].half_vps >= 4 {
+    let leader_half_vps = if st.living() == 3 { 2 } else { 4 };
+    if r.caller != me && st.seats[r.caller.index()].half_vps >= leader_half_vps {
         let prey = st.prey(r.caller);
         let hurts_prey = prey != r.caller
             && !st.seats[prey.index()].ousted
@@ -447,12 +449,13 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
         return None;
     }
     let r = e.referendum()?;
+    if r.step != RefStep::Terms {
+        return None;
+    }
     let def = r.def?;
     let st = &e.state;
     let me = req.seat;
     let neighbour = |s: SeatId| s != me && (s == st.prey(me) || s == st.predator(me));
-    // The fewest points the engine offers this recipient (what it must
-    // take).
     let least = req
         .options
         .iter()
@@ -463,10 +466,20 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
         .min()
         .unwrap_or(0);
     let mask: Vec<bool> = match def.effect {
-        // A neighbour's minion, else another opponent's, never one's own
-        // unless nothing else is offered (the fallback below).
-        RefEffect::Banish | RefEffect::Expel | RefEffect::PutOnChosen { .. }
-            if matches!(def.effect, RefEffect::Banish | RefEffect::Expel)
+        RefEffect::Banish
+        | RefEffect::Expel
+        | RefEffect::RemoveChosen
+        | RefEffect::BurnChosenMinion
+        | RefEffect::DamageChosen(_)
+        | RefEffect::ChosenDamagedByItsVotes
+        | RefEffect::ChosenLosesTitle
+        | RefEffect::BurnEdgeToUntitle(_)
+        | RefEffect::PoolOrBurnChosen { .. }
+        | RefEffect::BloodHuntChosen
+        | RefEffect::BurnBloodPerPick
+        | RefEffect::CallerContestsChosenTitle
+        | RefEffect::PutOnChosen { .. }
+            if !matches!(def.effect, RefEffect::PutOnChosen { .. })
                 || is_hostile_attachment(e, r) =>
         {
             let near = req.options.iter().any(|o| match *o {
@@ -484,7 +497,53 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
                 })
                 .collect()
         }
-        // A location among the others'.
+        RefEffect::ChosenBurnsPoolCardBurned(_)
+        | RefEffect::BurnChosenCardsControllersBurn(_)
+        | RefEffect::BurnChosenCard
+        | RefEffect::BurnChosen { .. }
+        | RefEffect::BurnChosenPlusIfTitled { .. }
+        | RefEffect::BurnChosenPlusIfBig { .. }
+        | RefEffect::ChosenBurnOthersGain(_)
+        | RefEffect::ChosenBurnsPool(_)
+        | RefEffect::BurnEachPlusChosen { .. }
+        | RefEffect::ChosenSeatLocksAllSkipUnlock
+        | RefEffect::LastingAgainstEachChosenSeat
+        | RefEffect::CounterAgainstEachChosenSeat { .. } => req
+            .options
+            .iter()
+            .map(|o| match *o {
+                Choice::ChooseSeat(s) => s != me,
+                Choice::ChooseCard(c) => st.card_controller(CardId(c)) != me,
+                _ => true,
+            })
+            .collect(),
+        RefEffect::BurnAllocatedChosenDiscardsUpTo(_)
+            if matches!(r.current_term(), Some(Term::ChooseSeat(_))) =>
+        {
+            req.options
+                .iter()
+                .map(|o| match *o {
+                    Choice::ChooseSeat(s) => s != me,
+                    _ => true,
+                })
+                .collect()
+        }
+        RefEffect::MoveDistributedFromFirst if !r.terms.minions.is_empty() => req
+            .options
+            .iter()
+            .map(|o| match *o {
+                Choice::ChooseMinion(m) => owner(e, m) == me,
+                _ => true,
+            })
+            .collect(),
+        RefEffect::PutInPlay if is_hostile_put_in_play(e) => req
+            .options
+            .iter()
+            .map(|o| match *o {
+                Choice::ChooseSeat(s) => s != me,
+                _ => true,
+            })
+            .collect(),
         RefEffect::ChosenTakesChosenCard => req
             .options
             .iter()
@@ -493,9 +552,41 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
                 _ => true,
             })
             .collect(),
-        // Pool burned on the prey; the others' locations burned, one point
-        // each; nothing on oneself or one's cards, nor elsewhere, beyond
-        // what the engine forces.
+        RefEffect::ChosenVampireTakesChosenCard => req
+            .options
+            .iter()
+            .map(|o| match *o {
+                Choice::ChooseCard(c) => st.card_controller(CardId(c)) != me,
+                Choice::ChooseMinion(m) => owner(e, m) == me,
+                _ => true,
+            })
+            .collect(),
+        RefEffect::ChosenPrinceLosesCityToChosen => {
+            if r.terms.minions.is_empty() {
+                req.options
+                    .iter()
+                    .map(|o| match *o {
+                        Choice::ChooseMinion(m) => owner(e, m) == me,
+                        _ => true,
+                    })
+                    .collect()
+            } else {
+                let near = req.options.iter().any(|o| match *o {
+                    Choice::ChooseMinion(m) => neighbour(owner(e, m)),
+                    _ => false,
+                });
+                req.options
+                    .iter()
+                    .map(|o| match *o {
+                        Choice::ChooseMinion(m) => {
+                            let s = owner(e, m);
+                            s != me && (neighbour(s) || !near)
+                        }
+                        _ => true,
+                    })
+                    .collect()
+            }
+        }
         RefEffect::LockChosenBurnAllocated => req
             .options
             .iter()
@@ -514,11 +605,8 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
     mask.iter().any(|&m| m).then_some(mask)
 }
 
-/// What the referendum's terms do directly to `me`, if this rule reads its
-/// effect: negative a loss (pool burned/taken, minion burned/banished/expelled,
-/// card lost/burned), positive a gain, 0 untouched.
-fn stake(e: &Engine, me: SeatId) -> Option<i32> {
-    let r = e.referendum()?;
+/// Direct effect stake on `me` before post-pass riders (`base_stake`).
+fn base_stake(e: &Engine, r: &ReferendumCtx, me: SeatId) -> Option<i32> {
     let st = &e.state;
     if let Some(d) = r.blood_hunt_on() {
         return Some(if owner(e, d) == me {
@@ -849,6 +937,36 @@ fn stake(e: &Engine, me: SeatId) -> Option<i32> {
     }
 }
 
+/// What the referendum's terms and post-pass pool-burn riders do directly to
+/// `me`: negative a loss, positive a gain, 0 untouched.
+fn stake(e: &Engine, me: SeatId) -> Option<i32> {
+    let r = e.referendum()?;
+    let base = base_stake(e, r, me);
+    let rider_burn = passed_rider_pool_burn_on(e, r, me);
+    match base {
+        Some(v) => Some(v - rider_burn),
+        None if rider_burn > 0 => Some(-rider_burn),
+        None => None,
+    }
+}
+
+/// Whether a `PutInPlay` political card applies a negative seat modifier
+/// (e.g. `HandSizeForChosen(-1)`).
+fn is_hostile_put_in_play(e: &Engine) -> bool {
+    let Some(def) = e
+        .action()
+        .and_then(|a| a.card.as_ref())
+        .map(|p| p.ash.map_or(p.card, |(_, c)| c))
+        .and_then(cards::lookup)
+    else {
+        return false;
+    };
+    def.modes
+        .iter()
+        .flat_map(|m| m.effects)
+        .any(|eff| matches!(eff, Effect::Layer(Modifier::HandSizeForChosen(n)) if *n < 0))
+}
+
 /// Whether a `PutOnChosen` referendum attaches a hostile penalty (untitle,
 /// Red List, directed toll, block/title ban, or hostile rush ability).
 fn is_hostile_attachment(e: &Engine, r: &ReferendumCtx) -> bool {
@@ -919,7 +1037,19 @@ fn is_opponent_title(e: &Engine, r: &ReferendumCtx, s: SeatId) -> bool {
     }
 }
 
+fn lethal_self_burn(e: &Engine, r: &ReferendumCtx, s: SeatId) -> bool {
+    let st = &e.state;
+    if st.seats[s.index()].ousted {
+        return false;
+    }
+    let burn = pool_burn_on(e, r, s);
+    burn > 0 && burn >= st.seats[s.index()].pool
+}
+
 fn seat_favor(e: &Engine, r: &ReferendumCtx, s: SeatId, police: bool) -> Option<bool> {
+    if lethal_self_burn(e, r, s) {
+        return Some(false);
+    }
     if r.kind == RefKind::Political && r.caller == s {
         return Some(true);
     }
@@ -951,32 +1081,46 @@ fn seat_favor(e: &Engine, r: &ReferendumCtx, s: SeatId, police: bool) -> Option<
     if my < 0 {
         return if prey_st < my { None } else { Some(false) };
     }
-    // Close or symmetric self-vs-prey bloat trade-offs stay open to the policy.
-    if my > 0 && prey_st > 0 {
+    let snowballing_prey_3p = st.living() == 3
+        && r.kind == RefKind::Political
+        && r.caller == prey
+        && st.seats[prey.index()].half_vps >= 2;
+    let favor = if my > 0 && prey_st > 0 {
         let net = 4 * my - 3 * prey_st - pred_st;
-        return if my > prey_st && net >= 4 {
+        if my > prey_st && net >= 4 {
             Some(true)
         } else if net <= -3 {
             Some(false)
         } else {
             None
-        };
-    }
-    let net = 4 * my - 3 * prey_st - pred_st;
-    if my == 0 && prey_st != 0 && pred_st != 0 && (prey_st > 0) != (pred_st > 0) && net.abs() <= 2 {
-        return None;
-    }
-    if net > 0 {
-        Some(true)
-    } else if net < 0 {
-        Some(false)
+        }
     } else {
+        let net = 4 * my - 3 * prey_st - pred_st;
+        if my == 0
+            && prey_st != 0
+            && pred_st != 0
+            && (prey_st > 0) != (pred_st > 0)
+            && net.abs() <= 2
+        {
+            None
+        } else if net > 0 {
+            Some(true)
+        } else if net < 0 {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    if snowballing_prey_3p && favor == Some(true) {
         None
+    } else {
+        favor
     }
 }
 
-/// Pool burned or transferred away from `seat` if `r` passes.
-fn pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
+/// Net pool change (`gain - loss`) on `seat` from `r.def` alone (before
+/// post-pass riders; gains apply before losses in `referendum.rs`).
+fn base_pool_delta(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
     let Some(def) = r.def else { return 0 };
     let st = &e.state;
     let alloc: i32 = r
@@ -988,19 +1132,27 @@ fn pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
         .sum();
     match def.effect {
         RefEffect::BurnAllocated
-        | RefEffect::BurnAllocatedChosenGains(_)
         | RefEffect::BurnAllocatedChosenDiscardsUpTo(_)
-        | RefEffect::LockChosenBurnAllocated => alloc,
-        RefEffect::MoveAllocatedFromChosen => {
-            if r.terms.chosen == Some(seat) {
-                r.terms.alloc.iter().map(|(_, n)| *n as i32).sum()
+        | RefEffect::LockChosenBurnAllocated => -alloc,
+        RefEffect::BurnAllocatedChosenGains(n) => {
+            (if r.terms.chosen == Some(seat) {
+                n as i32
             } else {
                 0
-            }
+            }) - alloc
+        }
+        RefEffect::MoveAllocatedFromChosen => {
+            let total: i32 = r.terms.alloc.iter().map(|(_, n)| *n as i32).sum();
+            alloc
+                - if r.terms.chosen == Some(seat) {
+                    total
+                } else {
+                    0
+                }
         }
         RefEffect::ChosenBurnsPoolCardBurned(n) => {
             if r.terms.chosen == Some(seat) {
-                n as i32
+                -(n as i32)
             } else {
                 0
             }
@@ -1010,40 +1162,106 @@ fn pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
         | RefEffect::BurnChosenPlusIfTitled { .. }
         | RefEffect::BurnChosenPlusIfBig { .. }
         | RefEffect::ChosenBurnOthersGain(_)
+        | RefEffect::GainPerReadyClan
+        | RefEffect::AnarchSalon
+        | RefEffect::CallerGainsPool(_)
+        | RefEffect::PoolPerReadySect(_)
+        | RefEffect::CallerPoolPerReadyClanVotersBlood(_)
         | RefEffect::StealPoolFromEach { .. }
+        | RefEffect::GainThenBurnPerControlled { .. }
         | RefEffect::ChosenBurnsPool(_)
         | RefEffect::BurnEachPlusChosen { .. }
         | RefEffect::BurnPerPreyAshVampires
-        | RefEffect::GainThenBurnPerControlled { .. } => (-stake(e, seat).unwrap_or(0)).max(0),
+        | RefEffect::GainChosenCapacityBurn(_)
+        | RefEffect::GainBurnPredatorsChosenCapacity(_)
+        | RefEffect::GainPerVampireCapacityAtLeast { .. }
+        | RefEffect::GainPerMinion(_)
+        | RefEffect::GainPerClanVampire => base_stake(e, r, seat).unwrap_or(0),
         RefEffect::BurnChosenCardsControllersBurn(n) => {
             if r.terms
                 .cards
                 .iter()
                 .any(|&c| st.cards[c.index()].present() && st.card_controller(c) == seat)
             {
-                n as i32
+                -(n as i32)
             } else {
                 0
             }
         }
-        RefEffect::BurnEdgeToUntitle(n) => {
+        RefEffect::BurnEdgeToUntitle(n)
             if st.seats[r.caller.index()].has_edge
                 && r.terms
                     .minions
                     .first()
-                    .is_some_and(|&m| st.minions[m.index()].in_play && owner(e, m) == seat)
-            {
-                n as i32
-            } else {
-                0
-            }
-        }
-        RefEffect::GainChosenCapacityBurn(n) => (n as i32 - biggest_ready(e, seat)).max(0),
-        RefEffect::GainBurnPredatorsChosenCapacity(n) => {
-            (biggest_ready(e, st.predator(seat)) - n as i32).max(0)
+                    .is_some_and(|&m| st.minions[m.index()].in_play && owner(e, m) == seat) =>
+        {
+            -(n as i32)
         }
         _ => 0,
     }
+}
+
+/// Pool burned on `seat` by AST `Hook::PoliticalReferendumPassed` riders and
+/// `ActionCtx::caller_pool_if_passed` once a political referendum passes
+/// (skips controllers ousted by base effects: ANK 20220808).
+fn passed_rider_pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
+    if r.kind != RefKind::Political {
+        return 0;
+    }
+    let st = &e.state;
+    if st.seats[seat.index()].ousted || st.seats[seat.index()].oust_pending {
+        return 0;
+    }
+    let mut burn = 0i32;
+    for (idx, v) in st.minions.iter().enumerate() {
+        if !v.present() {
+            continue;
+        }
+        let s = v.owner;
+        let owner_seat = &st.seats[s.index()];
+        if owner_seat.ousted
+            || owner_seat.oust_pending
+            || owner_seat.pool + base_pool_delta(e, r, s) <= 0
+        {
+            continue;
+        }
+        let Some(def) = cards::vampire_of(v) else {
+            continue;
+        };
+        let m = MinionId(idx as u32);
+        for rd in def.riders {
+            if rd.hook != cards::Hook::PoliticalReferendumPassed {
+                continue;
+            }
+            let holds = rd.requires.iter().all(|&req| {
+                cards::holds_for_host(req, st, m)
+                    && cards::holds(req, st, s, Some(m), None, e.action(), None, None, false)
+            });
+            if !holds {
+                continue;
+            }
+            for eff in rd.effects {
+                if let Effect::PreyBurnsPool(n) = *eff {
+                    if st.prey(s) == seat {
+                        burn += n as i32;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(a) = e.action() {
+        if a.caller_pool_if_passed > 0 && st.minions[a.acting.index()].owner == seat {
+            burn += a.caller_pool_if_passed as i32;
+        }
+    }
+    burn
+}
+
+/// Net pool burned or transferred away from `seat` if `r` passes.
+fn pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
+    let delta = base_pool_delta(e, r, seat);
+    let rider_burn = passed_rider_pool_burn_on(e, r, seat);
+    (rider_burn - delta).max(0)
 }
 
 /// Max pool `me` may burn in Business Pressure's round and the minimum pool it
@@ -1228,6 +1446,96 @@ fn committed_favor(r: &ReferendumCtx, me: SeatId) -> Option<bool> {
     }
 }
 
+/// Uncast public votes and Prisci ballots `s` can still cast against `r`.
+fn uncast_against(e: &Engine, r: &ReferendumCtx, s: SeatId) -> (u32, u32) {
+    let st = &e.state;
+    let seat = &st.seats[s.index()];
+    if seat.ousted {
+        return (0, 0);
+    }
+    let doubles = st.minions_of(s).any(|m| {
+        st.printed_mod(
+            m,
+            zvtes::cards::Stat::DoublesControllersVotes,
+            zvtes::state::PrintedCtx::default(),
+        ) > 0
+    });
+    let mut votes = 0u32;
+    let mut ballots = 0u32;
+    for m in st.minions_of(s) {
+        if !st.minions[m.index()].ready() {
+            continue;
+        }
+        let spent = r.records.iter().any(|rec| rec.source == Source::Vampire(m))
+            || r.abstaining.contains(&m);
+        if spent {
+            continue;
+        }
+        let k = if doubles || r.doubled.contains(&m) {
+            2
+        } else {
+            1
+        };
+        votes += u32::from(r.votes_cast(st, m, false)) * k;
+        ballots += u32::from(r.ballots_cast(st, m, false));
+    }
+    let edge_spent = r.records.iter().any(|rec| rec.source == Source::Edge(s));
+    if seat.has_edge && !edge_spent {
+        votes += u32::from(r.edge_votes(st, s));
+    }
+    if let Some((gs, n, _)) = e.granted_votes(r) {
+        if gs == s && !r.records.iter().any(|rec| rec.source == Source::Granted(s)) {
+            votes += u32::from(n);
+        }
+    }
+    let card_called = e.action().is_some_and(|a| {
+        a.card.is_some_and(|p| {
+            cards::lookup(p.card)
+                .and_then(|d| d.modes.get(p.mode as usize))
+                .and_then(|m| m.terms)
+                != Some(cards::Terms::OthersAshReferendum)
+        })
+    });
+    if s == r.caller && r.kind == RefKind::Political && !r.card_voted.contains(&s) && card_called {
+        votes += 1;
+    }
+    (votes, ballots)
+}
+
+/// Whether `r` already passes even if every non-allied living seat casts all
+/// public uncast votes and Prisci ballots against it.
+fn already_passing(e: &Engine, r: &ReferendumCtx, me: SeatId, police: bool) -> bool {
+    if r.auto_pass {
+        return true;
+    }
+    if r.forced_fail {
+        return false;
+    }
+    let st = &e.state;
+    let ((yes, no), (bf, ba)) = r.tally_with_ballots(st);
+    let mut opp_votes = 0u32;
+    let mut opp_ballots = 0u32;
+    for (i, seat) in st.seats.iter().enumerate() {
+        let s = SeatId(i as u8);
+        if s == me || seat.ousted {
+            continue;
+        }
+        if seat_favor(e, r, s, police) == Some(true) {
+            continue;
+        }
+        let (v, b) = uncast_against(e, r, s);
+        opp_votes += v;
+        opp_ballots += b;
+    }
+    let prisci = |f: u32, a: u32| match f.cmp(&a) {
+        std::cmp::Ordering::Greater => 3i32,
+        std::cmp::Ordering::Less => -3,
+        std::cmp::Ordering::Equal => 0,
+    };
+    let prisci_swing = (prisci(bf, ba) - prisci(bf, ba + opp_ballots)).max(0) as u32;
+    yes > no + opp_votes + prisci_swing
+}
+
 /// The options a network seat may take while votes are cast: `None` when
 /// the rule has no opinion outside `PoolForVotesRound`.
 fn vote_mask(e: &Engine, req: &DecisionRequest, police: bool) -> Option<Vec<bool>> {
@@ -1242,10 +1550,17 @@ fn vote_mask(e: &Engine, req: &DecisionRequest, police: bool) -> Option<Vec<bool
         return Some(pressure_mask(e, req, r, p, police));
     }
     let me = req.seat;
-    let (favor, force_free) = match seat_favor(e, r, me, police) {
+    let (favor, mut force_free) = match seat_favor(e, r, me, police) {
         Some(f) => (f, true),
         None => (committed_favor(r, me)?, false),
     };
+    if force_free
+        && (r.forced_fail
+            || r.auto_pass
+            || (favor && me != r.caller && already_passing(e, r, me, police)))
+    {
+        force_free = false;
+    }
     let free = |o: &Choice| matches!(*o, Choice::CastVotes { favor: f, .. } | Choice::CastCardVote { favor: f } | Choice::CastGrantedVotes { favor: f } if f == favor);
     let has_free = force_free && req.options.iter().any(free);
     let mask: Vec<bool> = req
