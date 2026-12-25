@@ -165,7 +165,7 @@ option that is not a pass) has no counterfactual: its elision is the shared
 network; credit assignment shortens accordingly). Every legal block attempt
 is offered, one that cannot reach the stealth included (rules-qa 73.8:
 every legal play), and stays prompted under `prompt_mode: "smart"` while
-`Engine::block_can_reach` masks unreachable attempts for bots
+`Engine::block_can_reach_known` masks unreachable attempts for bots
 (`zvtes_policy::reachable_blocks`; docs/engine.md §6.6, §6.24).
 
 The human-facing shortcut protocol of the play procedures (binding shortcuts,
@@ -674,8 +674,8 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   prey's and the predator's at random; titles on the caller's own; the clan
   with most of the caller's vampires (owner, 2026-09-27). A failed block
   attempt is not repeated with the same minion in the same action; an attempt
-  that cannot reach the action's stealth (`Engine::block_can_reach`) is offered
-  (rules-qa 73.8) but scores below the pass (owner, 2026-10-15).
+  that cannot reach the action's stealth (`Engine::block_can_reach_known`) is
+  offered (rules-qa 73.8) but scores below the pass (owner, 2026-10-15).
 - Aggro-bleed: bleeds with every minion (the biggest first), plays bleed
   modifiers, blocks only actions directed at it. Wall: keeps one ready unlocked
   minion home (other actions only with two or more), blocks everything, plays

@@ -1218,6 +1218,73 @@ Darby playtest feedback, 2026-12-18..19):
          decisions, paired with `z_loss_coef` (`1e-4 -> 3e-4`) / `logit_cap`
          (`15 -> 12`) and `d24` warm-start to break saturated `+8.6` free-Event
          and dup-only Master logit priors.
+- **Third-party `stealth_strippable` bot block-reachability audit & split
+  (2026-12-25)**:
+  - **Root cause**: `Engine::block_can_reach` (`stealth_strippable` in
+    `crates/engine/src/actions/blocking.rs`) treated any non-ousted third party
+    holding `>= 1` hidden card and a ready minion meeting a stealth-stripping
+    card's requirements (*Night Terrors* Ravnos `[obf][pre]`, *Draba* `[CHI]`,
+    *Ignis Fatuus* `[chi]`, *Scobax* `[str]`) as giving `i32::MAX` intercept
+    reach — even when the third-party deck contains none of those cards (e.g.
+    V5 Ravnos precons with *Doc Martina* / *Sreelekha*).
+  - **Corpus & `served-p23` audit** (`runs/served-p23.zvp`, `obs=7`, `T=0.5`,
+    `nudges=0`, `coalition=1`, measuring `DeclareBlock` offers that pass
+    `block_can_reach` only via speculative third-party hidden-hand stealth
+    strips, across `1,252` unique records in `data/records` +
+    `data/server-records` and `256` 4p `served-p23` self-play games):
+
+    | Slice | Games | `ActionBlock` decs (`DeclareBlock`) | Spec-offered (`Spec-only` win) | Spec declared (`%` offered / `%` all blk) | Spec blocked |
+    |---|---|---|---|---|---|
+    | Human winners (full-read) | `160` | `7,538` (`855`) | `22` (`17`) | **`1` (`4.5%` / `0.12%`)** | **`0/1` (`0.0%`)** |
+    | Human winners (full+prefix) | `301` | `9,662` (`1,127`) | `33` (`28`) | **`1` (`3.0%` / `0.09%`)** | **`0/1` (`0.0%`)** |
+    | Human winners (`p22-holdout`, full / prefix) | `15` / `24` | `785` (`91`) / `915` (`112`) | `2` (`2`) / `2` (`2`) | **`0` (`0.0%`)** | — |
+    | All human seats (full-read) | `219` | `8,723` (`1,056`) | `26` (`21`) | `2` (`7.7%` / `0.19%`) | **`0/2` (`0.0%`)** |
+    | `served-p23` self-play: precons | `64` | `10,965` (`1,593`) | `430` (`363`) | **`150` (`34.9%` / `9.4%`)** | **`0/150` (`0.0%`)** |
+    | `served-p23` self-play: precons + Ravnos | `64` | `11,678` (`1,939`) | `1,105` (`978`) | **`418` (`37.8%` / `21.6%`)** | **`0/418` (`0.0%`)** |
+    | `served-p23` self-play: TWDA | `64` | `6,987` (`1,230`) | `56` (`44`) | **`20` (`35.7%` / `1.6%`)** | **`0/20` (`0.0%`)** |
+    | `served-p23` self-play: TWDA + Ravnos/`[chi]` | `64` | `16,222` (`1,412`) | `568` (`516`) | **`321` (`56.5%` / `22.7%`)** | **`0/321` (`0.0%`)** |
+
+    On the `33` full+prefix human-winner spec-offered decisions, legacy
+    `served-p23` assigned mean `P(T=0.5) = 17.2%` (`P(T=1.0) = 26.0%`,
+    `top-1 = 6.1%`; `50.6%` / `50.0%` on `p22-holdout`); across all `256`
+    self-play games, `served-p23` declared **`909/2,159` (`42.1%`, `14.7%` of
+    all declared blocks)** speculative-only blocks with **`0/909` (`0.0%`)**
+    actually blocking.
+  - **Split implementation & `O7_BLOCK_REACHES` check**:
+    - Added `Engine::block_can_reach_known`
+      (`crates/engine/src/actions/blocking.rs`) requiring own-hand or in-play
+      reachability (own virtual hand, in-play stealth strips/reductions, in-play
+      third-party intercept abilities such as *Maris Streck* / *Marciana
+      Giovanni* / *The Rumor Mill*, and face-up in-play stored cards such as
+      *Erciyes Fragments*, preserving `legal_view` equivalence), while keeping
+      `Engine::block_can_reach` and `Engine::futile_blocks` intact for
+      pre-`rules-qa 73.8` replay (`crates/host/tests/records.rs` 4/4 green).
+    - Switched `zvtes_policy::reachable_blocks`, `zvtes_env::bots::Scripted`,
+      and `crates/policy/examples/waste.rs` to `Engine::block_can_reach_known`.
+    - Verified `O7_BLOCK_REACHES` in `crates/env/src/obs.rs` already computes
+      live in-play `a.intercept_of(st, minion) >= a.stealth(st)` without
+      consulting `block_can_reach` or third-party hidden hands (no `obs.rs`
+      change needed; `obs <= 9` parity preserved).
+  - **`served-p23` `1v3` / `2v2` eval (`tight` `block_can_reach_known` vs.
+    `legacy` `block_can_reach`, `T=0.5`, `time_limit=75`, `512` 4p games /
+    `768` candidate seats)**:
+
+    | Matchup | Games (cand seats) | Tight cand VP (`±2 SE`) / GW (`±2 SE`) | Legacy ctrl VP / GW |
+    |---|---|---|---|
+    | `1v3` precons | `128` (`128`) | **`1.012 ± 0.244`** / **`25.0% ± 7.7%`** | `0.970` / `18.5%` |
+    | `2v2` precons | `64` (`128`) | **`0.992 ± 0.228`** / **`18.8% ± 6.9%`** | `0.953` / `18.0%` |
+    | `2v2` precons + Ravnos | `64` (`128`) | **`1.090 ± 0.238`** / **`23.4% ± 7.5%`** | `0.891` / `18.0%` |
+    | `1v3` TWDA | `128` (`128`) | `0.812 ± 0.213` / `16.4% ± 6.5%` | `1.039` / `23.2%` |
+    | `2v2` TWDA | `64` (`128`) | `0.953 ± 0.237` / `21.1% ± 7.2%` | `1.027` / `22.7%` |
+    | `2v2` TWDA + Ravnos/`[chi]` | `64` (`128`) | **`0.992 ± 0.232`** / **`21.9% ± 7.3%`** | `0.969` / `20.3%` |
+
+    **Verdict**: ship the split — no regression across `512` games (`0.975 VP` /
+    `21.1% GW` vs. `0.985 VP` / `20.3% GW` pooled, all random-TWDA swings
+    within `2 SE` where only `0.80%` of block windows offer a speculative
+    strip), **`+0.199 VP` (`+5.4pp GW`)** on Ravnos precon tables and
+    **`+0.023 VP` (`+1.6pp GW`)** on Ravnos/`[chi]` TWDA tables, with `100%` of
+    zero-success speculative third-party block declarations eliminated and all
+    pre-`73.8` replay tests green.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

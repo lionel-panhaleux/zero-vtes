@@ -846,7 +846,7 @@ impl Watch {
             c.removed_dearer += slots.iter().any(|s| s.counters < blood) as u64;
         }
         if req.window == WindowLabel::ActionBlock {
-            let attempt = |o: &Choice, reach: bool| matches!(*o, Choice::DeclareBlock { minion } if e.block_can_reach(me, minion) == reach);
+            let attempt = |o: &Choice, reach: bool| matches!(*o, Choice::DeclareBlock { minion } if e.block_can_reach_known(me, minion) == reach);
             for (reach, offered, taken) in [
                 (true, &mut c.reach_offered, &mut c.reach_taken),
                 (false, &mut c.futile_offered, &mut c.futile_taken),
@@ -856,7 +856,13 @@ impl Watch {
                     *taken += attempt(&o, reach) as u64;
                 }
             }
-            if e.futile_blocks(req) {
+            let only_futile = req.options.contains(&Choice::Pass)
+                && req.options.iter().all(|o| match *o {
+                    Choice::Pass => true,
+                    Choice::DeclareBlock { minion } => !e.block_can_reach_known(me, minion),
+                    _ => false,
+                });
+            if only_futile {
                 c.only_futile += 1;
                 c.only_futile_taken += matches!(o, Choice::DeclareBlock { .. }) as u64;
             }

@@ -1598,7 +1598,7 @@ pub fn untrained(req: &DecisionRequest, v: obs::Version) -> Option<Vec<bool>> {
 /// The options a network seat may take in a block window (owner,
 /// 2026-10-15: "mask in the bot layer, train and serve"): the engine
 /// offers every legal attempt (rules-qa 73.8); a network never makes an
-/// unreachable one (`Engine::block_can_reach`), and a window of futile
+/// unreachable one (`Engine::block_can_reach_known`), and a window of futile
 /// attempts only leaves its pass. `None` when no futile attempt is
 /// offered. The outermost mask, in training (`crates/py`) and on the server.
 pub fn reachable_blocks(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
@@ -1609,7 +1609,7 @@ pub fn reachable_blocks(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> 
         .options
         .iter()
         .map(|o| match *o {
-            Choice::DeclareBlock { minion } => e.block_can_reach(req.seat, minion),
+            Choice::DeclareBlock { minion } => e.block_can_reach_known(req.seat, minion),
             _ => true,
         })
         .collect();
@@ -1901,7 +1901,7 @@ pub(crate) mod tests {
                 .collect();
             while let Step::Decision(req) = e.run() {
                 let i = agents[req.seat.index()].decide(&e, &req);
-                let futile = |o: &Choice| matches!(*o, Choice::DeclareBlock { minion } if !e.block_can_reach(req.seat, minion));
+                let futile = |o: &Choice| matches!(*o, Choice::DeclareBlock { minion } if !e.block_can_reach_known(req.seat, minion));
                 if req.options.iter().any(futile) {
                     offered += 1;
                     assert!(
@@ -1978,6 +1978,53 @@ pub(crate) mod tests {
             let allowed = m.as_ref().is_none_or(|mk| mk[bi]);
             assert_eq!(allowed, baron_present, "baron={baron_present}");
         }
+    }
+
+    #[test]
+    fn reachable_blocks_masks_speculative_third_party_stealth_strip() {
+        use zvtes::decision::ActionKind;
+        use zvtes::state::{find_card, find_library};
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(
+            SeatId(0),
+            find_card("Aaradhya, The Callous Tyrant"),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(0), find_card("De Sade"), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Larissa Moreira"), 4, false);
+        // Third party with ready Ravnos [obf][pre] vampire and hidden card.
+        e.add_minion(SeatId(2), find_card("Doc Martina"), 4, false);
+        e.state.seats[2].hand.push(find_library("Blood Doll"));
+        let hunt = Choice::TakeAction {
+            minion: a,
+            action: ActionKind::Hunt,
+            target: None,
+        };
+        let req = loop {
+            let Step::Decision(req) = e.run() else {
+                panic!("ended early");
+            };
+            if req.window == zvtes::decision::WindowLabel::ActionBlock && req.seat == SeatId(1) {
+                break req;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == hunt)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        };
+        let bi = req
+            .options
+            .iter()
+            .position(|o| *o == Choice::DeclareBlock { minion: b })
+            .expect("DeclareBlock offered");
+        assert!(e.block_can_reach(SeatId(1), b));
+        assert!(!e.block_can_reach_known(SeatId(1), b));
+        let m = reachable_blocks(&e, &req).expect("speculative block masked");
+        assert!(!m[bi], "speculative third-party hidden-hand block masked");
     }
 
     /// `rush` names the options entering combat with their target: on

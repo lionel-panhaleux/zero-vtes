@@ -365,13 +365,15 @@ export_defs -- --check` plus `tests/export.rs` validating every `LIBRARY` and
   name or printed number belongs in `cards/defs/`.
 - Conditions are read live, never snapshotted (`principles.md`): no
   test can see a snapshot that nothing changes yet.
-- Third-party intercept and stealth strips must be counted by
-  `block_can_reach` (§6.6), or the network bots never make a live attempt, in
-  training and on the server alike (`zvtes_policy::reachable_blocks`): no
-  game would show the loss. It also stands for the pruning of the
-  engines before rules-qa 73.8 when a record of theirs is read
-  (`Engine::futile_blocks`, `Replay::elided`): a change to it moves which
-  windows such a record reads past, and only `data/records` checks it.
+- Own-hand and in-play intercept and stealth strips must be counted by
+  `block_can_reach_known` (§6.6), or the network bots never make a live
+  attempt, in training and on the server alike
+  (`zvtes_policy::reachable_blocks`): no game would show the loss. Full
+  `block_can_reach` (including speculative third-party hidden-hand stealth
+  strips) also stands for the pruning of the engines before rules-qa 73.8 when
+  a record of theirs is read (`Engine::futile_blocks`, `Replay::elided`): a
+  change to it moves which windows such a record reads past, and only
+  `data/records` checks it.
 
 ## 4. Adding a card
 
@@ -631,8 +633,10 @@ not here; grep those directories to find card tenants of a primitive.
   both at offer time and against an ongoing attempt after action effects).
 - Engine offers every legal block attempt including futile ones (rules-qa 73.8);
   `DeclareBlock` stays `Relevant` under `prompt_mode: "smart"`, while
-  `Engine::block_can_reach` computes reachability (counting third-party
-  intercept and stealth strips) for `zvtes_policy::reachable_blocks` and
+  `Engine::block_can_reach_known` computes own-hand and in-play reachability
+  (excluding speculative third-party hidden-hand stealth strips) for bot masking
+  (`zvtes_policy::reachable_blocks`) and `Engine::block_can_reach` keeps full
+  third-party hidden-hand reachability for `Engine::futile_blocks` and
   pre-`73.8` replay.
 - Passing on a short attempt declines further blocks once the rest of the table
   passes without helping it reach stealth (rules-qa 48.3, 82.1); failed
@@ -885,7 +889,7 @@ CryptAlly}`.
   each option in a `DecisionRequest` into `Relevant`, `Noise(NoiseReason)`, or
   `AutoResolve(AutoResolveReason)` so `crates/host` (`prompt_mode: "smart"`)
   filters out-of-moment noise while keeping every legal `DeclareBlock`
-  `Relevant` (bot reachability masking stays on `Engine::block_can_reach` via
+  `Relevant` (bot reachability masking uses `Engine::block_can_reach_known` via
   `zvtes_policy::reachable_blocks`, and optional bot chores stay separate in
   `crates/policy/src/chores.rs` so humans can still forget them).
 - `NoiseReason` variants: `NoOp` (`Engine::gains_nothing`, 0-bleed ability

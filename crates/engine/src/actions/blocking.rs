@@ -141,9 +141,15 @@ impl Engine {
             })
     }
 
-    /// Whether another seat could strip stealth (hidden hands count any card
-    /// held as possible; DESIGN §4.3).
-    fn stealth_strippable(&self, a: &ActionCtx, seat: SeatId, m: MinionId) -> bool {
+    /// Whether a seat could strip stealth (`third_party_hidden` counts any
+    /// third-party hidden hand card as a possible strip; DESIGN §4.3).
+    fn stealth_strippable(
+        &self,
+        a: &ActionCtx,
+        seat: SeatId,
+        m: MinionId,
+        third_party_hidden: bool,
+    ) -> bool {
         let strips_stealth = |mode: &cards::ModeDef| {
             mode.effects.contains(&Effect::ReduceStealthToZero)
                 || mode.windows.contains(&Window::ReactionDuringAction)
@@ -213,7 +219,7 @@ impl Engine {
                     && !st.seats[s.index()].ousted
                     && if s == seat {
                         vhand.iter().any(|&(card, from)| playable(s, card, from))
-                    } else {
+                    } else if third_party_hidden {
                         let may_hold = vhand.iter().any(|&(_, f)| {
                             f.is_none_or(|loc| {
                                 !crate::state::virtual_source(loc)
@@ -221,6 +227,12 @@ impl Engine {
                             })
                         });
                         may_hold && strips.iter().any(|&card| playable(s, card, None))
+                    } else {
+                        vhand.iter().any(|&(card, from)| {
+                            from.is_some_and(|loc| {
+                                !crate::state::virtual_source(loc) && st.stored_face_up(loc)
+                            }) && playable(s, card, from)
+                        })
                     }
             })
     }
@@ -669,12 +681,20 @@ impl Engine {
             .collect()
     }
 
-    /// Whether `m` can plausibly reach action stealth; futile attempts are
-    /// still offered by the engine (rules-qa 73.8).
+    /// Whether `m` can plausibly reach action stealth, including speculative
+    /// third-party hidden-hand stealth strips (pre-rules-qa 73.8 replay).
     pub fn block_can_reach(&self, seat: SeatId, m: MinionId) -> bool {
         self.action
             .as_ref()
-            .is_none_or(|a| self.intercept_reachable(a, seat, m) >= a.stealth(&self.state))
+            .is_none_or(|a| self.intercept_reachable(a, seat, m, true) >= a.stealth(&self.state))
+    }
+
+    /// Whether `m` can reach action stealth via own-hand or in-play cards and
+    /// abilities only (no speculative third-party hidden-hand stealth strips).
+    pub fn block_can_reach_known(&self, seat: SeatId, m: MinionId) -> bool {
+        self.action
+            .as_ref()
+            .is_none_or(|a| self.intercept_reachable(a, seat, m, false) >= a.stealth(&self.state))
     }
 
     /// True if `req` offers only `Pass` and futile blocks (rules-qa 73.8).
@@ -721,10 +741,16 @@ impl Engine {
 
     /// Upper bound on intercept `m` could reach (rules-qa 73.8);
     /// `action_advance` enforces the exact closure check.
-    fn intercept_reachable(&self, a: &ActionCtx, seat: SeatId, m: MinionId) -> i32 {
+    fn intercept_reachable(
+        &self,
+        a: &ActionCtx,
+        seat: SeatId,
+        m: MinionId,
+        third_party_hidden: bool,
+    ) -> i32 {
         let st = &self.state;
         // Any stealth-stripping play makes any block reachable (spec §2.1.1).
-        if self.stealth_strippable(a, seat, m) {
+        if self.stealth_strippable(a, seat, m, third_party_hidden) {
             return i32::MAX;
         }
         // Earlier intercept (rules-qa 6.6) and conditional bonuses count.

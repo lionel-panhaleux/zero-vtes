@@ -3457,3 +3457,116 @@ fn intercept_reachable_enforces_windows_clans_requirements_and_costs() {
         );
     }
 }
+
+/// `Engine::block_can_reach_known` excludes speculative third-party hidden-hand
+/// stealth strips while keeping own-hand strips, in-play strips/intercept
+/// (including third-party in-play abilities and face-up stored cards), and
+/// `legal_view` equivalence, while `Engine::block_can_reach` stays compatible
+/// with pre-`rules-qa 73.8` replay.
+#[test]
+fn block_can_reach_known_excludes_speculative_third_party_hidden_hands() {
+    let to_block = |e: &mut Engine, actor: zvtes::ids::MinionId| {
+        let hunt = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Hunt,
+            target: None,
+        };
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.window == WindowLabel::ActionBlock && req.seat == SeatId(1) {
+                return;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == hunt)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        panic!("never reached ActionBlock for SeatId(1)");
+    };
+
+    // 1. Third-party hidden hand with [obf][pre] vampire: full block_can_reach
+    //    is true (replay-compatible), block_can_reach_known is false.
+    {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let tp = e.add_minion(SeatId(2), plain("Ravnos", 0), 4, false);
+        e.state.minions[tp.index()].gained_levels = vec!["obf", "pre"];
+        e.state.seats[2].hand.push(find_library("Night Terrors"));
+        to_block(&mut e, a);
+        assert!(e.block_can_reach(SeatId(1), b));
+        assert!(!e.block_can_reach_known(SeatId(1), b));
+        let mut view = e.clone();
+        view.state = e.state.legal_view(SeatId(1));
+        assert!(!view.block_can_reach_known(SeatId(1), b));
+    }
+
+    // 2. Own hand holding Night Terrors with own [obf][pre] vampire: both true.
+    {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let helper = e.add_minion(SeatId(1), plain("Ravnos", 0), 4, false);
+        e.state.minions[helper.index()].gained_levels = vec!["obf", "pre"];
+        e.state.seats[1].hand.push(find_library("Night Terrors"));
+        to_block(&mut e, a);
+        assert!(e.block_can_reach(SeatId(1), b));
+        assert!(e.block_can_reach_known(SeatId(1), b));
+    }
+
+    // 3. Third-party in-play Draba on acting minion and third-party in-play
+    //    Maris Streck with blood: both true.
+    {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let draba = zvtes::state::CardInPlay::new(find_library("Draba"), SeatId(2), Some(a), 0);
+        e.state.cards.push(draba);
+        to_block(&mut e, a);
+        assert!(e.block_can_reach(SeatId(1), b));
+        assert!(e.block_can_reach_known(SeatId(1), b));
+    }
+    {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        e.add_minion(SeatId(2), find_card("Maris Streck"), 2, false);
+        to_block(&mut e, a);
+        assert!(e.block_can_reach(SeatId(1), b));
+        assert!(e.block_can_reach_known(SeatId(1), b));
+    }
+
+    // 4. Third-party face-up stored Night Terrors (Erciyes Fragments): in-play
+    //    and identical under legal_view.
+    {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let tp = e.add_minion(SeatId(2), plain("Ravnos", 0), 4, false);
+        e.state.minions[tp.index()].gained_levels = vec!["obf", "pre"];
+        let mut erciyes = zvtes::state::CardInPlay::new(
+            find_library("Erciyes Fragments, The"),
+            SeatId(2),
+            None,
+            0,
+        );
+        erciyes.stored.push(find_library("Night Terrors"));
+        e.state.cards.push(erciyes);
+        to_block(&mut e, a);
+        assert!(e.block_can_reach(SeatId(1), b));
+        assert!(e.block_can_reach_known(SeatId(1), b));
+        let mut view = e.clone();
+        view.state = e.state.legal_view(SeatId(1));
+        assert!(view.block_can_reach_known(SeatId(1), b));
+    }
+}

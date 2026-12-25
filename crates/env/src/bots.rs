@@ -245,7 +245,7 @@ impl Scripted {
             // made (owner, 2026-10-15): it would pay a block toll for nothing.
             Choice::DeclareBlock { minion }
                 if (self.attempts.0 == action_key(e) && self.attempts.1.contains(&minion))
-                    || !e.block_can_reach(me, minion) =>
+                    || !e.block_can_reach_known(me, minion) =>
             {
                 -10
             }

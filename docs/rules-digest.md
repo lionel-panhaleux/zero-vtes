@@ -254,7 +254,7 @@ Discipline.
 
 - Engine offers all legal block attempts, including futile ones (73.8), and
   `prompt_mode: "smart"` always prompts explicit block declines; bots mask
-  unreachable attempts via `Engine::block_can_reach`
+  unreachable attempts via `Engine::block_can_reach_known`
   (`zvtes_policy::reachable_blocks`).
 - Change of blocker (48.3, 82.1): while an ongoing attempt is not succeeding
   (short of stealth, barred, or facing a resignable toll), the defender may
