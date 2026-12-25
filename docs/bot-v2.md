@@ -861,6 +861,70 @@ Darby playtest feedback, 2026-12-18..19):
   existing 11-bin VP head as `sum_b p(b) * R[b]`, leaving real VTES scoring
   intact for evals), optionally paired with table-size-scaled `time_limits`
   (~`12–15` rounds) rather than flat `(60, 90)`.
+- **`served-p23` policy failure-mode diagnostic & `p24` verdicts (2026-12-25)**:
+  measured on `runs/served-p23.zvp` (`obs=7`, `nudges=0`, `coalition=1`,
+  `logit_cap=15`) across `384` 4p self-play games at served `T=0.5` (`96`
+  precons + `128` TWDA + `96` *Smiling Jack*-targeted + `64` *On the Qui
+  Vive*-targeted; `avg 48.4–49.9` turns, `4.2%–7.8%` timeouts), `64` TWDA 4p
+  games at `T=1.0`, controlled counterfactual probes (`80` stripped-board
+  `InfluenceTransfers` states, `37` real `MasterPhase` *Smiling Jack* offers),
+  strictly full-read `data/p22-holdout.txt` (`15` full-read / `24` prefix
+  unseen human wins), and the full readable human-winner corpus (`305` games in
+  `data/records` + `data/server-records`, auditing BC coverage):
+
+  | Failure mode | `served-p23` self-play (`T=0.5`, `384` 4p games) | Held-out `p22-holdout` (human vs `p23 P(0.5)`) | Full human-winner corpus (`305g`, BC audit) | Root cause |
+  |---|---|---|---|---|
+  | **1. `DrawCrypt` blindness** (`0` ready vamp, `0` unc, `>=4` tr, `pool>=5`) | **`9.1%` (`6/66`)** drawn, `89.4%` passed (precons `0/6`, TWDA `4/27`, `0` ready min `1/35 = 2.9%`; TWDA `T=1.0` `1/4`). Counterfactual `0` in-play/`0` unc: `P(0.5)` `0.1% / 0.3% / 1.2% / 10.2%` at `pool = 5/8/12/18` (`dLogit = -4.32..-1.96`, `0/80` top-1 at `pool <= 12`). | Human `1/1 (100%)` vs `p23` **`0.7%`** (`dLogit = -2.49`). (`>0` ready, `0` unc: human `30.8%` vs self-play `9.6–15.4%`.) | Only **`2` stranded examples** (`2/2 = 100%`, `p23 1.0%`) and `129` empty-unc (`65/129 = 50.4%`) in the whole BC corpus. | Severe BC/exploration starvation post-nudge retirement (`P(T=1) = 2–6%` never explores a 3–5 turn payoff under `lam_turn=0.94`), plus pointer-less zero-feature `Choice::DrawCrypt` (`[37,0,0,0,0,0]`) and smooth `uncontrolled/6` scalar. |
+  | **2. Suicidal *Smiling Jack*** (`pool <= 6` or net pool drain) | **`97.4%` (`189/194`)** overall; **`96.2%` (`25/26`)** at `pool <= 6` (`68.0%` ousted `<=3r`); **`97.6%` (`82/84`)** under net drain; **`97.7%` (`85/87`)** union (`T=1.0`: `15/16 = 93.8%`). Counterfactual `pool = 25 -> 2`: `dLogit = +12.09 -> +9.20`, **`98.0%` (`37/37` top-1) even at `pool = 2`**. | Human `1/2 (50%)` vs `p23` **`99.9%`** (`dLogit = +9.28`); `0` human offers at `pool <= 6`. | **`0` offers at `pool <= 6`** (`10/19 = 52.6%` overall, `1/3` at `pool 7..12`, `p23 99.2%` / `100%` top-1). | Saturated `+10..+13` 0-cost Master logit prior (`P(Pass) ~ 1e-5` kills PPO exploration); `M_POOL_BURN` conflates opponent burn with mandatory controller upkeep (`PoolToCounter`); no `self_unlock_drain` feature in `obs`. |
+  | **3. Endgame passivity** (0-action minion-phase pass w/ unlocked minion) | **3+ alive**: `28.4%` (`3,430/12,093`; precons `31.7%`, TWDA `26.9%`, `T=1.0` `22.5%`). **Heads-up (`2` alive)**: **`11.4%` (`213/1,863`)** (`17.9%` behind/tied vs `4.5%` ahead; TWDA `19.8%` behind, `T=1.0` `11.0%`). **Lethal drain (any)**: **`26.7%` (`300/1,122`)** (TWDA `32.7%` vs `T=1.0` `17.7%`). **Heads-up + lethal**: **`23.6%` (`70/296`)**; **union**: **`16.5%` (`443/2,689`)**. | 3+ alive: human `3.0%` (`4/134`) vs `p23 9.6%`. Heads-up: human `3.3%` (`1/30` full-read) vs `p23 5.3%`. Lethal drain: human `0/19 (0%)` vs `p23 5.8%`. | 3+ alive: human `4.0%` (`59/1,490`) vs `p23 13.9%`. Heads-up: human `3.1%` (`8/256`; behind `1.4%` vs `p23 7.5%`). Lethal drain: `3.0%` vs `p23 10.6%`; heads-up + lethal: **`0/22 (0%)` vs `p23 13.7%` (`18.2%` top-1)**. | Linear `vps + 5*gw` rewards `0.5 VP` timeout-turtling when behind; `T=0.5` sharpens single `Pass` over split minion actions (`17.7% -> 32.7%` under lethal drain); `obs` lacks explicit `alive_seats`/`heads_up` and `self_unlock_drain`. |
+  | **4a. Zero-stealth bleed mods into active blocks** | **`19.3%` (`96/498`)** into winning blocks (`ic >= stealth`; **`79.2%` blocked**), **`60.5%` (`141/233`)** into losing blocks (`ic < stealth`), **`32.4%` (`237/731`)** into all `Attempt`s (`41.4%` blocked), `51.2%` into `Open` (`29.9%` blocked), `72.7%` in safe `WouldSucceed` (`2.3%` blocked). | `Attempt` winning: human **`0/7 (0%)`** vs `p23` **`21.4%`**; all `Attempt`: human **`0/15 (0%)`** vs `p23` **`33.9%`** (24-game prefix `0/17` vs `30.1%`, `dLogit = +0.34`). | `Attempt` winning: human **`1.2%` (`2/161`)** vs `p23 9.5%`; losing: **`0/104 (0%)`** vs `p23 32.0%`; all `Attempt`: **`0.8%` (`2/265`)** vs `p23 18.3%` (`P(T=1)=24.2%`). | **`obs=7` already has `C6_STATE[Attempt]`, `C6_BLOCK_REACHES`, and `mode_mech[M_BLEED/M_STEALTH]`**; bug is asymmetric BC weighting — `habits::is_rare_action` upweighted `ActionBlocksDeclined` plays (`3×`) without upweighting paired `Attempt` passes (`99.2%` human Pass). |
+  | **4b. Redundant *On the Qui Vive* wakes** | **`57.9%` (`752/1,299`)** wasted (no block & no follow-up reaction; precons `54.3%`, TWDA `61.7%`, `T=1.0` `76.0%`; non-OtQV wakes `57.5%`). **Already-awake minion double-woken `25.3%` (`96/380`; TWDA `40.7%`)**. Window waste: `ActionBlocksDeclined` **`89.8%` (`168/187`)**, `ActionBlock/Attempt` **`92.8%` (`103/111`)**, `ActionAfterResolution`/`ReferendumPolling` **`100%` (`46/46`)**, `Open` `44.9%`. `61.8%` of waste had `>=1` unlocked minion; `35.9%` unreachable w/ no hand reaction. | OtQV wasted: human `2/10 (20.0%)` full-read (`2/12 = 16.7%` prefix); `Declined/WS/Blk`: human `1/38 (2.6%)` vs `p23 3.5%`. | OtQV wasted: human **`21.6%` (`27/125`)** (`ActionBlocksDeclined` `1/9 = 11.1%`); non-OtQV wakes **`8.5%` (`11/129`)**; already-awake double-wakes **`0/69 (0.0%)`** vs `p23 P(T=1)=13.0%` (`P(T=0.5)=4.6%`). | **Direct `obs` blindness**: `ActionCtx::woken` is missing from `T_MINION` in `obs=7` and `obs=8` (`F_LOCKED` stays `1.0`, causing `25–41%` double-wakes), and `O7_BLOCK_REACHES`/`O7_BLOCK_MARGIN` are omitted on `Effect::Wake` plays; 0-cost wake cycling adds noisy RL draw bias. |
+
+  **`p24` action verdicts (ordered by leverage, all M6-ablatable before cloud
+  launch; no per-card masks or blanket nudge revivals)**:
+  1. **`obs` additions (zero tensor-width bump, bundle into `obs=8` before
+     `p24` or as `obs=9`)**:
+     - Add `M_WOKEN` (`a.woken.contains(&id)`) on `T_MINION` (free slot `13`)
+       and populate `O7_BLOCK_REACHES` / `O7_BLOCK_MARGIN` on `Effect::Wake`
+       `Choice::Play` options so the policy directly sees already-awake minions
+       and whether waking reaches stealth (directly attacks mode **4b**).
+     - Add `alive_seats / 5.0` (or `is_heads_up`) on `T_CONTEXT` (free slot
+       `70`) and `self_unlock_drain` (mandatory public unlock-phase pool/blood
+       drain from *Smiling Jack*, *Anarch Revolt*, *Constant Revolution*,
+       *Dragonbound*, *Tension in the Ranks*, and `PoolToCounter` controller
+       riders) on `T_SEAT` / `SEAT_CTX`, plus flag mandatory controller-upkeep
+       cost in `mech.rs` (directly attacks modes **2** and **3**).
+     - Point `Choice::DrawCrypt`'s `ptr_a` at `T_SEAT[0]` and expose crisp
+       `is_empty_unc` / `is_stranded_crypt` flags in `OPT_F` free slots
+       `26..28` (directly attacks mode **1**).
+  2. **Symmetric BC rare-action weighting (`crates/env/src/habits.rs`, zero
+     `obs` cost)**:
+     - Extend `is_rare_action` (`bc_rare_weight=3.0`) to cover: (a) **passing**
+       when a zero-stealth bleed modifier is offered in `ActionState::Attempt`
+       (`263/265 = 99.2%` human passes — pairs symmetrically with existing
+       `ActionBlocksDeclined` play upweighting, directly fixing mode **4a**);
+       (b) `Choice::DrawCrypt` when `uncontrolled.is_empty()` and `pool >= 5`
+       (`67` human draws, directly helping mode **1**); and (c) wake decisions
+       and wake-window passes in `ActionBlocksDeclined`, `ActionBlock/Attempt`,
+       `ActionAfterResolution`, `ReferendumPolling`, and already-woken states
+       (helping mode **4b**).
+  3. **Reward shaping & exploration/logit regularization (M6 ablation before
+     `p24`)**:
+     - Ablate the owner's **convex VP reward schedule** (`0 -> 0`,
+       `0.5 -> 0.1`, `1 -> 1`, `2 -> 4`, `3 -> 9`, `4 -> 10`, `5 -> 11`) with
+       table-size-scaled `time_limits` (`~12–15` rounds) to eliminate
+       `0.5 VP` timeout-turtling (primary fix for mode **3**, also boosts
+       long-horizon `DrawCrypt` investment in mode **1**).
+     - Ablate stronger logit regularization (`z_loss_coef` `1e-4 -> 3e-4` or
+       `logit_cap` `15 -> 12`) plus including *Smiling Jack* / pool-drain decks
+       in `weak_matchup_decks` / low-pool `--starts` so 0-cost Master logits do
+       not saturate at `+12` (`P(Pass) ~ 1e-5`) and PPO can explore holding
+       back *Smiling Jack* at low pool (primary RL fix for mode **2**).
+     - Only if M6 ablations of (1)–(3) still leave stranded `DrawCrypt`
+       below `80%`, test a strictly bounded `chores::mask` fallback withholding
+       `Pass` solely when `ready_minions == 0 && uncontrolled.is_empty() &&
+       pool >= 5 && crypt > 0` with `DrawCrypt` as the sole non-Pass option
+       (never masking general wakes, bleed modifiers, or *Smiling Jack*).
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)
