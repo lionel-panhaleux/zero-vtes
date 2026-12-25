@@ -123,6 +123,28 @@ pub fn is_rare_action(e: &Engine, req: &DecisionRequest, i: usize) -> bool {
                 .is_some_and(|a| a.seat == req.seat && a.kind == ActionKind::Bleed))
 }
 
+/// Plain own-minion rescue during own turn of an unlocked 0-blood
+/// `HostHuntsToTorpor` vampire with no rescue blood-gain discount:
+/// `settle_hunts_to_torpor` immediately re-torpors it when the action ends.
+pub fn is_futile_torpor_rescue(e: &Engine, seat: SeatId, o: &Choice) -> bool {
+    let Choice::TakeAction {
+        minion,
+        action: ActionKind::Rescue,
+        target: Some(t),
+    } = *o
+    else {
+        return false;
+    };
+    let st = &e.state;
+    let v = &st.minions[t.index()];
+    st.active == seat
+        && v.owner == seat
+        && v.blood == 0
+        && !v.locked
+        && st.hunts_to_torpor(t).is_some()
+        && st.rescue_discount(minion, t).1 == 0
+}
+
 /// The option the habits take in the minion phase, the first that applies:
 /// rescue, burn, diablerie (`None`: the network chooses, within `mask`).
 pub fn choice(e: &Engine, req: &DecisionRequest, set: Set) -> Option<usize> {
@@ -140,6 +162,7 @@ pub fn choice(e: &Engine, req: &DecisionRequest, set: Set) -> Option<usize> {
     let rescue = find(Habit::Rescue, &|i| {
         matches!(req.options[i], Choice::TakeAction { minion, .. }
             if st.minions[minion.index()].blood >= 2)
+            && !is_futile_torpor_rescue(e, me, &req.options[i])
     });
     rescue
         .or_else(|| find(Habit::Burn, &ok))
@@ -253,5 +276,80 @@ mod tests {
             saw_diab_act && saw_burn && saw_bleed_mod,
             "diab_act={saw_diab_act} diab_choice={saw_diab_choice} burn={saw_burn} bleed_mod={saw_bleed_mod}"
         );
+    }
+
+    #[test]
+    fn rescue_habit_skips_futile_zero_blood_hunts_to_torpor_only() {
+        use zvtes::cards::{Layer, Modifier, Scope};
+        use zvtes::copies::CopyId;
+        use zvtes::state::{find_card, find_library, CardId, CardInPlay};
+
+        let mut e = Engine::bare(2);
+        let rescuer = e.add_minion(SeatId(0), find_card("Arika"), 6, false);
+        let victim = e.add_minion(SeatId(0), find_card("Anson"), 0, true);
+        let pf = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Pulled Fangs"),
+            CopyId::NONE,
+            SeatId(1),
+            Some(victim),
+            0,
+        ));
+        e.state.layers.push(Layer {
+            scope: Scope::InPlay,
+            modifier: Modifier::HostHuntsToTorpor { lock: false },
+            source: pf,
+        });
+        let req = DecisionRequest {
+            seat: SeatId(0),
+            window: WindowLabel::MinionPhase,
+            options: vec![
+                Choice::TakeAction {
+                    minion: rescuer,
+                    action: ActionKind::Rescue,
+                    target: Some(victim),
+                },
+                Choice::Pass,
+            ],
+        };
+        assert_eq!(choice(&e, &req, Set::ALL), None);
+        let mut view = e.clone();
+        view.state = e.state.legal_view(SeatId(0));
+        assert_eq!(choice(&view, &req, Set::ALL), None);
+
+        // Locked victim stays ready until unlock phase: not futile.
+        e.state.minions[victim.index()].locked = true;
+        assert_eq!(choice(&e, &req, Set::ALL), Some(0));
+        e.state.minions[victim.index()].locked = false;
+
+        // Rescue with >= 1 blood on victim: not futile.
+        e.state.minions[victim.index()].blood = 1;
+        assert_eq!(choice(&e, &req, Set::ALL), Some(0));
+        e.state.minions[victim.index()].blood = 0;
+
+        // Out-of-turn rescue: active seat is not owner, stays ready.
+        e.state.active = SeatId(1);
+        assert_eq!(choice(&e, &req, Set::ALL), Some(0));
+        e.state.active = SeatId(0);
+
+        // Saulot's Healing Touch (gain 1): victim enters with 1 blood.
+        let sht = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Saulot's Healing Touch"),
+            CopyId::NONE,
+            SeatId(0),
+            Some(rescuer),
+            0,
+        ));
+        e.state.layers.push(Layer {
+            scope: Scope::InPlay,
+            modifier: Modifier::RescueDiscount {
+                not_clan: Some("Tremere"),
+                n: 2,
+                gain: 1,
+            },
+            source: sht,
+        });
+        assert_eq!(choice(&e, &req, Set::ALL), Some(0));
     }
 }

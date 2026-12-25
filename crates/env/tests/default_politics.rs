@@ -262,7 +262,37 @@ fn check(seats: usize, games: u64) -> Seen {
                                         && r.pressure.is_none()
                                         && matches!(o, Choice::CastCardVote { .. }))
                                 });
-                                assert_eq!(ok, !free, "game {g}: free votes are cast");
+                                let prior: Vec<bool> = r
+                                    .records
+                                    .iter()
+                                    .filter(|rec| {
+                                        !rec.canceled && rec.by_methuselah() && rec.seat == me
+                                    })
+                                    .map(|rec| rec.favor)
+                                    .collect();
+                                if ok && free {
+                                    // Unmasked consistency fallback keeps Pass.
+                                    assert!(
+                                        !prior.is_empty() && prior.iter().all(|&f| f == prior[0]),
+                                        "game {g}: free votes are cast unless committed-only fallback"
+                                    );
+                                    for (vo, &kept) in req.options.iter().zip(&mask) {
+                                        if let Choice::CastVotes { favor, .. }
+                                        | Choice::CastCardVote { favor }
+                                        | Choice::CastGrantedVotes { favor }
+                                        | Choice::CastEdge { favor }
+                                        | Choice::BurnForVote { favor, .. } = *vo
+                                        {
+                                            assert_eq!(
+                                                kept,
+                                                favor == prior[0],
+                                                "game {g}: committed fallback polarity"
+                                            );
+                                        }
+                                    }
+                                } else {
+                                    assert_eq!(ok, !free, "game {g}: free votes are cast");
+                                }
                             }
                             _ => {}
                         }
@@ -1484,4 +1514,138 @@ fn audited_ref_effects_and_legal_view_parity() {
         },
     );
     assert!(saw_cw[2] && saw_cw[3], "Cold War polled seats 2 & 3");
+}
+
+#[test]
+fn unmasked_referendum_locks_committed_seat_polarity_while_keeping_pass() {
+    use zvtes::state::{find_card, find_library};
+
+    let banishment = find_library("Banishment");
+    let protected_district = find_library("Protected District");
+    for first_favor in [true, false] {
+        let mut e = Engine::bare(4);
+        let caller = e.add_minion(SeatId(0), find_card("Arika"), 10, false);
+        let v1 = e.add_minion(SeatId(1), find_card("Anneke"), 10, false);
+        let v2 = e.add_minion(SeatId(1), find_card("Chrysanthemum"), 5, false);
+        let s3_target = e.add_minion(SeatId(3), find_card("Modius"), 8, false);
+        e.state.seats[0].hand.push(banishment);
+        e.state.seats[0].library.extend([banishment; 7]);
+        e.state.seats[1].has_edge = true;
+        e.state.seats[1].hand.push(protected_district);
+
+        let mut started = false;
+        let mut s1_voted = false;
+        let mut checked_after_vote = false;
+        loop {
+            let req = match e.run() {
+                Step::Over(_) => break,
+                Step::Decision(r) => r,
+            };
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if started {
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        matches!(c, Choice::Play { card: p, actor: Some(m), .. }
+                            if *m == caller && e.playable_card(SeatId(0), *p) == banishment)
+                    })
+                    .expect("Banishment offered");
+                started = true;
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumTerms {
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| *c == Choice::ChooseMinion(s3_target))
+                    .expect("Seat 3 target offered");
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(1) {
+                if !s1_voted {
+                    // Seat 1 is neutral (my=prey=pred=0): unmasked first.
+                    assert_eq!(mask(&e, &req), None);
+                    assert_eq!(coalition_mask(&e, &req), None);
+                    let pick = req
+                        .options
+                        .iter()
+                        .position(|c| {
+                            *c == Choice::CastVotes {
+                                minion: v1,
+                                favor: first_favor,
+                            }
+                        })
+                        .expect("v1 vote offered");
+                    s1_voted = true;
+                    e.choose(pick);
+                    continue;
+                }
+                if !checked_after_vote {
+                    checked_after_vote = true;
+                    let mut view = e.clone();
+                    view.state = e.state.legal_view(SeatId(1));
+                    for (label, got, got_view) in [
+                        ("mask", mask(&e, &req), mask(&view, &req)),
+                        (
+                            "coalition_mask",
+                            coalition_mask(&e, &req),
+                            coalition_mask(&view, &req),
+                        ),
+                    ] {
+                        assert_eq!(got, got_view, "{label} legal_view parity");
+                        let m = got.unwrap_or_else(|| panic!("{label}: expected Some after vote"));
+                        let (mut saw_v2_same, mut saw_v2_opp, mut saw_edge_opp, mut saw_pass) =
+                            (false, false, false, false);
+                        let mut saw_pd = false;
+                        for (o, &kept) in req.options.iter().zip(&m) {
+                            match *o {
+                                Choice::CastVotes { minion, favor } if minion == v2 => {
+                                    assert_eq!(kept, favor == first_favor, "{label} v2");
+                                    if favor == first_favor {
+                                        saw_v2_same = true;
+                                    } else {
+                                        saw_v2_opp = true;
+                                    }
+                                }
+                                Choice::CastEdge { favor } => {
+                                    assert_eq!(kept, favor == first_favor, "{label} edge");
+                                    if favor != first_favor {
+                                        saw_edge_opp = true;
+                                    }
+                                }
+                                Choice::Play { card, .. }
+                                    if e.playable_card(SeatId(1), card) == protected_district =>
+                                {
+                                    // Against-only vote card: withheld if FOR.
+                                    assert_eq!(kept, !first_favor, "{label} Protected District");
+                                    saw_pd = true;
+                                }
+                                Choice::Pass => {
+                                    assert!(kept, "{label} must keep Pass open");
+                                    saw_pass = true;
+                                }
+                                _ => {}
+                            }
+                        }
+                        assert!(
+                            saw_v2_same && saw_v2_opp && saw_edge_opp && saw_pass && saw_pd,
+                            "{label}: missing expected options ({saw_v2_same}, {saw_v2_opp}, {saw_edge_opp}, {saw_pass}, {saw_pd})"
+                        );
+                    }
+                }
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(checked_after_vote, "first_favor={first_favor} checked");
+    }
 }

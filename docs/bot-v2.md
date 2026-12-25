@@ -947,29 +947,29 @@ Darby playtest feedback, 2026-12-18..19):
 
   **`p24` action verdicts (honoring `docs/principles.md` & `rules-qa 17.4` —
   engine legality untouched, zero per-card masks for non-dominated choices)**:
-  1. **Strictly-dominated agent guardrails & `habits` fix (zero retrain,
-     immediate win on `served-p23` and `p24`, AST/state-derived only)**:
-     - **`crates/policy/src/chores.rs` (modes 1 & 5)**: (a) withhold a
-       `Choice::Play { card, mode: m_inf, actor, target }` whenever
+  1. **Strictly-dominated agent guardrails & `habits` fix (implemented, zero
+     retrain, AST/state-derived only)**:
+     - **`crates/policy/src/chores.rs` (modes 1 & 5)**: (a) `is_dominated_play`
+       withholds a `Choice::Play { card, mode: m_inf, actor, target }` whenever
        `req.options` co-offers a same-`(card, actor, target)`, same-cost
-       (`terms` identical, no added cost/drawback) AST-strictly-superior mode
-       `m_sup` — **explicitly excluding `BleedMod` upgrades** (*Archon
-       Investigation* at bleed `>= 4`) and paid-cost riders
-       (`UnlockActingForActorBlood`, `UnlockForCorruption`); (b) withhold
-       plain own-minion `ActionKind::Rescue` when `blood == 0 && !v.locked &&
-       st.hunts_to_torpor(t).is_some() && st.rescue_discount(acting, t).1 == 0`
-       and another option exists (leaving locked victims, *Saulot's Healing
-       Touch* gain rescues, `BurnCard` on *Pulled Fangs*, and `>= 1`-blood
-       rescues open).
+       (`terms` and `limit` identical, no added cost/drawback, no `CardMode`
+       rider/ability dependency) AST-strictly-superior mode `m_sup` —
+       **explicitly excluding `BleedMod` upgrades** (*Archon Investigation* at
+       bleed `>= 4`) and paid-cost riders (`UnlockActingForActorBlood`,
+       `UnlockForCorruption`); (b) `habits::is_futile_torpor_rescue` withholds
+       plain own-minion `ActionKind::Rescue` when `st.active == seat &&
+       blood == 0 && !v.locked && st.hunts_to_torpor(t).is_some() &&
+       st.rescue_discount(acting, t).1 == 0` and another option exists (leaving
+       out-of-turn rescues, locked victims, *Saulot's Healing Touch* gain
+       rescues, `BurnCard` on *Pulled Fangs*, and `>= 1`-blood rescues open).
      - **`crates/env/src/politics.rs::vote_mask` (mode 2)**: when `seat_favor`
-       returns `None` and `r.records` already holds non-canceled
-       `by_methuselah()` votes by `me` on one side, withhold opposite-side
-       votes/vote-push cards in the same referendum while keeping `Pass`
-       (abstaining) open.
-     - **`crates/env/src/habits.rs` (mode 5)**: exclude `blood == 0 &&
-       !v.locked && st.hunts_to_torpor(t).is_some() &&
-       st.rescue_discount(acting, t).1 == 0` targets from forced
-       `Habit::Rescue` in `+habits` training opponents.
+       returns `None` and `committed_favor` finds non-canceled
+       `by_methuselah()` votes by `me` on one side in `r.records`, withholds
+       opposite-side votes and wrong-side vote-push cards in the same
+       referendum while keeping `Pass` (abstaining) open.
+     - **`crates/env/src/habits.rs` (mode 5)**: excludes
+       `is_futile_torpor_rescue` targets from forced `Habit::Rescue` in
+       `+habits` training opponents.
   2. **No chore mask on modes 3 & 4 (non-dominated VTES plays)**:
      - Early `ReactionDuringAction` bleed reduction (mode **3**) can cycle in
        `Open` to dig for intercept/wake/bounce (`12.9%` in human winners), and

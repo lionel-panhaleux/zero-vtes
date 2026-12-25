@@ -1208,6 +1208,26 @@ fn pressure_mask(
         .collect()
 }
 
+/// Polarity `me` already committed to via non-canceled Methuselah votes in `r`
+/// (`None` if unvoted or already split).
+fn committed_favor(r: &ReferendumCtx, me: SeatId) -> Option<bool> {
+    let (mut saw_for, mut saw_against) = (false, false);
+    for rec in &r.records {
+        if !rec.canceled && rec.by_methuselah() && rec.seat == me {
+            if rec.favor {
+                saw_for = true;
+            } else {
+                saw_against = true;
+            }
+        }
+    }
+    match (saw_for, saw_against) {
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
+    }
+}
+
 /// The options a network seat may take while votes are cast: `None` when
 /// the rule has no opinion outside `PoolForVotesRound`.
 fn vote_mask(e: &Engine, req: &DecisionRequest, police: bool) -> Option<Vec<bool>> {
@@ -1222,9 +1242,12 @@ fn vote_mask(e: &Engine, req: &DecisionRequest, police: bool) -> Option<Vec<bool
         return Some(pressure_mask(e, req, r, p, police));
     }
     let me = req.seat;
-    let favor = seat_favor(e, r, me, police)?;
+    let (favor, force_free) = match seat_favor(e, r, me, police) {
+        Some(f) => (f, true),
+        None => (committed_favor(r, me)?, false),
+    };
     let free = |o: &Choice| matches!(*o, Choice::CastVotes { favor: f, .. } | Choice::CastCardVote { favor: f } | Choice::CastGrantedVotes { favor: f } if f == favor);
-    let has_free = req.options.iter().any(free);
+    let has_free = force_free && req.options.iter().any(free);
     let mask: Vec<bool> = req
         .options
         .iter()
@@ -1247,7 +1270,11 @@ fn vote_mask(e: &Engine, req: &DecisionRequest, police: bool) -> Option<Vec<bool
             _ => true,
         })
         .collect();
-    mask.iter().any(|&m| m).then_some(mask)
+    if force_free {
+        mask.iter().any(|&m| m).then_some(mask)
+    } else {
+        (mask.iter().any(|&m| m) && mask.iter().any(|&m| !m)).then_some(mask)
+    }
 }
 
 /// The options a network seat may take in a referendum's terms or votes:
