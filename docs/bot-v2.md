@@ -925,6 +925,77 @@ Darby playtest feedback, 2026-12-18..19):
        `Pass` solely when `ready_minions == 0 && uncontrolled.is_empty() &&
        pool >= 5 && crypt > 0` with `DrawCrypt` as the sole non-Pass option
        (never masking general wakes, bleed modifiers, or *Smiling Jack*).
+- **`served-p23` strictly-dominated & self-contradictory play diagnostic &
+  `p24` verdicts (2026-12-25)**: measured on `runs/served-p23.zvp` (`obs=7`,
+  `nudges=0`, `coalition=1`, `logit_cap=15`) across `480` 4p self-play games at
+  served `T=0.5` (`96` precons + `128` TWDA + `64` vote-targeted + `64`
+  bleed-reduction-targeted + `64` *Andre LeRoux* + *Enkil Cog* + `64` *Pulled
+  Fangs*; `avg 51.3` turns, `2.9%` timeouts, `387.6k` decisions), `64` TWDA 4p
+  games at `T=1.0`, `40`-seed controlled counterfactual probes (*Andre LeRoux*,
+  zero-blood *Pulled Fangs* 1st & same-turn 2nd rescue, *Telepathic Counter* in
+  `Open` vs `Declined`), `data/p22-holdout.txt` (`15` full-read / `24` prefix
+  unseen human wins), and the full readable human-winner corpus (`305` games in
+  `data/records` + `data/server-records`; `1,072` all-human-seat games):
+
+  | Failure mode | `served-p23` self-play (`T=0.5`, `480` 4p games) | Held-out `p22-holdout` (human vs `p23 P(0.5)`) | Full human-winner corpus (`305g`, BC audit) | Root cause |
+  |---|---|---|---|---|
+  | **1. Same-cost inf vs. sup discipline plays** (`134` AST-strict same-cost pairs, excl. paid unlocks) | **`7.4%` (`292/3,944`)** all strict (`8.7%` `286/3,296` non-bleed, `0.9%` `6/648` bleed; precons `12.8%`, TWDA `T=0.5` `4.0%`, `T=1.0` `11.5%`). Pure AST-identical scalar pairs: **`7.6%` (`210/2,771`)** (`12.8%` precons, `14.1%` TWDA `T=1.0`). Top: *Hidden Strength* `32.1%`, *Bewitching Oration* `25.9%`, *Hunger of Marduk* `17.2%`, *Earth Control* `24.3%`, *Soul Burn* `36.8%`, *Forgotten Labyrinth* `11.9%`, *Indomitability* `11.5%`. | Human **`0/67` (`0.0%`)** (`0/46` full-read) vs `p23` cond `P(0.5\|play)` **`26.3%`** (`P(1.0)=35.0%`, `top1_inf=13.4%`, `dL(sup-inf)=+0.69`). | Human **`1/594` (`0.17%`)** (`1` *Blur*; `0%` bleed/stealth/combat_dmg/intercept/prevent/votes) vs `p23` cond `P(0.5\|play)` **`21.6%`** (`P(1.0)=30.5%`, `top1_inf=9.4%`, `dL=+1.03`). | `66/134` (`49.3%`) strict pairs have **identical `mode_mech[73..108]` AST vectors** because only `M_BLEED_MAG` encodes scalar magnitude (`M_STEALTH`, `M_INTERCEPT`, `M_PREVENT`, `M_VOTE_PUSH`, `M_MELEE_DAMAGE`, `M_RANGED_STRIKE` are binary `1.0`); non-bleed same-cost strict upgrades are strictly dominated. |
+  | **2. Voting both for & against same referendum** | **`1.4%` (`80/5,793`)** multi-vote ref-seats, **100% (`80/80`) when `vote_mask` returned `None`** → **`30.4%` (`80/263`)** of unmasked multi-vote ref-seats (precons **`57.1%`**, TWDA `T=0.5` `26.7%`, `T=1.0` **`42.9%`**, vote-targeted `28.0%`). Per unmasked opp-vote offer: **`8.8%` (`81/918`)** (`22.9%` precons). Top: *Camarilla's Iron Fist* (`21`), *Banishment* (`13`), *Consanguineous Boon* (`10`), *Ancilla Empowerment* (`9`), *Anarchist Uprising* (`5`), *Cold War* (`5`). | Human unmasked multi-vote **`0/4` (`0.0%`)** (`0/8` prefix; `1/15` / `1/28` opp-vote offer) vs `p23` **`50.9%`** (`top1=46.7%`; prefix `46.9%` / `42.9%`). | Human unmasked multi-vote **`0/55` (`0.0%`)** (`2/220 = 0.9%` opp-vote offers; `3/810 = 0.4%` all) vs `p23` **`40.1%`** (`P(1.0)=42.4%`, `top1=39.5%`). | `politics::vote_mask` already masks `94.1%` (`14,714/15,632`) of opp-vote offers, so PPO never learns vote consistency; when `seat_favor == None`, `vote_mask` does not check `r.records` for prior votes by `me`, and `T_REFERENDUM` omits `viewer_voted_for/against`. |
+  | **3. Bleed reduction before blocking same action** (pure `ReactionDuringAction` reduce, also legal in `Declined`) | Played in `Open` **`30.0%` (`131/437`)** (`28.3%` `113/399` w/ reachable block; TWDA `T=0.5` `62.1%`, `T=1.0` `53.1%`), `Attempt` **`35.7%` (`119/333`)** (safe `Declined` `37.8%`). Of `230` early-reduced actions, **`85.7%` (`197/230`)** then declared a block on the **same action** (**`43.9%` `101/230`** self-blocked, `4.8%` bounced); **`70.4%` (`197/280`)** of blocked actions holding early reduce played it before blocking. Counterfactual (*Telepathic Counter* in `Open` w/ reachable block, `40` seeds): `P(0.5)=26.9%` (`P(1.0)=42.0%`, `dL(TC-Blk)=-0.85`). | Human `Open` `1/9 (11.1%)` (`1/13` prefix), `Attempt` **`0/9 (0.0%)`**, **before-block `0/5 (0.0%)`**, `Declined` `3/3 (100%)`, vs `p23` `Open` `18.4%`, `Attempt` `24.4%`. | Human `Open` `12.9%` (`26/201`, reaction cycling), `Attempt` **`5.5%` (`6/109`)**, **before-block `7.7%` (`5/65`, `1/31 = 3.2%` self-blocked)**, `Declined` **`63.5%` (`73/115`)**, vs `p23` `Open` `20.0%`, `Attempt` **`35.9%`**, `Declined` `44.3%`. | Exact defender-side mirror of `eb33ff5a` mode 4a: `obs=7` already carries `C6_STATE[Open/Attempt/Declined]` and `M_BLEED_REDUCE`, but zero-cost immediate draw/replace yields noisy RL bias in `Open`/`Attempt` and `habits::is_rare_action` lacks symmetric `Open`/`Attempt` vs `Declined` weighting. |
+  | **4. Out-of-turn *Andre LeRoux* on *Enkil Cog*** (and unusable *Andre* triggers) | **OOT (*Enkil Cog*, `active != seat`, `acting != Andre`)**: **`85.7%` (`6/7`)**; **own turn, Andre locked/torpor/bled**: **`92.6%` (`87/94`)** (TWDA `96.3%`, `T=1.0` `81.2%`); valid ready `93.7%`, self-bleed `99.3%`. Counterfactual (`40` seeds): OOT *Enkil Cog* **`P(0.5)=91.4%` (`100%` top-1, `dL=+1.21`)**, own-turn locked **`93.4%` (`+1.36`)**, `bled_this_turn` `67.6%` (`+0.39`) — indistinguishable from valid ready (`91.6%`, `+1.24`). | `0` offers. | `0` OOT *Enkil Cog* offers; own-turn Andre unusable **`0/12` (`0.0%`)** vs `p23` **`42.4%`** (`top1=41.7%`); own-turn ready `38/60 (63.3%)` vs `p23 66.0%`. | Rare card (`6/126` TWDA decks, `2/126` w/ *Enkil Cog*, `0` human OOT examples) trained into an unconditional `+1.2` free-ability click; `T_CONTEXT` lacks explicit `C_OWN_TURN` (`st.active == viewer`). |
+  | **5. Same-turn double-rescue of zero-blood *Pulled Fangs* vampires** | **1st rescue (`0`-blood + PF)**: **`41.2%` (`103/250`)** (TWDA `57.6%`, `T=1.0` `83.3%`, identical to `42.8%` no-PF control); **2nd+ same-turn rescue**: **`73.3%` (`33/45`)** (TWDA `100%` `4/4`). **`134/136` (`98.5%`)** bounced straight back to torpor via `settle_hunts_to_torpor`, causing **`28` same-turn double-rescues**. Counterfactual (`40` seeds): 1st rescue **`P(0.5)=97.8%` (`100%` top-1, `dL=+2.19`)**, 2nd same-turn rescue **`99.2%` (`100%`, `+2.69`)** vs no-PF control (`99.2%`, `+2.81`). | Human `0`-blood PF **`0/10` (`0.0%`)** prefix vs `p23 13.4%` (`top1=20.0%`); `>=1`-blood PF `1/1 (100%)`. | Human `0`-blood PF 1st rescue **`1/45` (`2.2%`)** (`8×` below `17.3%` no-PF control); **same-turn double-rescue `0/1` (`0.0%`, `0` incidents in `1,072` human games)**. | `obs=7` lacked `host_agg`, `T_MINION` lacks `M_HUNTS_TO_TORPOR` (`st.hunts_to_torpor(id).is_some()`), `mech.rs` collapses `HostHuntsToTorpor` into generic `M_REMOVAL`, and `habits::choice` unconditionally force-rescues `0`-blood PF targets in `+habits` opponents. |
+
+  **`p24` action verdicts (honoring `docs/principles.md` & `rules-qa 17.4` —
+  engine legality untouched, zero per-card masks for non-dominated choices)**:
+  1. **Strictly-dominated agent guardrails & `habits` fix (zero retrain,
+     immediate win on `served-p23` and `p24`, AST/state-derived only)**:
+     - **`crates/policy/src/chores.rs` (modes 1 & 5)**: (a) withhold a
+       `Choice::Play { card, mode: m_inf, actor, target }` whenever
+       `req.options` co-offers a same-`(card, actor, target)`, same-cost
+       (`terms` identical, no added cost/drawback) AST-strictly-superior mode
+       `m_sup` — **explicitly excluding `BleedMod` upgrades** (*Archon
+       Investigation* at bleed `>= 4`) and paid-cost riders
+       (`UnlockActingForActorBlood`, `UnlockForCorruption`); (b) withhold
+       plain own-minion `ActionKind::Rescue` when `blood == 0 && !v.locked &&
+       st.hunts_to_torpor(t).is_some() && st.rescue_discount(acting, t).1 == 0`
+       and another option exists (leaving locked victims, *Saulot's Healing
+       Touch* gain rescues, `BurnCard` on *Pulled Fangs*, and `>= 1`-blood
+       rescues open).
+     - **`crates/env/src/politics.rs::vote_mask` (mode 2)**: when `seat_favor`
+       returns `None` and `r.records` already holds non-canceled
+       `by_methuselah()` votes by `me` on one side, withhold opposite-side
+       votes/vote-push cards in the same referendum while keeping `Pass`
+       (abstaining) open.
+     - **`crates/env/src/habits.rs` (mode 5)**: exclude `blood == 0 &&
+       !v.locked && st.hunts_to_torpor(t).is_some() &&
+       st.rescue_discount(acting, t).1 == 0` targets from forced
+       `Habit::Rescue` in `+habits` training opponents.
+  2. **No chore mask on modes 3 & 4 (non-dominated VTES plays)**:
+     - Early `ReactionDuringAction` bleed reduction (mode **3**) can cycle in
+       `Open` to dig for intercept/wake/bounce (`12.9%` in human winners), and
+       *Andre LeRoux* (mode **4**) is a single low-frequency card whose `-1`
+       bleed can legally dodge *Archon Investigation* at bleed `>= 4`. Both
+       stay unmasked and are addressed via `obs`/`mech` + BC below.
+  3. **`p24` `obs`/`mech` & symmetric-BC bundle (fold with `eb33ff5a` `p24`
+     prep, sequenced after `obs=9` target-polarity)**:
+     - **`obs` free slots (zero tensor-width bump)**: `M_HUNTS_TO_TORPOR` on
+       `T_MINION` (slot `14`, beside `M_WOKEN` `13`), `C_OWN_TURN`
+       (`st.active == viewer`) on `T_CONTEXT` (slot `71`, beside `alive_seats`
+       `70`), and `viewer_voted_for` / `viewer_voted_against` on
+       `T_REFERENDUM`.
+     - **Appended `mech.rs` columns (preserving frozen `obs <= 9` parity &
+       exact step-0 warm-start)**: append normalized scalar magnitude columns
+       for stealth, intercept, bleed-reduce, prevent, votes, and combat damage
+       (beside frozen binary columns `0..108`, mirroring `M_BLEED_MAG` beside
+       `M_BLEED`) plus `eb33ff5a`'s mandatory controller-upkeep bit
+       (`PoolToCounter`), keeping legacy `mech` widths zero-padded on load.
+     - **Symmetric BC rare-action weighting (`crates/env/src/habits.rs`)**:
+       extend `is_rare_action` (`bc_rare_weight=3.0`) to upweight human choices
+       when pure `ReactionDuringAction` bleed-reduction options are offered in
+       `ActionState::Open`/`Attempt` (`87–95%` human pass/block) paired
+       symmetrically with `ActionState::Declined` bleed-reduction plays
+       (`63.5%` human play), plus `ActionWouldBeSuccessful` vampire-ability
+       passes (`0/12` unusable *Andre*).
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)
