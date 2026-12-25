@@ -25,5 +25,3 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
-- **Implement p24 obs/mech tactical features and symmetric rare-action BC weighting**: add free-slot obs features from the 2026-12-25 served-p23 diagnostics (T_MINION M_WOKEN and M_HUNTS_TO_TORPOR, T_CONTEXT alive_seats and C_OWN_TURN, T_REFERENDUM viewer_voted_for/against, T_SEAT/SEAT_CTX self_unlock_drain, DrawCrypt ptr/flags, wake block-reach/margin), append normalized scalar magnitude columns (stealth, intercept, bleed-reduce, prevent, votes, combat damage) plus mandatory controller-upkeep (PoolToCounter) in mech.rs while keeping frozen columns 0..108 intact for obs <= 9 parity and exact step-0 warm-start, extend habits::is_rare_action symmetrically for premature Attempt bleed-mods, premature Open/Attempt vs. Declined bleed-reduction, redundant wakes, empty-unc DrawCrypt, and ActionWouldBeSuccessful ability passes, and verify on an M6 bench ablation. Done when backward-compatible implementation, Rust/Python parity tests, and M6 ablation verdict land in docs/bot-v2.md with mise run test green. Docs: docs/bot-v2.md
-

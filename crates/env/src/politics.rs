@@ -1250,8 +1250,12 @@ fn passed_rider_pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32
         }
     }
     if let Some(a) = e.action() {
-        if a.caller_pool_if_passed > 0 && st.minions[a.acting.index()].owner == seat {
-            burn += a.caller_pool_if_passed as i32;
+        if st.minions[a.acting.index()].owner == seat {
+            burn += a
+                .caller_pool_if_passed
+                .iter()
+                .map(|&(n, _)| n as i32)
+                .sum::<i32>();
         }
     }
     burn

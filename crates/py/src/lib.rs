@@ -534,8 +534,8 @@ impl Versions {
 }
 
 /// Pack `V6+` `ash_ids` (`[B, A, 3]`, `{prefix}ash_n` `[B]`), `seat_ctx`
-/// (`[B, S, 73]`), and `obs_mech` (`[B, S, MECH_DIM]`) into `d`. When no row in
-/// `obs` is `V6+` (`seat_ctx` empty), `S = 0` and `A = 0` (zero transfer cost).
+/// (`[B, S, SEAT_CTX_LEN]`), and `obs_mech` (`[B, S, MECH_DIM]`) into `d`.
+/// When no row in `obs` is `V6+` (`seat_ctx` empty), `S = 0` and `A = 0`.
 fn pack_v6(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, obs: &[&Obs]) -> PyResult<()> {
     let b = obs.len();
     let a = obs.iter().map(|o| o.ash_ids.len()).max().unwrap_or(0);
@@ -613,7 +613,8 @@ fn version(v: u8) -> PyResult<Version> {
         7 => Ok(Version::V7),
         8 => Ok(Version::V8),
         9 => Ok(Version::V9),
-        _ => Err(PyValueError::new_err("obs: 1 to 9")),
+        10 => Ok(Version::V10),
+        _ => Err(PyValueError::new_err("obs: 1 to 10")),
     }
 }
 

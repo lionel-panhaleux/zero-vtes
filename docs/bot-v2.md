@@ -1142,28 +1142,17 @@ Darby playtest feedback, 2026-12-18..19):
   | **5. Voluntary *Infernal* unlocks into mandatory unlock-phase self-ousts** | `UnlockInfernal` taken `48.2%` (`454/941`) all: **`41.2%` (`14/34`)** at **`pool == 1`** (immediate self-oust), **`41.9%` (`13/31`)** into **survivable same-phase mandatory unlock self-oust** (`pool > rem_drain && pool - 1 <= rem_drain`; `32.7%` `16/49` all same-phase ousts, `42.3%` `11/26` into `true_unlock_drain`) — nearly identical to safe `pool > 2` (`49.9%` `421/844`). Counterfactual: **`66.2%` (`P(1.0)=58.3%`) at `pool = 1`**, **`59.7%` at `pool = 2` + *Anarch Revolt*** vs `65.4%` at `pool = 10`. | `0` offers. | `38/73` (`52.1%`, all-human `56/97`) safe; **`0`** lethal self-ousts. | **Direct `obs` aliasing bug (`crates/env/src/obs.rs`)**: `Choice::UnlockInfernal` (1 **pool**, can oust) is folded into `Choice::UnlockForBlood` (kind `52`, 1 **blood**, cannot oust) with zero distinguishing feature, plus missing `self_unlock_drain`. |
 
   - **`seat_unlock_drain` rider-`requires` audit (*Judgment: Camarilla
-    Segregation* and siblings)**: `seat_unlock_drain` does not exist in `HEAD`
-    (`b3c9c38b`) — it lives in the sibling `p24` `obs=10` branch
-    (`crates/env/src/context.rs`), where it sums `Hook::UnlockPhase |
-    Hook::UnlockPhaseEnd` rider effects **without checking `r.requires` or
-    `st.text_suppressed(cid)`**. Audited against exact rider-evaluated drain on
-    `UnlockAbilities`/`MasterPhase` decisions, omitting `r.requires` creates a
-    **`12.38%` (`670/5,413`) false-positive mismatch** on the `305`-game
-    human-winner corpus (`17.44%` `75/430` on `p22-holdout`) and **`15.48%`
-    (`4,813/31,093`)** on `served-p23` self-play — driven by ***Fame*** on a
-    ready vampire (`648` human / `3,801` self-play FPs ignoring
-    `Requirement::HostInTorpor`), ***Judgment: Camarilla Segregation*** on
-    pure-Camarilla seats (`46` human / `807` self-play FPs ignoring
-    `Requirement::ActiveControlsNonSect(Sect::Camarilla)`), plus *Contagion*
-    (`HostReady`), *Betrayer* (`ActiveIsAgainst`), *Extortion* (`CardMode(1)`),
-    *Army of Rats* (`OneCopyPerTurn` double-count), `TortureBurnPool`
-    (checking `ctrl == s` instead of whether `s` controls a tortured vampire),
-    and omitted `BurnPoolPerHuntingGround` / `ActiveBurnsPoolFixedX` / vampire
-    printed unlock riders (*Anu Diptinatpa*, *Marianna*). Before `p24` merges
-    `seat_unlock_drain`, it must evaluate `r.requires` for seat `s` (evaluating
-    `ActiveControlsNonSect` and `ActiveIsAgainst` against `s` rather than
-    `st.active`), guard `!st.text_suppressed(cid)`, and add boundary unit tests
-    for *Judgment: Camarilla Segregation* and *Fame*.
+    Segregation* and siblings)**: `seat_unlock_drain`
+    (`crates/env/src/context.rs`, `SEAT_CTX[73]` under `obs=10`) evaluates
+    `r.requires` against seat `s` (handling `ActiveControlsNonSect` and
+    `ActiveIsAgainst` per seat, `OneCopyPerTurn` deduplication, and host/card
+    requirements via `rider_card_holds`/`holds_for_host`), guards
+    `!st.text_suppressed(cid)`, handles `TortureBurnPool` (any seat with a
+    tortured vampire), `BurnPoolPerHuntingGround`, `ActiveBurnsPoolFixedX`,
+    and vampire printed unlock riders (*Anu Diptinatpa*, *Marianna*), avoiding
+    the `12.38%` human-corpus / `15.48%` self-play false-positive rate that
+    unchecked rider summing caused on ready *Fame* and pure-Camarilla
+    *Judgment: Camarilla Segregation* boards.
   - **`play xray` polarity alignment (implemented,
     `crates/policy/examples/play.rs`)**: replaced `target_polarity_anomaly`'s
     partial ad-hoc effect list with `obs=9` AST polarity
@@ -1285,6 +1274,79 @@ Darby playtest feedback, 2026-12-18..19):
     **`+0.023 VP` (`+1.6pp GW`)** on Ravnos/`[chi]` TWDA tables, with `100%` of
     zero-success speculative third-party block declarations eliminated and all
     pre-`73.8` replay tests green.
+- **`obs=10` tactical free-slot features, scalar magnitudes, symmetric
+  rare-action BC weighting, and M6 ablation verdict (`p24` prep, 2026-12-25)**:
+  - **Implementation (`obs::Version::V10`, zero `TOK_F`/`OPT_F` width bump,
+    full backward-compatible loading)**:
+    - **`crates/env/src/obs.rs` & `crates/env/src/context.rs`**: under
+      `v >= Version::V10`, populated free slots `M10_WOKEN = 13` and
+      `M10_HUNTS_TO_TORPOR = 14` on `T_MINION`, `C10_ALIVE_SEATS = 70` and
+      `C10_OWN_TURN = 71` on `T_CONTEXT`, `R10_VIEWER_VOTED_FOR = 40` and
+      `R10_VIEWER_VOTED_AGAINST = 41` on `T_REFERENDUM`, `Choice::DrawCrypt`
+      `ptr_a -> T_SEAT[0]` + `O10_EMPTY_UNC = 26` / `O10_STRANDED_CRYPT = 27`
+      in `OPT_F`, and `O7_BLOCK_REACHES` / `O7_BLOCK_MARGIN` on `Effect::Wake`
+      / `Effect::WakeTarget` options (including any mode intercept bonus).
+      Widened `SEAT_CTX_LEN` `73 -> 74` with `seat_unlock_drain(st, s)` at
+      slot `73` (zeroed when `v < Version::V10`).
+    - **`crates/env/src/mech.rs`**: appended 7 pure-AST columns past frozen
+      `obs <= 9` columns `0..110` (`MECH_DIM` `110 -> 117`, `0..110`
+      bit-for-bit untouched): normalized scalar magnitudes `M_STEALTH_MAG =
+      110`, `M_INTERCEPT_MAG = 111`, `M_BLEED_REDUCE_MAG = 112`,
+      `M_PREVENT_MAG = 113`, `M_VOTE_PUSH_MAG = 114`, `M_COMBAT_DMG_MAG = 115`,
+      and mandatory controller upkeep `M_CTRL_UPKEEP = 116` (`PoolToCounter`,
+      `Controller` unlock-phase pool burns).
+    - **`crates/env/src/habits.rs`**: extended `is_rare_action` symmetrically
+      (tagging both play and pass on the human's actual choice) across
+      premature `Attempt` zero-stealth bleed modifiers, `Open`/`Attempt` vs.
+      `Declined` pure bleed-reduction reactions, redundant wakes (late windows
+      `ActionBlocksDeclined` / `Attempt` / `ActionAfterResolution` /
+      `ReferendumPolling` or already-woken minions, leaving valid `Open` wakes
+      untagged), empty-uncontrolled `DrawCrypt` (`pool >= 5`),
+      `ActionWouldBeSuccessful` vampire-ability decisions, and unambiguous
+      both-polarity targeted decisions (`bc_rare = 6,661 / 53,884 = 12.36%`).
+    - **Compatibility, parity & host fix (`crates/policy`, `crates/py`,
+      `crates/host/src/view.rs`, `train/model.py`, `train/ppo.py`)**:
+      `Net::load` and `remap_vocab` zero-pad narrow `seat_ctx` (`73 -> 74`),
+      `mech_proj`, `obs_mech`, and both halves of `deck_mech` (`108/110 ->
+      117`) — verified exact `0.00e+00` step-0 warm-start equivalence from
+      `runs/served-p23.safetensors` and `obs=9` checkpoints on Policy and
+      Critic, and `<= 2e-4` Rust/Python `.zvp` parity. Fixed an adjacent
+      `crates/host/src/view.rs::stat_parts` bounds panic on `HIDDEN` (`65535`)
+      cards surfaced by `load_human_critic` replay.
+  - **200-iter M6 controlled bench ablation** (`obs=10` + symmetric
+    `bc_rare_weight=3.0`, warm-started from `served-p23` iter `2350 -> 2550`,
+    8-deck bench `2,4,5,8,9,48,113,131`, `games=256, steps=64, minibatch=512,
+    ema_kl_coef=0.04, bc_coef=0.02, sidecar_human_rate=0.10,
+    critic_dist_align=0.0`, `0` panics / `0` truncations, mean `27.4s/iter`,
+    best at iter `2550` with `frozen_mean = 1.968`, `22.44 MB` `.zvp`, Rust
+    CPU `--profile ci` `40.20 ms/dec` vs `40.10 ms/dec` for `served-p23` =
+    `+0.10 ms/dec` / `+0.25%` overhead):
+
+    | Arm | `.zvp` | `1v3` vs `p23` (`256g`, `2SE`) / GW | `2v2` vs `p23` (`128g`, `2SE`) / GW | Bot-masked `p22-holdout` BC (`nll` / `acc` / `<1%`) | Rare-subset BC (`705` dec: `nll` / `acc` / `<1%`) | Unseen `p22-holdout` `humanset` (`4,972` dec: fav / logp / `<1%`) |
+    |---|---|---|---|---|---|---|
+    | `served-p23` (`obs=7`) | `21.87 MB` | `1.000` / `25.0%` | `1.000` / `50.0%` | `1.0747` / `66.39%` / `3.79%` | `1.1380` / `69.50%` / `4.68%` | `67.6%` / `-1.020` / `3.5%` |
+    | `obs=8@2550` (ctrl) | `22.39 MB` | `1.006 ± 0.167` / `20.3%` | `1.025 ± 0.160` / `45.3%` | `0.8217` / `70.06%` / `1.19%` | — | `72.2%` / `-0.799` / `1.6%` (`5,182` dec) |
+    | `obs=9@2550` (ctrl) | `22.41 MB` | **`1.041 ± 0.173`** / **`23.8%`** | `0.953 ± 0.150` / `40.6%` | `0.8117` / **`71.54%`** / **`1.01%`** | — | — |
+    | **`obs=10@2550` (best)** | `22.44 MB` | `0.951 ± 0.168` / `19.1%` | **`1.062 ± 0.178`** / **`46.9%`** | **`0.8080`** / `70.87%` / `1.03%` | **`0.8234`** / **`73.62%`** / **`1.99%`** | **`72.8%`** / **`-0.766`** / **`0.8%`** |
+
+    Per-window unseen `p22-holdout` `humanset` lifts (`served-p23 -> obs=10`):
+    `ActionBlock | Pass` (`560` dec) **`79.1% -> 87.5%` (`+8.4pp`, logp `-0.633
+    -> -0.386`, `<1%` `1.6% -> 0.2%`)**, `ActionBlocksDeclined | Pass` (`278`
+    dec) **`84.5% -> 93.9%` (`+9.4pp`, logp `-0.407 -> -0.207`)**,
+    `ActionWouldBeSuccessful | Pass` (`89` dec) **`82.0% -> 100.0%` (`+18.0pp`,
+    logp `-0.402 -> -0.083`)**, `MasterPhase | Play` (`110` dec) **`65.5% ->
+    72.7%` (`+7.2pp`, `<1%` `6.4% -> 0.9%`)**, and `InfluenceTransfers |
+    DrawCrypt` (`12` dec) logp **`-2.657 -> -1.950` (`+0.707`)**. Internal
+    iter-2550 eval hit `vs_frozen4 1.156 VP / 25.0% GW`, `vs_frozen5 1.117 VP /
+    23.4% GW`, `vs_habits4 1.742 VP / 37.5% GW`.
+    **Verdict**: promote `obs=10` (`MECH_DIM=117`, `SEAT_CTX_LEN=74`) and
+    symmetric `habits::is_rare_action` (`bc_rare_weight=3.0`) as the `p24`
+    baseline — lowest held-out BC NLL (`0.8080`), best `2v2` vs `served-p23`
+    (`1.062 VP / 46.9% GW`), best unseen `humanset` (`72.8% / -0.766 / 0.8%`,
+    cutting `<1%` collapses `4.4×` vs `served-p23` and `2×` vs `obs=8`), strong
+    lifts across every targeted failure window, `+0.10 ms/dec` CPU overhead,
+    and zero per-card masks. Pair with a clean `d24` warm-start and convex VP
+    reward ablation for full `p24`.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

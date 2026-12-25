@@ -1143,11 +1143,11 @@ fn stat_parts(terms: Vec<zvtes::explain::StatTerm>) -> Vec<StatPart> {
                 K::Reduction => StatSourceKind::Reduction,
                 K::Cap => StatSourceKind::Cap,
             },
-            card: t.card.map(|c| {
+            card: t.card.and_then(|c| {
                 if t.crypt {
-                    CRYPT[c as usize].id
+                    CRYPT.get(c as usize).map(|x| x.id)
                 } else {
-                    LIBRARY[c as usize].id
+                    LIBRARY.get(c as usize).map(|x| x.id)
                 }
             }),
         })

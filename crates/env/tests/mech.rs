@@ -349,3 +349,45 @@ fn target_polarity_classifies_hostile_beneficial_and_dual_modes() {
         "untargeted master has neutral polarity"
     );
 }
+
+#[test]
+fn v10_scalar_magnitudes_and_controller_upkeep_separate_modes() {
+    let mode_row = |name: &str, mode: u8| {
+        &mode_mech()[library_play_mode_id(find_library(name), mode) as usize]
+    };
+
+    // Same-cost scalar discipline pairs now differ on normalized magnitude.
+    let rwp0 = mode_row("Rolling with the Punches", 0);
+    let rwp1 = mode_row("Rolling with the Punches", 1);
+    assert!(rwp1[mech::M_PREVENT_MAG] > rwp0[mech::M_PREVENT_MAG]);
+
+    let bo0 = mode_row("Bewitching Oration", 0);
+    let bo1 = mode_row("Bewitching Oration", 1);
+    assert!(bo1[mech::M_VOTE_PUSH_MAG] > bo0[mech::M_VOTE_PUSH_MAG]);
+
+    let hm0 = mode_row("Hunger of Marduk", 0);
+    let hm1 = mode_row("Hunger of Marduk", 1);
+    assert!(hm1[mech::M_COMBAT_DMG_MAG] > hm0[mech::M_COMBAT_DMG_MAG]);
+
+    let ec0 = mode_row("Earth Control", 0);
+    let ec1 = mode_row("Earth Control", 1);
+    assert!(ec1[mech::M_STEALTH_MAG] > ec0[mech::M_STEALTH_MAG]);
+
+    let es0 = mode_row("Enhanced Senses", 0);
+    let es1 = mode_row("Enhanced Senses", 1);
+    assert!(es1[mech::M_INTERCEPT_MAG] > es0[mech::M_INTERCEPT_MAG]);
+
+    let tc0 = mode_row("Telepathic Counter", 0);
+    let tc1 = mode_row("Telepathic Counter", 1);
+    assert!(tc1[mech::M_BLEED_REDUCE_MAG] > tc0[mech::M_BLEED_REDUCE_MAG]);
+
+    // Mandatory controller-upkeep (PoolToCounter) flagged on Smiling Jack only.
+    let jack = mode_row("Smiling Jack, The Anarch", 0);
+    let dreams = mode_row("Dreams of the Sphinx", 0);
+    assert_eq!(jack[mech::M_CTRL_UPKEEP], 1.0);
+    assert_eq!(dreams[mech::M_CTRL_UPKEEP], 0.0);
+    assert_eq!(
+        lib_row_v6("Smiling Jack, The Anarch")[mech::M_CTRL_UPKEEP],
+        1.0
+    );
+}

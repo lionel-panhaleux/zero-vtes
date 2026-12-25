@@ -69,7 +69,7 @@ pub enum Version {
     V5,
     /// `V5` + `TableView` parity (live action/block/combat/minion/slot/hand),
     /// `T_ACTION_CARD`, `opt_ids[5]` `mode_id`, packed `ash_ids` pooling,
-    /// `SEAT_CTX` (`73d`), and `observed_mech` (`MECH_DIM`) on `T_SEAT[0..N]`.
+    /// `SEAT_CTX`, and `observed_mech` (`MECH_DIM`) on `T_SEAT[0..N]`.
     V6,
     /// `V6` + tactical/role parity: `F_PREY`/`F_PREDATOR` on `T_MINION` and
     /// `T_CARD`, action bleed/role/unlocked features on `T_CONTEXT` (`C7_*`),
@@ -83,6 +83,11 @@ pub enum Version {
     /// `V8` + `OPT_F[28..32]` target-ownership and AST target-polarity
     /// alignment (`O9_*`), paired with `MECH_DIM` polarity columns `108..110`.
     V9,
+    /// `V9` + free-slot tactical features (`M10_*`, `C10_*`, `R10_*`,
+    /// `O10_*` on `DrawCrypt`, wake block-reach/margin), `SEAT_CTX[73]`
+    /// mandatory unlock drain, and `MECH_DIM` scalar magnitudes + controller
+    /// upkeep (`110..117`).
+    V10,
 }
 
 /// The vocabulary of `ids[1]`: 0 none, then the crypt, the library, a
@@ -157,8 +162,11 @@ const F_TERM_POINTS: usize = F_ACTION;
 const F_TERM_CHOSEN: usize = F_ACTION + 1;
 const F_VOTES_FOR: usize = F_ACTION + 2;
 const F_VOTES_AGAINST: usize = F_ACTION + 3;
+const R10_VIEWER_VOTED_FOR: usize = F_ACTION + 4;
+const R10_VIEWER_VOTED_AGAINST: usize = F_ACTION + 5;
 /// Sabbat path one-hot on `T_MINION` (`V5`, `SABBAT_PATHS` order).
 const F_PATH: usize = F_ACTION + 4;
+const _: () = assert!(R10_VIEWER_VOTED_AGAINST < F_LONG);
 const _: () = assert!(F_PATH + zvtes::state::SABBAT_PATHS.len() <= F_LONG);
 // An event token's features: the seat that chose (`F_REL`), how far back
 // (choices, game turns), then the option's features.
@@ -180,12 +188,15 @@ const O7_TARGET_CROSS: usize = 22;
 const O7_UNLOCKED_AFTER: usize = 23;
 const O7_BLOCK_REACHES: usize = 24;
 const O7_BLOCK_MARGIN: usize = 25;
+const O10_EMPTY_UNC: usize = 26;
+const O10_STRANDED_CRYPT: usize = 27;
 const O9_TARGET_SELF: usize = 28;
 const O9_TARGET_OPP: usize = 29;
 const O9_POLARITY_MATCH: usize = 30;
 const O9_POLARITY_MISMATCH: usize = 31;
 const _: () = assert!(O_ACTION + N_ACTION_KINDS <= O7_TARGET_PREY);
-const _: () = assert!(O7_BLOCK_MARGIN < O9_TARGET_SELF);
+const _: () = assert!(O7_BLOCK_MARGIN < O10_EMPTY_UNC);
+const _: () = assert!(O10_STRANDED_CRYPT < O9_TARGET_SELF);
 const _: () = assert!(O9_POLARITY_MISMATCH < OPT_F);
 
 // `V6` feature offsets reusing unused slots within `TOK_F = 64`, plus `V7`
@@ -212,12 +223,15 @@ const C7_ACTOR_PREDATOR: usize = 66;
 const C7_BLEED_LETHAL: usize = 67;
 const C7_BLEED_FRAC: usize = 68;
 const C7_VIEWER_UNLOCKED: usize = 69;
+const C10_ALIVE_SEATS: usize = 70;
+const C10_OWN_TURN: usize = 71;
 const _: () = assert!(C6_HAND_ONLY < F_TURN);
 const _: () = assert!(C6_NEAR_TIMEOUT < F_ACTION);
 const _: () = assert!(F_CALLER + SEATS <= C7_BLEED_BOUNCED);
-const _: () = assert!(C7_VIEWER_UNLOCKED < TOK_F);
+const _: () = assert!(C10_OWN_TURN < TOK_F);
 
-// `T_MINION` (`6..13` unused; `M6_*` in `6..10`, `M8_*` in `10..13`).
+// `T_MINION` (`6..15` unused; `M6_*` in `6..10`, `M8_*` in `10..13`,
+// `M10_*` in `13..15`).
 const M6_STRENGTH: usize = 6;
 const M6_BLEED: usize = 7;
 const M6_INTERCEPT: usize = 8;
@@ -225,7 +239,9 @@ const M6_VOTES: usize = 9;
 const M8_IS_SIDE0: usize = 10;
 const M8_IS_SIDE1: usize = 11;
 const M8_ATTACHMENT_COUNT: usize = 12;
-const _: () = assert!(M8_ATTACHMENT_COUNT < F_PREY);
+const M10_WOKEN: usize = 13;
+const M10_HUNTS_TO_TORPOR: usize = 14;
+const _: () = assert!(M10_HUNTS_TO_TORPOR < F_PREY);
 
 // `T_SLOT` (`6..10` unused)
 const S6_DEFICIT: usize = 6;
@@ -242,8 +258,8 @@ const H6_COPIES: usize = 8;
 /// viewer's library and crypt apart (`T_DECK` rows the network pools into
 /// the context token, or `T_SEAT[0..N]` in `V6`), empty before; in `V1`–`V5`,
 /// `ctx` (`context::LEN`) holds flat seat context; in `V6+`, `ash_ids`
-/// (`[A, 3]`), `seat_ctx` (`[N, 73]`), and `obs_mech` (`[N, MECH_DIM]`) pool
-/// ash heaps and per-seat context onto `T_SEAT[0..N]`.
+/// (`[A, 3]`), `seat_ctx` (`[N, SEAT_CTX_LEN]`), and `obs_mech`
+/// (`[N, MECH_DIM]`) pool ash heaps and per-seat context onto `T_SEAT[0..N]`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Obs {
     pub tok_ids: Vec<[i32; TOK_IDS]>,
@@ -841,6 +857,10 @@ fn encode_as(
             }
             f[M8_ATTACHMENT_COUNT] = attach_counts[i] as f32 / 4.0;
         }
+        if v >= Version::V10 {
+            f[M10_WOKEN] = flag(e.action().is_some_and(|a| a.woken.contains(&id)));
+            f[M10_HUNTS_TO_TORPOR] = flag(st.hunts_to_torpor(id).is_some());
+        }
         ix.minions[i] = push(&mut o, [T_MINION, minion_id(m.kind), 0, 0], f);
     }
 
@@ -989,6 +1009,20 @@ fn encode_as(
             let mut f = [0.0; TOK_F];
             f[F_VOTES_FOR] = yes as f32 / 5.0;
             f[F_VOTES_AGAINST] = no as f32 / 5.0;
+            if v >= Version::V10 {
+                let (mut v_for, mut v_against) = (false, false);
+                for rec in &r.records {
+                    if !rec.canceled && rec.by_methuselah() && rec.seat == viewer {
+                        if rec.favor {
+                            v_for = true;
+                        } else {
+                            v_against = true;
+                        }
+                    }
+                }
+                f[R10_VIEWER_VOTED_FOR] = flag(v_for);
+                f[R10_VIEWER_VOTED_AGAINST] = flag(v_against);
+            }
             push(&mut o, [T_REFERENDUM, card, 0, 0], f);
             if let Some(clan) = r.terms.clan {
                 let k = clans.iter().position(|&c| c == clan).expect("a clan");
@@ -1125,6 +1159,11 @@ fn encode_as(
     } else {
         0
     };
+    if v >= Version::V10 {
+        let alive = st.seats.iter().filter(|s| !s.ousted).count();
+        f[C10_ALIVE_SEATS] = alive as f32 / 5.0;
+        f[C10_OWN_TURN] = flag(st.active == viewer);
+    }
     if let Some(a) = e.action() {
         f[F_ACTION + action_slot(a.kind)] = 1.0;
         if let Some(t) = a.bleed_target {
@@ -1282,7 +1321,13 @@ fn encode_as(
         o.ctx = crate::context::features(e, viewer);
     }
     if v >= Version::V6 {
-        o.seat_ctx = crate::context::seat_features(e, viewer);
+        let mut seat_ctx = crate::context::seat_features(e, viewer);
+        if v < Version::V10 {
+            for row in &mut seat_ctx {
+                row[73] = 0.0;
+            }
+        }
+        o.seat_ctx = seat_ctx;
         o.obs_mech = observed_mech(st, viewer);
     }
     o
@@ -1448,7 +1493,14 @@ fn option(
         }
         Choice::Transfer { slot: i } => [35, 0, slot(i), 0, 0],
         Choice::Withdraw { slot: i } => [36, 0, slot(i), 0, 0],
-        Choice::DrawCrypt => [37, 0, 0, 0, 0],
+        Choice::DrawCrypt => {
+            let seat_ptr = if v >= Version::V10 {
+                ix.seat(viewer)
+            } else {
+                0
+            };
+            [37, 0, seat_ptr, 0, 0]
+        }
         // A merge shares influencing out's kind: never both on one slot
         // (the other version controlled masks influencing it out).
         Choice::InfluenceOut { slot: i } | Choice::Merge { slot: i } => [38, 0, slot(i), 0, 0],
@@ -1721,8 +1773,67 @@ fn option(
                 f[O7_BLOCK_MARGIN] = ((stealth - ic) as f32 / 5.0).clamp(-2.0, 2.0);
             }
         }
+        if v >= Version::V10 {
+            if matches!(*choice, Choice::DrawCrypt) {
+                let empty_unc = st.seats[viewer.index()].uncontrolled.is_empty();
+                let no_ready = !st.minions_of(viewer).any(|m| st.minions[m.index()].ready());
+                f[O10_EMPTY_UNC] = flag(empty_unc);
+                f[O10_STRANDED_CRYPT] = flag(empty_unc && no_ready);
+            }
+            if let Some(a) = e.action() {
+                let wake_info = match *choice {
+                    Choice::Play {
+                        card,
+                        mode,
+                        actor,
+                        target,
+                    } => play_effects(card, mode)
+                        .and_then(|eff| wake_target_and_ic(eff, actor, target)),
+                    Choice::UseAbility {
+                        source,
+                        ability,
+                        actor,
+                        target,
+                    } => wake_target_and_ic(source.mode(st, ability).effects, actor, target),
+                    _ => None,
+                };
+                if let Some((minion, bonus_ic)) = wake_info {
+                    let stealth = a.stealth(st);
+                    let ic = a.intercept_of(st, minion) + bonus_ic;
+                    f[O7_BLOCK_REACHES] = flag(ic >= stealth);
+                    f[O7_BLOCK_MARGIN] = ((stealth - ic) as f32 / 5.0).clamp(-2.0, 2.0);
+                }
+            }
+        }
     }
     ([base[0], base[1], base[2], base[3], base[4], mode_id], f)
+}
+
+fn wake_target_and_ic(
+    effects: &[zvtes::cards::Effect],
+    actor: Option<MinionId>,
+    target: Target,
+) -> Option<(MinionId, i32)> {
+    use zvtes::cards::Effect as E;
+    let woken = if effects.contains(&E::Wake) {
+        actor
+    } else if effects.contains(&E::WakeTarget) {
+        match target {
+            Target::Minion(m) => Some(m),
+            _ => None,
+        }
+    } else {
+        None
+    }?;
+    let bonus_ic: i32 = effects
+        .iter()
+        .map(|ef| match *ef {
+            E::AddIntercept(n) => i32::from(n),
+            E::AttemptingIntercept(n) | E::AttemptingVampireIntercept(n) if n > 0 => i32::from(n),
+            _ => 0,
+        })
+        .sum();
+    Some((woken, bonus_ic))
 }
 
 /// A stable key per vocabulary id (the id is its index): `crypt:<KRCG

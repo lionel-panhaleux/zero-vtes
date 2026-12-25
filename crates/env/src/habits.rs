@@ -4,10 +4,13 @@
 //! a blocker home. Agent behaviour, not an engine mask (rules-qa 17.4
 //! untouched); reads only public state.
 
-use zvtes::cards::{AbilitySource, Effect};
+use zvtes::actions::ActionState;
+use zvtes::cards::{self, AbilitySource, Effect, Target, Window};
 use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::ids::{MinionId, SeatId};
+
+use crate::mech;
 
 /// The minion taking the action an option declares, if it is one.
 fn actor(o: &Choice) -> Option<MinionId> {
@@ -109,18 +112,205 @@ pub fn habit(e: &Engine, me: SeatId, o: &Choice) -> Option<Habit> {
     }
 }
 
-/// Option `i` of `req` is a rare high-leverage human action upweighted in BC:
-/// diablerie (`Choice::Diablerise` or minion-phase `Habit::Diablerie`), burning
-/// an opponent's Ⓓ-burnable card (`Habit::Burn`), or playing a bleed modifier
-/// in `ActionBlocksDeclined`.
+fn play_mode(
+    e: &Engine,
+    seat: SeatId,
+    card: u8,
+    mode: u8,
+) -> Option<(i32, &'static cards::ModeDef)> {
+    let cid = e.playable_card(seat, card);
+    let md = cards::lookup(cid)?.modes.get(mode as usize)?;
+    Some((mech::library_play_mode_id(cid, mode), md))
+}
+
+fn is_zero_stealth_bleed_mod(e: &Engine, seat: SeatId, o: &Choice) -> bool {
+    let Choice::Play { card, mode, .. } = *o else {
+        return false;
+    };
+    let Some((mid, _)) = play_mode(e, seat, card, mode) else {
+        return false;
+    };
+    let Some(row) = mech::mode_mech().get(mid as usize) else {
+        return false;
+    };
+    row[mech::M_BLEED] > 0.5 && row[mech::M_STEALTH] < 0.5
+}
+
+fn is_pure_bleed_reduce(e: &Engine, seat: SeatId, o: &Choice) -> bool {
+    let Choice::Play { card, mode, .. } = *o else {
+        return false;
+    };
+    let Some((mid, md)) = play_mode(e, seat, card, mode) else {
+        return false;
+    };
+    let Some(row) = mech::mode_mech().get(mid as usize) else {
+        return false;
+    };
+    md.windows.contains(&Window::ReactionDuringAction)
+        && row[mech::M_BLEED_REDUCE] > 0.5
+        && row[mech::M_BOUNCE] < 0.5
+        && row[mech::M_INTERCEPT] < 0.5
+        && row[mech::M_WAKE_UNLOCK] < 0.5
+}
+
+fn wake_minion(e: &Engine, seat: SeatId, o: &Choice) -> Option<MinionId> {
+    let Choice::Play {
+        card,
+        mode,
+        actor,
+        target,
+    } = *o
+    else {
+        return None;
+    };
+    let (_, md) = play_mode(e, seat, card, mode)?;
+    if md.effects.contains(&Effect::Wake) {
+        actor
+    } else if md.effects.contains(&Effect::WakeTarget) {
+        match target {
+            Target::Minion(m) => Some(m),
+            _ => None,
+        }
+    } else {
+        None
+    }
+}
+
+fn has_both_polarity_targets(e: &Engine, req: &DecisionRequest) -> bool {
+    let st = &e.state;
+    let me = req.seat;
+    let mut keys: Vec<(i32, bool, bool)> = Vec::new();
+    for o in &req.options {
+        let (mid, target) = match *o {
+            Choice::Play {
+                card, mode, target, ..
+            } => (
+                mech::library_play_mode_id(e.playable_card(me, card), mode),
+                target,
+            ),
+            Choice::UseAbility {
+                source,
+                ability,
+                target,
+                ..
+            } => (mech::ability_mode_id(st, source, ability), target),
+            _ => continue,
+        };
+        if mid <= 0 {
+            continue;
+        }
+        let (ben, hos) = mech::mode_id_target_polarity(mid);
+        if !(ben ^ hos) {
+            continue;
+        }
+        let ts = match target {
+            Target::Seat(s) => s,
+            Target::Minion(m) => st.minions[m.index()].owner,
+            Target::Card(c) => st.card_controller(c),
+            Target::Uncontrolled(_) | Target::None => continue,
+        };
+        let is_self = ts == me;
+        let is_opp = ts != me && !st.seats[ts.index()].ousted;
+        if let Some(entry) = keys.iter_mut().find(|k| k.0 == mid) {
+            entry.1 |= is_self;
+            entry.2 |= is_opp;
+            if entry.1 && entry.2 {
+                return true;
+            }
+        } else {
+            keys.push((mid, is_self, is_opp));
+        }
+    }
+    false
+}
+
+/// Option `i` of `req` is a rare high-leverage human decision upweighted in BC
+/// (symmetrically across play and pass where diagnostic audits found BC bias).
 pub fn is_rare_action(e: &Engine, req: &DecisionRequest, i: usize) -> bool {
     let o = &req.options[i];
-    matches!(o, Choice::Diablerise)
+    if matches!(o, Choice::Diablerise)
         || matches!(habit(e, req.seat, o), Some(Habit::Burn | Habit::Diablerie))
-        || (req.window == WindowLabel::ActionBlocksDeclined
-            && matches!(o, Choice::Play { .. })
-            && e.action()
-                .is_some_and(|a| a.seat == req.seat && a.kind == ActionKind::Bleed))
+    {
+        return true;
+    }
+    if req.window == WindowLabel::ActionBlocksDeclined
+        && matches!(o, Choice::Play { .. })
+        && e.action()
+            .is_some_and(|a| a.seat == req.seat && a.kind == ActionKind::Bleed)
+    {
+        return true;
+    }
+    // Symmetric premature `Attempt` zero-stealth bleed-modifier decisions.
+    if req.window == WindowLabel::ActionBlock
+        && e.action().is_some_and(|a| {
+            a.seat == req.seat
+                && a.kind == ActionKind::Bleed
+                && matches!(a.state, ActionState::Attempt(_))
+        })
+        && req
+            .options
+            .iter()
+            .any(|opt| is_zero_stealth_bleed_mod(e, req.seat, opt))
+    {
+        return true;
+    }
+    // Symmetric `Open`/`Attempt` vs. `Declined` pure bleed-reduction decisions.
+    if e.action().is_some_and(|a| {
+        a.seat != req.seat
+            && a.kind == ActionKind::Bleed
+            && matches!(
+                a.state,
+                ActionState::Open | ActionState::Attempt(_) | ActionState::Declined
+            )
+    }) && req
+        .options
+        .iter()
+        .any(|opt| is_pure_bleed_reduce(e, req.seat, opt))
+    {
+        return true;
+    }
+    // Symmetric redundant-wake decisions (non-block/Attempt windows or woken).
+    let late_wake_window = matches!(
+        req.window,
+        WindowLabel::ActionBlocksDeclined
+            | WindowLabel::ActionAfterResolution
+            | WindowLabel::ReferendumPolling
+    ) || (req.window == WindowLabel::ActionBlock
+        && e.action()
+            .is_some_and(|a| matches!(a.state, ActionState::Attempt(_))));
+    if req.options.iter().any(|opt| {
+        wake_minion(e, req.seat, opt)
+            .is_some_and(|m| late_wake_window || e.action().is_some_and(|a| a.woken.contains(&m)))
+    }) {
+        return true;
+    }
+    // Symmetric empty-uncontrolled `DrawCrypt` decisions at `pool >= 5`.
+    if req.window == WindowLabel::InfluenceTransfers
+        && e.state.seats[req.seat.index()].uncontrolled.is_empty()
+        && e.state.seats[req.seat.index()].pool >= 5
+        && req
+            .options
+            .iter()
+            .any(|opt| matches!(opt, Choice::DrawCrypt))
+    {
+        return true;
+    }
+    // Symmetric `ActionWouldBeSuccessful` vampire-ability decisions.
+    if req.window == WindowLabel::ActionWouldBeSuccessful
+        && req.options.iter().any(|opt| {
+            matches!(
+                opt,
+                Choice::UseAbility {
+                    source: AbilitySource::Vampire(_),
+                    ..
+                }
+            )
+        })
+    {
+        return true;
+    }
+    // Symmetric unambiguous both-polarity targeted decisions.
+    has_both_polarity_targets(e, req)
 }
 
 /// Plain own-minion rescue during own turn of an unlocked 0-blood
@@ -244,8 +434,17 @@ mod tests {
                         Choice::TakeAction {
                             action: ActionKind::Bleed,
                             ..
+                        } if req.window == WindowLabel::MinionPhase
+                            && !has_both_polarity_targets(&e, &req) =>
+                        {
+                            assert!(!rare)
                         }
-                        | Choice::Pass => assert!(!rare),
+                        Choice::Pass
+                            if req.window == WindowLabel::MinionPhase
+                                && !has_both_polarity_targets(&e, &req) =>
+                        {
+                            assert!(!rare)
+                        }
                         Choice::Play { .. }
                             if req.window == WindowLabel::ActionBlocksDeclined
                                 && e.action().is_some_and(|a| {
@@ -351,5 +550,183 @@ mod tests {
             source: sht,
         });
         assert_eq!(choice(&e, &req, Set::ALL), Some(0));
+    }
+
+    #[test]
+    fn symmetric_rare_action_tags_diagnostic_decisions_and_keeps_open_wakes_untagged() {
+        use zvtes::state::{find_card, find_library};
+
+        let run_to = |e: &mut Engine, seat: SeatId, win: WindowLabel| loop {
+            match e.run() {
+                Step::Decision(r) if r.seat == seat && r.window == win => return r,
+                Step::Decision(r) => {
+                    let p = r
+                        .options
+                        .iter()
+                        .position(|o| *o == Choice::Pass)
+                        .unwrap_or(0);
+                    e.choose(p);
+                }
+                Step::Over(_) => panic!("ended before {win:?}"),
+            }
+        };
+
+        // 1. Empty-unc DrawCrypt at pool >= 5 tags both DrawCrypt and Pass.
+        let mut e = Engine::bare(2);
+        e.state.seats[0].pool = 8;
+        e.state.seats[0].uncontrolled.clear();
+        let req_dc = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::InfluenceTransfers,
+            vec![Choice::DrawCrypt, Choice::Pass],
+        );
+        assert!(is_rare_action(&e, &req_dc, 0));
+        assert!(is_rare_action(&e, &req_dc, 1));
+        e.state.seats[0].pool = 4;
+        assert!(!is_rare_action(&e, &req_dc, 0));
+
+        // 2. Real bleed action -> Open wake NOT tagged; already-woken / Attempt
+        // wake, Attempt zero-stealth bleed mod, and Open/Attempt/Declined pure
+        // bleed reduction ARE tagged symmetrically.
+        let mut eb = Engine::bare(2);
+        let a = eb.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+        let blk = eb.add_minion(SeatId(1), find_card("Anson"), 8, false);
+        eb.state.minions[blk.index()].locked = true;
+        let blk2 = eb.add_minion(SeatId(1), find_card("Anneke"), 10, false);
+        eb.state.seats[0].hand.push(find_library("Conditioning"));
+        eb.state.seats[1].hand.push(find_library("On the Qui Vive"));
+        eb.state.seats[1]
+            .hand
+            .push(find_library("Wake with Evening's Freshness"));
+        eb.state.seats[1]
+            .hand
+            .push(find_library("Telepathic Counter"));
+        let req_m = run_to(&mut eb, SeatId(0), WindowLabel::MinionPhase);
+        let bleed_i = req_m
+            .options
+            .iter()
+            .position(|o| {
+                matches!(
+                    *o,
+                    Choice::TakeAction {
+                        minion,
+                        action: ActionKind::Bleed,
+                        ..
+                    } if minion == a
+                )
+            })
+            .expect("bleed");
+        eb.choose(bleed_i);
+
+        // Open window for defender: offers Telepathic Counter -> tagged.
+        let req_open = run_to(&mut eb, SeatId(1), WindowLabel::ActionBlock);
+        let pass_open = req_open
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .expect("pass");
+        assert!(is_rare_action(&eb, &req_open, pass_open));
+
+        // Without Telepathic Counter: plain Open wake is NOT tagged.
+        let wake_only_opts: Vec<Choice> = req_open
+            .options
+            .iter()
+            .filter(|o| {
+                *o == &Choice::Pass || wake_minion(&eb, SeatId(1), o).is_some_and(|m| m == blk)
+            })
+            .cloned()
+            .collect();
+        let req_wake_only =
+            DecisionRequest::new(SeatId(1), WindowLabel::ActionBlock, wake_only_opts);
+        let pass_w = req_wake_only
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap();
+        assert!(!is_rare_action(&eb, &req_wake_only, pass_w));
+
+        // Play first wake on blk -> second wake on already-woken blk IS tagged.
+        let wake_i = req_open
+            .options
+            .iter()
+            .position(|o| wake_minion(&eb, SeatId(1), o) == Some(blk))
+            .expect("wake blk");
+        eb.choose(wake_i);
+        let req_woken = run_to(&mut eb, SeatId(1), WindowLabel::ActionBlock);
+        let woken_wake_opts: Vec<Choice> = req_woken
+            .options
+            .iter()
+            .filter(|o| {
+                *o == &Choice::Pass || wake_minion(&eb, SeatId(1), o).is_some_and(|m| m == blk)
+            })
+            .cloned()
+            .collect();
+        let req_double_wake =
+            DecisionRequest::new(SeatId(1), WindowLabel::ActionBlock, woken_wake_opts);
+        let pass_dw = req_double_wake
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap();
+        assert!(is_rare_action(&eb, &req_double_wake, pass_dw));
+
+        // Declare block with blk2 -> Attempt offers Conditioning.
+        let blk_i = req_woken
+            .options
+            .iter()
+            .position(|o| *o == Choice::DeclareBlock { minion: blk2 })
+            .expect("declare block");
+        eb.choose(blk_i);
+        let req_att = run_to(&mut eb, SeatId(0), WindowLabel::ActionBlock);
+        let pass_att = req_att
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .expect("pass attempt");
+        assert!(is_rare_action(&eb, &req_att, pass_att));
+
+        // 3. ActionWouldBeSuccessful vampire ability tags Pass symmetrically.
+        let req_ws = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::ActionWouldBeSuccessful,
+            vec![
+                Choice::UseAbility {
+                    source: AbilitySource::Vampire(a),
+                    ability: 0,
+                    actor: Some(a),
+                    target: Target::None,
+                },
+                Choice::Pass,
+            ],
+        );
+        assert!(is_rare_action(&eb, &req_ws, 0));
+        assert!(is_rare_action(&eb, &req_ws, 1));
+
+        // 4. Both-polarity targeted master tags both own and opponent targets.
+        let mut ep = Engine::bare(2);
+        let own_m = ep.add_minion(SeatId(0), find_card("Anson"), 6, false);
+        let opp_m = ep.add_minion(SeatId(1), find_card("Madison"), 6, false);
+        ep.state.seats[0].hand.push(find_library("Fame"));
+        let req_pol = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::MasterPhase,
+            vec![
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: None,
+                    target: Target::Minion(own_m),
+                },
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: None,
+                    target: Target::Minion(opp_m),
+                },
+                Choice::Pass,
+            ],
+        );
+        assert!(is_rare_action(&ep, &req_pol, 1));
+        assert!(is_rare_action(&ep, &req_pol, 2));
     }
 }

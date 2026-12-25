@@ -673,7 +673,7 @@ def test_v9_target_polarity_parity_and_backward_compat():
     mx.set_default_device(mx.cpu)
     mx.random.seed(79)
     schema = json.loads(zvtes_py.schema())
-    assert schema["opt_f"] == 32 and schema["mech_dim"] == 110
+    assert schema["opt_f"] >= 32 and schema["mech_dim"] >= 110
     vm = zvtes_py.vocab_mech(9)
     mm = zvtes_py.mode_mech()
     keys = zvtes_py.vocab_keys()
@@ -704,18 +704,23 @@ def test_v9_target_polarity_parity_and_backward_compat():
     randomize_params(c7, 0.15)
     p7_sd = state_dict(p7)
     c7_sd = state_dict(c7)
+    mdim = schema["mech_dim"]
     narrow_p7 = dict(p7_sd)
     narrow_p7["opt_f.weight"] = mx.array(p7_sd["opt_f.weight"][:, :28])
+    narrow_p7["seat_ctx.weight"] = mx.array(p7_sd["seat_ctx.weight"][:, :73])
     narrow_p7["mech_proj.weight"] = mx.array(p7_sd["mech_proj.weight"][:, :108])
     narrow_p7["obs_mech.weight"] = mx.array(p7_sd["obs_mech.weight"][:, :108])
     narrow_p7["deck_mech.weight"] = mx.concatenate(
-        [p7_sd["deck_mech.weight"][:, :108], p7_sd["deck_mech.weight"][:, 110:218]], axis=1
+        [p7_sd["deck_mech.weight"][:, :108], p7_sd["deck_mech.weight"][:, mdim:mdim + 108]],
+        axis=1,
     )
     narrow_c7 = dict(c7_sd)
+    narrow_c7["seat_ctx.weight"] = mx.array(c7_sd["seat_ctx.weight"][:, :73])
     narrow_c7["mech_proj.weight"] = mx.array(c7_sd["mech_proj.weight"][:, :108])
     narrow_c7["obs_mech.weight"] = mx.array(c7_sd["obs_mech.weight"][:, :108])
     narrow_c7["deck_mech.weight"] = mx.concatenate(
-        [c7_sd["deck_mech.weight"][:, :108], c7_sd["deck_mech.weight"][:, 110:218]], axis=1
+        [c7_sd["deck_mech.weight"][:, :108], c7_sd["deck_mech.weight"][:, mdim:mdim + 108]],
+        axis=1,
     )
 
     # Zero-padded `obs=7` reference matches narrow legacy `.zvp` in Rust.
@@ -756,4 +761,97 @@ def test_v9_target_polarity_parity_and_backward_compat():
         np.testing.assert_allclose(np.asarray(cv9), np.asarray(cv7), atol=1e-5)
         np.testing.assert_allclose(np.asarray(gw9), np.asarray(gw7), atol=1e-5)
         np.testing.assert_allclose(np.asarray(vp9), np.asarray(vp7), atol=1e-5)
+
+
+def test_v10_tactical_features_parity_and_backward_compat():
+    """`obs=10` widens `MECH_DIM` (`110 -> 117`) and `SEAT_CTX` (`73 -> 74`),
+    matches Rust `<= 2e-4`, loads narrower `obs=7` and `obs=9` `.zvp` files
+    identically, and warm-starts from `obs=7` and `obs=9` Policy + Critic at
+    exact step-0 equivalence."""
+    from train.model import Critic
+
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(101)
+    schema = json.loads(zvtes_py.schema())
+    assert schema["mech_dim"] == 117
+    assert schema["seat_ctx"] == 74
+    vm = zvtes_py.vocab_mech(10)
+    mm = zvtes_py.mode_mech()
+    keys = zvtes_py.vocab_keys()
+
+    # 1. Rust/Python parity on `obs=10` `.zvp` export.
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=10, mode_mech=mm,
+        combat_gate=True,
+    ).eval()
+    randomize_params(model, 0.15)
+    data = dump(
+        state_dict(model), keys, 32, 2, obs=10, coalition_politics=True, combat_gate=True
+    )
+    assert b"\nobs 10\n" in data
+    for obs in observations(50, seed=103, obs=10):
+        compare(model, data, obs)
+        compare_public_value(model, data, obs)
+
+    # 2. Narrow `obs=9` (seat_ctx=73, mech=110) loads in Rust and warm-starts
+    # into `obs=10` Policy + Critic at exact step-0 parity on `obs=9` inputs.
+    p9 = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=9, mode_mech=mm
+    ).eval()
+    c9 = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=9).eval()
+    randomize_params(p9, 0.15)
+    randomize_params(c9, 0.15)
+    p9_sd = state_dict(p9)
+    c9_sd = state_dict(c9)
+    narrow_p9 = dict(p9_sd)
+    narrow_p9["seat_ctx.weight"] = mx.array(p9_sd["seat_ctx.weight"][:, :73])
+    narrow_p9["mech_proj.weight"] = mx.array(p9_sd["mech_proj.weight"][:, :110])
+    narrow_p9["obs_mech.weight"] = mx.array(p9_sd["obs_mech.weight"][:, :110])
+    narrow_p9["deck_mech.weight"] = mx.concatenate(
+        [p9_sd["deck_mech.weight"][:, :110], p9_sd["deck_mech.weight"][:, 117:227]],
+        axis=1,
+    )
+    narrow_c9 = dict(c9_sd)
+    narrow_c9["seat_ctx.weight"] = mx.array(c9_sd["seat_ctx.weight"][:, :73])
+    narrow_c9["mech_proj.weight"] = mx.array(c9_sd["mech_proj.weight"][:, :110])
+    narrow_c9["obs_mech.weight"] = mx.array(c9_sd["obs_mech.weight"][:, :110])
+    narrow_c9["deck_mech.weight"] = mx.concatenate(
+        [c9_sd["deck_mech.weight"][:, :110], c9_sd["deck_mech.weight"][:, 117:227]],
+        axis=1,
+    )
+    p9_ref = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=9, mode_mech=mm
+    ).eval()
+    load_state_dict(p9_ref, remap_vocab(narrow_p9, keys, keys, state_dict(p9_ref)))
+    legacy9_zvp = dump(narrow_p9, keys, 32, 2, obs=9, coalition_politics=True)
+    for obs in observations(15, seed=107, obs=9):
+        compare(p9_ref, legacy9_zvp, obs)
+
+    p10 = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=10, mode_mech=mm
+    ).eval()
+    c10 = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=10).eval()
+    c9_ref = Critic(schema, d=32, layers=2, vocab_mech=vm, obs=9).eval()
+    load_state_dict(p10, remap_vocab(narrow_p9, keys, keys, state_dict(p10)))
+    load_state_dict(c10, remap_vocab(narrow_c9, keys, keys, state_dict(c10)))
+    load_state_dict(c9_ref, remap_vocab(narrow_c9, keys, keys, state_dict(c9_ref)))
+    for obs in observations(20, seed=109, obs=9):
+        b = batch_of(obs)
+        l9, v9, aux9 = forward(p9_ref, b, drop_ids=False, return_aux=True)
+        l10, v10, aux10 = forward(p10, b, drop_ids=False, return_aux=True)
+        cv9, gw9, vp9, _ = c9_ref(
+            b["tok_ids"], b["tok_f"], b["tok_n"], b["deck_ids"], b["deck_f"], b["deck_n"], None,
+            ash_ids=b["ash_ids"], seat_ctx=b["seat_ctx"], obs_mech=b["obs_mech"], return_dist=True,
+        )
+        cv10, gw10, vp10, _ = c10(
+            b["tok_ids"], b["tok_f"], b["tok_n"], b["deck_ids"], b["deck_f"], b["deck_n"], None,
+            ash_ids=b["ash_ids"], seat_ctx=b["seat_ctx"], obs_mech=b["obs_mech"], return_dist=True,
+        )
+        mx.eval(l9, v9, l10, v10, aux9[2], aux10[2], cv9, gw9, vp9, cv10, gw10, vp10)
+        np.testing.assert_allclose(np.asarray(l10), np.asarray(l9), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(v10), np.asarray(v9), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(aux10[2]), np.asarray(aux9[2]), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(cv10), np.asarray(cv9), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(gw10), np.asarray(gw9), atol=1e-5)
+        np.testing.assert_allclose(np.asarray(vp10), np.asarray(vp9), atol=1e-5)
 

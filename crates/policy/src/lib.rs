@@ -211,7 +211,8 @@ pub struct Net {
     /// The seats' context into the context token (`ctx`, [d, LEN]); none
     /// in a network trained before it or in `obs >= 6`.
     ctx: Option<Vec<f32>>,
-    /// Per-seat context projection onto `T_SEAT[0..N]` (`obs >= 6`, [d, 73]).
+    /// Per-seat context projection onto `T_SEAT[0..N]`
+    /// (`obs >= 6`, [d, SEAT_CTX_LEN]).
     seat_ctx: Option<Vec<f32>>,
     /// Per-seat observed mechanics onto `T_SEAT[0..N]`
     /// (`obs >= 6`, [d, MECH_DIM]).
@@ -365,6 +366,7 @@ impl Net {
             7 => obs::Version::V7,
             8 => obs::Version::V8,
             9 => obs::Version::V9,
+            10 => obs::Version::V10,
             v => return Err(format!("unknown obs version {v}")),
         };
         let nudges = meta

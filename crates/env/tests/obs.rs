@@ -287,8 +287,16 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         check(&critic_v8, &req, &what);
         let seeing_v9 = encode(&e, &req, Version::V9);
         check(&seeing_v9, &req, &what);
+        assert!(
+            seeing_v9.seat_ctx.iter().all(|sc| sc[73] == 0.0),
+            "{what}: V9 leaves V10 seat_ctx[73] zero"
+        );
         let critic_v9 = encode_critic(&e, &req, Version::V9);
         check(&critic_v9, &req, &what);
+        let seeing_v10 = encode(&e, &req, Version::V10);
+        check(&seeing_v10, &req, &what);
+        let critic_v10 = encode_critic(&e, &req, Version::V10);
+        check(&critic_v10, &req, &what);
         assert!(
             seeing_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
             "{what}: V6 pools T_ASH out of attention"
@@ -354,6 +362,10 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             assert!(encode(&view, &req, Version::V7) == seeing_v7, "{what}: V7");
             assert!(encode(&view, &req, Version::V8) == seeing_v8, "{what}: V8");
             assert!(encode(&view, &req, Version::V9) == seeing_v9, "{what}: V9");
+            assert!(
+                encode(&view, &req, Version::V10) == seeing_v10,
+                "{what}: V10"
+            );
             assert!(
                 encode(&view, &req, Version::V2) == seeing_v2,
                 "{what}: {:?}",
@@ -1359,4 +1371,261 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
         ),
         [0.0, 1.0, 0.0, 1.0]
     );
+}
+
+#[test]
+fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
+    use common::{hand, pick, until};
+    use zvtes::cards::{Layer, Modifier, Scope};
+    use zvtes::copies::CopyId;
+    use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library, CardId, CardInPlay};
+
+    // 1. T_CONTEXT (alive_seats, C_OWN_TURN), SEAT_CTX[73] unlock drain
+    // (Smiling Jack + Anarch Revolt + Dragonbound), T_MINION M_HUNTS_TO_TORPOR,
+    // and DrawCrypt pointer + empty_unc/stranded_crypt flags.
+    let mut e = Engine::bare(4);
+    e.state.seats[3].ousted = true;
+    e.state.seats[0].uncontrolled.clear();
+    e.state.active = SeatId(0);
+    let torpor_v = e.add_minion(SeatId(0), find_card("Anson"), 0, false);
+    e.state.minions[torpor_v.index()].in_torpor = true;
+    let pf_id = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::entering(
+        find_library("Pulled Fangs"),
+        CopyId::NONE,
+        SeatId(1),
+        Some(torpor_v),
+        0,
+    ));
+    e.state.layers.push(Layer {
+        scope: Scope::InPlay,
+        modifier: Modifier::HostHuntsToTorpor { lock: false },
+        source: pf_id,
+    });
+    // Smiling Jack on seat 0 (2 counters): seat 0 pays 1, others pay 2.
+    let mut jack = CardInPlay::entering(
+        find_library("Smiling Jack, The Anarch"),
+        CopyId::NONE,
+        SeatId(0),
+        None,
+        0,
+    );
+    jack.counters = 2;
+    e.state.cards.push(jack);
+    // Dragonbound active: seat 0 has 1 vampire in torpor -> +1 drain (total 2).
+    let db_id = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::entering(
+        find_library("Dragonbound"),
+        CopyId::NONE,
+        SeatId(1),
+        None,
+        0,
+    ));
+    e.state.layers.push(Layer {
+        scope: Scope::InPlay,
+        modifier: Modifier::TorporPoolBurn,
+        source: db_id,
+    });
+
+    let req_dc = DecisionRequest::new(
+        SeatId(0),
+        WindowLabel::InfluenceTransfers,
+        vec![Choice::DrawCrypt, Choice::Pass],
+    );
+    let v9 = encode(&e, &req_dc, Version::V9);
+    let v10 = encode(&e, &req_dc, Version::V10);
+
+    // T_CONTEXT slots 70 (alive_seats = 3/5) and 71 (own_turn = 1.0).
+    let ctx9 = v9.tok_f.last().unwrap();
+    let ctx10 = v10.tok_f.last().unwrap();
+    assert_eq!(ctx9[70], 0.0);
+    assert_eq!(ctx9[71], 0.0);
+    assert!((ctx10[70] - 0.6).abs() < 1e-6);
+    assert_eq!(ctx10[71], 1.0);
+
+    // T_MINION slot 14 (M10_HUNTS_TO_TORPOR = 1.0 on V10, 0.0 on V9).
+    let mi = v10.tok_ids.iter().position(|t| t[0] == T_MINION).unwrap();
+    assert_eq!(v9.tok_f[mi][14], 0.0);
+    assert_eq!(v10.tok_f[mi][14], 1.0);
+
+    // SEAT_CTX[73] unlock drain: seat 0 = 2/6, seat 1 = 2/6, ousted seat 3 = 0.
+    assert_eq!(v9.seat_ctx[0][73], 0.0);
+    assert!((v10.seat_ctx[0][73] - 2.0 / 6.0).abs() < 1e-6);
+    assert!((v10.seat_ctx[1][73] - 2.0 / 6.0).abs() < 1e-6);
+    assert_eq!(v10.seat_ctx[3][73], 0.0);
+
+    // Rider requirements honored: Fame on a ready vampire adds 0 (only torpor),
+    // and Judgment: Camarilla Segregation drains only non-Camarilla seats.
+    let mut erq = Engine::bare(2);
+    let cam = erq.add_minion(SeatId(0), find_card("Anson"), 8, false);
+    let sab = erq.add_minion(
+        SeatId(1),
+        find_card("Sascha Vykos, The Angel of Caine"),
+        8,
+        false,
+    );
+    erq.state.cards.push(CardInPlay::entering(
+        find_library("Fame"),
+        CopyId::NONE,
+        SeatId(1),
+        Some(cam),
+        0,
+    ));
+    erq.state.cards.push(CardInPlay::entering(
+        find_library("Judgment: Camarilla Segregation"),
+        CopyId::NONE,
+        SeatId(0),
+        None,
+        0,
+    ));
+    let req_rq = DecisionRequest::new(SeatId(0), WindowLabel::MasterPhase, vec![Choice::Pass]);
+    let v10_rq = encode(&erq, &req_rq, Version::V10);
+    assert_eq!(
+        v10_rq.seat_ctx[0][73], 0.0,
+        "Camarilla + ready Fame = 0 drain"
+    );
+    assert!(
+        (v10_rq.seat_ctx[1][73] - 1.0 / 6.0).abs() < 1e-6,
+        "non-Camarilla seat drains 1 from Judgment: Camarilla Segregation"
+    );
+    erq.state.minions[cam.index()].in_torpor = true;
+    let _ = sab;
+    let v10_rq2 = encode(&erq, &req_rq, Version::V10);
+    assert!(
+        (v10_rq2.seat_ctx[0][73] - 1.0 / 6.0).abs() < 1e-6,
+        "Fame drains 1 once host enters torpor"
+    );
+
+    // OneCopyPerTurn dedup is per-controller (Army of Rats on seats 0 and 1).
+    let mut ear = Engine::bare(4);
+    for ctrl in [SeatId(2), SeatId(0), SeatId(0)] {
+        ear.state.cards.push(CardInPlay::entering(
+            find_library("Army of Rats"),
+            CopyId::NONE,
+            ctrl,
+            None,
+            0,
+        ));
+    }
+    let req_ar = DecisionRequest::new(SeatId(0), WindowLabel::MasterPhase, vec![Choice::Pass]);
+    let v10_ar = encode(&ear, &req_ar, Version::V10);
+    assert!((v10_ar.seat_ctx[1][73] - 1.0 / 6.0).abs() < 1e-6);
+    assert!((v10_ar.seat_ctx[3][73] - 1.0 / 6.0).abs() < 1e-6);
+
+    // DrawCrypt ptr_a -> T_SEAT[0] (1) and OPT_F[26..28] = [1.0, 1.0].
+    assert_eq!(v9.opt_ids[0][2], 0);
+    assert_eq!(v10.opt_ids[0][2], 1);
+    assert_eq!(v9.opt_f[0][26..28], [0.0, 0.0]);
+    assert_eq!(v10.opt_f[0][26..28], [1.0, 1.0]);
+
+    // 2. T_MINION M10_WOKEN and Wake O7_BLOCK_REACHES / O7_BLOCK_MARGIN.
+    let mut ew = Engine::bare(2);
+    let act_m = ew.add_minion(SeatId(0), find_card("Anson"), 6, false);
+    let def_m = ew.add_minion(SeatId(1), find_card("Madison"), 6, false);
+    ew.state.minions[def_m.index()].locked = true;
+    hand(&mut ew, 1, &["On the Qui Vive"]);
+    let req_m = until(&mut ew, SeatId(0), WindowLabel::MinionPhase);
+    let bleed = req_m
+        .options
+        .iter()
+        .find(|c| {
+            matches!(
+                *c,
+                Choice::TakeAction {
+                    minion,
+                    action: ActionKind::Bleed,
+                    ..
+                } if *minion == act_m
+            )
+        })
+        .cloned()
+        .expect("bleed");
+    pick(&mut ew, bleed);
+    let req_blk = until(&mut ew, SeatId(1), WindowLabel::ActionBlock);
+    let wake_idx = req_blk
+        .options
+        .iter()
+        .position(|c| matches!(*c, Choice::Play { actor: Some(m), .. } if m == def_m))
+        .expect("On the Qui Vive wake option");
+    let v9_w = encode(&ew, &req_blk, Version::V9);
+    let v10_w = encode(&ew, &req_blk, Version::V10);
+    assert_eq!(v9_w.opt_f[wake_idx][24], 0.0);
+    assert_eq!(v10_w.opt_f[wake_idx][24], 1.0, "0-stealth bleed reachable");
+    assert_eq!(v10_w.opt_f[wake_idx][25], 0.0, "margin 0.0");
+
+    // Play the wake, then verify M10_WOKEN = 1.0 on the woken blocker.
+    ew.choose(wake_idx);
+    let req_after = until(&mut ew, SeatId(1), WindowLabel::ActionBlock);
+    let v10_after = encode(&ew, &req_after, Version::V10);
+    let woken_flags: Vec<f32> = v10_after
+        .tok_ids
+        .iter()
+        .zip(&v10_after.tok_f)
+        .filter(|(id, _)| id[0] == T_MINION)
+        .map(|(_, f)| f[13])
+        .collect();
+    assert_eq!(woken_flags.iter().filter(|&&x| x == 1.0).count(), 1);
+    assert_eq!(
+        v10_after.tok_f.last().unwrap()[71],
+        0.0,
+        "viewer seat 1 is not active"
+    );
+
+    // 3. T_REFERENDUM R10_VIEWER_VOTED_FOR / R10_VIEWER_VOTED_AGAINST.
+    let mut er = Engine::bare(2);
+    let caller = er.add_minion(SeatId(0), find_card("Anson"), 8, false);
+    er.add_minion(SeatId(1), find_card("Anneke"), 10, false);
+    hand(&mut er, 0, &["Kine Resources Contested"]);
+    let req_rm = until(&mut er, SeatId(0), WindowLabel::MinionPhase);
+    let krc = req_rm
+        .options
+        .iter()
+        .find(|c| matches!(*c, Choice::Play { actor: Some(a), .. } if *a == caller))
+        .cloned()
+        .expect("KRC");
+    pick(&mut er, krc);
+    let req_poll = loop {
+        match er.run() {
+            zvtes::game::Step::Decision(r)
+                if r.window == WindowLabel::ReferendumPolling && r.seat == SeatId(0) =>
+            {
+                break r;
+            }
+            zvtes::game::Step::Decision(r) => {
+                let c = r
+                    .options
+                    .iter()
+                    .position(|o| matches!(o, Choice::AllocateTo { .. }))
+                    .or_else(|| r.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                er.choose(c);
+            }
+            zvtes::game::Step::Over(_) => panic!("ended before referendum polling"),
+        }
+    };
+    let v10_pre = encode(&er, &req_poll, Version::V10);
+    let ri_pre = v10_pre
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_REFERENDUM)
+        .expect("referendum token");
+    assert_eq!(v10_pre.tok_f[ri_pre][40..42], [0.0, 0.0]);
+    let vote_for = req_poll
+        .options
+        .iter()
+        .position(|o| matches!(o, Choice::CastVotes { favor: true, .. }))
+        .expect("cast votes for");
+    er.choose(vote_for);
+    let req_poll2 = until(&mut er, SeatId(0), WindowLabel::ReferendumPolling);
+    let v9_post = encode(&er, &req_poll2, Version::V9);
+    let v10_post = encode(&er, &req_poll2, Version::V10);
+    let ri_post = v10_post
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_REFERENDUM)
+        .expect("referendum token");
+    assert_eq!(v9_post.tok_f[ri_post][40..42], [0.0, 0.0]);
+    assert_eq!(v10_post.tok_f[ri_post][40..42], [1.0, 0.0]);
 }

@@ -1,15 +1,16 @@
 //! Compositional mechanical feature tables (`B1` / `obs >= 6`, docs/bot-v2.md
-//! §7.2): `vocab_mech()` (`110d` card/vampire AST vectors) and `mode_mech()`
-//! (`5,700 × 110` per-mode / per-ability vectors indexed by `opt_ids[5]`),
-//! while re-exporting frozen `vocab_mech_v5()` (`96d`) for `obs <= 5`.
+//! §7.2): `vocab_mech()` (`MECH_DIM` card/vampire AST vectors) and
+//! `mode_mech()` (`5,700 × MECH_DIM` per-mode / per-ability vectors indexed by
+//! `opt_ids[5]`), re-exporting frozen `vocab_mech_v5()` (`96d`) for `obs <= 5`.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use zvtes::cards::vampires::{GREAT_BEAST, MERGED, RECRUITED_SLAVE, REPRESENTED_RUSH};
 use zvtes::cards::{
-    self, AbilitySource, Actor, BlockRider, CardDef, Effect, ModeDef, Modifier, Printed, PrintedTo,
-    RefEffect, Requirement, RiderScope, Stat, StrikeKind, TargetKind, VampireDef, Window,
+    self, AbilitySource, Actor, BlockRider, CardDef, Effect, Hook, ModeDef, Modifier, Printed,
+    PrintedTo, RefEffect, Requirement, RiderScope, Stat, StrikeKind, TargetKind, VampireDef,
+    Window,
 };
 use zvtes::crypt::{CryptCard, Sect, Title, CRYPT};
 use zvtes::decision::ActionKind;
@@ -25,7 +26,7 @@ pub use crate::mech_v5::{
 };
 
 /// Width of each `obs >= 6` vocabulary/mode mechanical feature vector.
-pub const MECH_DIM: usize = 110;
+pub const MECH_DIM: usize = 117;
 
 /// Index of the `is_crypt` indicator (1.0 for crypt cards).
 pub const MECH_IS_CRYPT: usize = 0;
@@ -112,9 +113,19 @@ pub const M_COMPLEXITY: usize = 107;
 /// Target-polarity columns (`108..110`, appended past `obs <= 8` width `108`).
 pub const M_TARGET_BENEFICIAL: usize = 108;
 pub const M_TARGET_HOSTILE: usize = 109;
+/// Normalized scalar magnitudes and mandatory controller upkeep (`110..117`,
+/// appended past `obs <= 9` width `110`).
+pub const M_STEALTH_MAG: usize = 110;
+pub const M_INTERCEPT_MAG: usize = 111;
+pub const M_BLEED_REDUCE_MAG: usize = 112;
+pub const M_PREVENT_MAG: usize = 113;
+pub const M_VOTE_PUSH_MAG: usize = 114;
+pub const M_COMBAT_DMG_MAG: usize = 115;
+pub const M_CTRL_UPKEEP: usize = 116;
 const _: () = assert!(M_COMPLEXITY + 1 == M_TARGET_BENEFICIAL);
 const _: () = assert!(M_AST_START + M_AST_LEN == M_TARGET_BENEFICIAL);
-const _: () = assert!(M_TARGET_HOSTILE + 1 == MECH_DIM);
+const _: () = assert!(M_TARGET_HOSTILE + 1 == M_STEALTH_MAG);
+const _: () = assert!(M_CTRL_UPKEEP + 1 == MECH_DIM);
 
 /// Opponent unseen library tactical-role target dimension (`M_TYPES[12]` +
 /// `28` AST mechanics = `40d`).
@@ -135,7 +146,7 @@ pub const OPP_HAND_COLS: [usize; OPP_HAND_DIM] = [
     M_BLEED,
 ];
 
-/// Cached `obs >= 6` `110d` mechanical table indexed by `obs` vocabulary id.
+/// Cached `obs >= 6` `MECH_DIM` mechanical table indexed by `obs` vocab id.
 pub fn vocab_mech() -> &'static [[f32; MECH_DIM]] {
     static TABLE: OnceLock<Vec<[f32; MECH_DIM]>> = OnceLock::new();
     TABLE.get_or_init(build_vocab_table)
@@ -155,8 +166,8 @@ fn mode_table() -> &'static ModeTable {
     TABLE.get_or_init(build_mode_table)
 }
 
-/// Compile-time per-mode / per-ability `110d` feature table (`mode_id = 0` is
-/// zero padding, denoting card-level `vocab_mech`).
+/// Compile-time per-mode / per-ability `MECH_DIM` feature table (`mode_id = 0`
+/// is zero padding, denoting card-level `vocab_mech`).
 pub fn mode_mech() -> &'static [[f32; MECH_DIM]] {
     &mode_table().rows
 }
@@ -661,6 +672,9 @@ fn encode_library_mode(
     }
     encode_mode_def(&mut v, m);
     encode_target_polarity(&mut v, m, Some(def));
+    if mode_puts_in_play(m) {
+        encode_ctrl_upkeep(&mut v, def);
+    }
     if cards::mode_redirects_bleed(index, mi as u8) {
         v[M_BOUNCE] = 1.0;
     }
@@ -704,6 +718,7 @@ fn encode_card_def(v: &mut [f32; MECH_DIM], index: u16, def: &CardDef) {
             encode_effect(v, e);
         }
     }
+    encode_ctrl_upkeep(v, def);
     let count = def.modes.len() + def.abilities.len() + def.riders.len();
     v[M_COMPLEXITY] = (count.min(6) as f32) / 6.0;
 }
@@ -834,23 +849,43 @@ fn encode_stat(v: &mut [f32; MECH_DIM], stat: Stat, n: i8) {
                 set_max(&mut v[M_BLEED_MAG], (n as f32 / 3.0).min(1.0));
             }
         }
-        Stat::Stealth => v[M_STEALTH] = 1.0,
-        Stat::Intercept | Stat::InterceptAgainst | Stat::BlocksAnyVampire => v[M_INTERCEPT] = 1.0,
+        Stat::Stealth => {
+            v[M_STEALTH] = 1.0;
+            if n > 0 {
+                set_max(&mut v[M_STEALTH_MAG], (n as f32 / 3.0).min(1.0));
+            }
+        }
+        Stat::Intercept | Stat::InterceptAgainst | Stat::BlocksAnyVampire => {
+            v[M_INTERCEPT] = 1.0;
+            if n > 0 {
+                set_max(&mut v[M_INTERCEPT_MAG], (n as f32 / 3.0).min(1.0));
+            }
+        }
         Stat::Strength
         | Stat::StrikeDamage
         | Stat::WeaponStrikeDamage
         | Stat::FirstStrike
-        | Stat::StrikeSteal => v[M_MELEE_DAMAGE] = 1.0,
+        | Stat::StrikeSteal => {
+            v[M_MELEE_DAMAGE] = 1.0;
+            if n > 0 {
+                set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
+            }
+        }
         Stat::RangedStrikeDamage
         | Stat::GunDamageAtLong
         | Stat::GunFirstStrike
-        | Stat::RangedStrikeSteal => v[M_RANGED_STRIKE] = 1.0,
+        | Stat::RangedStrikeSteal => {
+            v[M_RANGED_STRIKE] = 1.0;
+            if n > 0 {
+                set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
+            }
+        }
         Stat::AdditionalStrikeEachRound => v[M_ADD_STRIKE] = 1.0,
-        Stat::NoDamageFromOpponent
-        | Stat::DamageImmuneFromOpponent
-        | Stat::WeaponDamageImmune
-        | Stat::AggravatedAsNormal
-        | Stat::AggravatedAsNormalInCombat => v[M_PREVENT] = 1.0,
+        Stat::NoDamageFromOpponent | Stat::DamageImmuneFromOpponent | Stat::WeaponDamageImmune => {
+            v[M_PREVENT] = 1.0;
+            set_max(&mut v[M_PREVENT_MAG], 1.0);
+        }
+        Stat::AggravatedAsNormal | Stat::AggravatedAsNormalInCombat => v[M_PREVENT] = 1.0,
         Stat::CombatPress | Stat::MandatoryContinuePress => v[M_PRESS] = 1.0,
         Stat::FirstRoundManeuver => v[M_MANEUVER] = 1.0,
         Stat::FirstRoundManeuverOrPress => {
@@ -865,6 +900,9 @@ fn encode_stat(v: &mut [f32; MECH_DIM], stat: Stat, n: i8) {
         | Stat::BurnVoteBonus => {
             v[M_POLITICAL] = 1.0;
             v[M_VOTE_PUSH] = 1.0;
+            if n > 0 {
+                set_max(&mut v[M_VOTE_PUSH_MAG], (n as f32 / 5.0).min(1.0));
+            }
         }
         Stat::Hunt | Stat::HuntBloodToPool => v[M_BLOOD_HUNT] = 1.0,
         Stat::HandSize
@@ -887,20 +925,41 @@ fn encode_stat(v: &mut [f32; MECH_DIM], stat: Stat, n: i8) {
 fn encode_strike(v: &mut [f32; MECH_DIM], k: StrikeKind) {
     match k {
         StrikeKind::Dodge | StrikeKind::CombatEnds { .. } => v[M_SCE_DODGE] = 1.0,
-        StrikeKind::Hand { .. }
-        | StrikeKind::TorporOrBurn
-        | StrikeKind::Torpor { .. }
-        | StrikeKind::CapacityGap { .. }
-        | StrikeKind::ChosenWeaponDamage { .. }
-        | StrikeKind::ChosenWeaponPoolCost => v[M_MELEE_DAMAGE] = 1.0,
-        StrikeKind::Melee { aggravated, .. } => {
+        StrikeKind::Hand { bonus } => {
             v[M_MELEE_DAMAGE] = 1.0;
+            set_max(
+                &mut v[M_COMBAT_DMG_MAG],
+                ((1.0 + bonus as f32) / 4.0).min(1.0),
+            );
+        }
+        StrikeKind::TorporOrBurn | StrikeKind::Torpor { .. } => {
+            v[M_MELEE_DAMAGE] = 1.0;
+            set_max(&mut v[M_COMBAT_DMG_MAG], 1.0);
+        }
+        StrikeKind::ChosenWeaponDamage { plus } => {
+            v[M_MELEE_DAMAGE] = 1.0;
+            set_max(
+                &mut v[M_COMBAT_DMG_MAG],
+                ((1.0 + plus as f32) / 4.0).min(1.0),
+            );
+        }
+        StrikeKind::CapacityGap { .. } | StrikeKind::ChosenWeaponPoolCost => {
+            v[M_MELEE_DAMAGE] = 1.0;
+        }
+        StrikeKind::Melee { bonus, aggravated } => {
+            v[M_MELEE_DAMAGE] = 1.0;
+            set_max(
+                &mut v[M_COMBAT_DMG_MAG],
+                ((1.0 + bonus as f32) / 4.0).min(1.0),
+            );
             if aggravated {
                 v[M_AGGRAVATED] = 1.0;
             }
         }
         StrikeKind::Damage {
-            ranged, aggravated, ..
+            n,
+            ranged,
+            aggravated,
         } => {
             if ranged {
                 v[M_RANGED_STRIKE] = 1.0;
@@ -910,23 +969,39 @@ fn encode_strike(v: &mut [f32; MECH_DIM], k: StrikeKind) {
             if aggravated {
                 v[M_AGGRAVATED] = 1.0;
             }
+            set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
         }
-        StrikeKind::StealBlood { ranged, .. } => {
+        StrikeKind::StealBlood { n, ranged } => {
             if ranged {
                 v[M_RANGED_STRIKE] = 1.0;
             } else {
                 v[M_MELEE_DAMAGE] = 1.0;
             }
+            set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
         }
-        StrikeKind::RangedStrength { .. } | StrikeKind::BurnLife { .. } => {
+        StrikeKind::RangedStrength { bonus } => {
             v[M_RANGED_STRIKE] = 1.0;
+            set_max(
+                &mut v[M_COMBAT_DMG_MAG],
+                ((1.0 + bonus as f32) / 4.0).min(1.0),
+            );
         }
-        StrikeKind::Area { .. } => {
+        StrikeKind::BurnLife { n } => {
+            v[M_RANGED_STRIKE] = 1.0;
+            set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
+        }
+        StrikeKind::Area { n, .. } => {
             v[M_RANGED_STRIKE] = 1.0;
             v[M_AGGRAVATED] = 1.0;
+            set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
+        }
+        StrikeKind::BurnEquipment { damage } => {
+            v[M_REMOVAL] = 1.0;
+            if damage > 0 {
+                set_max(&mut v[M_COMBAT_DMG_MAG], (damage as f32 / 4.0).min(1.0));
+            }
         }
         StrikeKind::BurnWeapon
-        | StrikeKind::BurnEquipment { .. }
         | StrikeKind::RangedBurnEquipment
         | StrikeKind::StealEquipment
         | StrikeKind::StealOpponent { .. }
@@ -1004,7 +1079,10 @@ fn encode_block_rider(v: &mut [f32; MECH_DIM], r: BlockRider) {
     match r {
         BlockRider::Maneuver | BlockRider::ManeuverFirstRound => v[M_MANEUVER] = 1.0,
         BlockRider::OpponentPressFirstRound | BlockRider::Press => v[M_PRESS] = 1.0,
-        BlockRider::PreventFirstRound(_) => v[M_PREVENT] = 1.0,
+        BlockRider::PreventFirstRound(n) => {
+            v[M_PREVENT] = 1.0;
+            set_max(&mut v[M_PREVENT_MAG], (n as f32 / 4.0).min(1.0));
+        }
         BlockRider::CombatEndsFirstRound | BlockRider::NoStrikesFirstRound => v[M_SCE_DODGE] = 1.0,
         BlockRider::UnlockAfterForBlood(_) => v[M_WAKE_UNLOCK] = 1.0,
         _ => classify_tag(v, &format!("{r:?}")),
@@ -1033,8 +1111,10 @@ fn encode_modifier(v: &mut [f32; MECH_DIM], m: &Modifier) {
         | Modifier::HostInterceptOnBleedAtYou(n) => {
             if n > 0 {
                 v[M_INTERCEPT] = 1.0;
+                set_max(&mut v[M_INTERCEPT_MAG], (n as f32 / 3.0).min(1.0));
             } else if n < 0 {
                 v[M_STEALTH] = 1.0;
+                set_max(&mut v[M_STEALTH_MAG], ((-n) as f32 / 3.0).min(1.0));
             }
         }
         Modifier::BearerPrints(prints) => {
@@ -1056,6 +1136,7 @@ fn encode_modifier(v: &mut [f32; MECH_DIM], m: &Modifier) {
 }
 
 fn encode_effect(v: &mut [f32; MECH_DIM], e: &Effect) {
+    encode_effect_mag(v, e);
     if e.unlocks().is_some() {
         v[M_WAKE_UNLOCK] = 1.0;
     }
@@ -1433,6 +1514,138 @@ pub fn mode_target_polarity(m: &ModeDef, def: Option<&CardDef>) -> (bool, bool) 
         }
     }
     (ben, hos)
+}
+
+/// Populates scalar magnitude columns `110..116` without altering frozen
+/// `0..110` columns.
+fn encode_effect_mag(v: &mut [f32; MECH_DIM], e: &Effect) {
+    match *e {
+        Effect::AddStealth(n)
+        | Effect::StealthIfOwnTarget(n)
+        | Effect::StealthOnNextAction(n)
+        | Effect::HuntStealthUntilUnlock(n) => {
+            set_max(&mut v[M_STEALTH_MAG], (n as f32 / 3.0).min(1.0));
+        }
+        Effect::StealthForTitled(n) | Effect::StealthForClan { n, .. } => {
+            if n > 0 {
+                set_max(&mut v[M_STEALTH_MAG], (n as f32 / 3.0).min(1.0));
+            } else if n < 0 {
+                set_max(&mut v[M_INTERCEPT_MAG], ((-n) as f32 / 3.0).min(1.0));
+            }
+        }
+        Effect::AddIntercept(n) | Effect::ReduceStealth(n) | Effect::ActionStealthMinus(n) => {
+            set_max(&mut v[M_INTERCEPT_MAG], (n as f32 / 3.0).min(1.0));
+        }
+        Effect::ReduceStealthToZero => set_max(&mut v[M_INTERCEPT_MAG], 1.0),
+        Effect::AttemptingIntercept(n)
+        | Effect::AttemptingVampireIntercept(n)
+        | Effect::TargetInterceptThisAction(n)
+        | Effect::SectInterceptThisAction(_, n)
+        | Effect::PointsInterceptThisAction(n)
+        | Effect::YoungerIntercept(n) => {
+            if n > 0 {
+                set_max(&mut v[M_INTERCEPT_MAG], (n as f32 / 3.0).min(1.0));
+            } else if n < 0 {
+                set_max(&mut v[M_STEALTH_MAG], ((-n) as f32 / 3.0).min(1.0));
+            }
+        }
+        Effect::ReduceBleed(n) => {
+            set_max(&mut v[M_BLEED_REDUCE_MAG], (n as f32 / 3.0).min(1.0));
+        }
+        Effect::ReduceBleedToZero => set_max(&mut v[M_BLEED_REDUCE_MAG], 1.0),
+        Effect::ReduceBleedX | Effect::ReduceBleedByActingStealth => {
+            set_max(&mut v[M_BLEED_REDUCE_MAG], 2.0 / 3.0);
+        }
+        Effect::Prevent(n)
+        | Effect::PreventNonAggravated(n)
+        | Effect::PreventAggravated(n)
+        | Effect::PreventThisRound(n)
+        | Effect::PreventEachRound(n)
+        | Effect::PreventNonAggravatedEachRound(n)
+        | Effect::PreventOnTarget(n)
+        | Effect::PreventNonAggravatedOnTarget(n)
+        | Effect::PreventGunStrikeAllowance(n)
+        | Effect::PreventNonGun(n)
+        | Effect::PreventEachCombatThisAction(n)
+        | Effect::PreventMeleeWeaponStrike(n)
+        | Effect::PreventRetainerDamageThisRound(n) => {
+            set_max(&mut v[M_PREVENT_MAG], (n as f32 / 4.0).min(1.0));
+        }
+        Effect::PreventXPlus(n) | Effect::PreventOnTargetXPlus(n) => {
+            set_max(&mut v[M_PREVENT_MAG], ((n as f32 + 1.0) / 4.0).min(1.0));
+        }
+        Effect::PreventStrikeDamage
+        | Effect::PreventStrike { .. }
+        | Effect::PreventOpposingStrikesThisRound => set_max(&mut v[M_PREVENT_MAG], 1.0),
+        Effect::PreventHalfStrike => set_max(&mut v[M_PREVENT_MAG], 0.5),
+        Effect::AddVotes(n)
+        | Effect::AddVotesAgainst(n)
+        | Effect::TargetVotes(n)
+        | Effect::TargetGainsVotes(n)
+        | Effect::HostVotes(n)
+        | Effect::ActingVotesInReferendum(n)
+        | Effect::BloodHuntVotesForDiablerist(n)
+        | Effect::BloodHuntVotesForAnarchs(n)
+        | Effect::MethuselahVotes { n, .. } => {
+            set_max(&mut v[M_VOTE_PUSH_MAG], (n as f32 / 5.0).min(1.0));
+        }
+        Effect::AddVotesX | Effect::MethuselahVotesX { .. } => {
+            set_max(&mut v[M_VOTE_PUSH_MAG], 0.6);
+        }
+        Effect::StrengthThisRound(n)
+        | Effect::StrengthThisCombat(n)
+        | Effect::StrengthThisAction(n)
+        | Effect::HandStrikeDamageThisAction(n)
+        | Effect::HandStrikeDamageThisCombat(n)
+        | Effect::EnvironmentalDamageThisRound(n)
+        | Effect::EnvironmentalDamageBeforeRange(n)
+        | Effect::ResolutionDamageThisRound(n)
+        | Effect::ResolutionDamageEachRoundIfClose(n)
+        | Effect::PreRangeDamage(n)
+        | Effect::DamageOpponentNow(n)
+        | Effect::DamageAfterCombat(n)
+        | Effect::DamageAfterCombatIfClose(n)
+        | Effect::GrappleDamage(n)
+        | Effect::BearerDamageOncePerCombat(n) => {
+            set_max(&mut v[M_COMBAT_DMG_MAG], (n as f32 / 4.0).min(1.0));
+        }
+        _ => {}
+    }
+}
+
+fn mode_puts_in_play(m: &ModeDef) -> bool {
+    m.effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::PutInPlay
+                | Effect::PutOnTarget
+                | Effect::PutOnTargetCard
+                | Effect::PutOnTargetCardStoring(_)
+                | Effect::TargetSeatTakesCard
+        )
+    })
+}
+
+fn encode_ctrl_upkeep(v: &mut [f32; MECH_DIM], def: &CardDef) {
+    for r in def.riders {
+        if matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd)
+            && r.scope == RiderScope::Controller
+            && r.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::PoolToCounter(_)
+                        | Effect::PoolToCounterPlusBank { .. }
+                        | Effect::BurnPool(_)
+                        | Effect::BurnPoolPerCounter
+                        | Effect::BurnPoolPerGehennaOrSelf
+                        | Effect::TortureBurnPool(_)
+                )
+            })
+        {
+            v[M_CTRL_UPKEEP] = 1.0;
+            return;
+        }
+    }
 }
 
 fn encode_target_polarity(v: &mut [f32; MECH_DIM], m: &ModeDef, def: Option<&CardDef>) {
