@@ -25,3 +25,6 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
+- **Quantify and fix target-polarity blindness on targeted masters and combat prevention**: audit wrong-polarity targeting across served-p23 self-play and the human-winner corpus (hostile curses/burns placed on own minions, beneficial skill cards/buffs/prevention played on opponents, e.g. Fame, Discipline skill cards, Martyr's Resilience), add target-polarity features to the observation/mechanic encoding for p24 without per-card masks, and verify on an M6 bench ablation. Done when the diagnostic counts, feature implementation with backward-compatible loading, and M6 ablation verdict land with all tests green. Docs: docs/bot-v2.md
+- **Diagnose strictly-dominated and self-contradictory served-p23 plays**: measure rates across served-p23 self-play and the human-winner corpus for same-cost inferior vs. superior discipline plays, voting both for and against the same referendum, bleed reduction before blocking the same action, out-of-turn Andre LeRoux on Enkil Cog, and same-turn double-rescue of zero-blood Pulled Fangs vampires, and record concrete p24 verdicts (obs/BC/strictly-dominated chores) in docs/bot-v2.md. Done when measured rates and p24 verdicts are documented in docs/bot-v2.md and any actionable follow-up enters intake. Docs: docs/bot-v2.md
+
