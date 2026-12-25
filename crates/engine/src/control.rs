@@ -387,18 +387,32 @@ impl Engine {
         }
     }
 
+    fn wait_windows(&self, w: Wait) -> &'static [Window] {
+        // Diablerie burn: controller's replacement cards only.
+        match self.state.burn_wait.0.as_ref().map(|a| a.queue[0].1) {
+            Some(BurnThen::Burn | BurnThen::Sacrifice { .. }) | None => w.windows(),
+            Some(BurnThen::Retainer(_)) if w == Wait::Burn => &w.windows()[1..],
+            Some(_) if w == Wait::Burn => &w.windows()[..1],
+            Some(_) => w.windows(),
+        }
+    }
+
+    pub(crate) fn active_wait_windows(&self, seat: SeatId) -> Option<&'static [Window]> {
+        Wait::ALL.into_iter().find_map(|w| {
+            self.answer_asked(w)
+                .then(|| self.ask(w))
+                .flatten()
+                .filter(|(_, a)| !a.playing && a.order.get(a.next) == Some(&seat))
+                .map(|_| self.wait_windows(w))
+        })
+    }
+
     /// Legal answers on `w`'s minion (blood hunts also allow abilities).
     fn answer_plays(&self, w: Wait, seat: SeatId) -> Vec<Choice> {
         let Some((m, _)) = self.ask(w) else {
             return Vec::new();
         };
-        // Diablerie burn: controller's replacement cards only.
-        let windows = match self.state.burn_wait.0.as_ref().map(|a| a.queue[0].1) {
-            Some(BurnThen::Burn | BurnThen::Sacrifice { .. }) | None => w.windows(),
-            Some(BurnThen::Retainer(_)) if w == Wait::Burn => &w.windows()[1..],
-            Some(_) if w == Wait::Burn => &w.windows()[..1],
-            Some(_) => w.windows(),
-        };
+        let windows = self.wait_windows(w);
         let mut options = self.play_options(seat, windows, None);
         match w {
             Wait::CombatBurn | Wait::Torpor => options.retain(

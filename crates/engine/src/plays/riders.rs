@@ -95,11 +95,14 @@ impl Engine {
                     .map(|minion| Choice::UnlockInfernal { minion }),
             );
         }
-        options.extend(self.play_options(seat, &[Window::UnlockPhaseAny], None));
+        let (play_windows, _) = self.play_windows_for(WindowLabel::UnlockAbilities, seat);
+        options.extend(self.play_options(seat, &play_windows[..1], None));
         options.extend(self.ability_options(seat, Window::UnlockPhaseAny));
         if seat == self.state.active {
             options.extend(self.ability_options(seat, Window::UnlockPhaseOwn));
-            options.extend(self.play_options(seat, &[Window::UnlockConviction], None));
+            if play_windows.len() > 1 {
+                options.extend(self.play_options(seat, &play_windows[1..], None));
+            }
         }
         options.extend(self.any_impulse_options(seat));
         options.extend(self.burn_option_discards(seat));
@@ -1472,7 +1475,7 @@ impl Engine {
 
     /// Predator's discard-phase control transfers when given an impulse
     /// (LSJ 20100723).
-    fn discard_pending(&self, seat: SeatId) -> Vec<CardId> {
+    pub(super) fn discard_pending(&self, seat: SeatId) -> Vec<CardId> {
         let s = self.state.active;
         let mut out: Vec<CardId> = self
             .fired_riders(Hook::DiscardPhase, &HookAt::of(s))

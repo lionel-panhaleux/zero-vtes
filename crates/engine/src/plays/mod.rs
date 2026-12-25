@@ -23,6 +23,7 @@ mod abilities;
 mod announce;
 mod effects;
 mod options;
+pub(crate) use options::GateReject;
 mod replace;
 mod riders;
 

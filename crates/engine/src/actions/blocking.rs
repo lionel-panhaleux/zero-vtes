@@ -1164,7 +1164,7 @@ impl Engine {
         total
     }
 
-    fn action_windows(a: &ActionCtx, seat: SeatId) -> Vec<Window> {
+    pub(crate) fn action_windows(a: &ActionCtx, seat: SeatId) -> Vec<Window> {
         // Ended early: no more plays here (LSJ 20010803-1, RTR 20180719);
         // after-resolution still opens for due effects.
         if a.ended_early || (a.end_on_block && a.outcome == Some(Outcome::Blocked)) {

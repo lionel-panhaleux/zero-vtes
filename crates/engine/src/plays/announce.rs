@@ -2979,8 +2979,9 @@ impl Engine {
         let mut options = vec![Choice::Pass];
         // Stored-card use is not a play: only own text cancels (LSJ 20010716,
         // ANK 20221011).
-        if !self.used_store(top.ctx.from) {
-            options.extend(self.play_options(seat, &[Window::CardAsPlayed], Some(&top.ctx)));
+        let (windows, _) = self.play_windows_for(WindowLabel::CardAsPlayed, seat);
+        if !windows.is_empty() {
+            options.extend(self.play_options(seat, &windows, Some(&top.ctx)));
         }
         // Blocker's controller may burn pool to cancel, last pool too
         // (spec §1.7).
@@ -4106,6 +4107,13 @@ impl Engine {
         match &self.flow {
             Flow::AsPlayed { stack, .. } => stack.last().map(|p| &p.ctx),
             _ => None,
+        }
+    }
+
+    pub(crate) fn as_played_canceled(&self) -> bool {
+        match &self.flow {
+            Flow::AsPlayed { stack, .. } => stack.last().is_some_and(|p| p.canceled),
+            _ => false,
         }
     }
 }

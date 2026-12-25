@@ -2012,7 +2012,13 @@ fn every_declared_window_is_dispatched() {
         }
     }
 
-    // 2. `actions/blocking.rs`: `action_windows` passed to `impulse_options`.
+    // 2. `plays/options.rs`: `play_windows_for` passed to `play_options`.
+    let play_win_body = fn_body(opts_src, "fn play_windows_for(").expect("play_windows_for");
+    for w in window_variants_in(play_win_body) {
+        play_dispatched.insert(w);
+    }
+
+    // 3. `actions/blocking.rs`: `action_windows` passed to `impulse_options`.
     let blocking = sources
         .get("actions/blocking.rs")
         .expect("actions/blocking.rs");
@@ -2028,19 +2034,22 @@ fn every_declared_window_is_dispatched() {
         ability_dispatched.insert(w);
     }
 
-    // 3. `control.rs`: `Wait::windows` -> `play_options` (`answer_plays`).
+    // 4. `control.rs`: `Wait::windows` -> `wait_windows` -> `play_options`.
     let control = sources.get("control.rs").expect("control.rs");
     let wait_win_body = fn_body(control, "fn windows(self)").expect("Wait::windows");
+    let wait_wins_body = fn_body(control, "fn wait_windows(").expect("wait_windows");
     let answer_body = fn_body(control, "fn answer_plays(").expect("answer_plays");
     assert!(
-        answer_body.contains("w.windows()") && answer_body.contains("self.play_options("),
+        wait_wins_body.contains("w.windows()")
+            && answer_body.contains("self.wait_windows(")
+            && answer_body.contains("self.play_options("),
         "answer_plays must pass Wait::windows to play_options"
     );
     for w in window_variants_in(wait_win_body) {
         play_dispatched.insert(w);
     }
 
-    // 4. `combat/ctx.rs` + `combat/flow.rs`: per-`Step` `combat_request` arms.
+    // 5. `combat/ctx.rs` + `combat/flow.rs`: per-`Step` `combat_request` arms.
     let cctx = sources.get("combat/ctx.rs").expect("combat/ctx.rs");
     let cwin_body = fn_body(cctx, "fn windows(&self) -> Vec<Window>").expect("CombatCtx::windows");
     let cwin_match_open = cwin_body.find('{').expect("match self.step {");

@@ -1,12 +1,16 @@
 //! Boundary tests for read-only clarity diagnostics (`explain.rs`):
 //! unplayable hand reasons, live stat breakdown sums, and public active effects.
 
+use crate::common::{
+    bleed, block, fallback, fixture_vampire, hand, in_play, pick, pick_when, plain, play, request,
+    until,
+};
 use zvtes::copies::CopyId;
-use zvtes::decision::{Choice, WindowLabel};
+use zvtes::decision::{ActionKind, Choice, WindowLabel};
 use zvtes::explain::{ActiveEffectTag, ActiveScope, ExpectedTiming, StatTermKind, UnplayableKind};
 use zvtes::game::{Engine, Step};
 use zvtes::ids::SeatId;
-use zvtes::state::{find_card, find_library, CardInPlay, Expiry, TimedStat};
+use zvtes::state::{find_card, find_library, CardId, CardInPlay, Expiry, TimedStat};
 
 #[test]
 fn unplayable_explains_wrong_window_discipline_and_deferred_oust() {
@@ -130,4 +134,464 @@ fn active_effects_reports_table_seat_and_minion_modifiers() {
             && ef.minion == Some(m)
             && ef.detail.as_deref() == Some("Toreador")
     }));
+}
+
+#[test]
+fn intercept_breakdown_reads_acting_minion_and_keeps_negative_gear_under_no_gear() {
+    use zvtes::cards::{Bearer, Layer, Modifier, Scope, Stat};
+
+    // Chandler Hungerford gets +1 intercept when attempting to block Gangrel.
+    // Acting minion is non-Gangrel (Babalawo Alafin, Harbinger of Skulls)
+    // hunting with Din of the Damned (`no_gear_intercept = true`).
+    let mut e = Engine::bare(3);
+    let acting = e.add_minion(SeatId(0), find_card("Babalawo Alafin"), 5, false);
+    let blocker = e.add_minion(SeatId(1), find_card("Chandler Hungerford"), 3, false);
+    let chandler_card = find_card("Chandler Hungerford");
+
+    // Equip Sport Bike (+1 intercept gear) and a negative-intercept gear
+    // layer (-1).
+    let bike = find_library("Sport Bike");
+    let bike_id = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::entering(
+        bike,
+        CopyId::NONE,
+        SeatId(1),
+        Some(blocker),
+        0,
+    ));
+    e.state.layers.push(Layer {
+        scope: Scope::InPlay,
+        modifier: Modifier::Bearer {
+            stat: Stat::Intercept,
+            n: 1,
+            during: &[],
+            who: Bearer::Any,
+        },
+        source: bike_id,
+    });
+    let neg_gear = find_library("Camera Phone");
+    let neg_id = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::entering(
+        neg_gear,
+        CopyId::NONE,
+        SeatId(1),
+        Some(blocker),
+        0,
+    ));
+    e.state.layers.push(Layer {
+        scope: Scope::InPlay,
+        modifier: Modifier::Bearer {
+            stat: Stat::Intercept,
+            n: -1,
+            during: &[],
+            who: Bearer::Any,
+        },
+        source: neg_id,
+    });
+    hand(&mut e, 0, &["Din of the Damned"]);
+    hand(&mut e, 1, &["Enhanced Senses"]);
+
+    pick(
+        &mut e,
+        Choice::TakeAction {
+            minion: acting,
+            action: ActionKind::Hunt,
+            target: None,
+        },
+    );
+    // Play Din of the Damned in ActionAsAnnounced to set `no_gear_intercept`.
+    pick_when(&mut e, play(0, 0, acting));
+    let _ = request(&mut e);
+    assert!(e.action().unwrap().no_gear_intercept);
+
+    let terms = e.intercept_breakdown(blocker);
+    let live = e.action().unwrap().intercept_of(&e.state, blocker);
+    assert_eq!(live, -1);
+    assert_eq!(terms.iter().map(|t| t.n).sum::<i32>(), live);
+    assert!(
+        !terms
+            .iter()
+            .any(|t| t.crypt && t.card == Some(chandler_card)),
+        "non-Gangrel acting must not trigger Chandler's vs-Gangrel intercept: {terms:?}"
+    );
+    assert!(
+        !terms.iter().any(|t| !t.crypt && t.card == Some(bike)),
+        "positive gear intercept must be dropped under no_gear_intercept: {terms:?}"
+    );
+    assert!(
+        terms.iter().any(|t| t.kind == StatTermKind::Card
+            && !t.crypt
+            && t.card == Some(neg_gear)
+            && t.n == -1),
+        "negative gear intercept must remain attributed under no_gear_intercept: {terms:?}"
+    );
+
+    // Against a Gangrel acting minion, Chandler's printed +1 intercept appears.
+    let mut e2 = Engine::bare(3);
+    let gangrel = e2.add_minion(
+        SeatId(0),
+        find_card("Camille Devereux, The Raven"),
+        5,
+        false,
+    );
+    let chandler2 = e2.add_minion(SeatId(1), find_card("Chandler Hungerford"), 3, false);
+    pick(&mut e2, bleed(gangrel));
+    let _ = request(&mut e2);
+
+    let terms2 = e2.intercept_breakdown(chandler2);
+    assert_eq!(
+        terms2.iter().map(|t| t.n).sum::<i32>(),
+        e2.action().unwrap().intercept_of(&e2.state, chandler2)
+    );
+    assert!(
+        terms2.iter().any(|t| {
+            t.kind == StatTermKind::Card && t.crypt && t.card == Some(chandler_card) && t.n == 1
+        }),
+        "Gangrel acting must trigger Chandler's printed +1 intercept: {terms2:?}"
+    );
+}
+
+#[test]
+fn diagnose_mode_covers_once_per_action_conditional_limited_bleed_boons_and_as_played() {
+    use zvtes::decision::DecisionRequest;
+
+    // 1. Real `once_per_action` + conditional limited bleed (`Foreshadowing
+    // Destruction` [DOM] when prey pool <= 9) + `modifier_bars` (Arnulf).
+    let mut e = Engine::bare(3);
+    let acting = e.add_minion(SeatId(0), find_card("Marchesa Liliana"), 6, false);
+    e.state.minions[acting.index()]
+        .gained_levels
+        .extend(["dom", "dom", "obf", "obf"]);
+    let blocker = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    e.state.seats[1].pool = 9;
+    let cloak = find_library("Cloak the Gathering");
+    let foreshadow = find_library("Foreshadowing Destruction");
+    let conditioning = find_library("Conditioning");
+    hand(
+        &mut e,
+        0,
+        &[
+            "Cloak the Gathering",
+            "Cloak the Gathering",
+            "Conditioning",
+            "Foreshadowing Destruction",
+            "Lost in Crowds",
+        ],
+    );
+    hand(&mut e, 1, &["Enhanced Senses", "Enhanced Senses"]);
+
+    pick(&mut e, bleed(acting));
+    // Pass acting impulse so blocker attempts to block, making stealth needed.
+    pick(&mut e, Choice::Pass);
+    pick_when(&mut e, block(blocker));
+    // Play first Cloak the Gathering -> second copy blocked by
+    // `once_per_action`.
+    pick_when(&mut e, play(0, 0, acting));
+    // Let blocker add intercept so stealth is still needed on the second copy.
+    pick(&mut e, Choice::Pass);
+    pick_when(&mut e, play(0, 0, blocker));
+    let req = request(&mut e);
+    assert_eq!(req.window, WindowLabel::ActionBlock);
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(
+        e.explain_unplayable_card(&req, cloak).reason,
+        UnplayableKind::AlreadyPlayedTurn
+    );
+
+    // Play Conditioning (uses limited bleed) -> Foreshadowing Destruction
+    // (mode 0 unconditional + mode 1 conditional `BleedTargetPoolAtMost(9)`)
+    // must report `LimitedBleedUsed` (not `ConditionNotMet`).
+    let cond_pos = e.state.seats[0]
+        .hand
+        .iter()
+        .position(|&c| c == conditioning)
+        .expect("Conditioning in hand");
+    pick(&mut e, play(cond_pos as u8, 0, acting));
+    let req_after_cond = request(&mut e);
+    assert_eq!(req_after_cond.seat, SeatId(0));
+    assert_eq!(
+        e.explain_unplayable_card(&req_after_cond, foreshadow)
+            .reason,
+        UnplayableKind::LimitedBleedUsed
+    );
+
+    // Let Arnulf attempt to block (`modifier_bars` adds `dom`), then check
+    // a Dominate modifier (`Bonding`) is reported as `Barred`.
+    let mut e_bar = Engine::bare(3);
+    let act_b = e_bar.add_minion(SeatId(0), find_card("Marchesa Liliana"), 6, false);
+    e_bar.state.minions[act_b.index()]
+        .gained_levels
+        .extend(["dom", "obf"]);
+    let arn = e_bar.add_minion(SeatId(1), find_card("Arnulf Jormungandrsson"), 8, false);
+    let bonding = find_library("Bonding");
+    hand(&mut e_bar, 0, &["Bonding", "Cloak the Gathering"]);
+    pick(&mut e_bar, bleed(act_b));
+    // Pass acting impulse so Arnulf can attempt to block.
+    pick(&mut e_bar, Choice::Pass);
+    pick_when(&mut e_bar, block(arn));
+    let req_bar = request(&mut e_bar);
+    assert_eq!(req_bar.seat, SeatId(0));
+    assert_eq!(
+        e_bar.explain_unplayable_card(&req_bar, bonding).reason,
+        UnplayableKind::Barred
+    );
+
+    // 2. Boons under `Blood Trade` (`NoBoons`): non-entering political Boon
+    // (`Consanguineous Boon`) is NOT falsely Barred; entering-play
+    // `Major Boon` IS Barred.
+    let mut e_boon = Engine::bare(3);
+    let v0 = e_boon.add_minion(SeatId(0), find_card("Marchesa Liliana"), 6, false);
+    e_boon.state.minions[v0.index()].locked = true;
+    in_play(&mut e_boon, 2, "Blood Trade", None);
+    let consang = find_library("Consanguineous Boon");
+    let minion_req = DecisionRequest::new(SeatId(0), WindowLabel::MinionPhase, vec![Choice::Pass]);
+    let d_consang = e_boon.explain_unplayable_card(&minion_req, consang);
+    assert_ne!(
+        d_consang.reason,
+        UnplayableKind::Barred,
+        "non-entering Boon must not be Barred under NoBoons"
+    );
+    assert_eq!(d_consang.reason, UnplayableKind::NoActor);
+
+    let mut e_major = Engine::bare(3);
+    let bleeder = e_major.add_minion(SeatId(0), find_card("Marchesa Liliana"), 6, false);
+    let v1 = e_major.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    e_major.state.minions[v1.index()].gained_levels.push("aus");
+    in_play(&mut e_major, 2, "Blood Trade", None);
+    let major = find_library("Major Boon");
+    hand(&mut e_major, 1, &["Telepathic Counter"]);
+    hand(&mut e_major, 2, &["Major Boon"]);
+    pick(&mut e_major, bleed(bleeder));
+    let decl_req = until(&mut e_major, SeatId(1), WindowLabel::ActionBlocksDeclined);
+    let seat2_decl = DecisionRequest::new(SeatId(2), decl_req.window, vec![Choice::Pass]);
+    assert_eq!(
+        e_major.explain_unplayable_card(&seat2_decl, major).reason,
+        UnplayableKind::Barred
+    );
+
+    // 3. `CardAsPlayed`: passes `as_played_top()` (`played`) and excludes
+    // Wake/AnyImpulse.
+    let mut e_ap = Engine::bare(3);
+    let v_act = e_ap.add_minion(SeatId(0), find_card("Marchesa Liliana"), 6, false);
+    let v_def = e_ap.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    let _ = v_def;
+    let sudden = find_library("Sudden Reversal");
+    let wake = find_library("Wake with Evening's Freshness");
+    let angel = find_library("Angel of Berlin");
+    hand(&mut e_ap, 0, &["Govern the Unaligned"]);
+    hand(
+        &mut e_ap,
+        1,
+        &[
+            "Direct Intervention",
+            "Sudden Reversal",
+            "Wake with Evening's Freshness",
+            "Angel of Berlin",
+        ],
+    );
+    pick(&mut e_ap, play(0, 0, v_act));
+    let ap_req = request(&mut e_ap);
+    assert_eq!(ap_req.window, WindowLabel::CardAsPlayed);
+    assert_eq!(ap_req.seat, SeatId(1));
+
+    // AnyImpulse is NOT open in CardAsPlayed (`Angel of Berlin`), while
+    // `Wake with Evening's Freshness` carries `Window::CardAsPlayed`.
+    assert_eq!(
+        e_ap.explain_unplayable_card(&ap_req, angel).reason,
+        UnplayableKind::WrongWindow
+    );
+    assert_eq!(
+        e_ap.explain_unplayable_card(&ap_req, wake).reason,
+        UnplayableKind::NoActor
+    );
+    // Sudden Reversal requires `PlayedCardIsMaster` — Govern is not a master.
+    assert_eq!(
+        e_ap.explain_unplayable_card(&ap_req, sudden).reason,
+        UnplayableKind::ConditionNotMet
+    );
+}
+
+#[test]
+fn play_windows_for_eliminates_open_play_window_drifts() {
+    use zvtes::decision::DecisionRequest;
+
+    // 1. InfluenceTransfers opens `InfluencedOut` / `InfluencePhaseOwn`.
+    let mut e_inf = Engine::bare(3);
+    e_inf.add_minion(SeatId(0), plain("Giovanni", 0), 4, false);
+    let proxy = find_library("Proxy Kissed");
+    let inf_req = DecisionRequest::new(
+        SeatId(0),
+        WindowLabel::InfluenceTransfers,
+        vec![Choice::Pass],
+    );
+    let d_proxy = e_inf.explain_unplayable_card(&inf_req, proxy);
+    assert_eq!(
+        d_proxy.reason,
+        UnplayableKind::NoTarget,
+        "InfluencedOut card must open in InfluenceTransfers (not WrongWindow): {d_proxy:?}"
+    );
+
+    // 2. DiscardPhase closes `Window::DiscardPhase` once `event_played` or
+    // `dpa == 0`.
+    let mut e_disc = Engine::bare(3);
+    let event_card = find_library("Blood Trade");
+    e_disc.state.seats[0].dpa = 1;
+    e_disc.state.seats[0].event_played = true;
+    let disc_req = DecisionRequest::new(SeatId(0), WindowLabel::DiscardPhase, vec![Choice::Pass]);
+    assert_eq!(
+        e_disc.explain_unplayable_card(&disc_req, event_card).reason,
+        UnplayableKind::WrongWindow
+    );
+
+    // 3. Action windows respect `ActionCtx::action_windows` (no ActionDuring in
+    // ActionAsAnnounced; no ActionBlockAttempt while ActionState::Open).
+    let mut e_act = Engine::bare(3);
+    let acting = e_act.add_minion(SeatId(0), find_card("Marchesa Liliana"), 6, false);
+    e_act.state.minions[acting.index()]
+        .gained_levels
+        .extend(["dom", "obf", "obt"]);
+    let _def = e_act.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    let conditioning = find_library("Conditioning");
+    let hedonism = find_library("Hedonism");
+    hand(&mut e_act, 0, &["Seduction", "Conditioning", "Hedonism"]);
+    pick(&mut e_act, bleed(acting));
+    let aa_req = request(&mut e_act);
+    assert_eq!(aa_req.window, WindowLabel::ActionAsAnnounced);
+    assert_eq!(
+        e_act.explain_unplayable_card(&aa_req, conditioning).reason,
+        UnplayableKind::WrongWindow
+    );
+
+    // Pass as-announced -> ActionBlock (`ActionState::Open`);
+    // ActionBlockAttempt-only card (`Hedonism`) is WrongWindow until a block
+    // attempt is declared.
+    pick(&mut e_act, Choice::Pass);
+    let open_req = request(&mut e_act);
+    assert_eq!(open_req.window, WindowLabel::ActionBlock);
+    assert_eq!(
+        e_act.explain_unplayable_card(&open_req, hedonism).reason,
+        UnplayableKind::WrongWindow
+    );
+
+    // 4. CombatPreventionAllocation has no play windows (not even
+    // CombatDamagePrevention or AnyImpulse).
+    let mut e_alloc = Engine::bare(2);
+    let a = e_alloc.add_minion(SeatId(0), fixture_vampire(|c| c.capacity == 5, 0), 5, false);
+    e_alloc.state.minions[a.index()]
+        .gained_levels
+        .extend(["pro", "pro"]);
+    let _a2 = e_alloc.add_minion(SeatId(0), plain("Ventrue", 0), 5, false);
+    let z = e_alloc.add_minion(SeatId(1), fixture_vampire(|c| c.capacity == 5, 1), 5, false);
+    e_alloc.state.minions[z.index()]
+        .gained_levels
+        .extend(["ani", "pro"]);
+    let skin = find_library("Skin of Rock");
+    let angel = find_library("Angel of Berlin");
+    hand(
+        &mut e_alloc,
+        0,
+        &["Flesh of Marble", "Skin of Rock", "Angel of Berlin"],
+    );
+    hand(&mut e_alloc, 1, &["Carrion Crows", "Wolf Claws"]);
+    pick(&mut e_alloc, bleed(a));
+    pick_when(&mut e_alloc, block(z));
+    pick_when(&mut e_alloc, play(0, 1, a)); // Flesh of Marble [PRO]
+    pick_when(&mut e_alloc, play(0, 0, z)); // Carrion Crows
+    pick_when(&mut e_alloc, play(0, 0, z)); // Wolf Claws
+    let alloc_req = until(
+        &mut e_alloc,
+        SeatId(0),
+        WindowLabel::CombatPreventionAllocation,
+    );
+    assert_eq!(
+        e_alloc.explain_unplayable_card(&alloc_req, skin).reason,
+        UnplayableKind::WrongWindow
+    );
+    assert_eq!(
+        e_alloc.explain_unplayable_card(&alloc_req, angel).reason,
+        UnplayableKind::WrongWindow
+    );
+}
+
+#[test]
+fn strike_breakdown_handles_second_swap_and_special_strike_terms() {
+    use zvtes::cards::StrikeKind;
+
+    // Real Winged Second combat: main combatant `z` (Theo Bell, strength 2)
+    // vs second `w` (strength 1) so `second_swap` holds a side with different
+    // strength than the swapped-in second.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), fixture_vampire(|c| c.capacity == 6, 0), 6, false);
+    let _a2 = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), find_card("Theo Bell"), 7, false);
+    let w = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.minions[w.index()].gained_levels = vec!["FLIGHT", "FLIGHT"];
+    hand(&mut e, 1, &["Winged Second"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 0, w));
+    // Advance until the second's own strike request (`second_swap` active).
+    let sec_req = loop {
+        let req = request(&mut e);
+        if req.window == WindowLabel::CombatStrike
+            && e.combat().is_some_and(|c| c.second_swap.is_some())
+        {
+            break req;
+        }
+        e.choose(fallback(&req));
+    };
+    assert_eq!(sec_req.seat, SeatId(1));
+
+    // During `second_swap`, `strike_breakdown(1, Hand)` must evaluate the
+    // swapped-in second `w` (strength 1), NOT the held main combatant `z`
+    // (Theo Bell, strength 2).
+    let hand_k = StrikeKind::Hand { bonus: 0 };
+    let told = e
+        .combat()
+        .unwrap()
+        .strike_told(&e.state, e.action(), 1, hand_k)
+        .unwrap();
+    let terms = e.strike_breakdown(1, hand_k);
+    assert_eq!(told.n, 1);
+    assert_eq!(terms.iter().map(|t| t.n).sum::<i32>(), i32::from(told.n));
+    assert!(
+        !terms.iter().any(|t| t.kind == StatTermKind::Reduction),
+        "second_swap must not synthesize a reduction from held main combatant: {terms:?}"
+    );
+
+    // Special strike kinds (`BurnEquipment`, `CapacityGap`) must yield
+    // non-empty breakdowns summing identically to `strike_told`.
+    let burn_k = StrikeKind::BurnEquipment { damage: 4 };
+    let burn_told = e
+        .combat()
+        .unwrap()
+        .strike_told(&e.state, e.action(), 0, burn_k)
+        .unwrap();
+    let burn_terms = e.strike_breakdown(0, burn_k);
+    assert_eq!(burn_told.n, 4);
+    assert_eq!(
+        burn_terms.iter().map(|t| t.n).sum::<i32>(),
+        i32::from(burn_told.n)
+    );
+    assert!(!burn_terms.is_empty());
+
+    let gap_k = StrikeKind::CapacityGap { minus: 0, cap: 5 };
+    let gap_told = e
+        .combat()
+        .unwrap()
+        .strike_told(&e.state, e.action(), 0, gap_k)
+        .unwrap();
+    let gap_terms = e.strike_breakdown(0, gap_k);
+    let expected_gap = e
+        .state
+        .capacity_by(a, SeatId(0))
+        .unwrap()
+        .saturating_sub(e.state.capacity_by(w, SeatId(0)).unwrap());
+    assert_eq!(gap_told.n, expected_gap);
+    assert!(gap_told.n > 0);
+    assert_eq!(
+        gap_terms.iter().map(|t| t.n).sum::<i32>(),
+        i32::from(gap_told.n)
+    );
+    assert!(!gap_terms.is_empty());
 }

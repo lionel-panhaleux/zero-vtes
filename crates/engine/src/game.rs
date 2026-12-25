@@ -2330,7 +2330,7 @@ impl Engine {
     }
 
     /// A hand over size waits for no pending choice but a draw's own.
-    fn discards_first(&self) -> bool {
+    pub(crate) fn discards_first(&self) -> bool {
         // Atomic multi-pick resolution finishes before discarding down (spec
         // §2.1.3).
         if matches!(

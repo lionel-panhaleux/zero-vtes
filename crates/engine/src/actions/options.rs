@@ -525,18 +525,8 @@ impl Engine {
             }
         }
         // Hand action cards; NRA per card per minion per turn (spec §3.5.2).
-        let mut declared = self.play_options(
-            s,
-            &[
-                Window::ActionDeclare,
-                Window::ActionDeclarePolitical,
-                Window::ActionDeclareEquip,
-                Window::ActionDeclarePower,
-                Window::ActionDeclareRecruit,
-                Window::ActionDeclareEmploy,
-            ],
-            None,
-        );
+        let (play_windows, _) = self.play_windows_for(WindowLabel::MinionPhase, s);
+        let mut declared = self.play_options(s, &play_windows, None);
         declared.extend(self.ability_options(s, Window::ActionDeclare));
         declared.extend(self.ability_options(s, Window::ActionDeclarePolitical));
         declared.retain(|o| {

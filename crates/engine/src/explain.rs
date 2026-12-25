@@ -2,15 +2,14 @@
 //! source-attributed live stat breakdowns, and active table/seat/minion
 //! effects (`docs/protocol.md` §8 Guidance vs. Advantage).
 
-use crate::cards::{
-    self, AbilitySource, Effect, Limit, Modifier, PlayCtx, Requirement, Stat, Target, Window,
-};
-use crate::combat::{Range, Step as CombatStep};
+use crate::cards::{self, Effect, PlayCtx, Requirement, Window};
+use crate::combat::Step as CombatStep;
 use crate::decision::{ActionKind, DecisionRequest, WindowLabel};
 use crate::game::Engine;
 use crate::ids::{MinionId, SeatId};
 use crate::library::{CardType, Label, LIBRARY};
-use crate::state::{ActionId, MinionKind, PrintedCtx, TimedStat};
+use crate::plays::GateReject;
+use crate::state::{MinionKind, TimedStat};
 
 /// Why a hand card cannot currently be played (strictly public/viewer facts).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +156,152 @@ pub struct ActiveEffect {
     pub detail: Option<String>,
 }
 
+impl StatTerm {
+    pub(crate) fn base(n: i32) -> Self {
+        Self {
+            n,
+            kind: StatTermKind::Base,
+            card: None,
+            crypt: false,
+        }
+    }
+
+    pub(crate) fn card(card: u16, n: i32) -> Self {
+        Self {
+            n,
+            kind: StatTermKind::Card,
+            card: Some(card),
+            crypt: false,
+        }
+    }
+
+    pub(crate) fn minion(st: &crate::state::GameState, m: MinionId, n: i32) -> Self {
+        match minion_card_face(st, m) {
+            Some((card, crypt)) => Self {
+                n,
+                kind: StatTermKind::Card,
+                card: Some(card),
+                crypt,
+            },
+            None => Self::signed(n),
+        }
+    }
+
+    pub(crate) fn reduction(n: i32) -> Self {
+        Self {
+            n,
+            kind: StatTermKind::Reduction,
+            card: None,
+            crypt: false,
+        }
+    }
+
+    pub(crate) fn cap(n: i32) -> Self {
+        Self {
+            n,
+            kind: StatTermKind::Cap,
+            card: None,
+            crypt: false,
+        }
+    }
+
+    pub(crate) fn signed(n: i32) -> Self {
+        Self {
+            n,
+            kind: if n < 0 {
+                StatTermKind::Reduction
+            } else {
+                StatTermKind::Modifier
+            },
+            card: None,
+            crypt: false,
+        }
+    }
+}
+
+/// Zero-overhead sink for stat collectors: `()` compiles away on hot paths,
+/// while `Vec<StatTerm>` records source-attributed terms.
+pub(crate) trait StatSink {
+    const COLLECTS: bool;
+    fn push(&mut self, term: StatTerm);
+}
+
+impl StatSink for () {
+    const COLLECTS: bool = false;
+    #[inline(always)]
+    fn push(&mut self, _: StatTerm) {}
+}
+
+impl StatSink for Vec<StatTerm> {
+    const COLLECTS: bool = true;
+    #[inline]
+    fn push(&mut self, term: StatTerm) {
+        push_term(self, term);
+    }
+}
+
+fn finish_terms(mut terms: Vec<StatTerm>, expected: i32) -> Vec<StatTerm> {
+    terms.retain(|t| t.n != 0 || t.kind == StatTermKind::Base);
+    debug_assert_eq!(terms.iter().map(|t| t.n).sum::<i32>(), expected);
+    terms
+}
+
+fn diag_from_reject(reject: GateReject, card: u16, mi: usize) -> UnplayableDiag {
+    match reject {
+        GateReject::OutOfTurnLimit => UnplayableDiag::plain(UnplayableKind::OutOfTurnLimit),
+        GateReject::UniqueInPlay => UnplayableDiag::plain(UnplayableKind::UniqueInPlay),
+        GateReject::AlreadyPlayedGame => UnplayableDiag::plain(UnplayableKind::AlreadyPlayedGame),
+        GateReject::AlreadyPlayedTurn => UnplayableDiag::plain(UnplayableKind::AlreadyPlayedTurn),
+        GateReject::LimitedBleedUsed => UnplayableDiag::plain(UnplayableKind::LimitedBleedUsed),
+        GateReject::Barred(source) => UnplayableDiag {
+            reason: UnplayableKind::Barred,
+            expected: None,
+            source,
+            detail: None,
+        },
+        GateReject::MissingDiscipline => {
+            let tags = LIBRARY[card as usize].modes[cards::library_mode(card, mi)].tags;
+            let disc_tag = tags
+                .iter()
+                .copied()
+                .filter(|t| cards::is_discipline(t))
+                .collect::<Vec<_>>()
+                .join("/");
+            UnplayableDiag {
+                reason: UnplayableKind::MissingDiscipline,
+                expected: None,
+                source: None,
+                detail: (!disc_tag.is_empty()).then_some(disc_tag),
+            }
+        }
+        GateReject::MissingRequirement => UnplayableDiag::plain(UnplayableKind::MissingRequirement),
+        GateReject::InsufficientPool => UnplayableDiag::plain(UnplayableKind::InsufficientPool),
+        GateReject::InsufficientBlood => UnplayableDiag::plain(UnplayableKind::InsufficientBlood),
+        GateReject::InsufficientConvictions => {
+            UnplayableDiag::plain(UnplayableKind::InsufficientConvictions)
+        }
+        GateReject::NoPreventableDamage => {
+            UnplayableDiag::plain(UnplayableKind::NoPreventableDamage)
+        }
+        GateReject::ConditionNotMet => UnplayableDiag::plain(UnplayableKind::ConditionNotMet),
+    }
+}
+
+fn is_trait_requirement(r: Requirement) -> bool {
+    matches!(
+        r,
+        Requirement::ActorSectIn(_)
+            | Requirement::ActorTitleIn(_)
+            | Requirement::ActorTitleNotIn(_)
+            | Requirement::ActorVampire
+            | Requirement::ActorClan(_)
+            | Requirement::ActorNotClan(_)
+            | Requirement::ActorBlackHand
+            | Requirement::ActorNotBlackHand
+            | Requirement::ActorInfernal
+    )
+}
+
 fn minion_card_face(st: &crate::state::GameState, m: MinionId) -> Option<(u16, bool)> {
     match st.minions[m.index()].kind {
         MinionKind::Vampire(card) | MinionKind::Imbued(card) | MinionKind::CryptAlly(card) => {
@@ -186,28 +331,6 @@ fn push_term(out: &mut Vec<StatTerm>, term: StatTerm) {
     out.push(term);
 }
 
-fn close_breakdown(mut terms: Vec<StatTerm>, target: i32) -> Vec<StatTerm> {
-    terms.retain(|t| t.n != 0 || t.kind == StatTermKind::Base);
-    let sum: i32 = terms.iter().map(|t| t.n).sum();
-    let delta = target - sum;
-    if delta > 0 {
-        terms.push(StatTerm {
-            n: delta,
-            kind: StatTermKind::Modifier,
-            card: None,
-            crypt: false,
-        });
-    } else if delta < 0 {
-        terms.push(StatTerm {
-            n: delta,
-            kind: StatTermKind::Reduction,
-            card: None,
-            crypt: false,
-        });
-    }
-    terms
-}
-
 fn expected_timing(card: u16, def: &cards::CardDef) -> Option<ExpectedTiming> {
     let windows: Vec<Window> = def
         .modes
@@ -230,7 +353,10 @@ fn expected_timing(card: u16, def: &cards::CardDef) -> Option<ExpectedTiming> {
     {
         return Some(ExpectedTiming::MinionPhase);
     }
-    if has(Window::ActionAfterResolution) || has(Window::ActionQueuedCombat) {
+    if has(Window::ActionAfterResolution)
+        || has(Window::ActionAfterDiablerie)
+        || has(Window::ActionQueuedCombat)
+    {
         return Some(ExpectedTiming::AfterResolution);
     }
     if has(Window::ActionAsAnnounced) || has(Window::ReactionAsAnnounced) {
@@ -273,142 +399,6 @@ fn expected_timing(card: u16, def: &cards::CardDef) -> Option<ExpectedTiming> {
 }
 
 impl Engine {
-    /// Definition windows currently accepting hand plays for `req`.
-    fn open_play_windows(&self, req: &DecisionRequest) -> Vec<Window> {
-        let mut out = Vec::new();
-        match req.window {
-            WindowLabel::UnlockAbilities => {
-                out.push(Window::UnlockPhaseAny);
-                if req.seat == self.state.active {
-                    out.extend([Window::UnlockPhaseOwn, Window::UnlockConviction]);
-                }
-                out.push(Window::AnyImpulse);
-            }
-            WindowLabel::MasterPhase => {
-                if self.state.mpa_left(req.seat) > 0 {
-                    out.push(Window::MasterPhase);
-                }
-                out.push(Window::AnyImpulse);
-            }
-            WindowLabel::MinionPhase => {
-                out.extend([
-                    Window::ActionDeclare,
-                    Window::ActionDeclarePolitical,
-                    Window::ActionDeclareEquip,
-                    Window::ActionDeclareRecruit,
-                    Window::ActionDeclareEmploy,
-                    Window::ActionDeclarePower,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::InfluenceTransfers => {
-                out.push(Window::AnyImpulse);
-            }
-            WindowLabel::DiscardPhase => {
-                out.extend([
-                    Window::DiscardPhase,
-                    Window::DiscardPhaseAction,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::PhaseImpulse => {
-                out.push(Window::AnyImpulse);
-            }
-            WindowLabel::CardAsPlayed => {
-                out.extend([Window::CardAsPlayed, Window::Wake, Window::AnyImpulse]);
-            }
-            WindowLabel::ActionAsAnnounced => {
-                out.extend([
-                    Window::ActionAsAnnounced,
-                    Window::ReactionAsAnnounced,
-                    Window::ActionDuring,
-                    Window::ReactionDuringAction,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::ActionBlock => {
-                out.extend([
-                    Window::ActionStealthIntercept,
-                    Window::ActionBlockAttempt,
-                    Window::ActionDuring,
-                    Window::ReactionDuringAction,
-                    Window::ReactionUnlock,
-                    Window::ReactionUnlockAttempt,
-                    Window::Wake,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::ActionBlocksDeclined => {
-                out.extend([
-                    Window::ActionBlocksDeclined,
-                    Window::ActionDuring,
-                    Window::ReactionDuringAction,
-                    Window::ReactionUnlock,
-                    Window::Wake,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::ActionWouldBeSuccessful => {
-                out.extend([
-                    Window::ActionWouldBeSuccessful,
-                    Window::ActionDuring,
-                    Window::ReactionDuringAction,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::ActionBlocked => {
-                out.extend([
-                    Window::ActionBlocked,
-                    Window::ActionDuring,
-                    Window::ReactionDuringAction,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::ActionAfterCombat => {
-                out.extend([
-                    Window::ActionQueuedCombat,
-                    Window::ActionDuring,
-                    Window::ReactionDuringAction,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::ActionAfterResolution => {
-                out.extend([
-                    Window::ActionAfterResolution,
-                    Window::Wake,
-                    Window::AnyImpulse,
-                ]);
-            }
-            WindowLabel::BloodHuntPolling => {
-                out.push(Window::Referendum);
-            }
-            WindowLabel::ReferendumPolling => {
-                out.push(Window::Referendum);
-                if self.referendum().is_some_and(|r| req.seat != r.caller) {
-                    out.push(Window::Wake);
-                }
-                out.push(Window::AnyImpulse);
-            }
-            WindowLabel::CombatBeforeRange
-            | WindowLabel::CombatDetermineRange
-            | WindowLabel::CombatBeforeStrikes
-            | WindowLabel::CombatStrike
-            | WindowLabel::CombatBeforeResolution
-            | WindowLabel::CombatPrevention
-            | WindowLabel::CombatPreventionAllocation
-            | WindowLabel::CombatAdditionalStrikes
-            | WindowLabel::CombatPress
-            | WindowLabel::CombatEndOfRound => {
-                if let Some(c) = self.combat() {
-                    out.extend(c.windows());
-                }
-                out.push(Window::AnyImpulse);
-            }
-            _ => {}
-        }
-        out
-    }
-
     /// Public/viewer-known reason why `card` in `req.seat`'s hand is not
     /// currently playable in `req`.
     pub fn explain_unplayable_card(&self, req: &DecisionRequest, card: u16) -> UnplayableDiag {
@@ -417,7 +407,6 @@ impl Engine {
         let Some(def) = cards::lookup(card) else {
             return UnplayableDiag::plain(UnplayableKind::ConditionNotMet);
         };
-        let open = self.open_play_windows(req);
 
         if req.window == WindowLabel::MasterPhase
             && st.mpa_left(seat) == 0
@@ -459,11 +448,62 @@ impl Engine {
             };
         }
 
+        let (mut open, any_impulse) = self.play_windows_for(req.window, seat);
+        if any_impulse {
+            open.push(Window::AnyImpulse);
+        }
+        if req.window == WindowLabel::ActionAfterResolution
+            && self.action().is_some_and(|a| {
+                matches!(a.state, crate::actions::ActionState::AfterDiablerie(..))
+                    && a.hunt_in_combat.is_some()
+            })
+            && def
+                .modes
+                .iter()
+                .any(|m| m.windows.contains(&Window::ActionAfterDiablerie))
+        {
+            open.push(Window::CombatUntimed);
+        }
+
+        let pre_vote = req.window == WindowLabel::ReferendumPolling
+            && self.referendum().is_some_and(|r| r.pre_vote.is_some());
+        let aim_only = req.window == WindowLabel::CombatStrike
+            && self.combat().is_some_and(|c| {
+                matches!(c.step, CombatStep::ChooseStrike(i) if c.second_swap.is_none() && c.sides[i].chosen)
+            });
+        let marking = self.combat().is_some_and(|c| c.marking);
+        let lib = &LIBRARY[card as usize];
+
         let matching: Vec<(usize, &cards::ModeDef)> = def
             .modes
             .iter()
             .enumerate()
-            .filter(|(_, m)| m.windows.iter().any(|w| open.contains(w)))
+            .filter(|(_, m)| {
+                if !m.windows.iter().any(|w| open.contains(w)) {
+                    return false;
+                }
+                if pre_vote && !m.requires.contains(&Requirement::NoVotesCast) {
+                    return false;
+                }
+                if aim_only
+                    && !lib.labels.contains(&Label::Aim)
+                    && !m.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            Effect::PlayCombatFromAsh | Effect::PlayCombatFromOpposingAsh
+                        )
+                    })
+                {
+                    return false;
+                }
+                if marking
+                    && !m.windows.contains(&Window::AnyImpulse)
+                    && !m.requires.contains(&Requirement::OpponentJustLostToDamage)
+                {
+                    return false;
+                }
+                true
+            })
             .collect();
 
         if matching.is_empty() {
@@ -475,13 +515,14 @@ impl Engine {
             };
         }
 
-        if def.out_of_turn && st.seats[seat.index()].out_of_turn.is_some() {
-            return UnplayableDiag::plain(UnplayableKind::OutOfTurnLimit);
-        }
+        let played = (req.window == WindowLabel::CardAsPlayed)
+            .then(|| self.as_played_top())
+            .flatten();
+        let canceled = req.window == WindowLabel::CardAsPlayed && self.as_played_canceled();
 
         let mut best: Option<UnplayableDiag> = None;
         for (mi, mode) in matching {
-            let diag = self.diagnose_mode(seat, card, mi, mode);
+            let diag = self.diagnose_mode(seat, card, mi, mode, played, canceled);
             if best.as_ref().is_none_or(|b| diag.rank() > b.rank()) {
                 best = Some(diag);
             }
@@ -495,82 +536,24 @@ impl Engine {
         card: u16,
         mi: usize,
         mode: &cards::ModeDef,
+        played: Option<&PlayCtx>,
+        as_played_canceled: bool,
     ) -> UnplayableDiag {
-        let st = &self.state;
-        let lib = &LIBRARY[card as usize];
-        let tags = lib.modes[cards::library_mode(card, mi)].tags;
         let action = self.action();
         let combat = self.combat();
+        let referendum = self.referendum();
 
-        let enters_no_play = mode.windows.iter().all(|w| w.is_combat())
-            || cards::lookup(card).is_some_and(|d| d.out_of_turn)
-                && !mode.windows.contains(&Window::MasterPhase)
-                && !mode.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        Effect::PutInPlay | Effect::PutOnTarget | Effect::PutOnActor
-                    )
-                });
-        if st.controls_unique_copy(seat, card) && !enters_no_play {
-            return UnplayableDiag::plain(UnplayableKind::UniqueInPlay);
-        }
-
-        if (mode.requires.contains(&Requirement::NotPlayedThisGame)
-            || mode
-                .requires
-                .contains(&Requirement::NoMoreOnceReferendumFails)
-            || lib.types.contains(&CardType::Event))
-            && st.once_played.contains(&card)
-            || mode
-                .requires
-                .contains(&Requirement::NotPlayedThisGameBySeat)
-                && st.once_played_by.contains(&(seat, card))
+        if as_played_canceled
+            && mode
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::CancelPlayed { .. }))
         {
-            return UnplayableDiag::plain(UnplayableKind::AlreadyPlayedGame);
+            return UnplayableDiag::plain(UnplayableKind::ConditionNotMet);
         }
 
-        if mode.requires.contains(&Requirement::NotPlayedThisTurn) && st.turn_played.contains(&card)
-        {
-            return UnplayableDiag::plain(UnplayableKind::AlreadyPlayedTurn);
-        }
-
-        if action.is_some_and(|a| a.limited_used(st))
-            && mode.effects.iter().any(|e| {
-                matches!(
-                    e,
-                    Effect::BleedMod { limited: true, .. }
-                        | Effect::BleedModX { limited: true }
-                        | Effect::BleedPerPick
-                        | Effect::BleedPerTargetAshTens
-                        | Effect::BleedPerEnslavingReady
-                )
-            })
-        {
-            return UnplayableDiag::plain(UnplayableKind::LimitedBleedUsed);
-        }
-
-        if st.barred_this_turn.contains(&card)
-            || lib.labels.contains(&Label::Gehenna) && st.gehenna_barred()
-            || lib.labels.contains(&Label::Boon) && st.boons_barred()
-        {
-            return UnplayableDiag::plain(UnplayableKind::Barred);
-        }
-
-        if let Some(a) = action {
-            let modifier = lib.types.contains(&CardType::ActionModifier)
-                && mode.actor == cards::Actor::ActingMinion;
-            if modifier && (a.no_modifiers || (a.no_more_modifiers && a.seat == seat)) {
-                return UnplayableDiag::plain(UnplayableKind::Barred);
-            }
-            if a.no_discipline_cards
-                && a.seat == seat
-                && lib
-                    .modes
-                    .iter()
-                    .any(|lm| lm.tags.iter().any(|t| cards::is_discipline(t)))
-            {
-                return UnplayableDiag::plain(UnplayableKind::Barred);
-            }
+        if let Err(reject) = self.play_mode_card_gates(action, seat, card, mi, mode) {
+            return diag_from_reject(reject, card, mi);
         }
 
         let actors = self.actor_candidates(seat, mode);
@@ -578,273 +561,140 @@ impl Engine {
             return UnplayableDiag::plain(UnplayableKind::NoActor);
         }
 
-        let disc_actors: Vec<Option<MinionId>> = actors
-            .iter()
-            .copied()
-            .filter(|a| a.is_none_or(|m| cards::has_disciplines(st, m, card, mi)))
-            .collect();
-        if disc_actors.is_empty() {
-            let disc_tag = tags
-                .iter()
-                .copied()
-                .filter(|t| cards::is_discipline(t))
-                .collect::<Vec<_>>()
-                .join("/");
-            return UnplayableDiag {
-                reason: UnplayableKind::MissingDiscipline,
-                expected: None,
-                source: None,
-                detail: (!disc_tag.is_empty()).then_some(disc_tag),
-            };
+        let mut best: Option<UnplayableDiag> = None;
+        for actor in actors {
+            let diag = self.diagnose_actor(
+                seat, card, mi, mode, actor, played, action, combat, referendum,
+            );
+            if best.as_ref().is_none_or(|b| diag.rank() > b.rank()) {
+                best = Some(diag);
+            }
         }
+        best.unwrap_or_else(|| UnplayableDiag::plain(UnplayableKind::ConditionNotMet))
+    }
 
-        let trait_actors: Vec<Option<MinionId>> = disc_actors
-            .iter()
-            .copied()
-            .filter(|&a| self.meets_clan_and_path(seat, card, a))
-            .collect();
-        if trait_actors.is_empty() {
-            return UnplayableDiag::plain(UnplayableKind::MissingRequirement);
-        }
+    #[allow(clippy::too_many_arguments)]
+    fn diagnose_actor(
+        &self,
+        seat: SeatId,
+        card: u16,
+        mi: usize,
+        mode: &cards::ModeDef,
+        actor: Option<MinionId>,
+        played: Option<&PlayCtx>,
+        action: Option<&crate::actions::ActionCtx>,
+        combat: Option<&crate::combat::CombatCtx>,
+        referendum: Option<&crate::referendum::ReferendumCtx>,
+    ) -> UnplayableDiag {
+        let st = &self.state;
+        let as_vampire = actor.and_then(|m| cards::plays_card_as_vampire(st, m, card, mi));
 
-        let mut any_not_limit = false;
-        let mut any_not_barred = false;
-        let mut any_enough_pool = false;
-        let mut any_enough_blood = false;
-        let mut any_enough_conv = false;
-        let mut bar_source: Option<u16> = None;
-        let mut eligible_actors: Vec<Option<MinionId>> = Vec::new();
-
-        for &actor in &trait_actors {
-            let mut actor_ok = true;
-            if let Some(m) = actor {
-                let nra = mode
-                    .effects
-                    .iter()
-                    .any(|e| matches!(e, Effect::DeclareAction(_)))
-                    && st.performed_this_turn(m, card) > st.repeats_of(m, card);
-                let name = lib.name;
-                let hit = |v: &[(MinionId, &str)]| v.iter().any(|&(a, n)| a == m && n == name);
-                let lim = match mode.limit {
-                    Some(Limit::PerTurn) => st.turn_plays.contains(&(m, card)),
-                    Some(Limit::PerAction) => action.is_some_and(|a| hit(&a.played)),
-                    Some(Limit::OnePerAction) => {
-                        action.is_some_and(|a| a.played.iter().any(|&(_, n)| n == name))
-                    }
-                    Some(Limit::PerCombat) => combat.is_some_and(|c| hit(&c.played_combat)),
-                    Some(Limit::OnePerCombat) => {
-                        combat.is_some_and(|c| c.played_combat.iter().any(|&(_, n)| n == name))
-                    }
-                    Some(Limit::PerRound) => combat.is_some_and(|c| hit(&c.played_round)),
-                    Some(Limit::PerExchange) => combat.is_some_and(|c| hit(&c.played_exchange)),
-                    _ => false,
-                };
-                if !nra && !lim {
-                    any_not_limit = true;
-                } else {
-                    actor_ok = false;
+        let mut shallow: Option<UnplayableDiag> = None;
+        let mut record = |res: Result<(), GateReject>| {
+            if let Err(r) = res {
+                let d = diag_from_reject(r, card, mi);
+                if shallow.as_ref().is_none_or(|s| d.rank() < s.rank()) {
+                    shallow = Some(d);
                 }
-                let bleed_bar = mode
-                    .effects
-                    .contains(&Effect::DeclareAction(ActionKind::Bleed))
-                    && !st.may_bleed_now(m);
-                let pol_bar = mode
-                    .effects
-                    .contains(&Effect::DeclareAction(ActionKind::Political))
-                    && (st.minions[m.index()].political_this_turn
-                        || st.seats[seat.index()]
-                            .forbidden_political
-                            .contains(&ActionId::Card(card)));
-                let play_bar = st.bars_playing(m, card)
-                    || st.bears(m, Modifier::BearerPlaysNoCards)
-                    || (lib.types.contains(&CardType::Reaction)
-                        && st.bears(m, Modifier::BearerNoReactions))
-                    || st.barred_for_minion.contains(&(m, card))
-                    || action.is_some_and(|a| a.barred_for_minion.contains(&(m, card)))
-                    || action.is_none()
-                        && combat.is_some_and(|c| c.barred_for_minion.contains(&(m, card)));
-                if !bleed_bar && !pol_bar && !play_bar {
-                    any_not_barred = true;
-                } else {
-                    actor_ok = false;
-                    if bar_source.is_none() {
-                        bar_source = st
-                            .borne(m)
-                            .find(|l| {
-                                matches!(
-                                    l.modifier,
-                                    Modifier::BearerPlaysNoCards
-                                        | Modifier::BearerNoReactions
-                                        | Modifier::BearerCannotPlayDisciplines
-                                )
-                            })
-                            .map(|l| st.cards[l.source.index()].card);
-                    }
-                }
-            } else {
-                any_not_limit = true;
-                any_not_barred = true;
             }
-
-            let ctx = PlayCtx::new(seat, card, mi as u8, actor, Target::None, 0);
-            let (pool, blood) = self.play_cost(&ctx);
-            let (pool, blood) = self.with_potential(&ctx, pool, blood, 0);
-            if pool <= st.seats[seat.index()].pool.max(0) {
-                any_enough_pool = true;
-            } else {
-                actor_ok = false;
-            }
-            if actor.is_none_or(|m| {
-                let beyond = mode
-                    .requires
-                    .iter()
-                    .find_map(|r| match r {
-                        Requirement::ActorBloodAtLeast(n) => Some(*n),
-                        _ => None,
-                    })
-                    .unwrap_or(0);
-                blood + beyond <= st.minions[m.index()].blood
-            }) {
-                any_enough_blood = true;
-            } else {
-                actor_ok = false;
-            }
-            let conv = cards::conviction_cost(card, mi as u8, 0) as usize;
-            if conv == 0
-                || actor.is_some_and(|m| {
-                    st.minions[m.index()].is_imbued() && st.convictions(m).len() >= conv
-                })
-            {
-                any_enough_conv = true;
-            } else {
-                actor_ok = false;
-            }
-            if actor_ok {
-                eligible_actors.push(actor);
-            }
-        }
-
-        if !any_not_limit {
-            return UnplayableDiag::plain(UnplayableKind::AlreadyPlayedTurn);
-        }
-        if !any_not_barred {
-            return UnplayableDiag {
-                reason: UnplayableKind::Barred,
-                expected: None,
-                source: bar_source,
-                detail: None,
-            };
-        }
-        if !any_enough_pool {
-            return UnplayableDiag::plain(UnplayableKind::InsufficientPool);
-        }
-        if !any_enough_conv {
-            return UnplayableDiag::plain(UnplayableKind::InsufficientConvictions);
-        }
-        if !any_enough_blood {
-            return UnplayableDiag::plain(UnplayableKind::InsufficientBlood);
-        }
-        let check_actors = if eligible_actors.is_empty() {
-            &trait_actors
-        } else {
-            &eligible_actors
         };
 
-        if let Some(c) = combat {
-            if mode.requires.contains(&Requirement::RangeClose) && c.combat_range() != Range::Close
-                || mode.requires.contains(&Requirement::RangeLong)
-                    && c.combat_range() != Range::Long
+        record(self.mode_common_gates(action, combat, referendum, seat, card, mi, mode, actor));
+        if !self.meets_clan_and_path(seat, card, actor) {
+            record(Err(GateReject::MissingRequirement));
+        }
+        if let Some(m) = actor {
+            record(
+                self.mode_actor_gates(action, combat, seat, card, None, mi, mode, m, as_vampire),
+            );
+        }
+        record(
+            self.play_extra_actor_gates(action, combat, seat, card, None, mi, mode, actor, played),
+        );
+        if let Some(d) = shallow {
+            return d;
+        }
+
+        if !self.mode_requires_hold(
+            seat,
+            card,
+            None,
+            mi,
+            mode,
+            actor,
+            played,
+            action,
+            combat,
+            referendum,
+            as_vampire,
+            mode.waives_needed,
+        ) {
+            let failing = |r: Requirement| {
+                !self.mode_req_holds(
+                    seat,
+                    card,
+                    None,
+                    mi,
+                    mode,
+                    actor,
+                    played,
+                    action,
+                    combat,
+                    referendum,
+                    as_vampire,
+                    mode.waives_needed,
+                    r,
+                )
+            };
+            if mode
+                .requires
+                .iter()
+                .copied()
+                .any(|r| is_trait_requirement(r) && failing(r))
             {
+                return UnplayableDiag::plain(UnplayableKind::MissingRequirement);
+            }
+            if mode.requires.iter().copied().any(|r| {
+                matches!(r, Requirement::RangeClose | Requirement::RangeLong) && failing(r)
+            }) {
                 return UnplayableDiag::plain(UnplayableKind::WrongCombatRange);
             }
-            if let CombatStep::Prevent(p) = c.step {
-                if c.preventable(p) == 0 && mode.effects.iter().any(|e| e.prevents()) {
-                    return UnplayableDiag::plain(UnplayableKind::NoPreventableDamage);
-                }
+            if combat
+                .is_some_and(|c| matches!(c.step, CombatStep::Prevent(p) if c.preventable(p) == 0))
+                && mode.effects.iter().any(|e| e.prevents())
+            {
+                return UnplayableDiag::plain(UnplayableKind::NoPreventableDamage);
             }
-        }
-
-        if (mode.requires.contains(&Requirement::StealthNeeded)
-            || mode.requires.contains(&Requirement::InterceptNeeded))
-            && !mode.waives_needed
-        {
-            let needed_ok = check_actors.iter().copied().any(|actor| {
-                let req = if mode.requires.contains(&Requirement::StealthNeeded) {
-                    Requirement::StealthNeeded
-                } else {
-                    Requirement::InterceptNeeded
-                };
-                cards::holds(
-                    req,
-                    st,
-                    seat,
-                    actor,
-                    None,
-                    action,
-                    combat,
-                    self.referendum(),
-                    false,
-                )
-            });
-            if !needed_ok {
+            if !mode.waives_needed
+                && mode.requires.iter().copied().any(|r| {
+                    matches!(r, Requirement::StealthNeeded | Requirement::InterceptNeeded)
+                        && failing(r)
+                })
+            {
                 return UnplayableDiag::plain(UnplayableKind::NotNeeded);
             }
+            return UnplayableDiag::plain(UnplayableKind::ConditionNotMet);
         }
 
-        let has_trait_req = mode.requires.iter().any(|r| {
-            matches!(
-                r,
-                Requirement::ActorSectIn(_)
-                    | Requirement::ActorTitleIn(_)
-                    | Requirement::ActorTitleNotIn(_)
-                    | Requirement::ActorVampire
-                    | Requirement::ActorClan(_)
-                    | Requirement::ActorNotClan(_)
-                    | Requirement::ActorBlackHand
-                    | Requirement::ActorNotBlackHand
-                    | Requirement::ActorInfernal
-            )
-        });
-        if has_trait_req
-            && !check_actors.iter().copied().any(|actor| {
-                self.mode_requires_hold(
-                    seat,
-                    card,
-                    None,
-                    mi,
-                    mode,
-                    actor,
-                    None,
-                    action,
-                    combat,
-                    self.referendum(),
-                    None,
-                    mode.waives_needed,
-                )
-            })
-        {
-            return UnplayableDiag::plain(UnplayableKind::MissingRequirement);
+        let targets = self.play_targets(seat, card, mi, mode, actor, action, combat, referendum);
+        let valid_targets: Vec<cards::Target> = targets
+            .iter()
+            .copied()
+            .filter(|&t| self.play_target_terms_ok(seat, actor, mode, t, &targets))
+            .collect();
+        if valid_targets.is_empty() {
+            return UnplayableDiag::plain(if mode.target.is_some() {
+                UnplayableKind::NoTarget
+            } else {
+                UnplayableKind::ConditionNotMet
+            });
         }
-
-        if mode.target.is_some()
-            && check_actors.iter().copied().any(|actor| {
-                self.mode_requires_hold(
-                    seat,
-                    card,
-                    None,
-                    mi,
-                    mode,
-                    actor,
-                    None,
-                    action,
-                    combat,
-                    self.referendum(),
-                    None,
-                    mode.waives_needed,
-                )
-            })
+        let discount = self.play_recruit_discount(card, mi, mode, actor);
+        if !valid_targets
+            .iter()
+            .any(|&t| self.play_target_affordable(seat, card, mi, actor, t, discount))
         {
-            return UnplayableDiag::plain(UnplayableKind::NoTarget);
+            return UnplayableDiag::plain(UnplayableKind::InsufficientPool);
         }
 
         UnplayableDiag::plain(UnplayableKind::ConditionNotMet)
@@ -859,159 +709,9 @@ impl Engine {
         if a.kind != ActionKind::Bleed {
             return Vec::new();
         }
-        let st = &self.state;
-        let total = i32::from(a.bleed_amount(st));
         let mut terms = Vec::new();
-
-        push_term(
-            &mut terms,
-            StatTerm {
-                n: i32::from(st.base_bleed(a.acting)),
-                kind: StatTermKind::Base,
-                card: None,
-                crypt: false,
-            },
-        );
-
-        let printed = st.printed_mod(a.acting, Stat::Bleed, a.printed_ctx(st, None));
-        if printed != 0 {
-            let face = minion_card_face(st, a.acting);
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n: printed,
-                    kind: if face.is_some() {
-                        StatTermKind::Card
-                    } else {
-                        StatTermKind::Modifier
-                    },
-                    card: face.map(|(c, _)| c),
-                    crypt: face.is_some_and(|(_, cr)| cr),
-                },
-            );
-        }
-
-        let active_card = if a.lobby.is_some() && !a.named_played {
-            a.lobby
-        } else {
-            a.card
-        };
-        if let Some(p) = active_card {
-            let card_bleed: i32 = cards::lookup(p.card).map_or(0, |d| {
-                d.modes[p.mode as usize]
-                    .effects
-                    .iter()
-                    .map(|e| match e {
-                        Effect::BleedMod { n, .. } => i32::from(*n),
-                        Effect::BleedModX { .. } => i32::from(p.x),
-                        Effect::If {
-                            requires,
-                            then: Effect::BleedMod { n, .. },
-                            ..
-                        } if a.condition_holds(st, a.seat, a.acting, requires) => i32::from(*n),
-                        _ => 0,
-                    })
-                    .sum()
-            });
-            if card_bleed != 0 {
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: card_bleed,
-                        kind: StatTermKind::Card,
-                        card: Some(p.card),
-                        crypt: false,
-                    },
-                );
-            }
-        }
-
-        if let (Some(src), Some(ab), Some(t)) = (a.source, a.ability, a.bleed_target) {
-            let granted: i32 = src
-                .mode(st, ab)
-                .effects
-                .iter()
-                .map(|e| match e {
-                    Effect::BleedIfTargetHasNoReadyUnlocked(n)
-                        if st.ready_unlocked(t).is_empty() =>
-                    {
-                        i32::from(*n)
-                    }
-                    Effect::BleedMod { n, .. } => i32::from(*n),
-                    _ => 0,
-                })
-                .sum();
-            if granted != 0 {
-                let (card, crypt) = match src {
-                    AbilitySource::Card(c) => (Some(st.cards[c.index()].card), false),
-                    AbilitySource::Vampire(m) => {
-                        let face = minion_card_face(st, m);
-                        (face.map(|(c, _)| c), face.is_some_and(|(_, cr)| cr))
-                    }
-                };
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: granted,
-                        kind: if card.is_some() {
-                            StatTermKind::Card
-                        } else {
-                            StatTermKind::Modifier
-                        },
-                        card,
-                        crypt,
-                    },
-                );
-            }
-        }
-
-        let alone = match (a.source, a.ability) {
-            (Some(src), Some(ab)) => src
-                .mode(st, ab)
-                .effects
-                .contains(&Effect::NoOtherEquipmentBleed),
-            _ => false,
-        };
-        for (card, n) in st.bearer_mods(a.acting, Stat::Bleed, a.kind, false) {
-            if alone && n > 0 && LIBRARY[card as usize].types.contains(&CardType::Equipment) {
-                continue;
-            }
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n,
-                    kind: StatTermKind::Card,
-                    card: Some(card),
-                    crypt: false,
-                },
-            );
-        }
-
-        for &(_, card, _, mi) in &a.resolved_modifiers {
-            let mod_n: i32 = cards::lookup(card).map_or(0, |d| {
-                d.modes[mi as usize]
-                    .effects
-                    .iter()
-                    .map(|e| match e {
-                        Effect::BleedMod { n, .. } => i32::from(*n),
-                        _ => 0,
-                    })
-                    .sum()
-            });
-            if mod_n != 0 {
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: mod_n,
-                        kind: StatTermKind::Card,
-                        card: Some(card),
-                        crypt: false,
-                    },
-                );
-            }
-        }
-
-        close_breakdown(terms, total)
+        let total = i32::from(a.collect_bleed(&self.state, &mut terms));
+        finish_terms(terms, total)
     }
 
     /// Source-attributed breakdown of live action stealth; sums exactly to
@@ -1020,103 +720,9 @@ impl Engine {
         let Some(a) = self.action() else {
             return Vec::new();
         };
-        let st = &self.state;
-        let total = a.stealth(st);
         let mut terms = Vec::new();
-
-        if a.base_stealth > 0 {
-            let active_card = if a.lobby.is_some() && !a.named_played {
-                a.lobby
-            } else {
-                a.card
-            };
-            let (kind, card, crypt) = match (active_card, a.source) {
-                (Some(p), _) => (StatTermKind::Card, Some(p.card), false),
-                (None, Some(AbilitySource::Card(c))) => {
-                    (StatTermKind::Card, Some(st.cards[c.index()].card), false)
-                }
-                (None, Some(AbilitySource::Vampire(m))) => match minion_card_face(st, m) {
-                    Some((c, cr)) => (StatTermKind::Card, Some(c), cr),
-                    None => (StatTermKind::Base, None, false),
-                },
-                _ => (StatTermKind::Base, None, false),
-            };
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n: i32::from(a.base_stealth),
-                    kind,
-                    card,
-                    crypt,
-                },
-            );
-        } else {
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n: 0,
-                    kind: StatTermKind::Base,
-                    card: None,
-                    crypt: false,
-                },
-            );
-        }
-
-        let printed = st.printed_mod(a.acting, Stat::Stealth, a.printed_ctx(st, None));
-        if printed != 0 {
-            let face = minion_card_face(st, a.acting);
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n: printed,
-                    kind: if face.is_some() {
-                        StatTermKind::Card
-                    } else {
-                        StatTermKind::Modifier
-                    },
-                    card: face.map(|(c, _)| c),
-                    crypt: face.is_some_and(|(_, cr)| cr),
-                },
-            );
-        }
-
-        for (card, n) in st.bearer_mods(a.acting, Stat::Stealth, a.bearer_kind(), a.card_hunt) {
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n,
-                    kind: StatTermKind::Card,
-                    card: Some(card),
-                    crypt: false,
-                },
-            );
-        }
-
-        for &(_, card, _, mi) in &a.resolved_modifiers {
-            let mod_n: i32 = cards::lookup(card).map_or(0, |d| {
-                d.modes[mi as usize]
-                    .effects
-                    .iter()
-                    .map(|e| match e {
-                        Effect::AddStealth(n) => i32::from(*n),
-                        _ => 0,
-                    })
-                    .sum()
-            });
-            if mod_n != 0 {
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: mod_n,
-                        kind: StatTermKind::Card,
-                        card: Some(card),
-                        crypt: false,
-                    },
-                );
-            }
-        }
-
-        close_breakdown(terms, total)
+        let total = a.collect_stealth(&self.state, &mut terms);
+        finish_terms(terms, total)
     }
 
     /// Source-attributed breakdown of live intercept for `blocker`; sums
@@ -1125,132 +731,9 @@ impl Engine {
         let Some(a) = self.action() else {
             return Vec::new();
         };
-        let st = &self.state;
-        let total = a.intercept_of(st, blocker);
         let mut terms = Vec::new();
-
-        push_term(
-            &mut terms,
-            StatTerm {
-                n: 0,
-                kind: StatTermKind::Base,
-                card: None,
-                crypt: false,
-            },
-        );
-
-        let printed = st.printed_mod(blocker, Stat::Intercept, a.printed_ctx(st, Some(blocker)));
-        if printed != 0 {
-            let face = minion_card_face(st, blocker);
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n: printed,
-                    kind: if face.is_some() {
-                        StatTermKind::Card
-                    } else {
-                        StatTermKind::Modifier
-                    },
-                    card: face.map(|(c, _)| c),
-                    crypt: face.is_some_and(|(_, cr)| cr),
-                },
-            );
-        }
-
-        for (card, n) in st.bearer_mods(blocker, Stat::Intercept, a.kind, false) {
-            if a.no_gear_intercept && cards::equipment_or_conviction(card) {
-                continue;
-            }
-            push_term(
-                &mut terms,
-                StatTerm {
-                    n,
-                    kind: StatTermKind::Card,
-                    card: Some(card),
-                    crypt: false,
-                },
-            );
-        }
-
-        let by = st.minions[a.acting.index()].owner;
-        for l in st.layers.iter().filter(|l| st.layer_active(l)) {
-            let delta = match l.modifier {
-                Modifier::InterceptMod { younger_than, n }
-                    if st.ally_or_younger(blocker, younger_than, by) =>
-                {
-                    i32::from(n)
-                }
-                Modifier::InterceptModYoungerThan { than, n }
-                    if st.ally_or_younger(blocker, st.capacity_by(than, by).unwrap_or(0), by) =>
-                {
-                    i32::from(n)
-                }
-                Modifier::InterceptModWithout { without, n }
-                    if !without.iter().any(|d| st.has_discipline(blocker, d)) =>
-                {
-                    i32::from(n)
-                }
-                Modifier::InterceptModFor {
-                    disciplines,
-                    subtypes,
-                    n,
-                } if (st.minions[blocker.index()].is_vampire()
-                    && disciplines.iter().any(|d| st.has_discipline(blocker, d)))
-                    || st.ally_of(blocker, subtypes) =>
-                {
-                    i32::from(n)
-                }
-                Modifier::CorruptedInterceptMod(n)
-                    if !st.minions[blocker.index()].corruption.is_empty() =>
-                {
-                    i32::from(n)
-                }
-                Modifier::MonsterInterceptMod(n) if st.is_monster(blocker) => i32::from(n),
-                Modifier::InterceptModVampiresBelow { capacity, n }
-                    if st.minions[blocker.index()].is_vampire()
-                        && st.capacity_by(blocker, by).is_some_and(|c| c < capacity) =>
-                {
-                    i32::from(n)
-                }
-                _ => 0,
-            };
-            if delta != 0 {
-                let card = st.cards.get(l.source.index()).map(|c| c.card);
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: delta,
-                        kind: if card.is_some() {
-                            StatTermKind::Card
-                        } else {
-                            StatTermKind::Modifier
-                        },
-                        card,
-                        crypt: false,
-                    },
-                );
-            }
-        }
-
-        let uncapped_own = a.uncapped_own_intercept(st, blocker);
-        let joint = total - a.own_intercept(st, blocker);
-        let cap = st.printed_mod(
-            blocker,
-            Stat::InterceptCap,
-            a.printed_ctx(st, Some(a.acting)),
-        );
-        if cap > 0 && uncapped_own > cap {
-            let mut terms = close_breakdown(terms, uncapped_own + joint);
-            terms.push(StatTerm {
-                n: cap - uncapped_own,
-                kind: StatTermKind::Cap,
-                card: None,
-                crypt: false,
-            });
-            return terms;
-        }
-
-        close_breakdown(terms, total)
+        let total = a.collect_intercept(&self.state, blocker, &mut terms);
+        finish_terms(terms, total)
     }
 
     /// Source-attributed breakdown of a combat damage strike; sums exactly to
@@ -1259,115 +742,12 @@ impl Engine {
         let Some(c) = self.combat() else {
             return Vec::new();
         };
-        let st = &self.state;
-        let Some(hit) = c.strike_told(st, self.action(), side_idx, k) else {
+        let mut terms = Vec::new();
+        let Some(hit) = c.collect_strike_told(&self.state, self.action(), side_idx, k, &mut terms)
+        else {
             return Vec::new();
         };
-        let total = i32::from(hit.n);
-        let s = c.combatant_side(side_idx);
-        let mut terms = Vec::new();
-
-        match k {
-            cards::StrikeKind::Hand { .. }
-            | cards::StrikeKind::Melee { .. }
-            | cards::StrikeKind::RangedStrength { .. } => {
-                let base_str = i32::from(s.strength(st.base_strength(s.minion)));
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: base_str,
-                        kind: StatTermKind::Base,
-                        card: None,
-                        crypt: false,
-                    },
-                );
-                let printed = st.printed_mod(
-                    s.minion,
-                    Stat::Strength,
-                    PrintedCtx {
-                        opponent: Some(c.combatant_side(1 - side_idx).minion),
-                        round: c.round,
-                        ..Default::default()
-                    },
-                );
-                if printed != 0 {
-                    let face = minion_card_face(st, s.minion);
-                    push_term(
-                        &mut terms,
-                        StatTerm {
-                            n: printed,
-                            kind: if face.is_some() {
-                                StatTermKind::Card
-                            } else {
-                                StatTermKind::Modifier
-                            },
-                            card: face.map(|(c, _)| c),
-                            crypt: face.is_some_and(|(_, cr)| cr),
-                        },
-                    );
-                }
-                if let Some(a) = self.action() {
-                    for (card, n) in st.bearer_mods(s.minion, Stat::Strength, a.kind, a.card_hunt) {
-                        push_term(
-                            &mut terms,
-                            StatTerm {
-                                n,
-                                kind: StatTermKind::Card,
-                                card: Some(card),
-                                crypt: false,
-                            },
-                        );
-                    }
-                }
-                let bonus = match k {
-                    cards::StrikeKind::Hand { bonus }
-                    | cards::StrikeKind::Melee { bonus, .. }
-                    | cards::StrikeKind::RangedStrength { bonus } => i32::from(bonus),
-                    _ => 0,
-                };
-                if bonus != 0 {
-                    let src_card = s
-                        .strike_source
-                        .map(|w| st.cards[w.index()].card)
-                        .or_else(|| s.strike_play.map(|(card, _)| card));
-                    push_term(
-                        &mut terms,
-                        StatTerm {
-                            n: bonus,
-                            kind: if src_card.is_some() {
-                                StatTermKind::Card
-                            } else {
-                                StatTermKind::Modifier
-                            },
-                            card: src_card,
-                            crypt: false,
-                        },
-                    );
-                }
-            }
-            cards::StrikeKind::Damage { n, .. } | cards::StrikeKind::Area { n, .. } => {
-                let src_card = s
-                    .strike_source
-                    .map(|w| st.cards[w.index()].card)
-                    .or_else(|| s.strike_play.map(|(card, _)| card));
-                push_term(
-                    &mut terms,
-                    StatTerm {
-                        n: i32::from(n),
-                        kind: if src_card.is_some() {
-                            StatTermKind::Card
-                        } else {
-                            StatTermKind::Base
-                        },
-                        card: src_card,
-                        crypt: false,
-                    },
-                );
-            }
-            _ => return Vec::new(),
-        }
-
-        close_breakdown(terms, total)
+        finish_terms(terms, i32::from(hit.n))
     }
 
     /// Public active effects, lasting ash-heap effects, timed modifiers, and

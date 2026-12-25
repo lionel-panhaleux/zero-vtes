@@ -967,17 +967,23 @@ Read-only public diagnostics surfaced through `crates/host` and `crates/api`
   `DecisionRequest` and a card currently in `req.seat`'s hand that has no
   offered option, classifies why it cannot be played (`UnplayableKind` +
   optional `ExpectedTiming`, public bar source card, or Discipline tag) by
-  reusing `Engine::actor_candidates`, `cards::has_disciplines`,
-  `Engine::play_cost`, `cards::holds`, and live `GameState` bars/limits.
+  calling the shared engine evaluators directly — `Engine::play_windows_for`
+  (shared with request builders), the structured `Result<(), GateReject>`
+  mode/actor gates in `plays/options.rs` (`play_mode_card_gates`,
+  `mode_common_gates`, `mode_actor_gates`, `play_extra_actor_gates`, shared
+  with `play_options_in` and `reaction_mode_playable`), `mode_req_holds`, and
+  `play_targets` / `play_target_terms_ok` / `play_target_affordable`.
   `crates/host` (`describe::unplayable`) checks `HiddenBySmartPass` first when
   Smart Pass hid a low-impact legal option, then falls back to
   `explain_unplayable_card`.
 - **Source-attributed stat breakdowns** (`bleed_breakdown`,
-  `stealth_breakdown`, `intercept_breakdown`, `strike_breakdown`): emit signed
-  `StatTerm` lists attributed to base values, cards, modifiers, reductions, or
-  caps, closed via `close_breakdown` so the sum always equals the live engine
-  stat (`ActionCtx::bleed_amount`, `ActionCtx::stealth`,
-  `ActionCtx::intercept_of`, `CombatCtx::strike_told`).
+  `stealth_breakdown`, `intercept_breakdown`, `strike_breakdown`): delegate
+  directly to zero-overhead `StatSink`-parameterized collectors in
+  `ActionCtx` (`collect_bleed`, `collect_stealth`, `collect_intercept`) and
+  `CombatCtx` (`collect_strike_told`) so emitted `StatTerm` lists share the
+  exact live evaluation math and sum identically to `ActionCtx::bleed_amount`,
+  `ActionCtx::stealth`, `ActionCtx::intercept_of`, and
+  `CombatCtx::strike_told`.
 - **Active public effects** (`Engine::active_effects`): collects live public
   table, seat, minion, action, and combat restrictions, timed modifiers, turn
   order reversal, barred cards, and lasting `effect_only` / Event / Gehenna

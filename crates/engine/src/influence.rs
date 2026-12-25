@@ -125,11 +125,8 @@ impl Engine {
                 }),
         );
         options.extend(self.any_impulse_options(s));
-        options.extend(self.play_options(
-            s,
-            &[Window::InfluencedOut, Window::InfluencePhaseOwn],
-            None,
-        ));
+        let (play_windows, _) = self.play_windows_for(WindowLabel::InfluenceTransfers, s);
+        options.extend(self.play_options(s, &play_windows, None));
         options.extend(self.ability_options(s, Window::InfluencePhaseOwn));
         options.extend(
             self.ability_options(s, Window::Transfers)

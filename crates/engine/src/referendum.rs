@@ -1736,8 +1736,9 @@ impl Engine {
             // Blood hunt allows only master cards from hand, not minion cards.
             RefKind::BloodHunt { .. } => {
                 let hand = self.virtual_hand(seat);
+                let (windows, _) = self.play_windows_for(WindowLabel::BloodHuntPolling, seat);
                 options.extend(
-                    self.play_options(seat, &[Window::Referendum], None)
+                    self.play_options(seat, &windows, None)
                         .into_iter()
                         .filter(|o| match *o {
                             Choice::Play { card, .. } => LIBRARY[hand[card as usize].0 as usize]
@@ -1749,32 +1750,28 @@ impl Engine {
                 WindowLabel::BloodHuntPolling
             }
             RefKind::Political => {
-                let windows: &[Window] = if seat == ctx.caller {
-                    &[Window::Referendum]
-                } else {
+                let (windows, any) = self.play_windows_for(WindowLabel::ReferendumPolling, seat);
+                if seat != ctx.caller {
                     options.extend(self.ability_options(seat, Window::Wake));
-                    &[Window::Referendum, Window::Wake]
-                };
-                options.extend(self.play_options(seat, windows, None));
-                options.extend(self.any_impulse_options(seat));
+                }
+                options.extend(self.play_options(seat, &windows, None));
+                if any {
+                    options.extend(self.any_impulse_options(seat));
+                }
                 WindowLabel::ReferendumPolling
             }
         };
         Some(DecisionRequest::new(seat, window, options))
     }
 
-    fn pre_vote_request(&self, ctx: &ReferendumCtx, seat: SeatId) -> DecisionRequest {
+    fn pre_vote_request(&self, _ctx: &ReferendumCtx, seat: SeatId) -> DecisionRequest {
         let st = &self.state;
         let before_votes =
             |m: &cards::ModeDef| m.requires.contains(&cards::Requirement::NoVotesCast);
-        let windows: &[Window] = if seat == ctx.caller {
-            &[Window::Referendum]
-        } else {
-            &[Window::Referendum, Window::Wake]
-        };
+        let (windows, _) = self.play_windows_for(WindowLabel::ReferendumPolling, seat);
         let mut options = vec![Choice::Pass];
         options.extend(
-            self.play_options(seat, windows, None)
+            self.play_options(seat, &windows, None)
                 .into_iter()
                 .filter(|o| match *o {
                     Choice::Play { card, mode, .. } => {

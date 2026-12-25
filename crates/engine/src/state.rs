@@ -6071,26 +6071,6 @@ impl GameState {
             })
     }
 
-    /// Like `bearer_mod`, ignoring positive equipment bonuses
-    /// (reductions still apply).
-    pub fn bearer_mod_without_equipment_increase(
-        &self,
-        m: MinionId,
-        stat: Stat,
-        kind: ActionKind,
-    ) -> i32 {
-        self.bearer_mods(m, stat, kind, false)
-            .map(|(card, n)| {
-                let equipment = cards::is_equipment_in_play(card);
-                if equipment {
-                    n.min(0)
-                } else {
-                    n
-                }
-            })
-            .sum()
-    }
-
     fn clan_stat_reaches(
         &self,
         source: CardId,

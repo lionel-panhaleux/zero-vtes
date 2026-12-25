@@ -6,6 +6,7 @@ use super::{
 };
 use crate::cards::{self, Effect, PlayCtx, Stat, Target};
 use crate::decision::ActionKind;
+use crate::explain::{StatSink, StatTerm};
 use crate::ids::{MinionId, SeatId};
 use crate::library::LIBRARY;
 use crate::state::{CardId, TimedStat};
@@ -560,6 +561,37 @@ impl ActionCtx {
 
     /// Live action stealth; may be negative (LSJ 20021211; spec §3.2).
     pub fn stealth(&self, st: &crate::state::GameState) -> i32 {
+        self.collect_stealth(st, &mut ())
+    }
+
+    pub(crate) fn collect_stealth<S: StatSink>(
+        &self,
+        st: &crate::state::GameState,
+        sink: &mut S,
+    ) -> i32 {
+        let mut total = i32::from(self.base_stealth);
+        if S::COLLECTS {
+            if self.base_stealth > 0 {
+                let active_card = if self.lobby.is_some() && !self.named_played {
+                    self.lobby
+                } else {
+                    self.card
+                };
+                let term = match (active_card, self.source) {
+                    (Some(p), _) => StatTerm::card(p.card, total),
+                    (None, Some(cards::AbilitySource::Card(c))) => {
+                        StatTerm::card(st.cards[c.index()].card, total)
+                    }
+                    (None, Some(cards::AbilitySource::Vampire(m))) => {
+                        StatTerm::minion(st, m, total)
+                    }
+                    _ => StatTerm::base(total),
+                };
+                sink.push(term);
+            } else {
+                sink.push(StatTerm::base(0));
+            }
+        }
         let mode = match (self.card, self.source, self.ability) {
             (Some(p), _, _) => cards::lookup(p.card).and_then(|d| d.modes.get(p.mode as usize)),
             (None, Some(src), Some(ab)) => Some(src.mode(st, ab)),
@@ -602,6 +634,18 @@ impl ActionCtx {
                 })
                 .sum()
         });
+        total += for_clan;
+        if S::COLLECTS && for_clan != 0 {
+            let term = match (self.card, self.source) {
+                (Some(p), _) => StatTerm::card(p.card, for_clan),
+                (None, Some(cards::AbilitySource::Card(c))) => {
+                    StatTerm::card(st.cards[c.index()].card, for_clan)
+                }
+                (None, Some(cards::AbilitySource::Vampire(m))) => StatTerm::minion(st, m, for_clan),
+                _ => StatTerm::signed(for_clan),
+            };
+            sink.push(term);
+        }
         // Timed hunt stealth applies to all hunts, card-granted too
         // (LSJ 20050720-2).
         let hunts: i32 = if self.is_hunt() {
@@ -612,6 +656,10 @@ impl ActionCtx {
         } else {
             0
         };
+        total += hunts;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(hunts));
+        }
         let veil = {
             let t = &st.seats[self.seat.index()].timed;
             t.total(TimedStat::MinionActionStealth)
@@ -621,57 +669,235 @@ impl ActionCtx {
                     0
                 }
         };
-        self.base_stealth as i32
-            + for_clan
-            + hunts
-            + veil
-            + self.stealth_mods as i32
-            + self
-                .cardless_bonus
-                .filter(|b| b.0 == self.acting)
-                .map_or(0, |b| b.2 as i32)
-            + st.bearer_mod_in(
-                self.acting,
-                Stat::Stealth,
-                self.bearer_kind(),
-                self.card_hunt,
-            )
-            + if self.requires_anarch(st) {
-                st.anarch_action_stealth(self.acting)
-            } else {
-                0
+        total += veil;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(veil));
+        }
+        total += self.stealth_mods as i32;
+        if S::COLLECTS && self.stealth_mods > 0 {
+            let mut attributed = 0;
+            for &(_, card, _, mi) in &self.resolved_modifiers {
+                let mod_n: i32 = cards::lookup(card).map_or(0, |d| {
+                    d.modes[mi as usize]
+                        .effects
+                        .iter()
+                        .map(|e| match e {
+                            Effect::AddStealth(n) => i32::from(*n),
+                            _ => 0,
+                        })
+                        .sum()
+                });
+                if mod_n != 0 {
+                    attributed += mod_n;
+                    sink.push(StatTerm::card(card, mod_n));
+                }
             }
-            + st.black_hand_stealth(self.acting)
-            + st.discipline_action_stealth(self.acting, |d| self.requires_discipline(st, d))
-            + st.printed_mod(self.acting, Stat::Stealth, self.printed_ctx(st, None))
-            + st.lasting(self.acting).0
-            + self
-                .bleed_target
-                .filter(|_| self.kind == ActionKind::Bleed)
-                .map_or(0, |t| {
-                    st.link_bonus(self.acting, t) + st.bleed_stealth_against(self.acting, t)
-                })
-            + if self.directed_seat(st).is_some() {
-                st.directed_action_stealth(self.acting)
-                    + st.prey_directed_stealth(
-                        self.seat,
-                        self.directed_seats(st),
-                        self.kind == ActionKind::Bleed,
-                    )
-            } else {
-                0
+            sink.push(StatTerm::signed(i32::from(self.stealth_mods) - attributed));
+        }
+        let cardless = self
+            .cardless_bonus
+            .filter(|b| b.0 == self.acting)
+            .map_or(0, |b| b.2 as i32);
+        total += cardless;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(cardless));
+        }
+        for (card, n) in st.bearer_mods(
+            self.acting,
+            Stat::Stealth,
+            self.bearer_kind(),
+            self.card_hunt,
+        ) {
+            total += n;
+            if S::COLLECTS {
+                sink.push(StatTerm::card(card, n));
             }
-            - self.stealth_reduce as i32
-            - i32::from(st.vampire_making_taxed().is_some() && self.makes_vampires(st))
-            - i32::from(
-                self.kind == ActionKind::Hunt
-                    && st.global(cards::Modifier::NoUsualHuntStealth).is_some(),
-            )
+        }
+        let anarch = if self.requires_anarch(st) {
+            st.anarch_action_stealth(self.acting)
+        } else {
+            0
+        };
+        total += anarch;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(anarch));
+        }
+        let bh = st.black_hand_stealth(self.acting);
+        total += bh;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(bh));
+        }
+        let disc = st.discipline_action_stealth(self.acting, |d| self.requires_discipline(st, d));
+        total += disc;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(disc));
+        }
+        let printed = st.printed_mod(self.acting, Stat::Stealth, self.printed_ctx(st, None));
+        total += printed;
+        if S::COLLECTS && printed != 0 {
+            sink.push(StatTerm::minion(st, self.acting, printed));
+        }
+        let lasting = st.lasting(self.acting).0;
+        total += lasting;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(lasting));
+        }
+        let bleed_stealth = self
+            .bleed_target
+            .filter(|_| self.kind == ActionKind::Bleed)
+            .map_or(0, |t| {
+                st.link_bonus(self.acting, t) + st.bleed_stealth_against(self.acting, t)
+            });
+        total += bleed_stealth;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(bleed_stealth));
+        }
+        let directed = if self.directed_seat(st).is_some() {
+            st.directed_action_stealth(self.acting)
+                + st.prey_directed_stealth(
+                    self.seat,
+                    self.directed_seats(st),
+                    self.kind == ActionKind::Bleed,
+                )
+        } else {
+            0
+        };
+        total += directed;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(directed));
+        }
+        let reduced = -(self.stealth_reduce as i32);
+        total += reduced;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(reduced));
+        }
+        if let Some(cid) = st
+            .vampire_making_taxed()
+            .filter(|_| self.makes_vampires(st))
+        {
+            total -= 1;
+            if S::COLLECTS {
+                sink.push(StatTerm::card(st.cards[cid.index()].card, -1));
+            }
+        }
+        if self.kind == ActionKind::Hunt {
+            if let Some(cid) = st.global(cards::Modifier::NoUsualHuntStealth) {
+                total -= 1;
+                if S::COLLECTS {
+                    sink.push(StatTerm::card(st.cards[cid.index()].card, -1));
+                }
+            }
+        }
+        total
     }
 
     pub fn bleed_amount(&self, st: &crate::state::GameState) -> u8 {
-        let granted: i32 = match (self.source, self.ability, self.bleed_target) {
-            (Some(src), Some(ab), Some(t)) => src
+        self.collect_bleed(st, &mut ())
+    }
+
+    pub(crate) fn collect_bleed<S: StatSink>(
+        &self,
+        st: &crate::state::GameState,
+        sink: &mut S,
+    ) -> u8 {
+        let base = st.base_bleed(self.acting) as i32;
+        if S::COLLECTS {
+            sink.push(StatTerm::base(base));
+        }
+        let mut raw = base;
+        let lasting = st.lasting_bleed(self.acting);
+        raw += lasting;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(lasting));
+        }
+        let against = self
+            .bleed_target
+            .map_or(0, |t| st.bleed_against_mod(self.acting, t));
+        raw += against;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(against));
+        }
+        let ash = self
+            .bleed_target
+            .map_or(0, |t| st.seats[t.index()].ash.len() / 10) as i32;
+        let ash_bonus = self.ash_tens_bleed as i32 * ash;
+        raw += ash_bonus;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(ash_bonus));
+        }
+        let enslaving: i32 = self
+            .enslaving_bleed
+            .iter()
+            .map(|&m| st.ready_of_clan(self.seat, st.slave_clan(m)).count() as i32)
+            .sum();
+        raw += enslaving;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(enslaving));
+        }
+        raw += self.bleed_mods as i32;
+        if S::COLLECTS && self.bleed_mods > 0 {
+            let mut attributed = 0;
+            for &(_, card, _, mi) in &self.resolved_modifiers {
+                let mod_n: i32 = cards::lookup(card).map_or(0, |d| {
+                    d.modes[mi as usize]
+                        .effects
+                        .iter()
+                        .map(|e| match e {
+                            Effect::BleedMod { n, .. } => i32::from(*n),
+                            _ => 0,
+                        })
+                        .sum()
+                });
+                if mod_n != 0 {
+                    attributed += mod_n;
+                    sink.push(StatTerm::card(card, mod_n));
+                }
+            }
+            sink.push(StatTerm::signed(i32::from(self.bleed_mods) - attributed));
+        }
+        let cardless = self
+            .cardless_bonus
+            .filter(|b| b.0 == self.acting)
+            .map_or(0, |b| b.1 as i32);
+        raw += cardless;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(cardless));
+        }
+        let all_bleed = self.all_bleed as i32;
+        raw += all_bleed;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(all_bleed));
+        }
+        let cond = self.conditional_bonus(st, cards::Stat::Bleed, None);
+        raw += cond;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(cond));
+        }
+        let alone = match (self.source, self.ability) {
+            (Some(src), Some(ab)) => src
+                .mode(st, ab)
+                .effects
+                .contains(&Effect::NoOtherEquipmentBleed),
+            _ => false,
+        };
+        for (card, n) in st.bearer_mods(self.acting, Stat::Bleed, self.kind, false) {
+            let n = if alone && cards::is_equipment_in_play(card) {
+                n.min(0)
+            } else {
+                n
+            };
+            raw += n;
+            if S::COLLECTS {
+                sink.push(StatTerm::card(card, n));
+            }
+        }
+        let printed = st.printed_mod(self.acting, Stat::Bleed, self.printed_ctx(st, None));
+        raw += printed;
+        if S::COLLECTS && printed != 0 {
+            sink.push(StatTerm::minion(st, self.acting, printed));
+        }
+        if let (Some(src), Some(ab), Some(t)) = (self.source, self.ability, self.bleed_target) {
+            let granted: i32 = src
                 .mode(st, ab)
                 .effects
                 .iter()
@@ -684,11 +910,20 @@ impl ActionCtx {
                     Effect::BleedMod { n, .. } => *n as i32,
                     _ => 0,
                 })
-                .sum(),
-            _ => 0,
-        };
-        let card_bleed: i32 = match (self.kind, self.card) {
-            (ActionKind::Bleed, Some(p)) => cards::lookup(p.card).map_or(0, |d| {
+                .sum();
+            raw += granted;
+            if S::COLLECTS && granted != 0 {
+                let term = match src {
+                    cards::AbilitySource::Card(c) => {
+                        StatTerm::card(st.cards[c.index()].card, granted)
+                    }
+                    cards::AbilitySource::Vampire(m) => StatTerm::minion(st, m, granted),
+                };
+                sink.push(term);
+            }
+        }
+        if let (ActionKind::Bleed, Some(p)) = (self.kind, self.card) {
+            let card_bleed: i32 = cards::lookup(p.card).map_or(0, |d| {
                 d.modes[p.mode as usize]
                     .effects
                     .iter()
@@ -705,60 +940,47 @@ impl ActionCtx {
                         _ => 0,
                     })
                     .sum()
-            }),
-            _ => 0,
-        };
-        let granted = granted + card_bleed;
-        let alone = match (self.source, self.ability) {
-            (Some(src), Some(ab)) => src
-                .mode(st, ab)
-                .effects
-                .contains(&Effect::NoOtherEquipmentBleed),
-            _ => false,
-        };
-        let bearer = if alone {
-            st.bearer_mod_without_equipment_increase(self.acting, Stat::Bleed, self.kind)
-        } else {
-            st.bearer_mod(self.acting, Stat::Bleed, self.kind)
-        };
-        let against = self
-            .bleed_target
-            .map_or(0, |t| st.bleed_against_mod(self.acting, t));
-        let ash = self
-            .bleed_target
-            .map_or(0, |t| st.seats[t.index()].ash.len() / 10) as i32;
-        let enslaving: i32 = self
-            .enslaving_bleed
-            .iter()
-            .map(|&m| st.ready_of_clan(self.seat, st.slave_clan(m)).count() as i32)
-            .sum();
-        let n = (st.base_bleed(self.acting) as i32
-            + st.lasting_bleed(self.acting)
-            + against
-            + self.ash_tens_bleed as i32 * ash
-            + enslaving
-            + self.bleed_mods as i32
-            + self
-                .cardless_bonus
-                .filter(|b| b.0 == self.acting)
-                .map_or(0, |b| b.1 as i32)
-            + self.all_bleed as i32
-            + self.conditional_bonus(st, cards::Stat::Bleed, None)
-            + bearer
-            + st.printed_mod(self.acting, Stat::Bleed, self.printed_ctx(st, None))
-            + granted)
-            .max(0) as u8;
-        n.saturating_sub(self.bleed_reduce)
+            });
+            raw += card_bleed;
+            if S::COLLECTS && card_bleed != 0 {
+                sink.push(StatTerm::card(p.card, card_bleed));
+            }
+        }
+        let floored = raw.max(0);
+        if S::COLLECTS && floored != raw {
+            sink.push(StatTerm::cap(floored - raw));
+        }
+        let n = (floored as u8).saturating_sub(self.bleed_reduce);
+        if S::COLLECTS {
+            let actual_reduce = i32::from(n) - floored;
+            if actual_reduce != 0 {
+                sink.push(StatTerm::reduction(actual_reduce));
+            }
+        }
+        n
     }
 
     /// Live intercept for `m`'s attempt (including joint partner); not
     /// floored at 0 (spec §3.2).
     pub fn intercept_of(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
+        self.collect_intercept(st, m, &mut ())
+    }
+
+    pub(crate) fn collect_intercept<S: StatSink>(
+        &self,
+        st: &crate::state::GameState,
+        m: MinionId,
+        sink: &mut S,
+    ) -> i32 {
+        if S::COLLECTS {
+            sink.push(StatTerm::base(0));
+        }
+        let own = self.collect_own_intercept(st, m, sink);
         let joint = match (self.state, self.joint) {
-            (ActionState::Attempt(x), Some(j)) if x == m => self.own_intercept(st, j),
+            (ActionState::Attempt(x), Some(j)) if x == m => self.collect_own_intercept(st, j, sink),
             _ => 0,
         };
-        self.own_intercept(st, m) + joint
+        own + joint
     }
 
     pub fn attempting(&self, m: MinionId) -> bool {
@@ -768,36 +990,67 @@ impl ActionCtx {
         }
     }
 
-    pub(crate) fn uncapped_own_intercept(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
-        let fury = if matches!(
-            st.minions[m.index()].kind,
-            crate::state::MinionKind::Fury { .. }
-        ) {
-            2
-        } else {
-            0
+    fn collect_uncapped_own_intercept<S: StatSink>(
+        &self,
+        st: &crate::state::GameState,
+        m: MinionId,
+        sink: &mut S,
+    ) -> i32 {
+        let mut total = match st.minions[m.index()].kind {
+            crate::state::MinionKind::Fury { card, .. } => {
+                if S::COLLECTS {
+                    sink.push(StatTerm::card(card, 2));
+                }
+                2
+            }
+            _ => 0,
         };
-        fury + Self::intercept_mods(st, m, st.minions[self.acting.index()].owner)
-            + self.host_intercept(st, m)
-            + self.given_intercept(m)
-            + self
-                .sect_intercept
-                .iter()
-                .filter(|&&(sect, _)| st.sect_of(m) == Some(sect))
-                .map(|&(_, n)| n as i32)
-                .sum::<i32>()
-            + self.conditional_bonus(st, cards::Stat::Intercept, Some(m))
+        total += Self::collect_intercept_mods(st, m, st.minions[self.acting.index()].owner, sink);
+        total += self.collect_host_intercept(st, m, sink);
+        let given = self.given_intercept(m);
+        total += given;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(given));
+        }
+        let sect: i32 = self
+            .sect_intercept
+            .iter()
+            .filter(|&&(sect, _)| st.sect_of(m) == Some(sect))
+            .map(|&(_, n)| n as i32)
+            .sum();
+        total += sect;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(sect));
+        }
+        let cond = self.conditional_bonus(st, cards::Stat::Intercept, Some(m));
+        total += cond;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(cond));
+        }
+        total
     }
 
     pub(crate) fn own_intercept(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
-        let total = self.uncapped_own_intercept(st, m);
+        self.collect_own_intercept(st, m, &mut ())
+    }
+
+    fn collect_own_intercept<S: StatSink>(
+        &self,
+        st: &crate::state::GameState,
+        m: MinionId,
+        sink: &mut S,
+    ) -> i32 {
+        let total = self.collect_uncapped_own_intercept(st, m, sink);
         let cap = st.printed_mod(
             m,
             cards::Stat::InterceptCap,
             self.printed_ctx(st, Some(self.acting)),
         );
-        if cap > 0 {
-            total.min(cap)
+        if cap > 0 && total > cap {
+            if S::COLLECTS {
+                sink.push(StatTerm::cap(cap - total));
+            }
+            cap
         } else {
             total
         }
@@ -848,6 +1101,15 @@ impl ActionCtx {
     }
 
     pub fn host_intercept(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
+        self.collect_host_intercept(st, m, &mut ())
+    }
+
+    fn collect_host_intercept<S: StatSink>(
+        &self,
+        st: &crate::state::GameState,
+        m: MinionId,
+        sink: &mut S,
+    ) -> i32 {
         let owner = st.minions[m.index()].owner;
         let bleed_at_owner = self.kind == ActionKind::Bleed && self.bleed_target == Some(owner);
         let at_mithraic = match self.target {
@@ -859,75 +1121,82 @@ impl ActionCtx {
             _ => false,
         } && self.directed_seat(st).is_some();
         let lost = |card: u16| self.no_gear_intercept && cards::equipment_or_conviction(card);
-        let own: i32 = st
+        let mut total = 0;
+        for l in st
             .borne(m)
             .filter(|l| !lost(st.cards[l.source.index()].card))
-            .filter_map(|l| match l.modifier {
-                cards::Modifier::HostInterceptOnBleedAtYou(n) if bleed_at_owner => Some(n as i32),
+        {
+            let delta = match l.modifier {
+                cards::Modifier::HostInterceptOnBleedAtYou(n) if bleed_at_owner => n as i32,
                 cards::Modifier::HostInterceptDirectedAtYou { n, who }
                     if self.directed_seats(st).contains(owner) && who.is(st, m) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
-                cards::Modifier::HostInterceptVsMithraic(n) if at_mithraic => Some(n as i32),
+                cards::Modifier::HostInterceptVsMithraic(n) if at_mithraic => n as i32,
                 cards::Modifier::HostInterceptVsActingClan { n, clan }
                     if st.minions[self.acting.index()].is_vampire()
                         && st.minions[self.acting.index()].clan() == Some(clan) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::HostInterceptVsDirected(n) if self.directed_seat(st).is_some() => {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::HostInterceptVsVampires { n, who }
                     if st.minions[self.acting.index()].is_vampire() && who.is(st, m) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::HostInterceptVsChosen(n)
                     if st.cards[l.source.index()].chosen.first() == Some(&self.acting) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 // The played mode's Disciplines (rules-digest D29).
                 cards::Modifier::HostInterceptOnActionsRequiring { disciplines, n }
                     if disciplines.iter().any(|d| self.requires_discipline(st, d)) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
-                _ => None,
-            })
-            .sum();
-        let against: i32 = st
-            .borne(self.acting)
-            .filter_map(|l| match l.modifier {
+                _ => 0,
+            };
+            if delta != 0 {
+                total += delta;
+                if S::COLLECTS {
+                    sink.push(StatTerm::card(st.cards[l.source.index()].card, delta));
+                }
+            }
+        }
+        for l in st.borne(self.acting) {
+            let delta = match l.modifier {
                 // Read by the card's controller (LSJ 20090930).
                 cards::Modifier::YoungerInterceptAgainstBearer { n, who }
                     if (st.minions[m.index()].is_ally()
                         || st.younger_by(m, self.acting, st.cards[l.source.index()].owner))
                         && who.is(st, self.acting) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 // Only vampire equippers count (rules-digest D16).
                 cards::Modifier::ByInterceptVsBearer(n)
                     if st.cards[l.source.index()].by == Some(m)
                         && st.minions[m.index()].is_vampire() =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 // Any Methuselah's vampires, never allies (rules-digest D16).
                 cards::Modifier::VampiresInterceptVsBearer { n, who }
                     if st.minions[m.index()].is_vampire() && who.is(st, m) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::SectInterceptWhileHostBleeds { sect, n }
                     if self.kind == ActionKind::Bleed
                         && st.minions[m.index()].is_vampire()
                         && st.sect_of(m) == Some(sect) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::ByInterceptVsBearerBleedingYou(n)
                     if st.cards[l.source.index()].by == Some(m)
@@ -935,80 +1204,103 @@ impl ActionCtx {
                         && self.kind == ActionKind::Bleed
                         && self.bleed_target == Some(st.card_controller(l.source)) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
-                _ => None,
-            })
-            .sum();
+                _ => 0,
+            };
+            if delta != 0 {
+                total += delta;
+                if S::COLLECTS {
+                    sink.push(StatTerm::card(st.cards[l.source.index()].card, delta));
+                }
+            }
+        }
         let printed = st.printed_mod(m, Stat::Intercept, self.printed_ctx(st, Some(self.acting)));
-        let against = against
-            + st.printed_mod(
-                self.acting,
-                Stat::InterceptAgainst,
-                crate::state::PrintedCtx {
-                    opponent: Some(m),
-                    ..self.printed_ctx(st, Some(m))
-                },
-            );
+        total += printed;
+        if S::COLLECTS && printed != 0 {
+            sink.push(StatTerm::minion(st, m, printed));
+        }
+        let printed_against = st.printed_mod(
+            self.acting,
+            Stat::InterceptAgainst,
+            crate::state::PrintedCtx {
+                opponent: Some(m),
+                ..self.printed_ctx(st, Some(m))
+            },
+        );
+        total += printed_against;
+        if S::COLLECTS && printed_against != 0 {
+            sink.push(StatTerm::minion(st, self.acting, printed_against));
+        }
         // Allies vs vampires, including Gehenna-immune vampires
         // (LSJ 20081120-2).
-        let unmasking: i32 =
-            if st.minions[m.index()].is_ally() && st.minions[self.acting.index()].is_vampire() {
-                st.in_play_layers()
-                    .filter_map(|l| match l.modifier {
-                        cards::Modifier::AlliesInterceptVsVampires(n) => Some(n as i32),
-                        _ => None,
-                    })
-                    .sum()
-            } else {
-                0
-            };
+        let mut unmasking = 0;
+        if st.minions[m.index()].is_ally() && st.minions[self.acting.index()].is_vampire() {
+            for l in st.in_play_layers() {
+                if let cards::Modifier::AlliesInterceptVsVampires(n) = l.modifier {
+                    let delta = n as i32;
+                    unmasking += delta;
+                    if S::COLLECTS {
+                        sink.push(StatTerm::card(st.cards[l.source.index()].card, delta));
+                    }
+                }
+            }
+        }
+        total += unmasking;
         // Imbued vs monster +1, non-stacking with `AlliesInterceptVsVampires`.
-        let illuminate = i32::from(
-            unmasking == 0
-                && st.minions[m.index()].is_imbued()
-                && st.is_monster(self.acting)
-                && st
-                    .in_play_layers()
-                    .any(|l| l.modifier == cards::Modifier::ImbuedInterceptVsMonsters),
-        );
-        let break_the_code: i32 = if st.minions[m.index()].is_imbued() && st.is_monster(self.acting)
-        {
-            st.in_play_layers()
-                .filter_map(|l| match l.modifier {
-                    cards::Modifier::ImbuedInterceptVsMonstersMod(n) => Some(n as i32),
-                    _ => None,
-                })
-                .sum()
-        } else {
-            0
-        };
-        let borne: i32 = st
+        if unmasking == 0 && st.minions[m.index()].is_imbued() && st.is_monster(self.acting) {
+            if let Some(l) = st
+                .in_play_layers()
+                .find(|l| l.modifier == cards::Modifier::ImbuedInterceptVsMonsters)
+            {
+                total += 1;
+                if S::COLLECTS {
+                    sink.push(StatTerm::card(st.cards[l.source.index()].card, 1));
+                }
+            }
+        }
+        if st.minions[m.index()].is_imbued() && st.is_monster(self.acting) {
+            for l in st.in_play_layers() {
+                if let cards::Modifier::ImbuedInterceptVsMonstersMod(n) = l.modifier {
+                    let delta = n as i32;
+                    total += delta;
+                    if S::COLLECTS {
+                        sink.push(StatTerm::card(st.cards[l.source.index()].card, delta));
+                    }
+                }
+            }
+        }
+        for (card, n) in st
             .bearer_mods(m, Stat::Intercept, self.bearer_kind(), self.card_hunt)
             .filter(|&(card, n)| n < 0 || !lost(card))
-            .map(|(_, n)| n)
-            .sum();
-        let haven: i32 = if st.minions[m.index()].is_vampire() {
-            st.in_play_layers()
-                .filter_map(|l| match l.modifier {
-                    cards::Modifier::OwnSectInterceptVsTargetingOwnSect { sect, n }
-                        if owner == st.card_controller(l.source)
-                            && st.sect_of(m) == Some(sect)
-                            && self.target_minions().any(|t| {
-                                st.minions[t.index()].is_vampire()
-                                    && st.minions[t.index()].owner == owner
-                                    && st.sect_of(t) == Some(sect)
-                            }) =>
+        {
+            total += n;
+            if S::COLLECTS {
+                sink.push(StatTerm::card(card, n));
+            }
+        }
+        if st.minions[m.index()].is_vampire() {
+            for l in st.in_play_layers() {
+                if let cards::Modifier::OwnSectInterceptVsTargetingOwnSect { sect, n } = l.modifier
+                {
+                    if owner == st.card_controller(l.source)
+                        && st.sect_of(m) == Some(sect)
+                        && self.target_minions().any(|t| {
+                            st.minions[t.index()].is_vampire()
+                                && st.minions[t.index()].owner == owner
+                                && st.sect_of(t) == Some(sect)
+                        })
                     {
-                        Some(n as i32)
+                        let delta = n as i32;
+                        total += delta;
+                        if S::COLLECTS {
+                            sink.push(StatTerm::card(st.cards[l.source.index()].card, delta));
+                        }
                     }
-                    _ => None,
-                })
-                .sum()
-        } else {
-            0
-        };
-        own + borne + against + printed + unmasking + illuminate + break_the_code + haven
+                }
+            }
+        }
+        total
     }
 
     /// Action requiring/making Anarch (LSJ 20080603, LSJ 20100725,
@@ -1533,25 +1825,33 @@ impl ActionCtx {
 
     /// Sum of action intercept layers (`by` reads "younger").
     pub fn intercept_mods(st: &crate::state::GameState, m: MinionId, by: SeatId) -> i32 {
-        st.layers
-            .iter()
-            .filter(|l| st.layer_active(l))
-            .filter_map(|l| match l.modifier {
+        Self::collect_intercept_mods(st, m, by, &mut ())
+    }
+
+    fn collect_intercept_mods<S: StatSink>(
+        st: &crate::state::GameState,
+        m: MinionId,
+        by: SeatId,
+        sink: &mut S,
+    ) -> i32 {
+        let mut total = 0;
+        for l in st.layers.iter().filter(|l| st.layer_active(l)) {
+            let delta = match l.modifier {
                 cards::Modifier::InterceptMod { younger_than, n }
                     if st.ally_or_younger(m, younger_than, by) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 // An ally actor has no capacity: allies only.
                 cards::Modifier::InterceptModYoungerThan { than, n }
                     if st.ally_or_younger(m, st.capacity_by(than, by).unwrap_or(0), by) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::InterceptModWithout { without, n }
                     if !without.iter().any(|d| st.has_discipline(m, d)) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::InterceptModFor {
                     disciplines,
@@ -1561,23 +1861,33 @@ impl ActionCtx {
                     && disciplines.iter().any(|d| st.has_discipline(m, d)))
                     || st.ally_of(m, subtypes) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
                 cards::Modifier::CorruptedInterceptMod(n)
                     if !st.minions[m.index()].corruption.is_empty() =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
-                cards::Modifier::MonsterInterceptMod(n) if st.is_monster(m) => Some(n as i32),
+                cards::Modifier::MonsterInterceptMod(n) if st.is_monster(m) => n as i32,
                 cards::Modifier::InterceptModVampiresBelow { capacity, n }
                     if st.minions[m.index()].is_vampire()
                         && st.capacity_by(m, by).is_some_and(|c| c < capacity) =>
                 {
-                    Some(n as i32)
+                    n as i32
                 }
-                _ => None,
-            })
-            .sum()
+                _ => 0,
+            };
+            if delta != 0 {
+                total += delta;
+                if S::COLLECTS {
+                    match st.cards.get(l.source.index()).map(|c| c.card) {
+                        Some(card) => sink.push(StatTerm::card(card, delta)),
+                        None => sink.push(StatTerm::signed(delta)),
+                    }
+                }
+            }
+        }
+        total
     }
 
     pub fn attempt_intercept(&self, st: &crate::state::GameState) -> i32 {

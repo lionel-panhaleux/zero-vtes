@@ -5,6 +5,7 @@ use super::side::{Bank, Damage, Held, Range, Side, StrikeHit, StrikeSnap, Strike
 use super::{cleaves, ranged_bonus, source_rider, strike_plus};
 use crate::cards::{self, Effect, PlayCtx, StrikeKind, Window};
 use crate::decision::WindowLabel;
+use crate::explain::{StatSink, StatTerm};
 use crate::ids::{MinionId, SeatId};
 use crate::library::LIBRARY;
 use crate::notes::Source;
@@ -567,34 +568,86 @@ impl CombatCtx {
         s: &Side,
         opponent: MinionId,
     ) -> u8 {
+        self.collect_strength_for_side(st, action, s, opponent, &mut ())
+    }
+
+    fn collect_strength_for_side<S: StatSink>(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        s: &Side,
+        opponent: MinionId,
+        sink: &mut S,
+    ) -> u8 {
+        let base = s.strength(st.base_strength(s.minion)) as i32;
+        if S::COLLECTS {
+            sink.push(StatTerm::base(base));
+        }
         let ctx = crate::state::PrintedCtx {
             opponent: Some(opponent),
             round: self.round,
             ..Default::default()
         };
+        let mut raw = base;
         let action_bonus = match action {
             Some(a) if a.acting == s.minion => a.strength_bonus as i32,
             _ => 0,
         } + action.map_or(0, |a| a.all_strength as i32);
-        let bearer = action.map_or(0, |a| {
-            st.bearer_mod_in(s.minion, cards::Stat::Strength, a.kind, a.card_hunt)
-        });
-        let agony = st
+        raw += action_bonus;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(action_bonus));
+        }
+        let side_mods = s.strength_mods as i32 + s.frenzy_strength as i32;
+        raw += side_mods;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(side_mods));
+        }
+        let side_minus = -(s.strength_minus as i32 + s.strength_minus_round as i32);
+        raw += side_minus;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(side_minus));
+        }
+        if let Some(a) = action {
+            for (card, n) in st.bearer_mods(s.minion, cards::Stat::Strength, a.kind, a.card_hunt) {
+                raw += n;
+                if S::COLLECTS {
+                    sink.push(StatTerm::card(card, n));
+                }
+            }
+        }
+        for l in st
             .borne(s.minion)
             .filter(|l| l.modifier == cards::Modifier::HostStrengthPerLastRoundDamage)
-            .count() as i32
-            * s.damage_last_round as i32;
-        (s.strength(st.base_strength(s.minion)) as i32 + action_bonus + s.strength_mods as i32
-            - s.strength_minus as i32
-            - s.strength_minus_round as i32
-            + s.frenzy_strength as i32
-            + bearer
-            + agony
-            + st.strength_against(s.minion, opponent)
-            + st.lasting(s.minion).1
-            + st.printed_mod(s.minion, cards::Stat::Strength, ctx))
-        .max(0) as u8
-            + s.strength_round
+        {
+            let delta = s.damage_last_round as i32;
+            raw += delta;
+            if S::COLLECTS && delta != 0 {
+                sink.push(StatTerm::card(st.cards[l.source.index()].card, delta));
+            }
+        }
+        let against = st.strength_against(s.minion, opponent);
+        raw += against;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(against));
+        }
+        let lasting = st.lasting(s.minion).1;
+        raw += lasting;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(lasting));
+        }
+        let printed = st.printed_mod(s.minion, cards::Stat::Strength, ctx);
+        raw += printed;
+        if S::COLLECTS && printed != 0 {
+            sink.push(StatTerm::minion(st, s.minion, printed));
+        }
+        let floored = raw.max(0);
+        if S::COLLECTS && floored != raw {
+            sink.push(StatTerm::cap(floored - raw));
+        }
+        if S::COLLECTS && s.strength_round > 0 {
+            sink.push(StatTerm::signed(i32::from(s.strength_round)));
+        }
+        floored as u8 + s.strength_round
     }
 
     pub(super) fn strike_strength(
@@ -603,12 +656,33 @@ impl CombatCtx {
         action: Option<&crate::actions::ActionCtx>,
         i: usize,
     ) -> u8 {
+        self.collect_strike_strength(st, action, i, &mut ())
+    }
+
+    fn collect_strike_strength<S: StatSink>(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        i: usize,
+        sink: &mut S,
+    ) -> u8 {
+        let base = self.collect_strength_for_side(
+            st,
+            action,
+            &self.sides[i],
+            self.sides[1 - i].minion,
+            sink,
+        );
         let initial = if self.pair == 0 {
             self.sides[i].initial_strength_round
         } else {
             0
         };
-        self.strength_now(st, action, i) + initial + self.sides[i].pair_strength
+        let extra = initial + self.sides[i].pair_strength;
+        if S::COLLECTS && extra > 0 {
+            sink.push(StatTerm::signed(i32::from(extra)));
+        }
+        base + extra
     }
 
     pub(crate) fn side_takes_pre_range_aggravated(&self, st: &GameState, side: usize) -> bool {
@@ -759,7 +833,35 @@ impl CombatCtx {
         strength: u8,
         past_immunity: bool,
     ) -> Option<StrikeHit> {
+        self.collect_strike_hit_past(st, action, i, k, Some(strength), past_immunity, &mut ())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_strike_hit_past<S: StatSink>(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        i: usize,
+        k: StrikeKind,
+        strength: Option<u8>,
+        past_immunity: bool,
+        sink: &mut S,
+    ) -> Option<StrikeHit> {
         let (s, opp) = (&self.sides[i], self.sides[1 - i].minion);
+        let src_card = s
+            .strike_source
+            .map(|w| st.cards[w.index()].card)
+            .or_else(|| s.strike_play.map(|(card, _)| card));
+        let emit_source = |sink: &mut S, n: i32, as_base: bool| {
+            if !S::COLLECTS || (n == 0 && !as_base) {
+                return;
+            }
+            match src_card {
+                Some(card) => sink.push(StatTerm::card(card, n)),
+                None if as_base => sink.push(StatTerm::base(n)),
+                None => sink.push(StatTerm::signed(n)),
+            }
+        };
         let against_clan = || {
             let against = st.minions[opp.index()].clan();
             s.strike_source.is_some_and(|w| {
@@ -796,7 +898,23 @@ impl CombatCtx {
         // Printed strike bonuses apply only to strikes dealing >0 damage
         // (RTR 19960221).
         let plus = strike_plus(st, s, ctx);
-        let with = |n: u8| if n > 0 { n + plus } else { n };
+        let with = |n: u8, sink: &mut S| {
+            if n > 0 && plus > 0 {
+                if S::COLLECTS {
+                    sink.push(StatTerm::signed(i32::from(plus)));
+                }
+                n + plus
+            } else {
+                n
+            }
+        };
+        let sub_less = |n: u8, sink: &mut S| {
+            let out = n.saturating_sub(less);
+            if S::COLLECTS && out != n {
+                sink.push(StatTerm::reduction(i32::from(out) - i32::from(n)));
+            }
+            out
+        };
         // A melee weapon's hand strike also gets melee weapon bonuses
         // (LSJ 20071020, LSJ 20090114).
         let weapon_hand = s
@@ -810,7 +928,7 @@ impl CombatCtx {
             });
         // Layered melee bonuses apply only when base + pre-bonuses > 0
         // (RTR 19960221).
-        let melee_weapon_damage = |base: u8| -> (u8, bool) {
+        let melee_weapon_damage = |base: u8, sink: &mut S| -> (u8, bool) {
             let pre = (st.printed_mod(s.minion, cards::Stat::MeleeDamage, ctx)
                 + st.bearer_always(s.minion, cards::Stat::MeleeDamage))
             .max(0) as u8
@@ -825,34 +943,47 @@ impl CombatCtx {
             } else {
                 0
             };
-            (pre + layered, sword_aggravated)
+            let more = pre + layered;
+            if S::COLLECTS && more > 0 {
+                sink.push(StatTerm::signed(i32::from(more)));
+            }
+            (more, sword_aggravated)
+        };
+        let get_strength = |sink: &mut S| match strength {
+            Some(v) if !S::COLLECTS => v,
+            _ => self.collect_strike_strength(st, action, i, sink),
         };
         let mut hit = match k {
-            StrikeKind::Hand { bonus } => StrikeHit {
-                n: with(
-                    strength
-                        + bonus
-                        + weapon_hand
-                        + s.hand_damage_bonus
-                        + s.hand_damage_round
-                        + action
-                            .filter(|a| a.acting == s.minion)
-                            .map_or(0, |a| a.hand_damage),
-                )
-                .saturating_sub(less),
-                aggravated: s.aggravated_hands
-                    || s.aggravate_next_hm
-                    || printed
-                    || st.printed_mod(s.minion, cards::Stat::AggravatedHandStrikes, ctx) > 0
-                    || s.aggravated_strike
-                    || st.minions[s.minion.index()]
-                        .timed
-                        .iter()
-                        .any(|&(l, ..)| l == cards::Lasting::AggravatedHands)
-                    || action.is_some_and(|a| a.aggravated_hands && a.acting == s.minion)
-                    || st.bears(s.minion, cards::Modifier::BearerAggravatedHands),
-            },
+            StrikeKind::Hand { bonus } => {
+                let str_n = get_strength(sink);
+                emit_source(sink, i32::from(bonus), false);
+                let extra = weapon_hand
+                    + s.hand_damage_bonus
+                    + s.hand_damage_round
+                    + action
+                        .filter(|a| a.acting == s.minion)
+                        .map_or(0, |a| a.hand_damage);
+                if S::COLLECTS && extra > 0 {
+                    sink.push(StatTerm::signed(i32::from(extra)));
+                }
+                let n = sub_less(with(str_n + bonus + extra, sink), sink);
+                StrikeHit {
+                    n,
+                    aggravated: s.aggravated_hands
+                        || s.aggravate_next_hm
+                        || printed
+                        || st.printed_mod(s.minion, cards::Stat::AggravatedHandStrikes, ctx) > 0
+                        || s.aggravated_strike
+                        || st.minions[s.minion.index()]
+                            .timed
+                            .iter()
+                            .any(|&(l, ..)| l == cards::Lasting::AggravatedHands)
+                        || action.is_some_and(|a| a.aggravated_hands && a.acting == s.minion)
+                        || st.bears(s.minion, cards::Modifier::BearerAggravatedHands),
+                }
+            }
             StrikeKind::Melee { bonus, aggravated } => {
+                let str_n = get_strength(sink);
                 let clan = against_clan();
                 let x = s.strike_source.map_or(0, |w| {
                     let c = &st.cards[w.index()];
@@ -870,9 +1001,11 @@ impl CombatCtx {
                     .strike_source
                     .filter(|&w| source_rider(st, Some(w), Effect::StrikePlusSourceCounters))
                     .map_or(0, |w| st.cards[w.index()].counters);
-                let (more, sword_aggravated) = melee_weapon_damage(strength + bonus + x);
+                emit_source(sink, i32::from(bonus) + i32::from(x), false);
+                let (more, sword_aggravated) = melee_weapon_damage(str_n + bonus + x, sink);
+                let n = sub_less(with(str_n + bonus + x + more, sink), sink);
                 StrikeHit {
-                    n: with(strength + bonus + x + more).saturating_sub(less),
+                    n,
                     aggravated: aggravated
                         || printed
                         || clan
@@ -882,18 +1015,29 @@ impl CombatCtx {
                 }
             }
             StrikeKind::RangedStrength { bonus } => {
+                let str_n = get_strength(sink);
+                emit_source(sink, i32::from(bonus), false);
                 let more = ranged_bonus(st, self, i, true, cards::Stat::RangedStrikeDamage);
-                let n = ((strength + bonus) as i32 + more).max(0) as u8;
+                let raw = (str_n + bonus) as i32 + more;
+                if S::COLLECTS {
+                    sink.push(StatTerm::signed(more));
+                }
+                let floored = raw.max(0);
+                if S::COLLECTS && floored != raw {
+                    sink.push(StatTerm::cap(floored - raw));
+                }
+                let n = floored as u8;
                 // A melee weapon's ranged strike also gets melee bonuses
                 // (LSJ 20051220).
                 let (melee, sword_aggravated) =
                     if s.strike_source.is_some_and(|w| st.melee_weapon(w)) {
-                        melee_weapon_damage(n)
+                        melee_weapon_damage(n, sink)
                     } else {
                         (0, false)
                     };
+                let n = sub_less(with(n + melee, sink), sink);
                 StrikeHit {
-                    n: with(n + melee).saturating_sub(less),
+                    n,
                     aggravated: (printed
                         || s.aggravated_strike
                         || against_clan()
@@ -906,18 +1050,27 @@ impl CombatCtx {
                 ranged,
                 aggravated,
             } => {
+                emit_source(sink, i32::from(n), true);
                 let more = ranged_bonus(st, self, i, ranged, cards::Stat::RangedStrikeDamage);
-                let n = (n as i32 + more).max(0) as u8;
+                let raw = n as i32 + more;
+                if S::COLLECTS {
+                    sink.push(StatTerm::signed(more));
+                }
+                let floored = raw.max(0);
+                if S::COLLECTS && floored != raw {
+                    sink.push(StatTerm::cap(floored - raw));
+                }
+                let n = floored as u8;
                 // Non-ranged fixed damage on melee weapon takes melee bonuses.
                 let melee_source = !ranged && s.strike_source.is_some_and(|w| st.melee_weapon(w));
                 let (melee, sword_aggravated) = if melee_source {
-                    melee_weapon_damage(n)
+                    melee_weapon_damage(n, sink)
                 } else {
                     (0, false)
                 };
                 let sword_aggravated = sword_aggravated
                     || melee_source && (s.aggravate_next_hm || s.aggravated_melee_combat);
-                let n = with(n + melee);
+                let n = with(n + melee, sink);
                 let gun = s
                     .strike_source
                     .is_some_and(|w| cards::is_gun(st.cards[w.index()].card));
@@ -928,8 +1081,20 @@ impl CombatCtx {
                     })
                 });
                 let n = match (by_range, self.range) {
-                    (Some((close, _)), Range::Close) => n.saturating_add_signed(close),
-                    (Some((_, long)), _) => n.saturating_add_signed(long),
+                    (Some((close, _)), Range::Close) => {
+                        let out = n.saturating_add_signed(close);
+                        if S::COLLECTS {
+                            sink.push(StatTerm::signed(i32::from(out) - i32::from(n)));
+                        }
+                        out
+                    }
+                    (Some((_, long)), _) => {
+                        let out = n.saturating_add_signed(long);
+                        if S::COLLECTS {
+                            sink.push(StatTerm::signed(i32::from(out) - i32::from(n)));
+                        }
+                        out
+                    }
                     _ => n,
                 };
                 let n = if gun && self.range != Range::Close {
@@ -938,14 +1103,22 @@ impl CombatCtx {
                         cards::Stat::GunDamageAtLong,
                         crate::state::PrintedCtx::default(),
                     );
-                    (n as i32 + more).max(0) as u8
+                    let raw = n as i32 + more;
+                    if S::COLLECTS && more != 0 {
+                        sink.push(StatTerm::minion(st, s.minion, more));
+                    }
+                    let floored = raw.max(0);
+                    if S::COLLECTS && floored != raw {
+                        sink.push(StatTerm::cap(floored - raw));
+                    }
+                    floored as u8
                 } else {
                     n
                 };
                 // The reductions off the whole strike, its ammo and gun
                 // bonuses in (LSJ 20100519, LSJ 20040518).
                 StrikeHit {
-                    n: n.saturating_sub(less),
+                    n: sub_less(n, sink),
                     aggravated: (aggravated || printed || sword_aggravated) && !s.never_aggravated,
                 }
             }
@@ -953,16 +1126,26 @@ impl CombatCtx {
                 if st.minions[opp.index()].is_ally()
                     && !st.ally_of(opp, &[crate::library::Label::Demon])
                 {
+                    if S::COLLECTS {
+                        sink.push(StatTerm::base(0));
+                    }
                     return Some(StrikeHit {
                         n: 0,
                         aggravated: true,
                     });
                 }
-                let mut n = self.area_damage(st, i, n).saturating_sub(less);
+                let mut n = sub_less(self.collect_area_damage(st, i, n, sink), sink);
                 if let Some(cap) = st.damage_cap(opp) {
-                    n = n.min(cap);
+                    let capped = n.min(cap);
+                    if S::COLLECTS && capped != n {
+                        sink.push(StatTerm::cap(i32::from(capped) - i32::from(n)));
+                    }
+                    n = capped;
                 }
                 if immune {
+                    if S::COLLECTS && n > 0 {
+                        sink.push(StatTerm::cap(-i32::from(n)));
+                    }
                     n = 0;
                 }
                 return Some(StrikeHit {
@@ -978,7 +1161,15 @@ impl CombatCtx {
                     ranged: false,
                     aggravated: false,
                 };
-                return self.strike_hit_past(st, action, i, damage, strength, past_immunity);
+                return self.collect_strike_hit_past(
+                    st,
+                    action,
+                    i,
+                    damage,
+                    strength,
+                    past_immunity,
+                    sink,
+                );
             }
             // Read live at resolution; cap applies before extra-damage-taken.
             StrikeKind::CapacityGap { minus, cap } => {
@@ -990,10 +1181,21 @@ impl CombatCtx {
                     ranged: true,
                     aggravated: false,
                 };
-                let mut hit =
-                    self.strike_hit_past(st, action, i, damage, strength, past_immunity)?;
+                let mut hit = self.collect_strike_hit_past(
+                    st,
+                    action,
+                    i,
+                    damage,
+                    strength,
+                    past_immunity,
+                    sink,
+                )?;
                 let taken = self.sides[1 - i].more_damage_taken;
-                hit.n = hit.n.min(cap.saturating_sub(taken).max(1));
+                let capped = hit.n.min(cap.saturating_sub(taken).max(1));
+                if S::COLLECTS && capped != hit.n {
+                    sink.push(StatTerm::cap(i32::from(capped) - i32::from(hit.n)));
+                }
+                hit.n = capped;
                 return Some(hit);
             }
             // Uses chosen weapon's stat even if gone, never aggravated
@@ -1016,41 +1218,72 @@ impl CombatCtx {
                     ranged: k.ranged(),
                     aggravated: false,
                 };
-                return self.strike_hit_past(st, action, i, damage, strength, past_immunity);
+                return self.collect_strike_hit_past(
+                    st,
+                    action,
+                    i,
+                    damage,
+                    strength,
+                    past_immunity,
+                    sink,
+                );
             }
             _ => return None,
         };
         // Bonus vs allies applies only on >0 damage strikes (TOM 19960225).
-        if hit.n > 0 && st.minions[opp.index()].is_ally() {
+        if hit.n > 0 && st.minions[opp.index()].is_ally() && s.plus_vs_ally > 0 {
             hit.n += s.plus_vs_ally;
+            if S::COLLECTS {
+                sink.push(StatTerm::signed(i32::from(s.plus_vs_ally)));
+            }
         }
         let tags = self.strike_tags(st, i);
-        hit.n += s
+        let disc = s
             .discipline_strike_bonus
             .iter()
             .filter(|(d, _)| tags.iter().any(|t| t.eq_ignore_ascii_case(d)))
             .map(|&(_, n)| n)
             .sum::<u8>();
+        if disc > 0 {
+            hit.n += disc;
+            if S::COLLECTS {
+                sink.push(StatTerm::signed(i32::from(disc)));
+            }
+        }
         // Per-round weapon bonuses apply only to >0 damage strikes (RTR
         // 19960221).
         if let Some(w) = s.strike_source {
             for &(x, n, aggravated, _) in &s.weapon_round {
                 if x == w {
-                    if hit.n > 0 {
+                    if hit.n > 0 && n > 0 {
                         hit.n += n;
+                        if S::COLLECTS {
+                            sink.push(StatTerm::signed(i32::from(n)));
+                        }
                     }
                     hit.aggravated |= aggravated;
                 }
             }
         }
         if let Some(cap) = st.damage_cap(self.sides[1 - i].minion) {
-            hit.n = hit.n.min(cap);
+            let capped = hit.n.min(cap);
+            if S::COLLECTS && capped != hit.n {
+                sink.push(StatTerm::cap(i32::from(capped) - i32::from(hit.n)));
+            }
+            hit.n = capped;
         }
         // Strike cap ignores excess inflicted damage (LSJ 20071117).
         if let Some(cap) = s.strike_cap {
-            hit.n = hit.n.min(cap);
+            let capped = hit.n.min(cap);
+            if S::COLLECTS && capped != hit.n {
+                sink.push(StatTerm::cap(i32::from(capped) - i32::from(hit.n)));
+            }
+            hit.n = capped;
         }
         if s.strike_zero || immune {
+            if S::COLLECTS && hit.n > 0 {
+                sink.push(StatTerm::cap(-i32::from(hit.n)));
+            }
             hit.n = 0;
         }
         Some(hit)
@@ -1058,7 +1291,27 @@ impl CombatCtx {
 
     /// Striker's area damage before target-specific reductions.
     pub(super) fn area_damage(&self, st: &GameState, i: usize, n: u8) -> u8 {
+        self.collect_area_damage(st, i, n, &mut ())
+    }
+
+    fn collect_area_damage<S: StatSink>(
+        &self,
+        st: &GameState,
+        i: usize,
+        n: u8,
+        sink: &mut S,
+    ) -> u8 {
         let s = &self.sides[i];
+        if S::COLLECTS {
+            let src_card = s
+                .strike_source
+                .map(|w| st.cards[w.index()].card)
+                .or_else(|| s.strike_play.map(|(card, _)| card));
+            match src_card {
+                Some(card) => sink.push(StatTerm::card(card, i32::from(n))),
+                None => sink.push(StatTerm::base(i32::from(n))),
+            }
+        }
         let ctx = crate::state::PrintedCtx {
             opponent: Some(self.sides[1 - i].minion),
             ..Default::default()
@@ -1073,9 +1326,27 @@ impl CombatCtx {
             .filter(|(d, _)| tags.iter().any(|t| t.eq_ignore_ascii_case(d)))
             .map(|&(_, n)| n)
             .sum();
-        let n = (n as i32 + more).max(0);
-        let n = if n > 0 { n + plus } else { 0 };
-        (n as u8).saturating_add(disc)
+        let raw = n as i32 + more;
+        if S::COLLECTS {
+            sink.push(StatTerm::signed(more));
+        }
+        let floored = raw.max(0);
+        if S::COLLECTS && floored != raw {
+            sink.push(StatTerm::cap(floored - raw));
+        }
+        let n = if floored > 0 {
+            if S::COLLECTS && plus > 0 {
+                sink.push(StatTerm::signed(plus));
+            }
+            floored + plus
+        } else {
+            0
+        };
+        let out = (n as u8).saturating_add(disc);
+        if S::COLLECTS && out != n as u8 {
+            sink.push(StatTerm::signed(i32::from(out) - n));
+        }
+        out
     }
 
     /// Discipline tags required by side `i`'s strike: in-play source's played
@@ -1117,8 +1388,18 @@ impl CombatCtx {
         i: usize,
         k: StrikeKind,
     ) -> Option<StrikeHit> {
-        let strength = self.strike_strength(st, action, i);
-        let mut h = self.strike_hit(st, action, i, k, strength)?;
+        self.collect_strike_told(st, action, i, k, &mut ())
+    }
+
+    pub(crate) fn collect_strike_told<S: StatSink>(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        i: usize,
+        k: StrikeKind,
+        sink: &mut S,
+    ) -> Option<StrikeHit> {
+        let mut h = self.collect_strike_hit_past(st, action, i, k, None, false, sink)?;
         let s = &self.sides[i];
         if (s.weapons_harmless
             || s.strike_harmless
@@ -1130,6 +1411,9 @@ impl CombatCtx {
             && s.strike_source
                 .is_some_and(|w| cards::is_weapon(st.cards[w.index()].card))
         {
+            if S::COLLECTS && h.n > 0 {
+                sink.push(StatTerm::cap(-i32::from(h.n)));
+            }
             h.n = 0;
         }
         let damage_strike = matches!(k, StrikeKind::Damage { .. });
