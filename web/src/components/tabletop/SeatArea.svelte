@@ -1,6 +1,12 @@
 <script lang="ts">
   import type { InPlayView, MinionView, SeatView } from '@krcg/zvtes-client'
-  import { getCardRim, slotKey, type CardRim } from '../../lib/game/interaction'
+  import {
+    getCardRim,
+    isAsPlayedTargetSeat,
+    isAsPlayedTargetSlot,
+    slotKey,
+    type CardRim,
+  } from '../../lib/game/interaction'
   import {
     buildOutStripStyle,
     oppOutCardWidth,
@@ -46,11 +52,13 @@
   )
   let maxOutAtts = $derived(outStripStyle.maxOutAtts)
   let letter = $derived(seatLetter(seat.seat))
-  let seatRim = $derived.by((): 'none' | 'usable' | 'candidate' => {
+  let seatRim = $derived.by((): 'none' | 'usable' | 'candidate' | 'target' => {
     if (inter.candidateSeats.has(seat.seat)) return 'candidate'
     if (inter.usableSeats.has(seat.seat)) return 'usable'
+    if (isAsPlayedTargetSeat(seat.seat, controller.decision)) return 'target'
     return 'none'
   })
+  let isSeatClickable = $derived(seatRim === 'usable' || seatRim === 'candidate')
 
   let edgePoolOpt = $derived(
     isSelf && seat.edge
@@ -59,13 +67,10 @@
   )
 
   function rimForCopy(copy: number | null | undefined): CardRim {
-    return getCardRim(copy, inter, controller.view)
+    return getCardRim(copy, inter, controller.view, controller.decision)
   }
 
-  function rimForSlot(
-    slotIdx: number,
-    cardCopy?: number | null,
-  ): 'none' | 'usable' | 'staged' | 'candidate' {
+  function rimForSlot(slotIdx: number, cardCopy?: number | null): CardRim {
     const k = slotKey({ seat: seat.seat, slot: slotIdx })
     if (
       controller.influenceSlot &&
@@ -79,6 +84,12 @@
       return 'candidate'
     }
     if (inter.step === 'none' && inter.usableSlots.has(k)) return 'usable'
+    if (
+      isAsPlayedTargetSlot({ seat: seat.seat, slot: slotIdx }, controller.decision) ||
+      (cardCopy != null && getCardRim(cardCopy, inter, controller.view, controller.decision) === 'target')
+    ) {
+      return 'target'
+    }
     return 'none'
   }
 
@@ -145,10 +156,11 @@
   class:is-ousted={seat.ousted}
   class:seat-candidate={seatRim === 'candidate'}
   class:seat-usable={seatRim === 'usable'}
+  class:seat-target={seatRim === 'target'}
   style:flex-grow={seatLayout.flexWeight}
   style:min-width={seatLayout.minWidth > 0 ? `${seatLayout.minWidth}px` : undefined}
   onclick={(e) => {
-    if (seatRim !== 'none') {
+    if (isSeatClickable) {
       e.stopPropagation()
       controller.onSeatClick(seat.seat)
     }
@@ -164,28 +176,29 @@
       class:is-compact={outStripStyle.mode !== 'normal'}
       class:is-tight={outStripStyle.mode === 'tight'}
       class:strip-active={isActive && !seat.ousted}
-      class:strip-interactive={seatRim !== 'none'}
+      class:strip-interactive={isSeatClickable}
       class:strip-candidate={seatRim === 'candidate'}
+      class:strip-target={seatRim === 'target'}
       style:--out-unc-overlap={`${outStripStyle.uncOverlapPx}px`}
       style:--out-trp-overlap={`${outStripStyle.torporOverlapPx}px`}
       style:--out-inc-overlap={`${outStripStyle.incapOverlapPx}px`}
       style:--out-att-overlap={`${outStripStyle.attOverlapPx}px`}
       style:--out-att-lead={`${outStripStyle.attLeadOverlapPx}px`}
       onclick={(e) => {
-        if (seatRim !== 'none') {
+        if (isSeatClickable) {
           e.stopPropagation()
           controller.onSeatClick(seat.seat)
         }
       }}
       onkeydown={(e) => {
-        if (seatRim !== 'none' && e.key === 'Enter') {
+        if (isSeatClickable && e.key === 'Enter') {
           e.preventDefault()
           e.stopPropagation()
           controller.onSeatClick(seat.seat)
         }
       }}
-      role={seatRim !== 'none' ? 'button' : undefined}
-      tabindex={seatRim !== 'none' ? 0 : undefined}
+      role={isSeatClickable ? 'button' : undefined}
+      tabindex={isSeatClickable ? 0 : undefined}
     >
       <div class="strip-core">
         <span class="seat-letter" class:is-self={isSelf} class:is-active={isActive}>
@@ -203,8 +216,8 @@
             {t('seatArea.vpValue', { vp: formatVp(seat.vp_halves) })}
           </span>
         {/if}
-        {#if seatRim === 'candidate'}
-          <span class="target-pill">{t('card.target')}</span>
+        {#if seatRim === 'candidate' || seatRim === 'target'}
+          <span class="target-pill" class:target-pill-live={seatRim === 'target'}>{t('card.target')}</span>
         {/if}
         {#if seat.ousted}
           <span class="status-pill status-ousted">
@@ -786,6 +799,10 @@
     box-shadow: inset 0 0 0 2px var(--rim-usable), inset 0 0 18px rgba(108, 199, 232, 0.12);
   }
 
+  .seat-area.seat-target {
+    box-shadow: inset 0 0 0 2px #f08a4b, inset 0 0 18px rgba(240, 138, 75, 0.14);
+  }
+
   .out-strip {
     display: flex;
     align-items: center;
@@ -822,6 +839,15 @@
 
   .out-strip.strip-candidate {
     background: rgba(242, 185, 80, 0.2);
+  }
+
+  .out-strip.strip-target {
+    background: rgba(240, 138, 75, 0.18);
+  }
+
+  .target-pill.target-pill-live {
+    background: rgba(180, 62, 22, 0.92);
+    color: #fff6ee;
   }
 
   .strip-core {

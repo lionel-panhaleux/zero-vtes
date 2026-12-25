@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.16.0**. The types: the models of the [API
+Version **3.17.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -299,7 +299,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 |---|---|
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision, a scene end (`action_ends`, `combat_ends`, `referendum_ends`), or the end (§9); `view` after a step, after a scene end when further events follow, or after the run before a decision the host takes, when `views` is `steps` (§8) |
-| `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
+| `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `play`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
 | `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
@@ -308,8 +308,17 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 
 `window` is a stable id (`minion_phase`, `action_block`, `combat_strike`,
 …: the schema's `Window`). `source` is the card whose terms or effect
-the decision chooses, when it is one (a play's or an action's terms, a
-referendum's): the options' `effects` say what each choice gets.
+the decision chooses, or the in-flight card being responded to in a
+`card_as_played` window, when it is one: the options' `effects` say what
+each choice gets. On `card_as_played` decisions, `play` (`PlayView`)
+exposes the in-flight play's player (`seat`), acting minion (`actor`),
+played `mode` (Disciplines, level, card type), `target` (a Methuselah,
+minion, card in play, or viewer-visible uncontrolled vampire), targeted
+uncontrolled `slot` (`SlotRef`, keeping face-down uncontrolled cards
+hidden to other seats), and announced play terms (`x`, `detail`,
+`minions`, `points`, `slots`, `cards`, `term_seat`, `discipline`,
+`clan`; cards named from a hidden hand are omitted from `cards` for
+viewers who cannot see that hand).
 `purpose` is what an effect asks the choice for, when one does (ids of
 the schema's `Purpose`: `pay_or_burn`, `store_search`…, one per kind of
 effect choice the engine asks). The purpose says the verb

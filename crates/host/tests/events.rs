@@ -1325,6 +1325,39 @@ impl Stream {
                         assert!(sees_its_copies(o), "seed {}: {o:?}", self.seed);
                         assert!(keeps_backs(o, &d.view), "seed {}: {o:?}", self.seed);
                     }
+                    if d.window == zvtes_api::ids::Window::CardAsPlayed {
+                        assert!(
+                            d.source.is_some() && d.play.is_some(),
+                            "seed {}: card_as_played missing source/play: {d:?}",
+                            self.seed
+                        );
+                        if let Some(p) = &d.play {
+                            assert_ne!(p.actor, Some(u32::MAX), "seed {}: {p:?}", self.seed);
+                            assert!(
+                                !p.minions.contains(&u32::MAX)
+                                    && p.cards.iter().all(|c| c.copy != Some(u32::MAX)),
+                                "seed {}: {p:?}",
+                                self.seed
+                            );
+                            if let Some(zvtes_api::view::Target::Card { copy }) = p.target {
+                                assert_ne!(copy, u32::MAX, "seed {}: {p:?}", self.seed);
+                            }
+                            if let Some(r) = p.slot {
+                                let back = d
+                                    .view
+                                    .seats
+                                    .iter()
+                                    .find(|s| s.seat == r.seat)
+                                    .and_then(|s| s.uncontrolled.get(r.slot as usize))
+                                    .is_none_or(|u| u.card.id.is_none());
+                                assert!(
+                                    !back || p.target.is_none(),
+                                    "seed {}: face-down uncontrolled leaked in play: {p:?}",
+                                    self.seed
+                                );
+                            }
+                        }
+                    }
                     self.sources.insert(d.decision, (d.source, d.purpose));
                     if let Some(to) = self.again.take() {
                         assert_eq!(d.decision, to, "seed {}: asked again", self.seed);

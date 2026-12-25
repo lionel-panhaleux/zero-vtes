@@ -1117,7 +1117,7 @@ fn pass(
 /// A play's mode as its printed line's tags read: " at superior [DOM]",
 /// " at [cel][COMBAT]" (a card of several types: the type it is played
 /// as, in capitals).
-fn mode(m: &Mode) -> String {
+pub(crate) fn mode(m: &Mode) -> String {
     let mut tags: Vec<String> = m
         .disciplines
         .iter()

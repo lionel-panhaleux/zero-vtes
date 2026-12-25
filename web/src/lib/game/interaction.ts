@@ -12,6 +12,7 @@ import type {
   MinionView,
   Mode,
   OptionView,
+  PlayView,
   ReferendumView,
   SlotRef,
   Strike,
@@ -737,10 +738,276 @@ export function resolveActionTarget(
   return null
 }
 
+export function resolvePlaySlotLabel(
+  slot: SlotRef,
+  view: TableView | null,
+  viewerSeat: number | null,
+): string {
+  const seatView = view?.seats.find((s) => s.seat === slot.seat)
+  const entry = seatView?.uncontrolled[slot.slot]
+  if (entry?.card.id != null) {
+    return localizedCardName(entry.card.id, t('card.uncontrolled'))
+  }
+  if (slot.seat === viewerSeat) {
+    return t('playTerm.yourUncontrolledSlot', { n: slot.slot + 1 })
+  }
+  return t('playTerm.uncontrolledSlot', {
+    seat: seatLetter(slot.seat),
+    n: slot.slot + 1,
+  })
+}
+
+export function resolvePlayTarget(
+  play: PlayView | null | undefined,
+  view: TableView | null,
+  viewerSeat: number | null,
+): ActionTargetInfo | null {
+  if (!play) return null
+  if (play.target?.kind === 'seat') {
+    const isViewer = play.target.seat === viewerSeat
+    return {
+      label: isViewer ? t('seat.youCaps') : t('seat.label', { seat: seatLetter(play.target.seat) }),
+      shortLabel: isViewer ? t('seat.youCaps') : seatLetter(play.target.seat),
+      alert: isViewer && play.seat !== viewerSeat,
+      cardId: null,
+      copy: null,
+      minion: null,
+      inTorpor: false,
+    }
+  }
+  if (play.target?.kind === 'card') {
+    const found = findCardByCopy(view, play.target.copy)
+    const baseName = found?.name ?? `#${play.target.copy}`
+    const inTorpor = found?.zone === 'torpor' || found?.zone === 'incapacitated'
+    const label = found
+      ? found.seat != null && found.seat !== viewerSeat
+        ? `${found.name} (${seatLetter(found.seat)})`
+        : found.name
+      : baseName
+    return {
+      label,
+      shortLabel: baseName,
+      alert: found?.seat === viewerSeat && play.seat !== viewerSeat,
+      cardId: found?.id ?? null,
+      copy: play.target.copy,
+      minion: found?.minion ?? null,
+      inTorpor,
+    }
+  }
+  if (play.slot != null) {
+    const slotLabel = resolvePlaySlotLabel(play.slot, view, viewerSeat)
+    const entry = view?.seats.find((s) => s.seat === play.slot!.seat)?.uncontrolled[play.slot.slot]
+    return {
+      label: slotLabel,
+      shortLabel: slotLabel,
+      alert: play.slot.seat === viewerSeat && play.seat !== viewerSeat,
+      cardId: entry?.card.id ?? null,
+      copy: entry?.card.copy ?? null,
+      minion: null,
+      inTorpor: false,
+    }
+  }
+  return null
+}
+
+export function formatPlayedTerms(
+  play: PlayView | null | undefined,
+  view: TableView | null,
+  viewerSeat: number | null,
+): ReferendumTermChip[] {
+  if (!play) return []
+  const chips: ReferendumTermChip[] = []
+  const detail = play.detail ?? null
+
+  if (play.actor != null) {
+    const found = findCardByCopy(view, play.actor)
+    const actor = found?.name ?? `#${play.actor}`
+    chips.push({ label: t('playTerm.byActor', { actor }), tone: 'card', alert: false })
+  }
+
+  if (play.x != null) {
+    const n = play.x
+    let label: string
+    switch (detail) {
+      case 'blood_range':
+      case 'up_to_target_blood':
+      case 'x_blood':
+      case 'blood_on_target':
+      case 'chosen_blood':
+      case 'life_from_target':
+      case 'actor_gain':
+      case 'command_picks':
+      case 'ash_heap_vampire':
+      case 'name_played_combat':
+        label = t('effect.blood.costN', { n })
+        break
+      case 'equipment':
+        label = t('playTerm.xBloodPaid', { n })
+        break
+      case 'x_pool':
+      case 'boon_pool':
+      case 'steal_pool':
+        label = tp('playTerm.xPool', n)
+        break
+      case 'x_counters':
+        label = tp('unit.counter', n)
+        break
+      case 'x_convictions':
+        label = tp('playTerm.xConviction', n)
+        break
+      case 'x_held':
+        label = t('playTerm.xLocked', { n })
+        break
+      case 'x_hand_cards':
+      case 'hand_cards':
+      case 'x_animals_in_hand':
+      case 'hand_to_bottom':
+      case 'discard_at_random':
+        label = tp('unit.card', n)
+        break
+      case 'x_own_ash_cards':
+        label = tp('unit.ashCard', n)
+        break
+      case 'up_to_margin':
+        label = t('playTerm.xBloodToPool', { n })
+        break
+      case 'target_capacity':
+        label = t('deck.preview.capacity', { n })
+        break
+      case 'copies_controlled':
+        label = tp('unit.copy', n)
+        break
+      default:
+        label = t('playTerm.xEq', { n })
+        break
+    }
+    chips.push({ label, tone: 'alloc', alert: false })
+  }
+
+  if (play.minions && play.minions.length > 0) {
+    const pts = play.points ?? []
+    const hasPts = pts.length === play.minions.length
+    let alert = false
+    const names = play.minions.map((copy, idx) => {
+      const found = findCardByCopy(view, copy)
+      if (found?.seat === viewerSeat && play.seat !== viewerSeat) alert = true
+      const base = found?.name ?? `#${copy}`
+      return hasPts ? `${base} (${pts[idx]})` : base
+    })
+    const joined = names.join(', ')
+    let label: string
+    switch (detail) {
+      case 'black_hand_vampire':
+        label = t('playTerm.blackHand', { names: joined })
+        break
+      case 'second_unblockable_non_bleed':
+        label = t('playTerm.unblockable', { names: joined })
+        break
+      case 'second_chosen':
+      case 'second_target':
+      case 'optional_second_target':
+        label = t('playTerm.secondTarget', { names: joined })
+        break
+      case 'hold_target':
+      case 'card_destination':
+        label = t('playTerm.recipient', { names: joined })
+        break
+      case 'contested_vampire':
+        label = t('playTerm.contested', { names: joined })
+        break
+      default:
+        label = t('playTerm.chosen', { names: joined })
+        break
+    }
+    chips.push({ label, tone: 'target', alert })
+  }
+
+  if (play.slots && play.slots.length > 0) {
+    const alert = play.slots.some((s) => s.seat === viewerSeat && play.seat !== viewerSeat)
+    const names = play.slots.map((s) => resolvePlaySlotLabel(s, view, viewerSeat)).join(', ')
+    chips.push({ label: t('playTerm.chosen', { names }), tone: 'target', alert })
+  }
+
+  if (play.cards && play.cards.length > 0) {
+    let alert = false
+    const names = play.cards
+      .map((c) => {
+        if (c.copy != null) {
+          const found = findCardByCopy(view, c.copy)
+          if (found?.seat === viewerSeat && play.seat !== viewerSeat) alert = true
+          if (found) return found.name
+        }
+        return c.id != null ? localizedCardName(c.id) : t('card.generic')
+      })
+      .join(', ')
+    const withSeat =
+      play.term_seat != null
+        ? t('playTerm.ashOf', { names, seat: seatLetter(play.term_seat) })
+        : names
+    let label: string
+    switch (detail) {
+      case 'burn_named':
+        label = t('playTerm.burn', { names: withSeat })
+        break
+      case 'name_card':
+      case 'named_referendum':
+        label = t('playTerm.named', { names: withSeat })
+        break
+      case 'equipment':
+      case 'put_in_play':
+        label = t('playTerm.fromHand', { names: withSeat })
+        break
+      case 'contested_card':
+        label = t('playTerm.contested', { names: withSeat })
+        break
+      default:
+        label = withSeat
+        break
+    }
+    chips.push({ label, tone: 'card', alert })
+  }
+
+  if (play.discipline) {
+    chips.push({
+      label: formatDisciplineName(play.discipline),
+      tone: 'card',
+      alert: false,
+    })
+  }
+  if (play.clan) {
+    chips.push({
+      label: formatClanId(play.clan),
+      tone: 'card',
+      alert: false,
+    })
+  }
+
+  return chips
+}
+
+export function isAsPlayedTargetSlot(
+  slot: SlotRef,
+  decision: Decision | null | undefined,
+): boolean {
+  if (decision?.window !== 'card_as_played' || !decision.play) return false
+  const p = decision.play
+  if (p.slot && p.slot.seat === slot.seat && p.slot.slot === slot.slot) return true
+  return (p.slots ?? []).some((s) => s.seat === slot.seat && s.slot === slot.slot)
+}
+
+export function isAsPlayedTargetSeat(
+  seat: number,
+  decision: Decision | null | undefined,
+): boolean {
+  if (decision?.window !== 'card_as_played' || !decision.play) return false
+  return decision.play.target?.kind === 'seat' && decision.play.target.seat === seat
+}
+
 export function getCardRim(
   copy: number | null | undefined,
   inter: InteractionHighlights,
   view: TableView | null,
+  decision?: Decision | null,
 ): CardRim {
   if (copy == null) return 'none'
   if (inter.stagedCopy === copy) return 'staged'
@@ -749,6 +1016,12 @@ export function getCardRim(
   if (inter.step === 'none' && inter.blockCopies.has(copy)) return 'block'
   if (inter.step === 'none' && inter.usableCopies.has(copy)) {
     return inter.lowImpactCopies.has(copy) ? 'low-impact' : 'usable'
+  }
+  if (decision?.window === 'card_as_played' && decision.play != null) {
+    const p = decision.play
+    if (p.target?.kind === 'card' && p.target.copy === copy) return 'target'
+    if (p.minions?.includes(copy)) return 'target'
+    if (p.cards?.some((c) => c.copy === copy)) return 'target'
   }
   const actTarget = view?.action?.target
   if (actTarget?.kind === 'card' && actTarget.copy === copy) return 'target'
@@ -4592,8 +4865,13 @@ export function resolveLoupeSubject(params: {
     return { cardId: params.stagedHandId }
   }
   const limboCard = resolveLimboCard(params.view)
-  if (params.decision?.window === 'card_as_played' && limboCard != null) {
-    return { cardId: limboCard.id }
+  if (params.decision?.window === 'card_as_played') {
+    if (params.decision.play != null && params.decision.source?.id != null) {
+      return { cardId: params.decision.source.id }
+    }
+    if (limboCard != null) {
+      return { cardId: limboCard.id }
+    }
   }
   const actionCardId = resolveActionCardId(params.view)
   if (actionCardId != null) {
@@ -4635,11 +4913,22 @@ export function getResolvingCard(
   inter: InteractionHighlights,
 ): ResolvingCardSource | null {
   const limbo = resolveLimboCard(view)
-  if (decision?.window === 'card_as_played' && limbo != null) {
-    return {
-      id: limbo.id,
-      tag: t('resolving.tag.as_played'),
-      seat: limbo.seat,
+  if (decision?.window === 'card_as_played') {
+    if (decision.play != null && decision.source?.id != null) {
+      const discs = decision.play.mode?.disciplines ?? []
+      return {
+        id: decision.source.id,
+        tag: t('resolving.tag.as_played'),
+        seat: decision.play.seat,
+        ...(discs.length > 0 ? { disciplines: discs } : {}),
+      }
+    }
+    if (limbo != null) {
+      return {
+        id: limbo.id,
+        tag: t('resolving.tag.as_played'),
+        seat: limbo.seat,
+      }
     }
   }
   const srcId = decision?.source?.id ?? null
@@ -6787,6 +7076,22 @@ export function formatDecisionPrompt(
     if (mandatoryFallback) return mandatoryFallback
   }
   if (decision.window === 'card_as_played') {
+    if (decision.play != null && decision.source?.id != null) {
+      const play = decision.play
+      const discs = play.mode?.disciplines ?? []
+      const discTag =
+        discs.length > 0
+          ? ` [${discs.map((d) => (d.superior ? d.discipline.toUpperCase() : d.discipline.toLowerCase())).join('][')}]`
+          : ''
+      const cardName = `${localizedCardName(decision.source.id)}${discTag}`
+      const targetInfo = resolvePlayTarget(play, view, viewerSeat)
+      const head = targetInfo
+        ? `${seatLetter(play.seat)} → ${targetInfo.shortLabel}`
+        : seatLetter(play.seat)
+      const termLabels = formatPlayedTerms(play, view, viewerSeat).map((c) => c.label)
+      const details = [head, ...termLabels].join(' · ')
+      return t('prompt.asPlayedDetail', { card: cardName, details })
+    }
     const limbo = resolveLimboCard(view)
     if (limbo) {
       return t('prompt.asPlayed', { card: localizedCardName(limbo.id) })

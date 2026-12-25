@@ -57,14 +57,19 @@
   let cardLeftPx = $derived(Math.round((cardHeight - cardWidth) / 2))
 
   let hiddenRim = $derived.by(
-    (): 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' => {
-      let best: 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' = 'none'
+    (): 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' | 'target' => {
+      let best: 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' | 'target' = 'none'
       for (const att of hiddenAtts) {
         const r = rimForCopy(att.card.copy)
         if (r === 'staged') return 'staged'
         if (r === 'candidate') best = 'candidate'
-        else if (r === 'usable' && (best === 'none' || best === 'low-impact')) best = 'usable'
-        else if (r === 'low-impact' && best === 'none') best = 'low-impact'
+        else if (r === 'usable' && (best === 'none' || best === 'low-impact' || best === 'target')) {
+          best = 'usable'
+        } else if (r === 'target' && (best === 'none' || best === 'low-impact')) {
+          best = 'target'
+        } else if (r === 'low-impact' && best === 'none') {
+          best = 'low-impact'
+        }
       }
       return best
     },
@@ -175,6 +180,7 @@
       class:rim-low-impact={hiddenRim === 'low-impact'}
       class:rim-staged={hiddenRim === 'staged'}
       class:rim-candidate={hiddenRim === 'candidate'}
+      class:rim-target={hiddenRim === 'target'}
       title={t('card.inspectAttachments', { count: minion.cards.length, name: displayName })}
       onclick={(e) => {
         e.stopPropagation()

@@ -56,6 +56,7 @@ pub(crate) fn told(e: &Engine, req: &DecisionRequest) -> Decision {
         source: describe::source(e, req, n),
         purpose: e.interrupt().map(|i| crate::ids::purpose(&i)),
         about: describe::about(e, req, n),
+        play: describe::play(e, req, n).map(Box::new),
         due: describe::dues(e, req, n),
         options,
         undo: false,
@@ -1104,4 +1105,259 @@ fn louvre_paris_live_use_ability_options_are_distinct() {
     assert_ne!(ab0.effects, ab1.effects);
     assert_ne!(ab0.apart, ab1.apart);
     assert_ne!(text(ab0), text(ab1));
+}
+
+#[test]
+fn card_as_played_hand_contract_countered_by_wash() {
+    use zvtes::decision::WindowLabel;
+    use zvtes_api::ids::{OptionKind, Window};
+    use zvtes_api::view::Target as WireTarget;
+
+    let mut e = game(2);
+    let bh_card = find_card("Tariq, The Silent");
+    let target_card = plain("Ventrue", 0);
+    let _bh = e.add_minion(SeatId(0), bh_card, 6, false);
+    let _target = e.add_minion(SeatId(1), target_card, 5, false);
+    let hc_id = LIBRARY[find_library("Hand Contract") as usize].id;
+    let wash_id = LIBRARY[find_library("Wash") as usize].id;
+    e.state.seats[0].hand.push(find_library("Hand Contract"));
+    e.state.seats[1].hand.push(find_library("Wash"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let req = drive(
+        &mut e,
+        |e, c| {
+            plays(e, c, 0, "Hand Contract")
+                && matches!(c, Choice::Play { target: Target::Minion(m), .. } if e.state.minions[m.index()].owner == SeatId(1))
+                || matches!(c, Choice::ChooseMinion(_))
+        },
+        |_, req| req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed,
+    );
+    let d = told(&e, &req);
+    assert_eq!(d.window, Window::CardAsPlayed);
+    assert_eq!(d.source.and_then(|c| c.id), Some(hc_id));
+    assert!(d.source.and_then(|c| c.copy).is_some());
+    assert!(
+        d.options
+            .iter()
+            .any(|o| o.key.kind == OptionKind::Play
+                && o.key.card.and_then(|c| c.id) == Some(wash_id)),
+        "Wash must be offered: {:?}",
+        d.options
+    );
+    let target_copy = d.view.seats[1].ready[0].card.copy.expect("target copy");
+    let bh_copy = d.view.seats[0].ready[0].card.copy.expect("bh copy");
+    let play = d.play.as_ref().expect("Decision.play on card_as_played");
+    assert_eq!(play.seat, 0);
+    assert_eq!(play.actor, None);
+    assert_eq!(play.target, Some(WireTarget::Card { copy: target_copy }));
+    assert_eq!(play.slot, None);
+    assert_eq!(play.detail.as_deref(), Some("black_hand_vampire"));
+    assert_eq!(play.minions, vec![bh_copy]);
+    let prompt = d.prompt.as_deref().expect("English prompt");
+    assert_eq!(
+        prompt,
+        format!(
+            "Ann plays Hand Contract on {} (Black Hand vampire: {})",
+            name(target_card),
+            name(bh_card)
+        )
+    );
+}
+
+#[test]
+fn card_as_played_villein_exposes_target_and_x_blood() {
+    use zvtes::decision::WindowLabel;
+    use zvtes_api::ids::Window;
+    use zvtes_api::view::Target as WireTarget;
+
+    let mut e = game(2);
+    let vamp_card = plain("Ventrue", 0);
+    let _v = e.add_minion(SeatId(0), vamp_card, 6, false);
+    e.add_minion(SeatId(1), plain("Toreador", 0), 5, false);
+    let villein_id = LIBRARY[find_library("Villein") as usize].id;
+    e.state.seats[0].hand.push(find_library("Villein"));
+    e.state.seats[1].hand.push(find_library("Wash"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let req = drive(
+        &mut e,
+        |e, c| plays(e, c, 0, "Villein") || matches!(c, Choice::SetX(4)),
+        |_, req| req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed,
+    );
+    let d = told(&e, &req);
+    assert_eq!(d.window, Window::CardAsPlayed);
+    assert_eq!(d.source.and_then(|c| c.id), Some(villein_id));
+    let vamp_copy = d.view.seats[0].ready[0].card.copy.expect("vamp copy");
+    let play = d.play.as_ref().expect("Decision.play");
+    assert_eq!(play.seat, 0);
+    assert_eq!(play.target, Some(WireTarget::Card { copy: vamp_copy }));
+    assert_eq!(play.x, Some(4));
+    assert_eq!(play.detail.as_deref(), Some("blood_range"));
+    assert_eq!(
+        d.prompt.as_deref(),
+        Some(format!("Ann plays Villein on {} (4 blood)", name(vamp_card)).as_str())
+    );
+}
+
+#[test]
+fn card_as_played_exposes_disciplines_uncontrolled_slot_seat_and_card_targets() {
+    use zvtes::decision::WindowLabel;
+    use zvtes_api::option::SlotRef;
+    use zvtes_api::view::Target as WireTarget;
+
+    // Govern [DOM] on Seat 0's face-down uncontrolled vampire: Seat 1 sees
+    // slot + [DOM] + actor, never the hidden card/copy.
+    let mut e = game(2);
+    let actor_card = find_card("Arika");
+    let hidden_card = plain("Ventrue", 0);
+    let arika = e.add_minion(SeatId(0), actor_card, 11, false);
+    e.state.minions[arika.index()].gained_levels.push("dom");
+    e.state.minions[arika.index()].gained_levels.push("dom");
+    e.add_minion(SeatId(1), plain("Toreador", 0), 5, false);
+    e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+        card: hidden_card,
+        counters: 0,
+        banished: None,
+        copy: zvtes::copies::Untracked(CopyId::NONE),
+    });
+    e.state.seats[0]
+        .hand
+        .push(find_library("Govern the Unaligned"));
+    e.state.seats[1]
+        .hand
+        .push(find_library("Direct Intervention"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let req = drive(
+        &mut e,
+        |e, c| plays(e, c, 0, "Govern the Unaligned") && matches!(c, Choice::Play { mode: 1, .. }),
+        |_, req| req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed,
+    );
+    let d = told(&e, &req);
+    let actor_copy = d.view.seats[0].ready[0].card.copy.expect("actor copy");
+    let play = d.play.as_ref().expect("Decision.play");
+    assert_eq!(play.seat, 0);
+    assert_eq!(play.actor, Some(actor_copy));
+    assert_eq!(
+        play.target, None,
+        "must not leak face-down uncontrolled copy"
+    );
+    assert_eq!(play.slot, Some(SlotRef { seat: 0, slot: 0 }));
+    let discs = &play.mode.as_ref().expect("mode").disciplines;
+    assert_eq!(discs.len(), 1);
+    assert_eq!(discs[0].discipline, "dom");
+    assert!(discs[0].superior);
+    let prompt = d.prompt.as_deref().expect("prompt");
+    assert!(prompt.contains("Govern the Unaligned at superior [DOM]"));
+    assert!(prompt.contains("Ann's uncontrolled vampire #1"));
+    assert!(!prompt.contains(name(hidden_card)));
+
+    // 2. Seat target: Curse of Nitocris targeting Seat 1, countered by Wash.
+    let mut e2 = game(2);
+    e2.add_minion(SeatId(0), plain("Ventrue", 0), 5, false);
+    e2.add_minion(SeatId(1), plain("Toreador", 0), 5, false);
+    e2.state.seats[0]
+        .hand
+        .push(find_library("Curse of Nitocris"));
+    e2.state.seats[1].hand.push(find_library("Wash"));
+    e2.state.seats[0].library.push(find_library("Blood Doll"));
+    e2.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let req2 = drive(
+        &mut e2,
+        |e, c| {
+            plays(e, c, 0, "Curse of Nitocris")
+                && matches!(
+                    c,
+                    Choice::Play {
+                        target: Target::Seat(SeatId(1)),
+                        ..
+                    }
+                )
+        },
+        |_, req| req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed,
+    );
+    let d2 = told(&e2, &req2);
+    let play2 = d2.play.as_ref().expect("Decision.play");
+    assert_eq!(play2.target, Some(WireTarget::Seat { seat: 1 }));
+    assert_eq!(
+        d2.prompt.as_deref(),
+        Some("Ann plays Curse of Nitocris on Bob")
+    );
+
+    // Card-in-play target: Arson on Seat 1's location, Direct Intervention.
+    let mut e3 = game(2);
+    e3.add_minion(SeatId(0), plain("Ventrue", 0), 5, false);
+    e3.add_minion(SeatId(1), plain("Toreador", 0), 5, false);
+    let _loc = put(&mut e3, "Academic Hunting Ground", 1, None);
+    e3.state.seats[0].hand.push(find_library("Arson"));
+    e3.state.seats[1]
+        .hand
+        .push(find_library("Direct Intervention"));
+    e3.state.seats[0].library.push(find_library("Blood Doll"));
+    e3.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let req3 = drive(
+        &mut e3,
+        |e, c| plays(e, c, 0, "Arson"),
+        |_, req| req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed,
+    );
+    let d3 = told(&e3, &req3);
+    let loc_copy = d3.view.seats[1].in_play[0].card.copy.expect("loc copy");
+    let play3 = d3.play.as_ref().expect("Decision.play");
+    assert_eq!(play3.target, Some(WireTarget::Card { copy: loc_copy }));
+    assert!(
+        d3.prompt
+            .as_deref()
+            .is_some_and(|p| p.contains("Arson") && p.contains("Academic Hunting Ground")),
+        "prompt: {:?}",
+        d3.prompt
+    );
+}
+
+#[test]
+fn card_as_played_disguised_weapon_hides_hand_named_equipment() {
+    use zvtes::decision::WindowLabel;
+
+    let mut e = game(2);
+    let actor = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+    e.state.minions[actor.index()].gained_levels.push("obf");
+    e.add_minion(SeatId(1), plain("Toreador", 0), 5, false);
+    e.state.seats[0].hand.push(find_library("Disguised Weapon"));
+    e.state.seats[0].hand.push(find_library(".44 Magnum"));
+    e.state.seats[1]
+        .hand
+        .push(find_library("Direct Intervention"));
+    e.state.seats[0].library.push(find_library("Blood Doll"));
+    e.state.seats[1].library.push(find_library("Blood Doll"));
+
+    let req = drive(
+        &mut e,
+        |e, c| {
+            matches!(
+                c,
+                Choice::TakeAction {
+                    action: ActionKind::Bleed,
+                    ..
+                } | Choice::DeclareBlock { .. }
+                    | Choice::EmployFromHand { .. }
+            ) || plays(e, c, 0, "Disguised Weapon")
+        },
+        |_, req| req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed,
+    );
+    let d = told(&e, &req);
+    let play = d.play.as_ref().expect("Decision.play");
+    assert_eq!(play.seat, 0);
+    assert!(play.cards.is_empty(), "hidden hand weapon leaked: {play:?}");
+    assert_eq!(play.detail, None);
+    let prompt = d.prompt.as_deref().expect("prompt");
+    assert!(prompt.contains("Disguised Weapon"), "prompt: {prompt}");
+    assert!(
+        !prompt.contains("Magnum"),
+        "leaked weapon in prompt: {prompt}"
+    );
 }

@@ -12,7 +12,7 @@ use zvtes::ids::{MinionId, SeatId};
 use zvtes::library::LIBRARY;
 use zvtes::state::{CardId, MinionKind, UncontrolledSlot, CREATED};
 use zvtes_api::ids::{DueKind, OptionKind, Role, Zone};
-use zvtes_api::message::{About, Due};
+use zvtes_api::message::{About, Due, PlayView};
 use zvtes_api::option::{CardRef, ChoiceKey, Effect, EffectKind, On, SlotRef, User, ZoneRef};
 use zvtes_api::view::Target;
 
@@ -2098,8 +2098,8 @@ pub fn ability_user(
     })
 }
 
-/// The card whose terms a terms decision chooses (`Decision::source`):
-/// the action's card or what grants it, the card being played.
+/// The card whose terms a terms decision chooses, or the in-flight card on
+/// `card_as_played` (`Decision::source`).
 pub fn source(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<CardRef> {
     use zvtes::decision::WindowLabel as W;
     let x = Ctx {
@@ -2158,8 +2158,213 @@ pub fn source(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<C
                 copy: names.copy(*p.copy),
                 from: None,
             }),
+        W::CardAsPlayed => e.in_flight().last().map(|p| CardRef {
+            id: Some(LIBRARY[p.card as usize].id),
+            copy: names.copy(*p.copy),
+            from: None,
+        }),
         _ => None,
     }
+}
+
+/// The in-flight card play being responded to (`Decision::play`), on
+/// `card_as_played` decisions only.
+pub fn play(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<PlayView> {
+    use zvtes::cards::{Target as T, Terms};
+    if req.window != zvtes::decision::WindowLabel::CardAsPlayed {
+        return None;
+    }
+    let p = e.in_flight().last().copied()?;
+    let st = &e.state;
+    let known_minion = |m: MinionId| {
+        st.minions
+            .get(m.index())
+            .and_then(|_| names.copy(minion_copy(st, m.index())))
+    };
+    let known_card = |c: CardId| {
+        st.cards
+            .get(c.index())
+            .filter(|k| !k.effect_only)
+            .and_then(|k| names.copy(*k.copy))
+    };
+    let mode_def = zvtes::cards::lookup(p.card).and_then(|d| d.modes.get(p.mode as usize));
+    let terms = mode_def.and_then(|m| m.terms);
+
+    let (target, slot) = match p.target {
+        T::None => {
+            let bleed = mode_def.is_some_and(|m| {
+                m.effects.contains(&zvtes::cards::Effect::DeclareAction(
+                    zvtes::decision::ActionKind::Bleed,
+                ))
+            });
+            (
+                bleed.then(|| Target::Seat {
+                    seat: st.prey(p.seat).0,
+                }),
+                None,
+            )
+        }
+        T::Seat(s) => (Some(Target::Seat { seat: s.0 }), None),
+        T::Minion(m) => (known_minion(m).map(|copy| Target::Card { copy }), None),
+        T::Card(c) => (known_card(c).map(|copy| Target::Card { copy }), None),
+        T::Uncontrolled(i) => {
+            let copy = st.seats[p.seat.index()]
+                .uncontrolled
+                .get(i as usize)
+                .and_then(|u| names.copy(*u.copy));
+            (
+                copy.map(|copy| Target::Card { copy }),
+                Some(SlotRef {
+                    seat: p.seat.0,
+                    slot: i,
+                }),
+            )
+        }
+    };
+
+    let has_x = p.x > 0
+        || matches!(
+            terms,
+            Some(
+                Terms::BloodRange { .. }
+                    | Terms::UpToTargetBlood
+                    | Terms::XBlood
+                    | Terms::XBloodIn { .. }
+                    | Terms::XBloodWithinHand
+                    | Terms::XBloodToOneAboveIntercept
+                    | Terms::XConvictions
+                    | Terms::XUnlockedHeld(_)
+                    | Terms::XHeldForTarget(_)
+                    | Terms::UpToMargin(_)
+                    | Terms::CopiesControlled
+                    | Terms::XPool
+                    | Terms::XPoolUpTo(_)
+                    | Terms::XCounters
+                    | Terms::XCountersAboveTargetCapacity
+                    | Terms::XAnimalsInHand
+                    | Terms::ActorGain
+                    | Terms::HandCards(_)
+                    | Terms::BoonPool
+                    | Terms::TargetCapacity
+                    | Terms::CommandPicks
+                    | Terms::XMinionPicks { .. }
+                    | Terms::AnyAshUniqueVampireWithBlood
+                    | Terms::XPointsAmongMinions { .. }
+                    | Terms::XHandCardsUpTo(_)
+                    | Terms::XHandCards(_)
+                    | Terms::XOwnAshCards(_)
+                    | Terms::Count { .. }
+                    | Terms::LifeFromTarget
+            )
+        );
+    let x = has_x.then_some(p.x);
+
+    let mut minions = Vec::new();
+    let mut points = Vec::new();
+    if let Some(c) = p.chosen.and_then(known_minion) {
+        minions.push(c);
+    }
+    let has_points = matches!(terms, Some(Terms::XPointsAmongMinions { .. }));
+    for (i, pick) in p.picks.into_iter().enumerate() {
+        if let Some(c) = pick.and_then(known_minion) {
+            minions.push(c);
+            if has_points {
+                points.push(p.points[i]);
+            }
+        }
+    }
+
+    let slot_seat = match terms {
+        Some(Terms::PreySlot) => st.prey(p.seat),
+        Some(Terms::UncontrolledSourceAny) => p.ash.map_or(p.seat, |(s, _)| s),
+        _ => p.seat,
+    };
+    let slots: Vec<SlotRef> = p
+        .commanded
+        .into_iter()
+        .flatten()
+        .map(|(slot, _)| SlotRef {
+            seat: slot_seat.0,
+            slot,
+        })
+        .collect();
+
+    let mut cards = Vec::new();
+    let mut term_seat = None;
+    for c in [p.burn, p.chosen_card].into_iter().flatten() {
+        let k = &st.cards[c.index()];
+        cards.push(CardRef {
+            id: Some(LIBRARY[k.card as usize].id),
+            copy: known_card(c),
+            from: None,
+        });
+    }
+    if let Some((c, _)) = p.named {
+        if req.seat == p.seat || st.hand_visible_to(p.seat, req.seat) {
+            cards.push(library(c));
+        }
+    }
+    let uncontrolled_ash = matches!(terms, Some(Terms::PreySlot | Terms::UncontrolledSourceAny));
+    if let Some((s, c)) = p.ash {
+        if !uncontrolled_ash && c != u16::MAX && c != zvtes::state::HIDDEN {
+            let is_crypt = p.ash_crypt
+                || matches!(
+                    terms,
+                    Some(
+                        Terms::OwnAshVampire
+                            | Terms::OwnAshBurnedVampire { .. }
+                            | Terms::AnyAshUniqueVampireWithBlood
+                            | Terms::NameInPlayOrAsh
+                    )
+                );
+            let id = if is_crypt {
+                CRYPT[c as usize].id
+            } else {
+                LIBRARY[c as usize].id
+            };
+            cards.push(CardRef {
+                id: Some(id),
+                copy: None,
+                from: None,
+            });
+            if !matches!(terms, Some(Terms::NameInPlayOrAsh)) {
+                term_seat = Some(s.0);
+            }
+        }
+    }
+    for c in p.ash_names.into_iter().flatten() {
+        cards.push(library(c));
+    }
+
+    let discipline = p.discipline.map(|d| d.to_lowercase());
+    let clan = p.clan.map(snake);
+    let has_terms = x.is_some()
+        || !minions.is_empty()
+        || !slots.is_empty()
+        || !cards.is_empty()
+        || term_seat.is_some()
+        || discipline.is_some()
+        || clan.is_some();
+    let detail = has_terms
+        .then(|| mode_def.and_then(play_term_detail).map(str::to_string))
+        .flatten();
+
+    Some(PlayView {
+        seat: p.seat.0,
+        actor: p.actor.and_then(known_minion),
+        mode: Some(mode(p.card, p.mode)),
+        target,
+        slot,
+        x,
+        detail,
+        minions,
+        points,
+        slots,
+        cards,
+        term_seat,
+        discipline,
+        clan,
+    })
 }
 
 /// What a choice is about (`Decision::about`): the particulars its

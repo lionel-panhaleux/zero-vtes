@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::Event;
 use crate::ids::{CopyId, DecisionNo, DueKind, KrcgId, Purpose, Seat, SeatKind, Window};
-use crate::option::{Allocation, CardRef, OptionView, VoteTotals};
+use crate::option::{Allocation, CardRef, Mode, OptionView, SlotRef, VoteTotals};
 use crate::spec::Settings;
-use crate::view::TableView;
+use crate::view::{TableView, Target};
 
 /// A message as sent: numbered per seat from 1, so a client rejoining
 /// `after` the last it received gets the rest.
@@ -150,6 +150,10 @@ pub struct Decision {
     /// source and options: how many, whose, which minion or card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<About>,
+    /// The in-flight card play being responded to (`window == card_as_played`):
+    /// its player, acting minion, mode, target, and announced terms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play: Option<Box<PlayView>>,
     /// Why a minion phase offers no `pass`: what it must do before it ends
     /// (other minions' actions may wait too). Empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -215,6 +219,60 @@ pub struct About {
     /// (`minion_of`: `lock`, `lock_vampires`, `corrupt`…).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+/// The in-flight card play being responded to in a `card_as_played`
+/// decision (docs/protocol.md §5): who played it, in which mode, at whom,
+/// and with what announced terms.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PlayView {
+    /// The Methuselah playing the card.
+    pub seat: Seat,
+    /// The minion playing the card, when a minion plays it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor: Option<CopyId>,
+    /// Its mode (Disciplines, level, card type).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
+    /// The target: a Methuselah, minion, card in play, or viewer-visible
+    /// uncontrolled vampire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Target>,
+    /// Targeted uncontrolled vampire by place (`target` names its copy only
+    /// to a viewer who sees it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<SlotRef>,
+    /// Announced numeric term (e.g. *Villein*'s X blood, *Life Boon*'s pool).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<u8>,
+    /// Semantic role/unit of the announced terms (`blood_range`,
+    /// `black_hand_vampire`, `second_unblockable_non_bleed`, …).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// Minions announced as terms (e.g. *Hand Contract*'s chosen Black Hand
+    /// vampire, *Toreador Grand Ball*'s second vampire).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub minions: Vec<CopyId>,
+    /// Per-minion points allocated alongside `minions`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<u8>,
+    /// Uncontrolled vampires announced as terms, by place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<SlotRef>,
+    /// Cards announced as terms: in play (`copy`) or named (`id`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<CardRef>,
+    /// Methuselah whose ash heap or uncontrolled region an announced term
+    /// names, when distinct from `slots`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term_seat: Option<Seat>,
+    /// Discipline announced as a term (lowercase KRCG abbreviation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discipline: Option<String>,
+    /// Clan announced as a term (snake_case id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clan: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

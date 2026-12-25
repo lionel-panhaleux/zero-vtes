@@ -50,6 +50,7 @@ import {
   formatCompactOption,
   formatDecisionPrompt,
   formatPassOption,
+  formatPlayedTerms,
   formatPrisciTally,
   formatReferendumTerms,
   formatVoteAllButtons,
@@ -71,6 +72,8 @@ import {
   hasContinueActionDecision,
   handCardKey,
   isAllocationValid,
+  isAsPlayedTargetSeat,
+  isAsPlayedTargetSlot,
   isCombatPressChoice,
   isNonHandPlayOption,
   matchPendingRiderBurnPool,
@@ -86,6 +89,7 @@ import {
   resolveHandRowDropTarget,
   resolveLimboCard,
   resolveLoupeSubject,
+  resolvePlayTarget,
   resolveReferendumCardId,
   resolveTabletopAction,
   selectModePill,
@@ -9781,6 +9785,261 @@ describe('views: steps split scene-end cuts', () => {
       expect(logKinds.filter((k) => k === 'action').length).toBeGreaterThanOrEqual(2)
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('surfaces source, target, mode disciplines, announced terms, and target highlights in card_as_played windows', async () => {
+    const { setLocale } = await import('../src/lib/i18n')
+    const fx = buildFivePlayerChaosFixture()
+    const baseView: TableView = { ...fx.view, action: null, combat: null, referendum: null }
+    const viewerSeat = 2
+    const targetMinion = baseView.seats[viewerSeat]!.ready[0]!
+    const chosenBlackHand = baseView.seats[0]!.ready[0]!
+    const inPlayCard = baseView.seats[1]!.in_play[0]!
+    const HAND_CONTRACT = 100880
+    const VILLEIN = 102121
+    const WASH = 102151
+    const LIFE_BOON = 101103
+
+    setCardCatalog([
+      { id: HAND_CONTRACT, kind: 'Library', printed_name: 'Hand Contract', types: ['Master'], url: '', text: '' },
+      { id: VILLEIN, kind: 'Library', printed_name: 'Villein', types: ['Master'], url: '', text: '' },
+      { id: WASH, kind: 'Library', printed_name: 'Wash', types: ['Master'], url: '', text: '' },
+      { id: LIFE_BOON, kind: 'Library', printed_name: 'Life Boon', types: ['Master'], url: '', text: '' },
+      { id: CARD_IDS.govern, kind: 'Library', printed_name: 'Govern the Unaligned', types: ['Action'], url: '', text: '' },
+    ])
+
+    const makeCtrl = (view: TableView, decision: Decision) =>
+      ({
+        view,
+        decision,
+        joined: { seat: viewerSeat },
+        interaction: computeInteraction(decision, view, {}),
+        influenceSlot: null,
+        anchorRect: null,
+        hovered: null,
+        popover: null,
+        errorBanner: null,
+        over: null,
+        fixtureMode: true,
+        combatPressState: 'none',
+        actionCards: [],
+        serverCards: [],
+        clearStage() {},
+        closePopover() {},
+        submitOption() {},
+        onModePillClick() {},
+        queueTransfers() {},
+      }) as never
+
+    try {
+      // Hand Contract countered by Wash: target + chosen Black Hand vampire.
+      const hcView: TableView = {
+        ...baseView,
+        active: 0,
+        seats: baseView.seats.map((s) =>
+          s.seat === 0
+            ? { ...s, limbo: [{ id: HAND_CONTRACT, copy: 9951 }] }
+            : { ...s, limbo: [] },
+        ),
+      }
+      const hcDec: Decision = {
+        decision: 101,
+        seat: viewerSeat,
+        undo: false,
+        window: 'card_as_played',
+        source: { id: HAND_CONTRACT, copy: 9951 },
+        play: {
+          seat: 0,
+          mode: { index: 0, line: 0 },
+          target: { kind: 'card', copy: targetMinion.card.copy! },
+          detail: 'black_hand_vampire',
+          minions: [chosenBlackHand.card.copy!],
+        },
+        view: hcView,
+        options: [
+          { index: 0, kind: 'pass' },
+          { index: 1, kind: 'play', card: { id: WASH }, mode: { index: 0, line: 0 } },
+        ],
+      }
+      const hcInter = computeInteraction(hcDec, hcView, {})
+      expect(getResolvingCard(hcDec, hcView, hcInter)).toEqual({
+        id: HAND_CONTRACT,
+        tag: 'AS PLAYED',
+        seat: 0,
+      })
+      expect(
+        resolveLoupeSubject({
+          hovered: null,
+          paceFeaturedCardId: null,
+          stagedHandId: null,
+          decision: hcDec,
+          view: hcView,
+          viewerSeat,
+        }),
+      ).toEqual({ cardId: HAND_CONTRACT })
+      expect(resolvePlayTarget(hcDec.play, hcView, viewerSeat)).toMatchObject({
+        shortLabel: targetMinion.name,
+        alert: true,
+      })
+      expect(formatPlayedTerms(hcDec.play, hcView, viewerSeat)).toEqual([
+        { label: `Black Hand: ${chosenBlackHand.name}`, tone: 'target', alert: false },
+      ])
+      expect(getCardRim(targetMinion.card.copy, hcInter, hcView, hcDec)).toBe('target')
+      expect(getCardRim(chosenBlackHand.card.copy, hcInter, hcView, hcDec)).toBe('target')
+      expect(formatDecisionPrompt(hcDec, hcView, hcInter, viewerSeat)).toBe(
+        `As played: Hand Contract (A → ${targetMinion.name} · Black Hand: ${chosenBlackHand.name})`,
+      )
+      const hcHtml = render(Tabletop, {
+        props: {
+          view: hcView,
+          controller: makeCtrl(hcView, hcDec),
+          onReturnFrontDoor() {},
+        },
+      }).body
+      expect(hcHtml).toContain('>AS PLAYED<')
+      expect(hcHtml).toContain(`A → ${targetMinion.name}`)
+      expect(hcHtml).toContain('seat-alert')
+      expect(hcHtml).toContain(`Black Hand: ${chosenBlackHand.name}`)
+
+      // 2. Villein countered by Wash: target vampire + X blood term.
+      const vilDec: Decision = {
+        ...hcDec,
+        source: { id: VILLEIN, copy: 9952 },
+        play: {
+          seat: 0,
+          mode: { index: 0, line: 0 },
+          target: { kind: 'card', copy: chosenBlackHand.card.copy! },
+          x: 5,
+          detail: 'blood_range',
+        },
+      }
+      const vilInter = computeInteraction(vilDec, hcView, {})
+      expect(formatPlayedTerms(vilDec.play, hcView, viewerSeat)).toEqual([
+        { label: '5 blood', tone: 'alloc', alert: false },
+      ])
+      expect(formatDecisionPrompt(vilDec, hcView, vilInter, viewerSeat)).toBe(
+        `As played: Villein (A → ${chosenBlackHand.name} · 5 blood)`,
+      )
+      expect(getCardRim(chosenBlackHand.card.copy, vilInter, hcView, vilDec)).toBe('target')
+
+      // Mode disciplines + face-down uncontrolled slot target (Govern [DOM]).
+      const govView: TableView = {
+        ...baseView,
+        seats: baseView.seats.map((s) =>
+          s.seat === 0
+            ? {
+                ...s,
+                limbo: [{ id: CARD_IDS.govern, copy: 9953 }],
+                uncontrolled: [{ card: { crypt: true }, counters: 2 }],
+              }
+            : { ...s, limbo: [] },
+        ),
+      }
+      const govDec: Decision = {
+        ...hcDec,
+        source: { id: CARD_IDS.govern, copy: 9953 },
+        play: {
+          seat: 0,
+          actor: chosenBlackHand.card.copy!,
+          mode: {
+            index: 1,
+            line: 1,
+            disciplines: [{ discipline: 'dom', superior: true }],
+          },
+          slot: { seat: 0, slot: 0 },
+        },
+        view: govView,
+      }
+      const govInter = computeInteraction(govDec, govView, {})
+      expect(getResolvingCard(govDec, govView, govInter)).toEqual({
+        id: CARD_IDS.govern,
+        tag: 'AS PLAYED',
+        seat: 0,
+        disciplines: [{ discipline: 'dom', superior: true }],
+      })
+      expect(isAsPlayedTargetSlot({ seat: 0, slot: 0 }, govDec)).toBe(true)
+      expect(isAsPlayedTargetSlot({ seat: 0, slot: 1 }, govDec)).toBe(false)
+      expect(formatDecisionPrompt(govDec, govView, govInter, viewerSeat)).toBe(
+        `As played: Govern the Unaligned [DOM] (A → A uncontrolled #1 · By ${chosenBlackHand.name})`,
+      )
+      const govHtml = render(Tabletop, {
+        props: {
+          view: govView,
+          controller: makeCtrl(govView, govDec),
+          onReturnFrontDoor() {},
+        },
+      }).body
+      expect(govHtml).toContain('resolving-disc-badge')
+      expect(govHtml).toContain('A → A uncontrolled #1')
+      expect(govHtml).toContain('rim-target')
+
+      // Seat target (Life Boon + pool term) highlights SeatArea read-only.
+      const seatDec: Decision = {
+        ...hcDec,
+        source: { id: LIFE_BOON, copy: 9954 },
+        play: {
+          seat: 0,
+          mode: { index: 0, line: 0 },
+          target: { kind: 'seat', seat: viewerSeat },
+          x: 3,
+          detail: 'boon_pool',
+        },
+      }
+      const seatInter = computeInteraction(seatDec, hcView, {})
+      expect(isAsPlayedTargetSeat(viewerSeat, seatDec)).toBe(true)
+      expect(isAsPlayedTargetSeat(1, seatDec)).toBe(false)
+      expect(formatDecisionPrompt(seatDec, hcView, seatInter, viewerSeat)).toBe(
+        'As played: Life Boon (A → YOU · 3 pool)',
+      )
+      const seatHtml = render(Tabletop, {
+        props: {
+          view: hcView,
+          controller: makeCtrl(hcView, seatDec),
+          onReturnFrontDoor() {},
+        },
+      }).body
+      expect(seatHtml).toContain('seat-target')
+      expect(seatHtml).toContain('strip-target')
+      expect(seatHtml).toContain('A → YOU')
+
+      // Card-in-play target and nested cancel precedence (Wash over HC).
+      const cardTargetDec: Decision = {
+        ...hcDec,
+        source: { id: WASH, copy: 9955 },
+        play: {
+          seat: 1,
+          mode: { index: 0, line: 0 },
+          target: { kind: 'card', copy: inPlayCard.card.copy! },
+        },
+      }
+      const cardTargetInter = computeInteraction(cardTargetDec, hcView, {})
+      expect(getResolvingCard(cardTargetDec, hcView, cardTargetInter)).toEqual({
+        id: WASH,
+        tag: 'AS PLAYED',
+        seat: 1,
+      })
+      expect(getCardRim(inPlayCard.card.copy, cardTargetInter, hcView, cardTargetDec)).toBe(
+        'target',
+      )
+
+      // All five locales render Hand Contract + Villein prompts.
+      const expectedByLocale: Record<'en' | 'fr' | 'es' | 'pt-BR' | 'it', [string, string]> = {
+        en: ['Black Hand:', '5 blood'],
+        fr: ['Main Noire', '5 sang'],
+        es: ['Mano Negra:', '5 de sangre'],
+        'pt-BR': ['Mão Negra:', '5 de sangue'],
+        it: ['Mano Nera:', '5 sangue'],
+      }
+      for (const loc of ['en', 'fr', 'es', 'pt-BR', 'it'] as const) {
+        setLocale(loc, { persist: false })
+        const [bhSub, bloodSub] = expectedByLocale[loc]
+        expect(formatDecisionPrompt(hcDec, hcView, hcInter, viewerSeat)).toContain(bhSub)
+        expect(formatDecisionPrompt(vilDec, hcView, vilInter, viewerSeat)).toContain(bloodSub)
+      }
+    } finally {
+      setLocale('en', { persist: false })
+      clearCardCatalog()
     }
   })
 })

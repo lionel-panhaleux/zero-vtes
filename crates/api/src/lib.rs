@@ -31,7 +31,7 @@ pub use event::{Event, EventKind};
 pub use ids::*;
 pub use message::{
     ClaimRequest, ClaimResponse, CreatedGame, Decision, EndReason, Error, Joined, Message, Out,
-    Over, SeatClaim, SeatInfo, SpecError,
+    Over, PlayView, SeatClaim, SeatInfo, SpecError,
 };
 pub use option::{ChoiceKey, OptionView};
 pub use record::GameRecord;
@@ -44,7 +44,7 @@ pub use view::TableView;
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "3.16.0";
+pub const PROTOCOL_VERSION: &str = "3.17.0";
 
 /// Major URL path prefix derived from [`PROTOCOL_VERSION`] (e.g. `"/v3"`).
 pub fn protocol_prefix() -> String {

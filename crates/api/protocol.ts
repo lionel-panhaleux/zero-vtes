@@ -1,6 +1,6 @@
-/* zvtes protocol 3.16.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.17.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.16.0'
+export const PROTOCOL_VERSION = '3.17.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -682,6 +682,11 @@ export type Decision = {
      * the engine's numbering).
      */
     options: OptionView[]
+    /**
+     * The in-flight card play being responded to (`window == card_as_played`):
+     * its player, acting minion, mode, target, and announced terms.
+     */
+    play?: PlayView | null
     /**
      * What is chosen, in English ("Camarilla's Iron Fist: choose the
      * Methuselah who gains 1 pool"), when the seat's settings ask for text.
@@ -2001,6 +2006,57 @@ export type Over = {
 
 /** The active Methuselah's phase. */
 export type Phase = 'unlock' | 'master' | 'minion' | 'influence' | 'discard' | 'over' | 'unknown'
+
+/**
+ * The in-flight card play being responded to in a `card_as_played`
+ * decision (docs/protocol.md §5): who played it, in which mode, at whom,
+ * and with what announced terms.
+ */
+export type PlayView = {
+    /** The minion playing the card, when a minion plays it. */
+    actor?: number | null
+    /** Cards announced as terms: in play (`copy`) or named (`id`). */
+    cards?: CardRef[]
+    /** Clan announced as a term (snake_case id). */
+    clan?: string | null
+    /**
+     * Semantic role/unit of the announced terms (`blood_range`,
+     * `black_hand_vampire`, `second_unblockable_non_bleed`, …).
+     */
+    detail?: string | null
+    /** Discipline announced as a term (lowercase KRCG abbreviation). */
+    discipline?: string | null
+    /**
+     * Minions announced as terms (e.g. *Hand Contract*'s chosen Black Hand
+     * vampire, *Toreador Grand Ball*'s second vampire).
+     */
+    minions?: number[]
+    /** Its mode (Disciplines, level, card type). */
+    mode?: Mode | null
+    /** Per-minion points allocated alongside `minions`. */
+    points?: number[]
+    /** The Methuselah playing the card. */
+    seat: number
+    /**
+     * Targeted uncontrolled vampire by place (`target` names its copy only
+     * to a viewer who sees it).
+     */
+    slot?: SlotRef | null
+    /** Uncontrolled vampires announced as terms, by place. */
+    slots?: SlotRef[]
+    /**
+     * The target: a Methuselah, minion, card in play, or viewer-visible
+     * uncontrolled vampire.
+     */
+    target?: Target | null
+    /**
+     * Methuselah whose ash heap or uncontrolled region an announced term
+     * names, when distinct from `slots`.
+     */
+    term_seat?: number | null
+    /** Announced numeric term (e.g. *Villein*'s X blood, *Life Boon*'s pool). */
+    x?: number | null
+}
 
 type PlayerHuman = {
     settings?: Settings

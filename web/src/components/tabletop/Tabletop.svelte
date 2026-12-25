@@ -6,6 +6,7 @@
     formatCompactOption,
     formatDecisionPrompt,
     formatDisciplineName,
+    formatPlayedTerms,
     formatReferendumTerms,
     getBoardCardChoices,
     getInfluenceSlotActions,
@@ -14,6 +15,7 @@
     getResolvingCard,
     optionDisciplineIcons,
     resolveActionTarget,
+    resolvePlayTarget,
     resolveReferendumCardId,
     resolveTabletopAction,
     type ActionPlayedCard,
@@ -144,13 +146,21 @@
   let resolvingCard = $derived.by(() => {
     const base = getResolvingCard(controller.decision, view, inter)
     if (!base) return null
+    const isAsPlayed =
+      controller.decision?.window === 'card_as_played' && controller.decision.play != null
     const isLimboCard = base.seat != null
     const a = view.action
-    const targetInfo = isLimboCard ? null : resolveActionTarget(view, viewerSeat)
+    const targetInfo = isAsPlayed
+      ? resolvePlayTarget(controller.decision!.play, view, viewerSeat)
+      : isLimboCard
+        ? null
+        : resolveActionTarget(view, viewerSeat)
     const targetLabel = targetInfo?.shortLabel ?? null
     const isTargetingViewer = targetInfo?.alert ?? false
     const seatNote = isLimboCard
-      ? seatLetter(base.seat!)
+      ? targetLabel != null
+        ? `${seatLetter(base.seat!)} → ${targetLabel}`
+        : seatLetter(base.seat!)
       : a != null
         ? targetLabel != null
           ? `${seatLetter(a.seat)} → ${targetLabel}`
@@ -210,11 +220,13 @@
   })
 
   let resolvingTerms = $derived(
-    view.referendum != null &&
-      (resolvingCard?.tag === t('resolving.tag.vote') ||
-        resolvingCard?.id === resolveReferendumCardId(view))
-      ? formatReferendumTerms(view.referendum, view, viewerSeat)
-      : [],
+    controller.decision?.window === 'card_as_played' && controller.decision.play != null
+      ? formatPlayedTerms(controller.decision.play, view, viewerSeat)
+      : view.referendum != null &&
+          (resolvingCard?.tag === t('resolving.tag.vote') ||
+            resolvingCard?.id === resolveReferendumCardId(view))
+        ? formatReferendumTerms(view.referendum, view, viewerSeat)
+        : [],
   )
 
   let resolvingPrompt = $derived.by((): string | null => {

@@ -1,12 +1,14 @@
 //! A decision's prompt in English (docs/protocol.md §5): what is chosen,
 //! when its window and options alone do not say — the terms of a play,
-//! an ability or a referendum, the choice an effect asks. Told from the
-//! decision's `purpose`, `source` and `about`; `None` where none of them
-//! says more than the options.
+//! an ability or a referendum, the choice an effect asks, or the in-flight
+//! play of a `card_as_played` window. Told from the decision's `purpose`,
+//! `source`, `about`, and `play`; `None` where none of them says more than
+//! the options.
 
 use zvtes_api::ids::{DueKind, Purpose, Window};
-use zvtes_api::message::{About, Decision};
-use zvtes_api::option::CardRef;
+use zvtes_api::message::{About, Decision, PlayView};
+use zvtes_api::option::{CardRef, SlotRef};
+use zvtes_api::view::Target;
 
 use crate::Names;
 
@@ -18,6 +20,7 @@ pub fn prompt(d: &Decision, n: &Names) -> Option<String> {
     match d.purpose {
         Some(purpose) => p.asked(purpose),
         None if !d.due.is_empty() => Some(p.dues()),
+        None if d.window == Window::CardAsPlayed => p.as_played(),
         None => p.terms(),
     }
 }
@@ -1072,6 +1075,168 @@ impl Prompt<'_> {
         format!("Before this phase ends: {}", owed.join("; "))
     }
 
+    /// The prompt of a `card_as_played` window: who played which card, its
+    /// mode, acting minion, target, and announced play terms.
+    fn as_played(&self) -> Option<String> {
+        let src = self.d.source.as_ref()?;
+        let name = card(src, self.n);
+        let Some(play) = self.d.play.as_deref() else {
+            return Some(format!("As played: {name}"));
+        };
+        let mut out = format!("{} plays {name}", self.n.seat(play.seat));
+        if let Some(m) = play.mode.as_ref() {
+            out += &crate::option::mode(m);
+        }
+        if let Some(actor) = play.actor {
+            out += &format!(" with {}", self.n.minion_bare(actor));
+        }
+        if let Some(target) = self.play_target(play) {
+            out += &format!(" on {target}");
+        }
+        let terms = self.play_terms(play);
+        if !terms.is_empty() {
+            out += &format!(" ({})", terms.join("; "));
+        }
+        Some(out)
+    }
+
+    fn slot_label(&self, r: SlotRef) -> String {
+        if let Some(copy) = self
+            .d
+            .view
+            .seats
+            .get(r.seat as usize)
+            .and_then(|s| s.uncontrolled.get(r.slot as usize))
+            .and_then(|u| u.card.copy)
+            .filter(|&c| self.n.knows(c))
+        {
+            return self.n.copy_bare(copy);
+        }
+        match r.seat == self.d.seat {
+            true => format!("your uncontrolled vampire #{}", r.slot + 1),
+            false => format!(
+                "{}'s uncontrolled vampire #{}",
+                self.n.seat(r.seat),
+                r.slot + 1
+            ),
+        }
+    }
+
+    fn play_target(&self, play: &PlayView) -> Option<String> {
+        match play.target {
+            Some(Target::Seat { seat }) => Some(self.n.seat(seat)),
+            Some(Target::Card { copy }) if self.n.knows(copy) => Some(self.n.copy_bare(copy)),
+            Some(Target::Card { .. }) => play
+                .slot
+                .map(|r| self.slot_label(r))
+                .or_else(|| Some("an uncontrolled vampire".into())),
+            None => play.slot.map(|r| self.slot_label(r)),
+        }
+    }
+
+    fn play_terms(&self, play: &PlayView) -> Vec<String> {
+        let mut parts = Vec::new();
+        let detail = play.detail.as_deref();
+        if let Some(x) = play.x {
+            let plural = |unit: &str| {
+                if x == 1 {
+                    format!("1 {unit}")
+                } else {
+                    format!("{x} {unit}s")
+                }
+            };
+            parts.push(match detail {
+                Some(
+                    "blood_range" | "up_to_target_blood" | "x_blood" | "blood_on_target"
+                    | "chosen_blood" | "life_from_target" | "actor_gain" | "command_picks"
+                    | "ash_heap_vampire" | "name_played_combat",
+                ) => format!("{x} blood"),
+                Some("equipment") => format!("{x} blood paid"),
+                Some("x_pool" | "boon_pool" | "steal_pool") => format!("{x} pool"),
+                Some("x_counters") => plural("counter"),
+                Some("x_convictions") => plural("conviction"),
+                Some("x_held") => format!("{x} locked"),
+                Some(
+                    "x_hand_cards" | "hand_cards" | "x_animals_in_hand" | "hand_to_bottom"
+                    | "discard_at_random",
+                ) => plural("card"),
+                Some("x_own_ash_cards") => format!("{} from ash heap", plural("card")),
+                Some("up_to_margin") => format!("{x} blood to pool"),
+                Some("target_capacity") => format!("capacity {x}"),
+                Some("copies_controlled") => {
+                    if x == 1 {
+                        "1 copy".into()
+                    } else {
+                        format!("{x} copies")
+                    }
+                }
+                _ => format!("X = {x}"),
+            });
+        }
+        if !play.minions.is_empty() {
+            let list: Vec<String> = if play.points.len() == play.minions.len() {
+                play.minions
+                    .iter()
+                    .zip(&play.points)
+                    .map(|(&m, &pts)| format!("{} ({pts})", self.n.minion_bare(m)))
+                    .collect()
+            } else {
+                play.minions
+                    .iter()
+                    .map(|&m| self.n.minion_bare(m))
+                    .collect()
+            };
+            let joined = list.join(", ");
+            parts.push(match detail {
+                Some("black_hand_vampire") => format!("Black Hand vampire: {joined}"),
+                Some("second_unblockable_non_bleed") => format!("unblockable: {joined}"),
+                Some("second_chosen" | "second_target" | "optional_second_target") => {
+                    format!("second target: {joined}")
+                }
+                Some("hold_target" | "card_destination") => format!("recipient: {joined}"),
+                Some("contested_vampire") => format!("contested: {joined}"),
+                _ => format!("chosen: {joined}"),
+            });
+        }
+        if !play.slots.is_empty() {
+            let joined = play
+                .slots
+                .iter()
+                .map(|&r| self.slot_label(r))
+                .collect::<Vec<_>>()
+                .join(", ");
+            parts.push(format!("chosen: {joined}"));
+        }
+        if !play.cards.is_empty() {
+            let joined = play
+                .cards
+                .iter()
+                .map(|c| card(c, self.n))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let with_seat = match play.term_seat {
+                Some(s) => format!("{joined} ({}'s ash heap)", self.n.seat(s)),
+                None => joined,
+            };
+            parts.push(match detail {
+                Some("burn_named") => format!("burn: {with_seat}"),
+                Some("name_card" | "named_referendum") => {
+                    format!("named: {with_seat}")
+                }
+                Some("equipment" | "put_in_play") => format!("from hand: {with_seat}"),
+                Some("contested_card") => format!("contested: {with_seat}"),
+                _ => with_seat,
+            });
+        }
+        if let Some(d) = play.discipline.as_deref() {
+            parts.push(self.n.value(d));
+        }
+        if let Some(c) = play.clan.as_deref() {
+            parts.push(self.n.value(c));
+        }
+        parts
+    }
+
     /// The prompt of a play's, a cost's, an ability's, a rider's or a
     /// referendum's terms: the card, then what is chosen.
     fn terms(&self) -> Option<String> {
@@ -1453,6 +1618,7 @@ mod tests {
                 clan: Some("brujah".into()),
                 detail: None,
             }),
+            play: None,
             due,
             options: Vec::new(),
             undo: false,
@@ -1774,5 +1940,143 @@ mod tests {
             super::prompt(&d, &n).as_deref(),
             Some("You can unlock a ready Anarch")
         );
+    }
+
+    #[test]
+    fn card_as_played_prompts_cover_targets_modes_and_terms() {
+        use zvtes_api::message::PlayView;
+        use zvtes_api::option::{DisciplineLevel, Mode, SlotRef};
+        use zvtes_api::view::Target;
+
+        struct Pool;
+        impl Cards for Pool {
+            fn name(&self, id: u32) -> Option<&str> {
+                match id {
+                    100880 => Some("Hand Contract"),
+                    102121 => Some("Villein"),
+                    100845 => Some("Govern the Unaligned"),
+                    101103 => Some("Life Boon"),
+                    102151 => Some("Wash"),
+                    _ => None,
+                }
+            }
+        }
+
+        let cards = Pool;
+        let mut n = Names::new(&cards);
+        n.seats = vec!["Ann".into(), "Bob".into(), "Cid".into()];
+        n.minions.insert(5, "Arika".into());
+        n.minions.insert(12, "Theo Bell".into());
+        n.minions.insert(34, "Tariq, The Silent".into());
+        n.table.insert(40, "Elysium: The Arboretum".into());
+
+        // Hand Contract: target minion + chosen Black Hand vampire.
+        let mut d = decision(Window::CardAsPlayed, None, Vec::new());
+        d.seat = 1;
+        d.about = None;
+        d.source = Some(CardRef {
+            id: Some(100880),
+            copy: Some(90),
+            from: None,
+        });
+        d.play = Some(Box::new(PlayView {
+            seat: 0,
+            target: Some(Target::Card { copy: 12 }),
+            detail: Some("black_hand_vampire".into()),
+            minions: vec![34],
+            ..Default::default()
+        }));
+        assert_eq!(
+            super::prompt(&d, &n).as_deref(),
+            Some("Ann plays Hand Contract on Theo Bell (Black Hand vampire: Tariq, The Silent)")
+        );
+
+        // Villein: target minion + announced X blood.
+        d.source = Some(CardRef {
+            id: Some(102121),
+            copy: Some(91),
+            from: None,
+        });
+        d.play = Some(Box::new(PlayView {
+            seat: 0,
+            target: Some(Target::Card { copy: 5 }),
+            x: Some(5),
+            detail: Some("blood_range".into()),
+            ..Default::default()
+        }));
+        assert_eq!(
+            super::prompt(&d, &n).as_deref(),
+            Some("Ann plays Villein on Arika (5 blood)")
+        );
+
+        // Govern [DOM] with actor targeting face-down uncontrolled slot.
+        d.source = Some(CardRef {
+            id: Some(100845),
+            copy: Some(92),
+            from: None,
+        });
+        d.play = Some(Box::new(PlayView {
+            seat: 0,
+            actor: Some(5),
+            mode: Some(Mode {
+                index: 1,
+                line: 1,
+                disciplines: vec![DisciplineLevel {
+                    discipline: "dom".into(),
+                    superior: true,
+                }],
+                card_type: None,
+                apart: vec![],
+            }),
+            slot: Some(SlotRef { seat: 0, slot: 0 }),
+            ..Default::default()
+        }));
+        assert_eq!(
+            super::prompt(&d, &n).as_deref(),
+            Some(
+                "Ann plays Govern the Unaligned at superior [DOM] with Arika on Ann's \
+                 uncontrolled vampire #1"
+            )
+        );
+
+        // Seat target + pool term.
+        d.source = Some(CardRef {
+            id: Some(101103),
+            copy: Some(93),
+            from: None,
+        });
+        d.play = Some(Box::new(PlayView {
+            seat: 0,
+            target: Some(Target::Seat { seat: 2 }),
+            x: Some(3),
+            detail: Some("boon_pool".into()),
+            ..Default::default()
+        }));
+        assert_eq!(
+            super::prompt(&d, &n).as_deref(),
+            Some("Ann plays Life Boon on Cid (3 pool)")
+        );
+
+        // Card-in-play target and untargeted play.
+        d.source = Some(CardRef {
+            id: Some(102151),
+            copy: Some(94),
+            from: None,
+        });
+        d.play = Some(Box::new(PlayView {
+            seat: 1,
+            target: Some(Target::Card { copy: 40 }),
+            ..Default::default()
+        }));
+        assert_eq!(
+            super::prompt(&d, &n).as_deref(),
+            Some("Bob plays Wash on Elysium: The Arboretum")
+        );
+
+        d.play = Some(Box::new(PlayView {
+            seat: 1,
+            ..Default::default()
+        }));
+        assert_eq!(super::prompt(&d, &n).as_deref(), Some("Bob plays Wash"));
     }
 }

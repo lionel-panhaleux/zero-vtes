@@ -179,6 +179,7 @@ fn a_decision_reads_flat() {
             source: None,
             purpose: None,
             about: None,
+            play: None,
             due: vec![],
             options: vec![option(0, key(OptionKind::Pass)), shown, keep],
             undo: false,
@@ -455,4 +456,100 @@ fn presence_message_and_seat_info_roundtrip() {
     // 3.0.0 SeatInfo without `connected` still deserializes cleanly.
     let v30: SeatInfo = serde_json::from_value(json!({"name": "Old", "kind": "human"})).unwrap();
     assert_eq!(v30.connected, None);
+}
+
+#[test]
+fn card_as_played_play_view_round_trips() {
+    use zvtes_api::option::SlotRef;
+    use zvtes_api::PlayView;
+
+    let m = Out {
+        seq: 11,
+        reply_to: None,
+        message: Message::Decision(Decision {
+            decision: 25,
+            seat: 1,
+            window: Window::CardAsPlayed,
+            source: Some(CardRef {
+                id: Some(100880),
+                copy: Some(77),
+                from: None,
+            }),
+            purpose: None,
+            about: None,
+            play: Some(Box::new(PlayView {
+                seat: 0,
+                actor: None,
+                mode: Some(Mode {
+                    index: 0,
+                    line: 0,
+                    disciplines: vec![],
+                    card_type: None,
+                    apart: vec![],
+                }),
+                target: Some(Target::Card { copy: 12 }),
+                slot: None,
+                x: None,
+                detail: Some("black_hand_vampire".into()),
+                minions: vec![34],
+                points: vec![],
+                slots: vec![],
+                cards: vec![],
+                term_seat: None,
+                discipline: None,
+                clan: None,
+            })),
+            due: vec![],
+            options: vec![option(0, key(OptionKind::Pass))],
+            undo: false,
+            allocation: None,
+            votes: None,
+            prompt: None,
+            view: view(),
+        }),
+    };
+    let j = serde_json::to_value(&m).unwrap();
+    assert_eq!(
+        j["play"],
+        json!({
+            "seat": 0,
+            "mode": {"index": 0, "line": 0},
+            "target": {"kind": "card", "copy": 12},
+            "detail": "black_hand_vampire",
+            "minions": [34],
+        })
+    );
+    assert_eq!(serde_json::from_value::<Out>(j).unwrap(), m);
+
+    let slot_play = PlayView {
+        seat: 0,
+        actor: Some(5),
+        mode: Some(Mode {
+            index: 1,
+            line: 1,
+            disciplines: vec![DisciplineLevel {
+                discipline: "dom".into(),
+                superior: true,
+            }],
+            card_type: None,
+            apart: vec![],
+        }),
+        slot: Some(SlotRef { seat: 0, slot: 2 }),
+        ..Default::default()
+    };
+    let sj = serde_json::to_value(&slot_play).unwrap();
+    assert_eq!(
+        sj,
+        json!({
+            "seat": 0,
+            "actor": 5,
+            "mode": {
+                "index": 1,
+                "line": 1,
+                "disciplines": [{"discipline": "dom", "superior": true}]
+            },
+            "slot": {"seat": 0, "slot": 2},
+        })
+    );
+    assert_eq!(serde_json::from_value::<PlayView>(sj).unwrap(), slot_play);
 }

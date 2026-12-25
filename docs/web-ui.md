@@ -369,46 +369,52 @@ Predator on RIGHT**.
   prompts label accept/decline/abstain choices directly. All
   option pills, stage prompts, and resolving-card choices render directly from
   structured `OptionView` (`kind`, `effects`, `apart`, `mode`, `amount`,
-  `favor`, `value`) and `Decision` (`window`, `purpose`, `about`, `due`,
-  `allocation`) fields without regex scraping of English `opt.text` or
-  `decision.prompt` (keeping the client i18n-ready with no per-card UI
-  tables); `ashur_picks` distinguishes the first ash-heap pick going to hand
-  from remaining picks shuffled into the library, and `reorder` explicitly
-  states top-to-bottom placement (`1st (top, drawn next)`, `2nd from top`,
-  etc.). `Choice::Slot` discipline picks (e.g. *The Great Beast*) render with
-  KRCG discipline SVG icons and full discipline names in Stage/center buttons
-  and the log, and live effective `MinionView.disciplines` render on board
-  cards (including non-crypt minions and torpor lock slots) and in the Loupe,
-  highlighting gained or upgraded levels. `continue_action` (*Form of Mist* and
-  siblings) carries structured blood-cost and stealth-bonus `Effect`s from the
-  host, prompts unmistakably in `action_after_resolution` (switching the action
-  step chip from `After resolution` to `Continue?`), and pairs its explicit
-  continue button (e.g. `Burn 1 blood → Continue (+1 stealth)`) with `Let action
-  end` on both card and non-card actions. `unlock_for_blood` (*Gifts From
-  Hereafter*, *Forced March*, etc.), and `resolution_choice`
-  `resolve_rider`/`resolve_printed` interrupts (such as `may_bottom_top` on
-  *St. Patrick's Cathedral, New York* and sibling `may_*` riders) surface
-  directly in the Stage / center resolving card alongside board highlights with
-  explicit action and substantive pass buttons (e.g. `Move to bottom` / `Leave
-  on top`, `Burn 1 blood → Unlock <minion>`, or `Unlock <minion>` when free),
-  and on-card contest options use concise `Contest: Pay` / `Contest: Yield`
-  labels.
+  `favor`, `value`) and `Decision` (`window`, `source`, `purpose`, `about`,
+  `play`, `due`, `allocation`) fields without regex scraping of English
+  `opt.text` or `decision.prompt` (keeping the client i18n-ready with no
+  per-card UI tables); `ashur_picks` distinguishes the first ash-heap pick
+  going to hand from remaining picks shuffled into the library, and `reorder`
+  explicitly states top-to-bottom placement (`1st (top, drawn next)`, `2nd from
+  top`, etc.). `Choice::Slot` discipline picks (e.g. *The Great Beast*)
+  render with KRCG discipline SVG icons and full discipline names in
+  Stage/center buttons and the log, and live effective `MinionView.disciplines`
+  render on board cards (including non-crypt minions and torpor lock slots) and
+  in the Loupe, highlighting gained or upgraded levels. `continue_action`
+  (*Form of Mist* and siblings) carries structured blood-cost and stealth-bonus
+  `Effect`s from the host, prompts unmistakably in `action_after_resolution`
+  (switching the action step chip from `After resolution` to `Continue?`), and
+  pairs its explicit continue button (e.g.
+  `Burn 1 blood → Continue (+1 stealth)`) with `Let action end` on both card
+  and non-card actions. `unlock_for_blood` (*Gifts From Hereafter*, *Forced
+  March*, etc.), and `resolution_choice` `resolve_rider`/`resolve_printed`
+  interrupts (such as `may_bottom_top` on *St. Patrick's Cathedral, New York*
+  and sibling `may_*` riders) surface directly in the Stage / center resolving
+  card alongside board highlights with explicit action and substantive pass
+  buttons (e.g. `Move to bottom` / `Leave on top`, `Burn 1 blood → Unlock
+  <minion>`, or `Unlock <minion>` when free), and on-card contest options use
+  concise `Contest: Pay` / `Contest: Yield` labels.
   Gained live sects (when `MinionView.sect` differs from a vampire's printed
   sect, such as `Anarch Convert`) render as compact upper-art badges on board
   cards and in the Loupe (created vampires show their live sect on their overlay
   chip); Loupe badges sit over the upper art (never covering the rules text) and
   show only gained sects/titles/traits and live markers, omitting printed card
-  text. Active resolving/played cards — including cards in `SeatView.limbo`
-  during `card_as_played` cancel/impulse windows (prioritized over any ongoing
-  action or source in both Stage and Loupe, e.g. a Master, Event, or reaction
-  such as *Garibaldi-Meucci Museum*, auto-focused in the Loupe and prompted as
-  `As played: <card>`) — display on the center-right cloth with their
-  structured prompt line, seat/target badge, played Discipline level badges
-  (KRCG SVG + `INF`/`SUP` on both the tabletop action card and the `ACTION`
-  Stage panel, plus discipline icons on played tray cards), and on-card choice
-  buttons (preserving descriptive `set_x` labels and substantive `pass`
-  alternatives such as `Burn` from `opt.effects`) until resolved, alongside any
-  reactions, modifiers, or combat cards played during the active action;
+  text. Active resolving/played cards — including in-flight cards during
+  `card_as_played` cancel/impulse windows (prioritized over any ongoing action
+  or earlier limbo card in both Stage and Loupe via `Decision.source` and
+  `Decision.play`, falling back to `SeatView.limbo` when `play` is absent;
+  auto-focused in the Loupe, rendering the played mode's Discipline badges,
+  player-to-target seat badge with crimson viewer alert, announced play terms
+  chips such as *Hand Contract*'s chosen Black Hand vampire or *Villein*'s X
+  blood, full localized `As played: <card> (...)` Stage prompt, and orange
+  `target` highlights on targeted minions, cards in play, seats, and
+  uncontrolled slots without leaking face-down identities) — display on the
+  center-right cloth with their structured prompt line, seat/target badge,
+  played Discipline level badges (KRCG SVG + `INF`/`SUP` on both the tabletop
+  stage card and the `ACTION` Stage panel, plus discipline icons on played tray
+  cards), and on-card choice buttons (preserving descriptive `set_x` labels and
+  substantive `pass` alternatives such as `Burn` from `opt.effects`) until
+  resolved, alongside any reactions, modifiers, or combat cards played during
+  the active action;
   non-card actions (such as *Hunt*, base *Bleed*, *Rescue from Torpor*, or
   *Diablerie*) render a matching tabletop action plaque (action label, acting
   minion, bleed/stealth/intercept, and step) in the same center-right stage and

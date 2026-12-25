@@ -380,6 +380,8 @@ describe('i18n catalog completeness and {param} placeholder parity', () => {
       'stage.combatTag',
       'harness.miniCap',
       'effect.counters.conviction',
+      'playTerm.xConviction.one',
+      'playTerm.xConviction.other',
       'effect.corruption.plusN',
       'setx.xCounters',
       'vote.priscusCount',

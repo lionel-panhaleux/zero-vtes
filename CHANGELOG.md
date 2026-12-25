@@ -7,6 +7,20 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.17.0
+
+Additive in-flight play context on `card_as_played` decisions (no field or id
+removed):
+
+- Populate `Decision.source` (and matching `EventKind::Decided.source`) with
+  the top in-flight card's `CardRef` on `Window::CardAsPlayed`.
+- Add optional `Decision.play` (`PlayView`) exposing the in-flight play's
+  `seat`, optional `actor`, `mode` (Disciplines, level, card type), `target`,
+  uncontrolled `slot` (`SlotRef`, preserving face-down secrecy), and announced
+  play terms (`x`, `detail`, `minions`, `points`, `slots`, `cards`,
+  `term_seat`, `discipline`, `clan`) (`docs/protocol.md` §5), rendered by
+  `crates/text` and `zvtes-web`.
+
 ## 3.16.0
 
 Additive live minion stats and entered-play mode fields (no field or id
