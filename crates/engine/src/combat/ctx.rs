@@ -1092,9 +1092,11 @@ impl CombatCtx {
         match s.strike_play {
             Some((card, mode))
                 if cards::lookup(card).is_some_and(|d| {
-                    d.modes
-                        .get(mode as usize)
-                        .is_some_and(|m| m.effects.iter().any(|e| matches!(e, Effect::Strike(_))))
+                    d.modes.get(mode as usize).is_some_and(|m| {
+                        m.effects
+                            .iter()
+                            .any(|e| matches!(e, Effect::Strike(_) | Effect::CommittedStrike(_)))
+                    })
                 }) =>
             {
                 LIBRARY[card as usize]
@@ -1431,7 +1433,12 @@ impl CombatCtx {
             {
                 false
             }
-            Effect::Strike(StrikeKind::CombatEnds { .. }) if no_ends => false,
+            Effect::Strike(StrikeKind::CombatEnds { .. })
+            | Effect::CommittedStrike(StrikeKind::CombatEnds { .. })
+                if no_ends =>
+            {
+                false
+            }
             Effect::Strike(k) | Effect::CommittedStrike(k)
                 if only_evade
                     && !matches!(k, StrikeKind::Dodge | StrikeKind::CombatEnds { .. }) =>
@@ -1446,12 +1453,12 @@ impl CombatCtx {
             {
                 false
             }
-            Effect::Strike(StrikeKind::Dodge)
+            Effect::Strike(StrikeKind::Dodge) | Effect::CommittedStrike(StrikeKind::Dodge)
                 if self.sides[side].no_dodge_round == Some(self.round) =>
             {
                 false
             }
-            Effect::Strike(StrikeKind::Dodge)
+            Effect::Strike(StrikeKind::Dodge) | Effect::CommittedStrike(StrikeKind::Dodge)
                 if self.round == 1
                     && st.printed_mod(
                         self.sides[1 - side].minion,
@@ -1519,7 +1526,9 @@ impl CombatCtx {
             | Effect::AdditionalStrikeOnly { .. } => {
                 self.sides[side].additional == 0 && !self.sides[side].no_additional(st)
             }
-            Effect::Strike(k) if self.hand_only(side) => matches!(k, StrikeKind::Hand { .. }),
+            Effect::Strike(k) | Effect::CommittedStrike(k) if self.hand_only(side) => {
+                matches!(k, StrikeKind::Hand { .. })
+            }
             // Both a hand strike and a dodge: neither "only hand strikes"
             // nor a dodge barred (LSJ 20010919).
             Effect::StrikeAlsoDodges => {

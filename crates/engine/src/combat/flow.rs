@@ -656,7 +656,9 @@ impl Engine {
             |k: &StrikeKind| matches!(k, StrikeKind::Hand { .. } | StrikeKind::Melee { .. });
         let fits = |mode: &cards::ModeDef, target: cards::Target| {
             mode.effects.iter().any(|e| match e {
-                Effect::Strike(k) => hand_or_melee(k) && target == cards::Target::None,
+                Effect::Strike(k) | Effect::CommittedStrike(k) => {
+                    hand_or_melee(k) && target == cards::Target::None
+                }
                 Effect::WeaponStrikePlus(_) => {
                     matches!(target, cards::Target::Card(w) if st.melee_weapon(w))
                 }
@@ -1297,6 +1299,10 @@ impl Engine {
                     }
                     None => {
                         c.sides[i].set_strike(k);
+                        c.sides[i].strike_play = c.sides[i]
+                            .committed_card_play
+                            .take()
+                            .filter(|_| c.pair == 0);
                         c.sides[i].chosen = true;
                         // Granted additional strikes pay strike tolls (LSJ
                         // 20090529).
@@ -2041,6 +2047,10 @@ impl Engine {
                     matches!(
                         e,
                         Effect::Strike(
+                            StrikeKind::Damage { ranged: true, .. }
+                                | StrikeKind::StealBlood { ranged: true, .. }
+                                | StrikeKind::RangedStrength { .. }
+                        ) | Effect::CommittedStrike(
                             StrikeKind::Damage { ranged: true, .. }
                                 | StrikeKind::StealBlood { ranged: true, .. }
                                 | StrikeKind::RangedStrength { .. }

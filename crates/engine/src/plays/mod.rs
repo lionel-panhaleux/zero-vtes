@@ -334,7 +334,7 @@ pub(crate) fn version_modes(card: u16, versions: u16) -> Vec<u8> {
 fn mode_strike(card: u16, mode: u8) -> Option<cards::StrikeKind> {
     cards::lookup(card).and_then(|d| {
         d.modes[mode as usize].effects.iter().find_map(|e| match e {
-            Effect::Strike(k) => Some(*k),
+            Effect::Strike(k) | Effect::CommittedStrike(k) => Some(*k),
             _ => None,
         })
     })
@@ -447,22 +447,6 @@ pub(crate) fn store_used_free(st: &crate::state::GameState, id: CardId) -> bool 
         && store_markers(st, id)
             .iter()
             .any(|e| matches!(e, Effect::BearerUsesStoredAsIf { .. }))
-}
-
-/// Whether `m` meets mode `mi` of `card` when played from `from`.
-pub(crate) fn meets_disciplines_from(
-    st: &crate::state::GameState,
-    from: Option<CardId>,
-    m: MinionId,
-    card: u16,
-    mi: usize,
-) -> bool {
-    let lent = lent_by_source(st, from, m, card, mi);
-    if from.is_some_and(|f| store_used_free(st, f)) {
-        lent
-    } else {
-        cards::has_disciplines(st, m, card, mi) || lent
-    }
 }
 
 /// Whether `actor` (of `seat`) may play `card` (`mode`) from non-hand `from`.

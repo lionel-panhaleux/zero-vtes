@@ -73,7 +73,7 @@ fn won(path: &str) -> Result<Won, String> {
     let mut e: Engine = replay.deal();
     let mut reader = replay.reader();
     while let Step::Decision(req) = e.run() {
-        let i = match replay.elided(&e, &req) {
+        let i = match reader.elided(&e, &req) {
             Some(i) => i,
             None => match reader.next(&e, &req) {
                 Some(Ok(i)) => i,
@@ -134,7 +134,7 @@ fn agreement(net: &Net, w: &Won) -> BTreeMap<(String, String), Agreement> {
     let mut by = BTreeMap::<(String, String), Agreement>::new();
     let mut h = vec![0.0f32; net.gru_dim()];
     while let Step::Decision(req) = e.run() {
-        if let Some(i) = replay.elided(&e, &req) {
+        if let Some(i) = reader.elided(&e, &req) {
             e.choose(i);
             continue;
         }

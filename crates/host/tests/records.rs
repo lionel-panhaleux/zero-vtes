@@ -60,7 +60,7 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
     ),
     (
         "zero-vtes-replay-2026-10-04T15-55-52-662Z.json",
-        77,
+        78,
         STEALTH_COUNTED,
     ),
     (

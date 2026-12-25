@@ -309,3 +309,105 @@ fn righteous_blade_press_survives_a_dodge_once_each_combat() {
     expect(e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!((blood(e, t.b), blood(e, t.x)), (b_blood - 2, 4 - 1));
 }
+
+// Hand-only combat restrictions (Immortal Grapple) and dodge bans (Gabi)
+// bar non-hand and dodge CommittedStrike cards at Strike Declaration,
+// while hand CommittedStrike cards (Lam Into) stay offered.
+#[test]
+fn committed_strike_cards_obey_immortal_grapple_and_dodge_bans() {
+    // 1. Immortal Grapple [pot] bars Thrown Gate and Aid from Bats at Strike
+    //    Declaration while keeping Lam Into (hand strike).
+    for grapple in [false, true] {
+        let mut t = table();
+        t.e.state.minions[t.x.index()].gained_levels = vec!["pot", "pot", "ani"];
+        if grapple {
+            hand(&mut t.e, 0, &["Immortal Grapple"]);
+        }
+        hand(&mut t.e, 1, &["Thrown Gate", "Aid from Bats", "Lam Into"]);
+        blocked_bleed(&mut t);
+        let e = &mut t.e;
+        if grapple {
+            pick_when(e, play(0, 0, t.a));
+        }
+        let req = until(e, SeatId(1), WindowLabel::CombatStrike);
+        assert_eq!(
+            req.options.contains(&play(0, 0, t.x)),
+            !grapple,
+            "Thrown Gate [pot]"
+        );
+        assert_eq!(
+            req.options.contains(&play(0, 1, t.x)),
+            !grapple,
+            "Thrown Gate [POT]"
+        );
+        assert_eq!(
+            req.options.contains(&play(1, 0, t.x)),
+            !grapple,
+            "Aid from Bats"
+        );
+        assert!(
+            req.options.contains(&play(2, 0, t.x)),
+            "Lam Into hand strike"
+        );
+    }
+
+    // 2. Gabi's first-round dodge ban bars Gemini's Mirror (CommittedStrike
+    //    Dodge) in both Determine Range and Strike Declaration.
+    for gabi_opposes in [false, true] {
+        let mut e = Engine::bare(2);
+        let actor = e.add_minion(
+            SeatId(0),
+            if gabi_opposes {
+                find_card("Gabi")
+            } else {
+                vampire_with("POT", 0)
+            },
+            4,
+            false,
+        );
+        e.add_minion(SeatId(0), find_card("Farah Sarroub"), 4, false);
+        let x = e.add_minion(SeatId(1), find_card("Asmin Kobane"), 4, false);
+        e.state.minions[x.index()].gained_levels = vec!["mye"];
+        hand(&mut e, 1, &["Gemini's Mirror"]);
+        pick(&mut e, bleed(actor));
+        pick(&mut e, Choice::DeclareBlock { minion: x });
+        if gabi_opposes {
+            never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, x));
+        } else {
+            let req = until(&mut e, SeatId(1), WindowLabel::CombatDetermineRange);
+            assert!(
+                req.options.contains(&play(0, 0, x)),
+                "Gemini's Mirror maneuver"
+            );
+            pick(&mut e, Choice::Pass);
+            let req = until(&mut e, SeatId(1), WindowLabel::CombatStrike);
+            assert!(
+                req.options.contains(&play(0, 0, x)),
+                "Gemini's Mirror strike"
+            );
+        }
+    }
+
+    // 3. CommittedStrike cards keep their Discipline tags in strike_tags both
+    //    when committed at Determine Range and when played at Strike
+    //    Declaration: Increased Strength [pot] raises Thrown Gate [POT] 2R->3R.
+    for maneuver in [false, true] {
+        let mut t = table();
+        hand(&mut t.e, 0, &["Increased Strength", "Thrown Gate"]);
+        blocked_bleed(&mut t);
+        let e = &mut t.e;
+        pick_when(e, play(0, 0, t.a));
+        if !maneuver {
+            let req = until(e, SeatId(0), WindowLabel::CombatDetermineRange);
+            assert!(req.options.contains(&play(0, 1, t.a)));
+            pick(e, Choice::Pass);
+        }
+        pick_when(e, play(0, 1, t.a));
+        until(e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            blood(e, t.x),
+            4 - 3,
+            "Increased Strength + Thrown Gate (maneuver={maneuver})"
+        );
+    }
+}

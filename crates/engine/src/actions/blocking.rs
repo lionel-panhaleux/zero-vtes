@@ -143,11 +143,11 @@ impl Engine {
 
     /// Whether another seat could strip stealth (hidden hands count any card
     /// held as possible; DESIGN §4.3).
-    fn stealth_strippable(&self, a: &ActionCtx, seat: SeatId) -> bool {
-        let strips_stealth = |m: &cards::ModeDef| {
-            m.effects.contains(&Effect::ReduceStealthToZero)
-                || m.windows.contains(&Window::ReactionDuringAction)
-                    && m.effects.iter().any(|e| {
+    fn stealth_strippable(&self, a: &ActionCtx, seat: SeatId, m: MinionId) -> bool {
+        let strips_stealth = |mode: &cards::ModeDef| {
+            mode.effects.contains(&Effect::ReduceStealthToZero)
+                || mode.windows.contains(&Window::ReactionDuringAction)
+                    && mode.effects.iter().any(|e| {
                         matches!(
                             e,
                             Effect::ActionStealthMinus(_)
@@ -162,19 +162,35 @@ impl Engine {
                 .collect()
         });
         let st = &self.state;
+        let mut hyp = a.clone();
+        hyp.state = ActionState::Attempt(m);
+        hyp.blocker = Some(m);
         let playable = |s: SeatId, card: u16, from: Option<CardId>| {
             cards::lookup(card).is_some_and(|def| {
                 def.modes.iter().enumerate().any(|(mi, mode)| {
-                    strips_stealth(mode)
-                        && st.minions_of(s).any(|r| {
-                            let v = &st.minions[r.index()];
-                            let clans = LIBRARY[card as usize].clans;
-                            v.ready()
-                                && (!v.locked || a.woken.contains(&r))
-                                && (clans.is_empty()
-                                    || v.clan().is_some_and(|c| clans.contains(&c)))
-                                && crate::plays::store_allows_minion(st, s, from, card, r)
-                                && crate::plays::meets_disciplines_from(st, from, r, card, mi)
+                    if !strips_stealth(mode) {
+                        return false;
+                    }
+                    let only_attempting =
+                        mode.requires.contains(&cards::Requirement::ActorAttempting);
+                    if only_attempting && s != seat {
+                        return false;
+                    }
+                    self.reacting_candidates(s, mode)
+                        .into_iter()
+                        .flatten()
+                        .any(|r| {
+                            (!only_attempting || r == m)
+                                && self.reaction_mode_playable(
+                                    &hyp,
+                                    s,
+                                    card,
+                                    from,
+                                    mi,
+                                    mode,
+                                    Some(r),
+                                    true,
+                                )
                         })
                 })
             })
@@ -708,7 +724,7 @@ impl Engine {
     fn intercept_reachable(&self, a: &ActionCtx, seat: SeatId, m: MinionId) -> i32 {
         let st = &self.state;
         // Any stealth-stripping play makes any block reachable (spec §2.1.1).
-        if self.stealth_strippable(a, seat) {
+        if self.stealth_strippable(a, seat, m) {
             return i32::MAX;
         }
         // Earlier intercept (rules-qa 6.6) and conditional bonuses count.
@@ -747,61 +763,106 @@ impl Engine {
         if a.pool_for_intercept.contains(&(m, seat)) && st.seats[seat.index()].pool > 0 {
             total = total.saturating_add(1);
         }
+        let mut hyp = a.clone();
+        hyp.state = ActionState::Attempt(m);
+        hyp.blocker = Some(m);
         for (card, from) in self.virtual_hand(seat) {
-            if !crate::plays::store_allows_minion(st, seat, from, card, m) {
-                continue;
-            }
             let Some(def) = cards::lookup(card) else {
                 continue;
             };
             let mut per_card = 0u8;
             for (mi, mode) in def.modes.iter().enumerate() {
-                if !crate::plays::meets_disciplines_from(st, from, m, card, mi) {
+                if !mode.windows.contains(&Window::ActionStealthIntercept) {
                     continue;
                 }
-                if mode.requires.contains(&cards::Requirement::DirectedAtYou)
-                    && !a.directed_seats(st).contains(seat)
-                {
-                    continue;
-                }
-                let best = mode
+                let has_attempting = mode
                     .effects
                     .iter()
-                    .map(|e| match e {
-                        Effect::AddIntercept(n)
-                        | Effect::If {
-                            then: Effect::AddIntercept(n),
-                            ..
-                        } => *n,
-                        Effect::AttemptingIntercept(n) if *n > 0 => *n as u8,
-                        Effect::JointAttemptBlock => st
-                            .minions_of(seat)
-                            .filter(|&o| {
-                                let v = &st.minions[o.index()];
-                                o != m
-                                    && v.is_vampire()
-                                    && v.ready()
-                                    && !v.locked
-                                    && st.sect_of(o).is_some()
-                                    && st.sect_of(o) == st.sect_of(m)
-                            })
-                            .map(|o| a.own_intercept(st, o).clamp(0, u8::MAX as i32) as u8)
-                            .max()
-                            .unwrap_or(0),
-                        Effect::CircleIntercept { .. } => {
-                            st.minions_of(seat)
+                    .any(|e| matches!(e, Effect::AttemptingIntercept(n) if *n > 0));
+                let has_self = mode.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        Effect::AddIntercept(_)
+                            | Effect::If {
+                                then: Effect::AddIntercept(_),
+                                ..
+                            }
+                            | Effect::JointAttemptBlock
+                            | Effect::CircleIntercept { .. }
+                    )
+                });
+                if !has_attempting && !has_self {
+                    continue;
+                }
+                let actors: Vec<Option<MinionId>> = match mode.actor {
+                    cards::Actor::Methuselah if has_attempting => vec![None],
+                    cards::Actor::ReactingMinion | cards::Actor::ActingOrReactingMinion => {
+                        let cands = self.reacting_candidates(seat, mode);
+                        if has_attempting && !has_self {
+                            cands
+                        } else if cands.contains(&Some(m)) {
+                            vec![Some(m)]
+                        } else {
+                            continue;
+                        }
+                    }
+                    _ => continue,
+                };
+                for actor in actors {
+                    if !self.reaction_mode_playable(&hyp, seat, card, from, mi, mode, actor, true) {
+                        continue;
+                    }
+                    let best = mode
+                        .effects
+                        .iter()
+                        .map(|e| match e {
+                            Effect::AddIntercept(n) => *n,
+                            Effect::If {
+                                on,
+                                requires,
+                                then: Effect::AddIntercept(n),
+                            } => {
+                                let who = match on {
+                                    cards::On::Acting => Some(hyp.acting),
+                                    _ => actor,
+                                };
+                                if who.is_some_and(|w| hyp.condition_holds(st, seat, w, requires)) {
+                                    *n
+                                } else {
+                                    0
+                                }
+                            }
+                            Effect::AttemptingIntercept(n) if *n > 0 => *n as u8,
+                            Effect::JointAttemptBlock => st
+                                .minions_of(seat)
                                 .filter(|&o| {
                                     let v = &st.minions[o.index()];
-                                    v.ready()
-                                        && v.blood > 0
-                                        && (o == m || st.same_circle_for_play(m, o))
+                                    o != m
+                                        && v.is_vampire()
+                                        && v.ready()
+                                        && !v.locked
+                                        && st.sect_of(o).is_some()
+                                        && st.sect_of(o) == st.sect_of(m)
+                                        && self.can_attempt_block(seat, o)
                                 })
-                                .count() as u8
-                        }
-                        _ => 0,
-                    })
-                    .sum();
-                per_card = per_card.max(best);
+                                .map(|o| a.own_intercept(st, o).clamp(0, u8::MAX as i32) as u8)
+                                .max()
+                                .unwrap_or(0),
+                            Effect::CircleIntercept { .. } => {
+                                st.minions_of(seat)
+                                    .filter(|&o| {
+                                        let v = &st.minions[o.index()];
+                                        v.ready()
+                                            && v.blood > 0
+                                            && (o == m || st.same_circle_for_play(m, o))
+                                    })
+                                    .count() as u8
+                            }
+                            _ => 0,
+                        })
+                        .sum();
+                    per_card = per_card.max(best);
+                }
             }
             total = total.saturating_add(per_card);
             // Replaced intercept card could draw more intercept

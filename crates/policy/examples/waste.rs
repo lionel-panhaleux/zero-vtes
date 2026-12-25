@@ -993,7 +993,7 @@ fn recorded_games(paths: &[String], by_deck: bool, counts: &mut BTreeMap<String,
         while let Step::Decision(req) = e.run() {
             // A window the record's engine elided (before rules-qa 73.8):
             // passed, as it was then — no decision of the record's.
-            if let Some(i) = replay.elided(&e, &req) {
+            if let Some(i) = reader.elided(&e, &req) {
                 e.choose(i);
                 continue;
             }

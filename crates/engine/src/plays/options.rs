@@ -288,7 +288,11 @@ impl Engine {
         }
     }
 
-    fn reacting_candidates(&self, seat: SeatId, mode: &cards::ModeDef) -> Vec<Option<MinionId>> {
+    pub(crate) fn reacting_candidates(
+        &self,
+        seat: SeatId,
+        mode: &cards::ModeDef,
+    ) -> Vec<Option<MinionId>> {
         let st = &self.state;
         match &self.action {
             Some(a) if a.seat != seat && self.combat.is_none() => {
@@ -614,73 +618,9 @@ impl Engine {
                     }
                 }
                 let tags = LIBRARY[card as usize].modes[cards::library_mode(card, mi)].tags;
-                let clans = LIBRARY[card as usize].clans;
                 for actor in self.actor_candidates(seat, mode) {
-                    if actor.is_some_and(|m| st.bars_playing(m, card) || !st.tether_holds(m)) {
-                        continue;
-                    }
-                    // Checks mode's played Disciplines against Discipline
-                    // bans (rules-digest D29).
-                    if actor.is_some_and(|m| {
-                        let any = st.bears(m, cards::Modifier::BearerCannotPlayDisciplines);
-                        let superior = st.bears(m, cards::Modifier::BearerCannotPlaySuperior);
-                        (any || superior)
-                            && tags.iter().any(|t| {
-                                cards::is_discipline(t)
-                                    && (any || t.chars().all(|c| c.is_ascii_uppercase()))
-                            })
-                    }) {
-                        continue;
-                    }
-                    // `aus_unlocked` allows Auspex reactions only.
-                    if let (Some(m), Some(a)) = (actor, action) {
-                        if st.minions[m.index()].locked
-                            && !a.woken.contains(&m)
-                            && a.aus_unlocked.contains(&m)
-                            && a.seat != seat
-                            && !mode.requires.contains(&Requirement::LockedActor)
-                            && !mode.requires.contains(&Requirement::MayBeLocked)
-                            && !tags.iter().any(|t| t.eq_ignore_ascii_case("aus"))
-                        {
-                            continue;
-                        }
-                    }
-                    if mode.requires.contains(&Requirement::CanAttemptBlock)
-                        && !actor.is_some_and(|m| self.can_attempt_block(seat, m))
-                    {
-                        continue;
-                    }
-                    if mode.requires.contains(&Requirement::CanAttemptBlockLocked)
-                        && !actor.is_some_and(|m| self.can_attempt_block_with(seat, m, true))
-                    {
-                        continue;
-                    }
-                    if (mode.requires.contains(&Requirement::NotPlayedThisGame)
-                        || mode
-                            .requires
-                            .contains(&Requirement::NoMoreOnceReferendumFails)
-                        || LIBRARY[card as usize].types.contains(&CardType::Event))
-                        && st.once_played.contains(&card)
-                    {
-                        continue;
-                    }
-                    if mode
-                        .requires
-                        .contains(&Requirement::NotPlayedThisGameBySeat)
-                        && st.once_played_by.contains(&(seat, card))
-                    {
-                        continue;
-                    }
-                    let last = st.seats[seat.index()].previous_turn;
-                    if mode.requires.contains(&Requirement::NotPlayedByYouLastTurn)
-                        && st.seats[seat.index()].played_at.0.iter().any(|&(c, t)| {
-                            LIBRARY[c as usize].name == LIBRARY[card as usize].name && t == last
-                        })
-                    {
-                        continue;
-                    }
-                    if mode.requires.contains(&Requirement::NotPlayedThisTurn)
-                        && st.turn_played.contains(&card)
+                    if !self
+                        .mode_common_gates(action, combat, referendum, seat, card, mi, mode, actor)
                     {
                         continue;
                     }
@@ -704,9 +644,6 @@ impl Engine {
                     {
                         continue;
                     }
-                    if st.barred_this_turn.contains(&card) {
-                        continue;
-                    }
                     // Acting minion shields apply to punishment masters
                     // (LSJ 20010817, PIB 20131013).
                     if mode.effects.contains(&Effect::BurnActingMinion)
@@ -722,29 +659,7 @@ impl Engine {
                     {
                         continue;
                     }
-                    // Clarity shield bars Dominate/Presence reactions (LSJ
-                    // 20010621) outside polling (LSJ 20010621) and superior
-                    // combat foes.
                     let shielded = self.clarity_shielded(card, mi, actor);
-                    if let Some((v, superior)) = action.and_then(|a| a.clarity) {
-                        let dom_pre = tags.iter().any(|t| {
-                            t.eq_ignore_ascii_case("dom") || t.eq_ignore_ascii_case("pre")
-                        });
-                        let as_reaction = LIBRARY[card as usize]
-                            .types
-                            .contains(&CardType::Reaction)
-                            && !matches!(mode.actor, Actor::ActingMinion | Actor::OtherOwnMinion);
-                        let polling = referendum
-                            .is_some_and(|r| r.step == crate::referendum::RefStep::Polling);
-                        let opposing = superior
-                            && combat.is_some_and(|c| {
-                                c.side_of_minion(v)
-                                    .is_some_and(|i| actor == Some(c.sides[1 - i].minion))
-                            });
-                        if dom_pre && (as_reaction && !polling || opposing) {
-                            continue;
-                        }
-                    }
                     if action.is_some_and(|a| a.no_discipline_cards && a.seat == seat)
                         && LIBRARY[card as usize]
                             .modes
@@ -820,13 +735,6 @@ impl Engine {
                         continue;
                     }
                     let titled_card = cards::requires_non_laibon_title(mode);
-                    if titled_card
-                        && action.is_some_and(|a| {
-                            st.bears(a.acting, cards::Modifier::NoNonLaibonTitleCards)
-                        })
-                    {
-                        continue;
-                    }
                     let immune = |m: MinionId| {
                         st.frenzy_immune(m)
                             || combat.is_some_and(|c| {
@@ -947,11 +855,6 @@ impl Engine {
                     {
                         continue;
                     }
-                    if mode.requires.contains(&Requirement::CanAttemptBlockAnyone)
-                        && !actor.is_some_and(|m| self.can_attempt_block_anyone(seat, m))
-                    {
-                        continue;
-                    }
                     if let (
                         Some(Terms::EquipFromHand {
                             filter,
@@ -1011,41 +914,8 @@ impl Engine {
                     }) {
                         continue;
                     }
-                    // Clan check includes ready clanmates (for seat cards),
-                    // play-as-clan, recruit-as, and once-keys (LSJ 20091015).
-                    if !clans.is_empty() {
-                        let keys: Vec<cards::MetKey> =
-                            clans.iter().map(|&c| cards::MetKey::Clan(c)).collect();
-                        let ok = match actor {
-                            Some(m) => {
-                                st.meets_clan(m, clans, false)
-                                    || st.recruits_as_if(m, card)
-                                    || st.once_key(m, &keys).is_some()
-                            }
-                            None => st.minions_of(seat).any(|m| {
-                                st.minions[m.index()].ready()
-                                    && (st.meets_clan(m, clans, true)
-                                        || st.once_key(m, &keys).is_some())
-                            }),
-                        };
-                        if !ok {
-                            continue;
-                        }
-                    }
-                    // Path check allows ready follower or once-key
-                    // (rules-qa 49.7).
-                    if let Some(path) = LIBRARY[card as usize].path {
-                        let key = [cards::MetKey::Path(path)];
-                        let ok = match actor {
-                            Some(m) => st.follows(m, path) || st.once_key(m, &key).is_some(),
-                            None => st.minions_of(seat).any(|m| {
-                                st.minions[m.index()].ready()
-                                    && (st.follows(m, path) || st.once_key(m, &key).is_some())
-                            }),
-                        };
-                        if !ok {
-                            continue;
-                        }
+                    if !self.meets_clan_and_path(seat, card, actor) {
+                        continue;
                     }
                     if let Some(m) = actor {
                         let hires = mode.effects.iter().any(|e| {
@@ -1078,37 +948,13 @@ impl Engine {
                         .and_then(|m| cards::plays_card_as_vampire(st, m, card, mi))
                         .or(lobby);
                     if let Some(m) = actor {
-                        // Virtual ash lend plays at basic (LSJ 20020426);
-                        // store-lent Discipline applies only via that store
-                        // (LSJ 20051114).
-                        let lent = lent_by_source(st, virtual_hand[hi].1, m, card, mi);
-                        if !cards::has_disciplines(st, m, card, mi) && !lent {
+                        let from = virtual_hand[hi].1;
+                        if !self.mode_actor_gates(
+                            action, combat, seat, card, from, mi, mode, m, as_vampire,
+                        ) {
                             continue;
                         }
-                        // Free-use store restricts to its lent level.
-                        let inscribed = virtual_hand[hi].1.is_some_and(|f| store_used_free(st, f));
-                        if inscribed && !lent {
-                            continue;
-                        }
-                        let opponent = self
-                            .combat
-                            .as_ref()
-                            .and_then(|c| c.side_of_minion(m).map(|i| c.sides[1 - i].minion));
-                        let barred = st.printed_mod(
-                            m,
-                            cards::Stat::CannotPlay,
-                            crate::state::PrintedCtx {
-                                card: Some((card, mi as u8)),
-                                opponent,
-                                // Dual card barred only as reaction
-                                // (rules-digest D18).
-                                reacting: self.action.as_ref().is_none_or(|a| a.acting != m),
-                                ..Default::default()
-                            },
-                        );
-                        if barred > 0 {
-                            continue;
-                        }
+                        let inscribed = from.is_some_and(|f| store_used_free(st, f));
                         // One political action per minion per turn (rulebook
                         // "Political Action"); excludes canceled.
                         if mode.effects.contains(&Effect::DeclareAction(
@@ -1142,48 +988,6 @@ impl Engine {
                         {
                             continue;
                         }
-                        if self.discipline_barred(m, card, mi as u8) {
-                            continue;
-                        }
-                        let x = self.terms_x(seat, card, mode).unwrap_or(0);
-                        let ctx = PlayCtx::new(seat, card, mi as u8, Some(m), Target::None, x);
-                        let (pool, blood) = self.play_cost(&ctx);
-                        let (pool, blood) = self.with_potential(&ctx, pool, blood, 0);
-                        // Unlock toll must be payable from pool (D3).
-                        if pool > st.seats[seat.index()].pool
-                            && self.unlock_toll(mode.effects, Some(m), Target::None, None, &[]) > 0
-                        {
-                            continue;
-                        }
-                        // Card-required blood burn beyond cost (ANK 20210226).
-                        let beyond = mode
-                            .requires
-                            .iter()
-                            .find_map(|r| match r {
-                                Requirement::ActorBloodAtLeast(n) => Some(*n),
-                                _ => None,
-                            })
-                            .unwrap_or(0)
-                            + if lent {
-                                0
-                            } else {
-                                cards::paid_discipline_blood(st, m, card, mi).unwrap_or(0)
-                            }
-                            // Title-grant blood cost at play (LSJ 20090722).
-                            + match self.title_grant(&ctx) {
-                                Some((b, false)) => b,
-                                _ => 0,
-                            };
-                        if blood + beyond > st.minions[m.index()].blood {
-                            continue;
-                        }
-                        if st.barred_for_minion.contains(&(m, card))
-                            || action.is_some_and(|a| a.barred_for_minion.contains(&(m, card)))
-                            || action.is_none()
-                                && combat.is_some_and(|c| c.barred_for_minion.contains(&(m, card)))
-                        {
-                            continue;
-                        }
                         if combat.is_some_and(|c| {
                             c.side_of_minion(m).is_some_and(|i| {
                                 LIBRARY[card as usize]
@@ -1194,6 +998,7 @@ impl Engine {
                         }) {
                             continue;
                         }
+                        let x = self.terms_x(seat, card, mode).unwrap_or(0);
                         let convictions = cards::conviction_cost(card, mi as u8, x) as usize;
                         if convictions > 0
                             && !(st.minions[m.index()].is_imbued()
@@ -1223,81 +1028,6 @@ impl Engine {
                             continue;
                         }
                         if st.ranged_barred(m, card) {
-                            continue;
-                        }
-                        // Allies cannot pay blood (advanced rules 5.5.1) or
-                        // play political actions (rulebook) unless acting as
-                        // a vampire.
-                        if st.minions[m.index()].is_ally() {
-                            let lib = &LIBRARY[card as usize];
-                            let as_vampire = as_vampire.is_some();
-                            // Toll is paid in life by allies (ANK 20180928-1).
-                            let toll =
-                                self.strike_card_toll(m, card, mi as u8, cards::Target::None)
-                                    + self.intercept_toll(card, mi as u8);
-                            // Blood reduced to 0 is payable by allies (ANK
-                            // 20230621; LSJ 20090705).
-                            if !as_vampire
-                                && (blood.saturating_sub(toll) > 0
-                                    || lib
-                                        .types
-                                        .contains(&crate::library::CardType::PoliticalAction))
-                            {
-                                continue;
-                            }
-                        }
-                        let name = LIBRARY[card as usize].name;
-                        let hit =
-                            |v: &[(MinionId, &str)]| v.iter().any(|&(a, n)| a == m && n == name);
-                        let limited = match mode.limit {
-                            None => false,
-                            Some(Limit::PerRound) => combat.is_some_and(|c| hit(&c.played_round)),
-                            Some(Limit::NotAfterLastRound) => {
-                                combat.is_some_and(|c| hit(&c.played_last_round))
-                            }
-                            Some(Limit::PerCombat) => combat.is_some_and(|c| hit(&c.played_combat)),
-                            Some(Limit::OnePerCombat) => combat
-                                .is_some_and(|c| c.played_combat.iter().any(|&(_, n)| n == name)),
-                            Some(Limit::PerCombatThisMode) => combat.is_some_and(|c| {
-                                c.played_combat_modes.contains(&(m, card, mi as u8))
-                            }),
-                            Some(Limit::PerAction) => action.is_some_and(|a| hit(&a.played)),
-                            Some(Limit::PerExchange) => {
-                                combat.is_some_and(|c| hit(&c.played_exchange))
-                            }
-                            Some(Limit::OnePerAction) => {
-                                action.is_some_and(|a| a.played.iter().any(|&(_, n)| n == name))
-                            }
-                            Some(Limit::OnePerActionThisMode) => {
-                                action.is_some_and(|a| a.played_modes.contains(&(card, mi as u8)))
-                            }
-                            Some(Limit::BetweenUnlockPhases) => {
-                                st.minions[m.index()].played_since_unlock.contains(&card)
-                            }
-                            Some(Limit::PerTurn) => st.turn_plays.contains(&(m, card)),
-                            Some(
-                                Limit::PerPhaseEach
-                                | Limit::PerPhaseEachTarget
-                                | Limit::PerReferendum
-                                | Limit::PerReferendumCard
-                                | Limit::PerReferendumEachUser
-                                | Limit::PerReferendumEachSeat
-                                | Limit::PerActionCard
-                                | Limit::PerCombatCard
-                                | Limit::PerRoundCard
-                                | Limit::PerTurnCard
-                                | Limit::PerGame
-                                | Limit::TwicePerCombat,
-                            ) => false,
-                        };
-                        // Modifiers/reactions once per name per action
-                        // (rulebook; advanced rules §1.8.3; ANK 20190104);
-                        // free stored use is no normal play (ANK 20180627-1).
-                        let once = !inscribed
-                            && combat.is_none()
-                            && once_per_action(card)
-                            && action.is_some_and(|a| hit(&a.played));
-                        if limited || once {
                             continue;
                         }
                         if let Some(c) = combat {
@@ -1396,109 +1126,20 @@ impl Engine {
                             }
                         }
                     }
-                    // Woken minion ignores unlocked req (rules-qa 96.4).
-                    let woken_reaction = mode.actor == cards::Actor::ReactingMinion
-                        && LIBRARY[card as usize].types.contains(&CardType::Reaction)
-                        && actor.is_some_and(|m| {
-                            st.pre_woken.contains(&m)
-                                || action.is_some_and(|a| a.woken.contains(&m))
-                        });
-                    let sorcery_first_round = actor.is_some_and(|m| st.sorcery_first_round(m))
-                        && is_strike_mode(card, mi as u8)
-                        && played_disciplines(card, mi as u8)
-                            .iter()
-                            .any(|d| d.eq_ignore_ascii_case("tha"));
-                    if !mode.requires.iter().all(|&r| {
-                        (woken_reaction && r == Requirement::ActorUnlocked)
-                            || (sorcery_first_round && r == Requirement::NotFirstRound)
-                            || actor.is_some_and(|m| {
-                                cards::plays_as_sect_or_title(st, m, r, Some((card, mi as u8)))
-                            })
-                            || actor.is_some_and(|m| cards::meets_once(st, m, mode, r))
-                            // Alternative met via play-as-sect/title.
-                            || actor.is_some_and(|m| match r {
-                                Requirement::AnyOf(alts) => alts.iter().any(|alt| {
-                                    alt.iter().all(|&q| {
-                                        cards::plays_as_sect_or_title(
-                                            st,
-                                            m,
-                                            q,
-                                            Some((card, mi as u8)),
-                                        ) || cards::holds(
-                                            q,
-                                            st,
-                                            seat,
-                                            actor,
-                                            played,
-                                            action,
-                                            combat,
-                                            referendum,
-                                            mode.waives_needed,
-                                        )
-                                    })
-                                }),
-                                _ => false,
-                            })
-                            || actor.is_some_and(|m| {
-                                let natural = |q| {
-                                    cards::plays_as_sect_or_title(st, m, q, Some((card, mi as u8)))
-                                        || cards::holds(
-                                            q,
-                                            st,
-                                            seat,
-                                            actor,
-                                            played,
-                                            action,
-                                            combat,
-                                            referendum,
-                                            mode.waives_needed,
-                                        )
-                                };
-                                st.once_key(m, &cards::any_of_once_keys(r, natural))
-                                    .is_some()
-                            })
-                            || actor.is_none()
-                                && matches!(
-                                    r,
-                                    Requirement::ControlsReadyClan(..)
-                                        | Requirement::ControlsReadySeraph
-                                        | Requirement::ControlsReadyBlackHand
-                                )
-                                && st.minions_of(seat).any(|m| {
-                                    st.minions[m.index()].ready()
-                                        && cards::meets_once(st, m, mode, r)
-                                })
-                            || as_vampire.is_some_and(|g| match r {
-                                Requirement::ActorSectIn(ss) => ss.contains(&g.sect),
-                                Requirement::ActorCapacityAtLeast(n) => g.capacity >= n,
-                                Requirement::ActorVampire => true,
-                                Requirement::ActingAllyOrYounger => action.is_some_and(|a| {
-                                    st.ally_or_younger(a.acting, g.capacity, seat)
-                                }),
-                                _ => false,
-                            })
-                            || matches!(
-                                r,
-                                Requirement::HandHas(f, n)
-                                    if virtual_hand[hi].1.is_some()
-                                        && f.matches(card)
-                                        && st.hand_picks(seat, f).len()
-                                            >= n.saturating_sub(1) as usize
-                            )
-                            || !actor
-                                .is_some_and(|m| cards::title_dormant_as_camarilla(st, m, mode, r))
-                                && cards::holds(
-                                    r,
-                                    st,
-                                    seat,
-                                    actor,
-                                    played,
-                                    action,
-                                    combat,
-                                    referendum,
-                                    mode.waives_needed,
-                                )
-                    }) {
+                    if !self.mode_requires_hold(
+                        seat,
+                        card,
+                        virtual_hand[hi].1,
+                        mi,
+                        mode,
+                        actor,
+                        played,
+                        action,
+                        combat,
+                        referendum,
+                        as_vampire,
+                        mode.waives_needed,
+                    ) {
                         continue;
                     }
                     let pool = st.seats[seat.index()].pool;
@@ -1514,23 +1155,6 @@ impl Engine {
                                 || st.bears(m, cards::Modifier::BearerNoActionCards)
                         })
                     {
-                        continue;
-                    }
-                    let reaction = LIBRARY[card as usize].types.contains(&CardType::Reaction);
-                    if actor.is_some_and(|m| {
-                        st.bears(m, cards::Modifier::BearerPlaysNoCards)
-                            || (reaction && st.bears(m, cards::Modifier::BearerNoReactions))
-                            || (reaction
-                                && st.minions[m.index()].is_vampire()
-                                && st.bears(
-                                    m,
-                                    cards::Modifier::BearerBlocksAndReactsOnlyWhenTargeted,
-                                )
-                                && !action.is_some_and(|a| {
-                                    a.directed_seat(st).is_some()
-                                        && a.target_minions().any(|t| t == m)
-                                }))
-                    }) {
                         continue;
                     }
                     // Bleed-barred seats also block redirects
@@ -1816,29 +1440,520 @@ impl Engine {
         }
         out.retain(|o| match *o {
             Choice::Play {
-                card,
-                mode,
-                actor: Some(m),
-                ..
-            } if (card as usize) < hand_len && cards::stored_use_source(st, m).is_some() => {
-                let c = virtual_hand[card as usize].0;
-                let needs_vampire = LIBRARY[c as usize].modes
-                    [cards::library_mode(c, mode as usize)]
-                .tags
-                .iter()
-                .any(|t| cards::is_requirement_tag(t))
-                    || cards::blood_cost(st, c, 0) > 0;
-                !needs_vampire || cards::plays_hand_card_as_vampire(st, m, c, mode as usize)
-            }
-            Choice::Play {
                 card, mode, actor, ..
-            } if card as usize >= hand_len => {
+            } => {
                 let (c, from) = virtual_hand[card as usize];
-                from.is_some_and(|loc| store_allows_actor(st, seat, loc, c, mode, actor))
+                let from = ((card as usize) >= hand_len).then_some(from).flatten();
+                self.store_play_allowed(seat, c, from, mode as usize, actor)
             }
             _ => true,
         });
         out
+    }
+
+    pub(crate) fn meets_clan_and_path(
+        &self,
+        seat: SeatId,
+        card: u16,
+        actor: Option<MinionId>,
+    ) -> bool {
+        let st = &self.state;
+        let clans = LIBRARY[card as usize].clans;
+        // Clan check includes ready clanmates (for seat cards),
+        // play-as-clan, recruit-as, and once-keys (LSJ 20091015).
+        if !clans.is_empty() {
+            let keys: Vec<cards::MetKey> = clans.iter().map(|&c| cards::MetKey::Clan(c)).collect();
+            let ok = match actor {
+                Some(m) => {
+                    st.meets_clan(m, clans, false)
+                        || st.recruits_as_if(m, card)
+                        || st.once_key(m, &keys).is_some()
+                }
+                None => st.minions_of(seat).any(|m| {
+                    st.minions[m.index()].ready()
+                        && (st.meets_clan(m, clans, true) || st.once_key(m, &keys).is_some())
+                }),
+            };
+            if !ok {
+                return false;
+            }
+        }
+        // Path check allows ready follower or once-key (rules-qa 49.7).
+        if let Some(path) = LIBRARY[card as usize].path {
+            let key = [cards::MetKey::Path(path)];
+            let ok = match actor {
+                Some(m) => st.follows(m, path) || st.once_key(m, &key).is_some(),
+                None => st.minions_of(seat).any(|m| {
+                    st.minions[m.index()].ready()
+                        && (st.follows(m, path) || st.once_key(m, &key).is_some())
+                }),
+            };
+            if !ok {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn mode_requires_hold(
+        &self,
+        seat: SeatId,
+        card: u16,
+        from: Option<CardId>,
+        mi: usize,
+        mode: &cards::ModeDef,
+        actor: Option<MinionId>,
+        played: Option<&PlayCtx>,
+        action: Option<&crate::actions::ActionCtx>,
+        combat: Option<&crate::combat::CombatCtx>,
+        referendum: Option<&crate::referendum::ReferendumCtx>,
+        as_vampire: Option<cards::AsVampire>,
+        waives_needed: bool,
+    ) -> bool {
+        let st = &self.state;
+        // Woken minion ignores unlocked req (rules-qa 96.4).
+        let woken_reaction = mode.actor == cards::Actor::ReactingMinion
+            && LIBRARY[card as usize].types.contains(&CardType::Reaction)
+            && actor.is_some_and(|m| {
+                st.pre_woken.contains(&m) || action.is_some_and(|a| a.woken.contains(&m))
+            });
+        let sorcery_first_round = actor.is_some_and(|m| st.sorcery_first_round(m))
+            && is_strike_mode(card, mi as u8)
+            && played_disciplines(card, mi as u8)
+                .iter()
+                .any(|d| d.eq_ignore_ascii_case("tha"));
+        mode.requires.iter().all(|&r| {
+            (woken_reaction && r == Requirement::ActorUnlocked)
+                || (sorcery_first_round && r == Requirement::NotFirstRound)
+                || actor.is_some_and(|m| {
+                    cards::plays_as_sect_or_title(st, m, r, Some((card, mi as u8)))
+                })
+                || actor.is_some_and(|m| cards::meets_once(st, m, mode, r))
+                || actor.is_some_and(|m| match r {
+                    Requirement::AnyOf(alts) => alts.iter().any(|alt| {
+                        alt.iter().all(|&q| {
+                            cards::plays_as_sect_or_title(st, m, q, Some((card, mi as u8)))
+                                || cards::holds(
+                                    q,
+                                    st,
+                                    seat,
+                                    actor,
+                                    played,
+                                    action,
+                                    combat,
+                                    referendum,
+                                    waives_needed,
+                                )
+                        })
+                    }),
+                    _ => false,
+                })
+                || actor.is_some_and(|m| {
+                    let natural = |q| {
+                        cards::plays_as_sect_or_title(st, m, q, Some((card, mi as u8)))
+                            || cards::holds(
+                                q,
+                                st,
+                                seat,
+                                actor,
+                                played,
+                                action,
+                                combat,
+                                referendum,
+                                waives_needed,
+                            )
+                    };
+                    st.once_key(m, &cards::any_of_once_keys(r, natural))
+                        .is_some()
+                })
+                || actor.is_none()
+                    && matches!(
+                        r,
+                        Requirement::ControlsReadyClan(..)
+                            | Requirement::ControlsReadySeraph
+                            | Requirement::ControlsReadyBlackHand
+                    )
+                    && st
+                        .minions_of(seat)
+                        .any(|m| st.minions[m.index()].ready() && cards::meets_once(st, m, mode, r))
+                || as_vampire.is_some_and(|g| match r {
+                    Requirement::ActorSectIn(ss) => ss.contains(&g.sect),
+                    Requirement::ActorCapacityAtLeast(n) => g.capacity >= n,
+                    Requirement::ActorVampire => true,
+                    Requirement::ActingAllyOrYounger => {
+                        action.is_some_and(|a| st.ally_or_younger(a.acting, g.capacity, seat))
+                    }
+                    _ => false,
+                })
+                || matches!(
+                    r,
+                    Requirement::HandHas(f, n)
+                        if from.is_some()
+                            && f.matches(card)
+                            && st.hand_picks(seat, f).len() >= n.saturating_sub(1) as usize
+                )
+                || !actor.is_some_and(|m| cards::title_dormant_as_camarilla(st, m, mode, r))
+                    && cards::holds(
+                        r,
+                        st,
+                        seat,
+                        actor,
+                        played,
+                        action,
+                        combat,
+                        referendum,
+                        waives_needed,
+                    )
+        })
+    }
+
+    /// Shared per-mode legality gates checked by both `play_options_in` and
+    /// `reaction_mode_playable`.
+    #[allow(clippy::too_many_arguments)]
+    fn mode_common_gates(
+        &self,
+        action: Option<&crate::actions::ActionCtx>,
+        combat: Option<&crate::combat::CombatCtx>,
+        referendum: Option<&crate::referendum::ReferendumCtx>,
+        seat: SeatId,
+        card: u16,
+        mi: usize,
+        mode: &cards::ModeDef,
+        actor: Option<MinionId>,
+    ) -> bool {
+        let st = &self.state;
+        let lib = &LIBRARY[card as usize];
+        let tags = lib.modes[cards::library_mode(card, mi)].tags;
+        let reaction = lib.types.contains(&CardType::Reaction);
+        if st.barred_this_turn.contains(&card) {
+            return false;
+        }
+        if actor.is_some_and(|m| st.bars_playing(m, card) || !st.tether_holds(m)) {
+            return false;
+        }
+        // Checks mode's played Disciplines against Discipline bans (D29).
+        if actor.is_some_and(|m| {
+            let any = st.bears(m, cards::Modifier::BearerCannotPlayDisciplines);
+            let superior = st.bears(m, cards::Modifier::BearerCannotPlaySuperior);
+            (any || superior)
+                && tags.iter().any(|t| {
+                    cards::is_discipline(t) && (any || t.chars().all(|c| c.is_ascii_uppercase()))
+                })
+        }) {
+            return false;
+        }
+        // `aus_unlocked` allows Auspex reactions only.
+        if let (Some(m), Some(a)) = (actor, action) {
+            if st.minions[m.index()].locked
+                && !a.woken.contains(&m)
+                && a.aus_unlocked.contains(&m)
+                && a.seat != seat
+                && !mode.requires.contains(&Requirement::LockedActor)
+                && !mode.requires.contains(&Requirement::MayBeLocked)
+                && !tags.iter().any(|t| t.eq_ignore_ascii_case("aus"))
+            {
+                return false;
+            }
+        }
+        if mode.requires.contains(&Requirement::CanAttemptBlock)
+            && !actor.is_some_and(|m| self.can_attempt_block(seat, m))
+            || mode.requires.contains(&Requirement::CanAttemptBlockLocked)
+                && !actor.is_some_and(|m| self.can_attempt_block_with(seat, m, true))
+            || mode.requires.contains(&Requirement::CanAttemptBlockAnyone)
+                && !actor.is_some_and(|m| self.can_attempt_block_anyone(seat, m))
+        {
+            return false;
+        }
+        if (mode.requires.contains(&Requirement::NotPlayedThisGame)
+            || mode
+                .requires
+                .contains(&Requirement::NoMoreOnceReferendumFails)
+            || lib.types.contains(&CardType::Event))
+            && st.once_played.contains(&card)
+            || mode
+                .requires
+                .contains(&Requirement::NotPlayedThisGameBySeat)
+                && st.once_played_by.contains(&(seat, card))
+            || mode.requires.contains(&Requirement::NotPlayedThisTurn)
+                && st.turn_played.contains(&card)
+        {
+            return false;
+        }
+        let last = st.seats[seat.index()].previous_turn;
+        if mode.requires.contains(&Requirement::NotPlayedByYouLastTurn)
+            && st.seats[seat.index()]
+                .played_at
+                .0
+                .iter()
+                .any(|&(c, t)| LIBRARY[c as usize].name == lib.name && t == last)
+        {
+            return false;
+        }
+        // Clarity shield bars Dominate/Presence reactions (LSJ 20010621)
+        // outside polling and superior combat foes.
+        if let Some((v, superior)) = action.and_then(|a| a.clarity) {
+            let dom_pre = tags
+                .iter()
+                .any(|t| t.eq_ignore_ascii_case("dom") || t.eq_ignore_ascii_case("pre"));
+            let as_reaction =
+                reaction && !matches!(mode.actor, Actor::ActingMinion | Actor::OtherOwnMinion);
+            let polling = referendum.is_some_and(|r| r.step == crate::referendum::RefStep::Polling);
+            let opposing = superior
+                && combat.is_some_and(|c| {
+                    c.side_of_minion(v)
+                        .is_some_and(|i| actor == Some(c.sides[1 - i].minion))
+                });
+            if dom_pre && (as_reaction && !polling || opposing) {
+                return false;
+            }
+        }
+        if cards::requires_non_laibon_title(mode)
+            && action.is_some_and(|a| st.bears(a.acting, cards::Modifier::NoNonLaibonTitleCards))
+        {
+            return false;
+        }
+        if actor.is_some_and(|m| {
+            st.bears(m, cards::Modifier::BearerPlaysNoCards)
+                || (reaction && st.bears(m, cards::Modifier::BearerNoReactions))
+                || (reaction
+                    && st.minions[m.index()].is_vampire()
+                    && st.bears(m, cards::Modifier::BearerBlocksAndReactsOnlyWhenTargeted)
+                    && !action.is_some_and(|a| {
+                        a.directed_seat(st).is_some() && a.target_minions().any(|t| t == m)
+                    }))
+        }) {
+            return false;
+        }
+        true
+    }
+
+    /// Shared minion-actor gates checked by both `play_options_in` and
+    /// `reaction_mode_playable`.
+    #[allow(clippy::too_many_arguments)]
+    fn mode_actor_gates(
+        &self,
+        action: Option<&crate::actions::ActionCtx>,
+        combat: Option<&crate::combat::CombatCtx>,
+        seat: SeatId,
+        card: u16,
+        from: Option<CardId>,
+        mi: usize,
+        mode: &cards::ModeDef,
+        m: MinionId,
+        as_vampire: Option<cards::AsVampire>,
+    ) -> bool {
+        let st = &self.state;
+        // Virtual ash lend plays at basic (LSJ 20020426); store-lent
+        // Discipline applies only via that store (LSJ 20051114).
+        let lent = lent_by_source(st, from, m, card, mi);
+        if !cards::has_disciplines(st, m, card, mi) && !lent {
+            return false;
+        }
+        let inscribed = from.is_some_and(|f| store_used_free(st, f));
+        if inscribed && !lent {
+            return false;
+        }
+        let opponent = combat.and_then(|c| c.side_of_minion(m).map(|i| c.sides[1 - i].minion));
+        let barred = st.printed_mod(
+            m,
+            cards::Stat::CannotPlay,
+            crate::state::PrintedCtx {
+                card: Some((card, mi as u8)),
+                opponent,
+                // Dual card barred only as reaction (rules-digest D18).
+                reacting: action.is_none_or(|a| a.acting != m),
+                ..Default::default()
+            },
+        );
+        if barred > 0 || self.discipline_barred(m, card, mi as u8) {
+            return false;
+        }
+        let x = self.terms_x(seat, card, mode).unwrap_or(0);
+        let ctx = PlayCtx::new(seat, card, mi as u8, Some(m), Target::None, x);
+        let (pool, blood) = self.play_cost(&ctx);
+        let (pool, blood) = self.with_potential(&ctx, pool, blood, 0);
+        // Unlock toll must be payable from pool (D3).
+        if pool > st.seats[seat.index()].pool
+            && self.unlock_toll(mode.effects, Some(m), Target::None, None, &[]) > 0
+        {
+            return false;
+        }
+        // Card-required blood burn beyond cost (ANK 20210226).
+        let beyond = mode
+            .requires
+            .iter()
+            .find_map(|r| match r {
+                Requirement::ActorBloodAtLeast(n) => Some(*n),
+                _ => None,
+            })
+            .unwrap_or(0)
+            + if lent {
+                0
+            } else {
+                cards::paid_discipline_blood(st, m, card, mi).unwrap_or(0)
+            }
+            + match self.title_grant(&ctx) {
+                Some((b, false)) => b,
+                _ => 0,
+            };
+        if blood + beyond > st.minions[m.index()].blood {
+            return false;
+        }
+        if st.barred_for_minion.contains(&(m, card))
+            || action.is_some_and(|a| a.barred_for_minion.contains(&(m, card)))
+            || action.is_none() && combat.is_some_and(|c| c.barred_for_minion.contains(&(m, card)))
+        {
+            return false;
+        }
+        // Allies cannot pay blood (spec §5.5.1) or play political actions
+        // unless acting as a vampire.
+        let lib = &LIBRARY[card as usize];
+        if st.minions[m.index()].is_ally() && as_vampire.is_none() {
+            let toll = self.strike_card_toll(m, card, mi as u8, cards::Target::None)
+                + self.intercept_toll(card, mi as u8);
+            if blood.saturating_sub(toll) > 0
+                || lib
+                    .types
+                    .contains(&crate::library::CardType::PoliticalAction)
+            {
+                return false;
+            }
+        }
+        let name = lib.name;
+        let hit = |v: &[(MinionId, &str)]| v.iter().any(|&(a, n)| a == m && n == name);
+        let limited = match mode.limit {
+            None => false,
+            Some(Limit::PerRound) => combat.is_some_and(|c| hit(&c.played_round)),
+            Some(Limit::NotAfterLastRound) => combat.is_some_and(|c| hit(&c.played_last_round)),
+            Some(Limit::PerCombat) => combat.is_some_and(|c| hit(&c.played_combat)),
+            Some(Limit::OnePerCombat) => {
+                combat.is_some_and(|c| c.played_combat.iter().any(|&(_, n)| n == name))
+            }
+            Some(Limit::PerCombatThisMode) => {
+                combat.is_some_and(|c| c.played_combat_modes.contains(&(m, card, mi as u8)))
+            }
+            Some(Limit::PerAction) => action.is_some_and(|a| hit(&a.played)),
+            Some(Limit::PerExchange) => combat.is_some_and(|c| hit(&c.played_exchange)),
+            Some(Limit::OnePerAction) => {
+                action.is_some_and(|a| a.played.iter().any(|&(_, n)| n == name))
+            }
+            Some(Limit::OnePerActionThisMode) => {
+                action.is_some_and(|a| a.played_modes.contains(&(card, mi as u8)))
+            }
+            Some(Limit::BetweenUnlockPhases) => {
+                st.minions[m.index()].played_since_unlock.contains(&card)
+            }
+            Some(Limit::PerTurn) => st.turn_plays.contains(&(m, card)),
+            Some(
+                Limit::PerPhaseEach
+                | Limit::PerPhaseEachTarget
+                | Limit::PerReferendum
+                | Limit::PerReferendumCard
+                | Limit::PerReferendumEachUser
+                | Limit::PerReferendumEachSeat
+                | Limit::PerActionCard
+                | Limit::PerCombatCard
+                | Limit::PerRoundCard
+                | Limit::PerTurnCard
+                | Limit::PerGame
+                | Limit::TwicePerCombat,
+            ) => false,
+        };
+        // Modifiers/reactions once per name per action (spec §1.8.3;
+        // ANK 20190104); free stored use is no normal play (ANK 20180627-1).
+        let once = !inscribed
+            && combat.is_none()
+            && once_per_action(card)
+            && action.is_some_and(|a| hit(&a.played));
+        !(limited || once)
+    }
+
+    fn store_play_allowed(
+        &self,
+        seat: SeatId,
+        card: u16,
+        from: Option<CardId>,
+        mi: usize,
+        actor: Option<MinionId>,
+    ) -> bool {
+        let st = &self.state;
+        match (from, actor) {
+            (Some(loc), _) => store_allows_actor(st, seat, loc, card, mi as u8, actor),
+            (None, Some(m)) if cards::stored_use_source(st, m).is_some() => {
+                let needs_vampire = LIBRARY[card as usize].modes[cards::library_mode(card, mi)]
+                    .tags
+                    .iter()
+                    .any(|t| cards::is_requirement_tag(t))
+                    || cards::blood_cost(st, card, 0) > 0;
+                !needs_vampire || cards::plays_hand_card_as_vampire(st, m, card, mi)
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether `card`'s reaction `mode` is playable by `actor` under `action`
+    /// (for reachability checks; shares `play_options_in`'s legality gates).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn reaction_mode_playable(
+        &self,
+        action: &crate::actions::ActionCtx,
+        seat: SeatId,
+        card: u16,
+        from: Option<CardId>,
+        mi: usize,
+        mode: &cards::ModeDef,
+        actor: Option<MinionId>,
+        waives_needed: bool,
+    ) -> bool {
+        let st = &self.state;
+        let Some(def) = cards::lookup(card) else {
+            return false;
+        };
+        if def.out_of_turn && st.seats[seat.index()].out_of_turn.is_some()
+            || !self.store_play_allowed(seat, card, from, mi, actor)
+            || actor.is_some_and(|m| !store_allows_minion(st, seat, from, card, m))
+            || !self.mode_common_gates(Some(action), None, None, seat, card, mi, mode, actor)
+            || !self.meets_clan_and_path(seat, card, actor)
+        {
+            return false;
+        }
+        let as_vampire = actor.and_then(|m| cards::plays_card_as_vampire(st, m, card, mi));
+        if let Some(m) = actor {
+            if !self.mode_actor_gates(
+                Some(action),
+                None,
+                seat,
+                card,
+                from,
+                mi,
+                mode,
+                m,
+                as_vampire,
+            ) {
+                return false;
+            }
+        }
+        let ctx = PlayCtx::new(seat, card, mi as u8, actor, Target::None, 0);
+        let (pool, blood) = self.play_cost(&ctx);
+        let (pool, _) = self.with_potential(&ctx, pool, blood, 0);
+        if pool > st.seats[seat.index()].pool.max(0) {
+            return false;
+        }
+        self.mode_requires_hold(
+            seat,
+            card,
+            from,
+            mi,
+            mode,
+            actor,
+            None,
+            Some(action),
+            None,
+            None,
+            as_vampire,
+            waives_needed,
+        )
     }
 
     pub(crate) fn master_request(&self) -> DecisionRequest {

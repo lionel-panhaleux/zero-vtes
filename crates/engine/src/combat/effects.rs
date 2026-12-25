@@ -363,6 +363,7 @@ impl Engine {
             Effect::CommittedStrike(k) if c.step == Step::DetermineRange => {
                 c.maneuver(i);
                 c.sides[i].committed_card = Some(k);
+                c.sides[i].committed_card_play = Some((play.card, play.mode));
             }
             Effect::CommittedStrike(k) => {
                 self.apply_combat_effect_now(Effect::Strike(k), play, tags)

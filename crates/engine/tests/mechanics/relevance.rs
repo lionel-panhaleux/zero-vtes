@@ -3277,3 +3277,183 @@ fn pure_intercept_abilities_prompt_only_on_short_matching_attempt() {
         );
     }
 }
+
+/// `Engine::block_can_reach` enforces mode windows, clans, requirements,
+/// costs, and `ActorAttempting` stealth strips before counting hand cards
+/// or triggering the library-replacement reach shortcut (rules-qa 73.8).
+#[test]
+fn intercept_reachable_enforces_windows_clans_requirements_and_costs() {
+    let run_to_block = |e: &mut Engine,
+                        actor: zvtes::ids::MinionId,
+                        kind: ActionKind|
+     -> zvtes::decision::DecisionRequest {
+        let act = Choice::TakeAction {
+            minion: actor,
+            action: kind,
+            target: None,
+        };
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.window == WindowLabel::ActionBlock && req.seat == SeatId(1) {
+                return req;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == act)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        panic!("never reached ActionBlock for SeatId(1)");
+    };
+
+    // 1. Organized Resistance: requires a Baron AND an Anarch blocker; a
+    //    locked Baron still qualifies for an Anarch blocker.
+    for (baron_present, blocker_anarch, expected) in [
+        (false, true, false),
+        (true, false, false),
+        (true, true, true),
+    ] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(
+            SeatId(1),
+            if blocker_anarch {
+                find_card("\"Coach\" Tyrone Soros")
+            } else {
+                find_card("Larissa Moreira")
+            },
+            4,
+            false,
+        );
+        if baron_present {
+            let baron = e.add_minion(SeatId(1), find_card("Benedito, a Lanterna"), 4, false);
+            e.state.minions[baron.index()].locked = true;
+        }
+        e.state.seats[1]
+            .hand
+            .push(find_library("Organized Resistance"));
+        e.state.seats[1].library.push(find_library("Blood Doll"));
+        run_to_block(&mut e, a, ActionKind::Hunt);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            expected,
+            "baron={baron_present} anarch={blocker_anarch}"
+        );
+    }
+
+    // 2. Second Tradition: Domain (Prince/Justicar) and Sense the Savage Way
+    //    (cap >= 7) do not count for 6-cap Primogen Larissa Moreira, but do
+    //    for 7-cap Prince Nikolaus Vermeulen.
+    for card_name in ["Second Tradition: Domain", "Sense the Savage Way"] {
+        for (vamp_name, expected) in [("Larissa Moreira", false), ("Nikolaus Vermeulen", true)] {
+            let mut e = Engine::bare(2);
+            let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+            e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+            let b = e.add_minion(SeatId(1), find_card(vamp_name), 4, false);
+            e.state.seats[1].hand.push(find_library(card_name));
+            e.state.seats[1].library.push(find_library("Blood Doll"));
+            run_to_block(&mut e, a, ActionKind::Hunt);
+            assert_eq!(
+                e.block_can_reach(SeatId(1), b),
+                expected,
+                "{card_name} with {vamp_name}"
+            );
+        }
+    }
+
+    // 3. The Warrens requires Nosferatu, DirectedAtYou, and 1 blood.
+    for (clan, blood, expected) in [
+        ("Brujah", 2, false),
+        ("Nosferatu", 0, false),
+        ("Nosferatu", 1, true),
+    ] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.state.minions[a.index()]
+            .timed
+            .push((Lasting::Stealth(1), Expiry::EndOfTurn, SeatId(0)));
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain(clan, 0), blood, false);
+        e.state.seats[1].hand.push(find_library("Warrens, The"));
+        e.state.seats[1].library.push(find_library("Blood Doll"));
+        run_to_block(&mut e, a, ActionKind::Bleed);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            expected,
+            "The Warrens clan={clan} blood={blood}"
+        );
+    }
+
+    // 4. Form of the Bat: [pro] is an ActingMinion action modifier (never
+    //    reaches for a blocker), while [PRO] is an intercept reaction;
+    //    Suppressing Fire is OtherOwnMinion (acting seat only).
+    for (levels, expected) in [(vec!["pro"], false), (vec!["pro", "pro"], true)] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Larissa Moreira"), 4, false);
+        e.state.minions[b.index()].gained_levels = levels.clone();
+        e.state.seats[1].hand.push(find_library("Form of the Bat"));
+        e.state.seats[1].library.push(find_library("Blood Doll"));
+        run_to_block(&mut e, a, ActionKind::Hunt);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            expected,
+            "Form of the Bat {levels:?}"
+        );
+    }
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Larissa Moreira"), 4, false);
+        e.state.seats[1].hand.push(find_library("Suppressing Fire"));
+        e.state.seats[1].library.push(find_library("Blood Doll"));
+        run_to_block(&mut e, a, ActionKind::Hunt);
+        assert!(!e.block_can_reach(SeatId(1), b));
+    }
+
+    // 5. Veiled Sight requires ActorAttempting + ActorVampire: an ally
+    //    blocker cannot rely on a friendly [chi] vampire's Veiled Sight,
+    //    while the [chi] vampire itself reaches +1 stealth.
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let ally = e.add_ally(SeatId(1), find_library("Nephandus"));
+        let chi_vamp = e.add_minion(SeatId(1), plain("Ravnos", 0), 4, false);
+        e.state.minions[chi_vamp.index()].gained_levels = vec!["chi"];
+        e.state.seats[1].hand.push(find_library("Veiled Sight"));
+        run_to_block(&mut e, a, ActionKind::Hunt);
+        assert!(!e.block_can_reach(SeatId(1), ally));
+        assert!(e.block_can_reach(SeatId(1), chi_vamp));
+    }
+
+    // 6. Sense the Sin [dai]: conditional +1 intercept (TargetCorrupted)
+    //    counts only when the acting minion is actually corrupted.
+    for corrupted in [false, true] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.state.minions[a.index()]
+            .timed
+            .push((Lasting::Stealth(1), Expiry::EndOfTurn, SeatId(0)));
+        if corrupted {
+            e.state.minions[a.index()].corruption.push((SeatId(1), 1));
+        }
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Larissa Moreira"), 4, false);
+        e.state.minions[b.index()].gained_levels = vec!["dai"];
+        e.state.seats[1].hand.push(find_library("Sense the Sin"));
+        run_to_block(&mut e, a, ActionKind::Hunt);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            corrupted,
+            "Sense the Sin corrupted={corrupted}"
+        );
+    }
+}

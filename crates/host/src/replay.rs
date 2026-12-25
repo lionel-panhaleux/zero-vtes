@@ -320,7 +320,7 @@ impl Replay {
             let game::Step::Decision(req) = e.run() else {
                 break;
             };
-            if let Some(pass) = self.elided(&e, &req) {
+            if let Some(pass) = reader.elided(&e, &req) {
                 e.choose(pass);
                 continue;
             }
@@ -359,7 +359,7 @@ impl Replay {
     /// Returns the pass/lone-option index for windows or options added
     /// after the record's protocol (`elides`, `then`, `unasked`), without
     /// consuming a recorded decision.
-    pub fn elided(&self, e: &Engine, req: &DecisionRequest) -> Option<usize> {
+    fn elided(&self, e: &Engine, req: &DecisionRequest) -> Option<usize> {
         if let Some(pass) = unasked(self.then, e, req) {
             return Some(pass);
         }
@@ -377,6 +377,25 @@ impl Replay {
         req.options.iter().position(|o| *o == Choice::Pass)
     }
 
+    /// Like [`Replay::elided`], preserving pre-`rules-qa 73.8` futile block
+    /// windows that the record actually asked and recorded at `next`.
+    fn elided_at(&self, e: &Engine, req: &DecisionRequest, next: usize) -> Option<usize> {
+        let pass = self.elided(e, req)?;
+        if self.elides
+            && e.futile_blocks(req)
+            && self.decisions.get(next).is_some_and(|d| {
+                d.seat == req.seat.0
+                    && (d.choice.kind == zvtes_api::ids::OptionKind::DeclareBlock
+                        || d.window
+                            .is_some_and(|w| window_matches(w, crate::ids::window(req.window))))
+                    && offered(e, req, d)
+            })
+        {
+            return None;
+        }
+        Some(pass)
+    }
+
     /// The record's decisions read in order.
     pub fn reader(&self) -> Reader<'_> {
         Reader {
@@ -384,6 +403,7 @@ impl Replay {
             next: 0,
             declines: 0,
             elided: 0,
+            elided_futile: Vec::new(),
             round: None,
             deferred: Vec::new(),
             taken: 0,
@@ -436,6 +456,8 @@ pub struct Reader<'a> {
     /// The engine's elided Passes looked at so far
     /// (`Engine::elided_passes`).
     elided: usize,
+    /// Pre-`rules-qa 73.8` futile block seats elided since the last read.
+    elided_futile: Vec<zvtes::ids::SeatId>,
     /// A reopened block window's round a play interrupted (`Reader::next`).
     round: Option<Vec<Reasked>>,
     /// Recorded passes an undirected action's old order took before the
@@ -449,6 +471,16 @@ impl Reader<'_> {
     /// How many decisions were read.
     pub fn position(&self) -> usize {
         self.next
+    }
+
+    /// Like [`Replay::elided`], checking `self.next` so pre-`rules-qa 73.8`
+    /// futile block windows the record actually asked are not skipped.
+    pub fn elided(&mut self, e: &Engine, req: &DecisionRequest) -> Option<usize> {
+        let pass = self.replay.elided_at(e, req, self.next)?;
+        if self.replay.elides && e.futile_blocks(req) {
+            self.elided_futile.push(req.seat);
+        }
+        Some(pass)
     }
 
     /// Reads past recorded passes of a reopened block `round`, skipping
@@ -505,11 +537,12 @@ impl Reader<'_> {
         }
         let notes = e.short_declines.as_deref().unwrap_or_default();
         for asked in &notes[self.declines..] {
-            // A seat offered only futile attempts was not asked before
-            // rules-qa 73.8 either (`Replay::elided`).
+            // Keep other seats' futile passes in `round` so pre-73.8 records
+            // written with looser reachability still read past them; exclude
+            // `req.seat` so its current Pass is not consumed early.
             let round = asked
                 .iter()
-                .filter(|r| !(r.futile && self.replay.elides))
+                .filter(|r| !(r.futile && self.replay.elides && r.seat == req.seat))
                 .cloned()
                 .collect();
             self.read_round(round);
@@ -531,6 +564,16 @@ impl Reader<'_> {
             }
         }
         self.elided = elided.len();
+        for seat in std::mem::take(&mut self.elided_futile) {
+            if self.replay.decisions.get(self.next).is_some_and(|d| {
+                d.seat == seat.0
+                    && d.seat != req.seat.0
+                    && d.window.is_none()
+                    && d.choice.kind == zvtes_api::ids::OptionKind::Pass
+            }) {
+                self.next += 1;
+            }
+        }
         // Before LSJ 20080106, an unlock burn was ordered among riders; read
         // past any recorded rider ordering no longer offered.
         while let Some(d) = self.replay.decisions.get(self.next) {
@@ -874,6 +917,7 @@ pub struct Replayer {
     /// steps.
     declines: usize,
     elided: usize,
+    elided_futile: Vec<zvtes::ids::SeatId>,
     round: Option<Vec<Reasked>>,
     deferred: Vec<usize>,
     session: Session,
@@ -924,6 +968,7 @@ impl Replayer {
             next: 0,
             declines: 0,
             elided: 0,
+            elided_futile: Vec::new(),
             round: None,
             deferred: Vec::new(),
             session,
@@ -985,6 +1030,7 @@ impl Replayer {
             self.next = next_idx;
             self.declines = 0;
             self.elided = 0;
+            self.elided_futile.clear();
             self.round = None;
             self.deferred.clear();
             self.pending = None;
@@ -1063,8 +1109,13 @@ impl Replayer {
                 Next::Take { .. } => unreachable!("every seat is read from the record"),
             };
             let req = self.session.request().expect("asked");
-            match self.replay.elided(self.session.engine(), req) {
-                Some(pass) => self.session.take(pass, Taken::Passed),
+            match self.replay.elided_at(self.session.engine(), req, self.next) {
+                Some(pass) => {
+                    if self.replay.elides && self.session.engine().futile_blocks(req) {
+                        self.elided_futile.push(req.seat);
+                    }
+                    self.session.take(pass, Taken::Passed);
+                }
                 None => break shown,
             }
         };
@@ -1133,6 +1184,7 @@ impl Replayer {
             next: self.next,
             declines: self.declines,
             elided: self.elided,
+            elided_futile: std::mem::take(&mut self.elided_futile),
             round: self.round.clone(),
             deferred: self.deferred.clone(),
             taken: 0,
@@ -1144,6 +1196,7 @@ impl Replayer {
                 self.next = reader.next;
                 self.declines = reader.declines;
                 self.elided = reader.elided;
+                self.elided_futile = reader.elided_futile;
                 self.round = reader.round;
                 self.deferred = reader.deferred;
                 self.pending = Some(p.option);

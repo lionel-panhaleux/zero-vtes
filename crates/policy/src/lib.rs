@@ -1924,6 +1924,60 @@ pub(crate) mod tests {
         assert!(offered > 0 && only > 0, "the games met no futile attempt");
     }
 
+    #[test]
+    fn reachable_blocks_masks_unplayable_organized_resistance() {
+        use zvtes::decision::ActionKind;
+        use zvtes::state::{find_card, find_library};
+        for baron_present in [false, true] {
+            let mut e = Engine::bare(2);
+            let a = e.add_minion(
+                SeatId(0),
+                find_card("Aaradhya, The Callous Tyrant"),
+                4,
+                false,
+            );
+            e.add_minion(SeatId(0), find_card("De Sade"), 4, false);
+            let b = e.add_minion(SeatId(1), find_card("\"Coach\" Tyrone Soros"), 4, false);
+            if baron_present {
+                let baron = e.add_minion(SeatId(1), find_card("Benedito, a Lanterna"), 4, false);
+                e.state.minions[baron.index()].locked = true;
+            }
+            e.state.seats[1]
+                .hand
+                .push(find_library("Organized Resistance"));
+            e.state.seats[1].library.push(find_library("Blood Doll"));
+            let hunt = Choice::TakeAction {
+                minion: a,
+                action: ActionKind::Hunt,
+                target: None,
+            };
+            let req = loop {
+                let Step::Decision(req) = e.run() else {
+                    panic!("ended early");
+                };
+                if req.window == zvtes::decision::WindowLabel::ActionBlock && req.seat == SeatId(1)
+                {
+                    break req;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| *o == hunt)
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                e.choose(pick);
+            };
+            let bi = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::DeclareBlock { minion: b })
+                .expect("DeclareBlock offered");
+            let m = mask(&e, &req, true, obs::Version::V7, true);
+            let allowed = m.as_ref().is_none_or(|mk| mk[bi]);
+            assert_eq!(allowed, baron_present, "baron={baron_present}");
+        }
+    }
+
     /// `rush` names the options entering combat with their target: on
     /// random games of precons with rush cards (Nosferatu, Banu Haqim,
     /// Brujah, Gangrel), each rush declared is followed, before its action
