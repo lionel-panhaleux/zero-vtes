@@ -1069,12 +1069,7 @@ fn encode_as(
     }
     // Redacted public action card in flight (matches `TableView`).
     if let Some(a) = e.action() {
-        let active_card = if a.lobby.is_some() && !a.named_played {
-            a.lobby.as_ref()
-        } else {
-            a.card.as_ref()
-        };
-        if let Some(p) = active_card {
+        if let Some(p) = a.public_card() {
             let mut f = [0.0; TOK_F];
             f[F_REL + rel(st, viewer, a.seat).min(SEATS - 1)] = 1.0;
             f[F_MODE] = p.mode as f32;
@@ -1157,11 +1152,7 @@ fn encode_as(
             _ => {}
         }
         if e.combat().is_none() && e.referendum().is_none() {
-            let active_card = if a.lobby.is_some() && !a.named_played {
-                a.lobby.as_ref()
-            } else {
-                a.card.as_ref()
-            };
+            let active_card = a.public_card();
             b_ptr = match a.state {
                 ActionState::Attempt(m) | ActionState::Blocked(m) => ix.minion(m),
                 _ => a

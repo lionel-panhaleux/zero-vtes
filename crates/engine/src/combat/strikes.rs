@@ -5,8 +5,8 @@ use super::ctx::{resolve_damage_costly, HitDue, Resolved};
 use super::{
     all_prevented_rider, backfire, cleaves, drain_one, going_down, going_to_torpor, ranged_bonus,
     resolve_life_damage, retainer_uses_now, retainer_weapon_use, source_rider, strike_reaches,
-    strike_rider, weapon_strike_kind, weather_amount, CombatNote, Damage, Held, Landed,
-    PendingDamage, Range, RetainerSpent, ShelfReason, Step, StrikeHit,
+    strike_rider, weapon_strike_kind, weather_amount, Damage, Held, Landed, PendingDamage, Range,
+    ResolvedStrikes, RetainerSpent, ShelfReason, Step, StrikeHit,
 };
 use crate::cards::{self, Effect, StrikeKind, Window};
 use crate::game::Engine;
@@ -907,10 +907,10 @@ impl Engine {
         true
     }
 
-    /// The resolved strike pair, noted for `CombatNote::Strikes`, then any
-    /// due random discards.
+    /// The resolved strike pair, recorded on `CombatCtx::resolved_strikes` and
+    /// noted for `CombatNote::Strikes`, then any due random discards.
     pub(super) fn resolve_strikes_noted(&mut self) {
-        let before = self.notes.as_ref().map(|_| {
+        let (strikes, told, pending, unpreventable) = {
             let c = self.combat.as_ref().expect("combat context");
             let pending = c.sides.each_ref().map(|s| s.pending.total());
             let unpreventable = c
@@ -931,12 +931,12 @@ impl Engine {
                 pending,
                 unpreventable,
             )
-        });
+        };
         // The pair's note goes before the damage it tells.
         self.checkpoint();
         let at = self.note_at();
-        let strikes = Cause::Effect(Source::Rule(Rule::Strikes));
-        self.caused(strikes, Self::resolve_strikes);
+        let strikes_cause = Cause::Effect(Source::Rule(Rule::Strikes));
+        self.caused(strikes_cause, Self::resolve_strikes);
         self.combat.as_mut().expect("combat context").reflect_due = true;
         self.apply_landed();
         let due = self
@@ -949,9 +949,7 @@ impl Engine {
             self.replace(seat, k, None);
         }
         // Still in combat (an oust may have ended it).
-        let (Some((strikes, told, pending, unpreventable)), Some(c)) =
-            (before, self.combat.as_ref())
-        else {
+        let Some(c) = self.combat.as_mut() else {
             return;
         };
         // Side i inflicts side 1 - i's pending, excluding self-damage and
@@ -969,7 +967,7 @@ impl Engine {
         });
         let strike_damage = [1, 0]
             .map(|j: usize| c.sides[j].pending.strike.total() + inflicted_unpreventable[1 - j]);
-        let n = CombatNote::Strikes {
+        let current = ResolvedStrikes {
             minions: c.sides.each_ref().map(|s| s.minion),
             round: c.round,
             pair: c.pair,
@@ -979,54 +977,27 @@ impl Engine {
             damage,
             strike_damage,
         };
+        let resolved = match (c.held_pass, c.resolved_strikes) {
+            (true, Some(first)) => first.merge(current),
+            _ => current,
+        };
+        c.resolved_strikes = Some(resolved);
         let holding = c.held_strike.is_some() && !c.held_pass;
-        match (self.held_note.take(), n) {
+        if self.notes.is_none() {
+            return;
+        }
+        let held_note = self.held_note.take();
+        if holding && held_note.is_none() {
             // A strike held back by a first strike: the pair's note waits.
-            (None, n) if holding => {
-                self.held_note = Some(n);
-                self.held_at = at;
-            }
-            // Held strike resolved: report each strike as resolved, summing
-            // damage across the first and held passes.
-            (
-                Some(CombatNote::Strikes {
-                    strikes: s0,
-                    told: t0,
-                    damage: d0,
-                    strike_damage: sd0,
-                    ..
-                }),
-                CombatNote::Strikes {
-                    minions,
-                    round,
-                    pair,
-                    range,
-                    strikes,
-                    told,
-                    damage,
-                    strike_damage,
-                },
-            ) => {
-                let now: [bool; 2] = std::array::from_fn(|i| strikes[i].is_some());
-                let pick = |i: usize| if now[i] { 1 } else { 0 };
-                // Before the first pass's damage too.
-                let drained = self.notes_drained;
-                let at = self.held_at.take().filter(|&(_, d)| d == drained).or(at);
-                self.insert_note(
-                    at,
-                    CombatNote::Strikes {
-                        minions,
-                        round,
-                        pair,
-                        range,
-                        strikes: std::array::from_fn(|i| [s0[i], strikes[i]][pick(i)]),
-                        told: std::array::from_fn(|i| [t0[i], told[i]][pick(i)]),
-                        damage: std::array::from_fn(|i| d0[i] + damage[i]),
-                        strike_damage: std::array::from_fn(|i| sd0[i] + strike_damage[i]),
-                    },
-                );
-            }
-            (_, n) => self.insert_note(at, n),
+            self.held_note = Some(resolved.into_note());
+            self.held_at = at;
+        } else if held_note.is_some() {
+            // Before the first pass's damage too.
+            let drained = self.notes_drained;
+            let at = self.held_at.take().filter(|&(_, d)| d == drained).or(at);
+            self.insert_note(at, resolved.into_note());
+        } else {
+            self.insert_note(at, resolved.into_note());
         }
     }
 
@@ -2206,7 +2177,7 @@ impl Engine {
                         // Once/combat rider on an undodged close-range hit.
                         if let Some(w) = c.sides[i].strike_source.filter(|w| {
                             !c.hit_presses_had.contains(w)
-                                && st.layers.iter().any(|l| {
+                                && st.in_play_layers().any(|l| {
                                     l.source == *w
                                         && l.modifier == cards::Modifier::ContinuePressOnHitOnce
                                 })
@@ -2215,7 +2186,7 @@ impl Engine {
                             c.sides[i].continue_presses += 1;
                         }
                         let mend_cost = c.sides[i].strike_source.and_then(|w| {
-                            st.layers.iter().find_map(|l| match l.modifier {
+                            st.in_play_layers().find_map(|l| match l.modifier {
                                 cards::Modifier::MendingCost(k) if l.source == w => Some(k),
                                 _ => None,
                             })
@@ -3261,7 +3232,7 @@ impl Engine {
                         (card.present()
                             && card.counters > 0
                             && self.state.card_controller(id) == seat
-                            && self.state.layers.iter().any(|l| {
+                            && self.state.in_play_layers().any(|l| {
                                 l.source == id && l.modifier == cards::Modifier::MovesClotsOnHit
                             }))
                         .then_some(id)

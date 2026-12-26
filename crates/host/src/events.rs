@@ -300,12 +300,7 @@ impl Namer<'_> {
             },
             Fact::MinionEnters { minion } => {
                 let m = &st.minions[minion.index()];
-                let mode = match m.kind {
-                    zvtes::state::MinionKind::Ally { card, id: cid, .. } if !m.contested => {
-                        crate::view::card_mode(card, st.cards[cid.index()].mode)
-                    }
-                    _ => None,
-                };
+                let mode = crate::view::minion_mode(st, m);
                 EventKind::EntersPlay {
                     card: self.minion_named(minion),
                     seat: m.owner.0,
@@ -432,12 +427,7 @@ impl Namer<'_> {
             },
             Fact::CardEnters { card, on } => {
                 let c = &st.cards[card.index()];
-                let mode = (!c.effect_only
-                    && !c.contested
-                    && c.in_play
-                    && !c.host.is_some_and(|h| st.minions[h.index()].contested))
-                .then(|| crate::view::card_mode(c.card, c.mode))
-                .flatten();
+                let mode = crate::view::in_play_mode(st, c);
                 EventKind::EntersPlay {
                     card: self.in_play(card),
                     seat: c.controller.0,

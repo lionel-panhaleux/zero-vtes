@@ -821,7 +821,7 @@ impl Engine {
                         mode,
                         actor,
                         played,
-                        action,
+                        action.map(crate::actions::ActionView::live),
                         combat,
                         referendum,
                         as_vampire,
@@ -1744,7 +1744,7 @@ impl Engine {
         mode: &cards::ModeDef,
         actor: Option<MinionId>,
         played: Option<&PlayCtx>,
-        action: Option<&crate::actions::ActionCtx>,
+        action: Option<crate::actions::ActionView<'_>>,
         combat: Option<&crate::combat::CombatCtx>,
         referendum: Option<&crate::referendum::ReferendumCtx>,
         as_vampire: Option<cards::AsVampire>,
@@ -1772,7 +1772,7 @@ impl Engine {
                 Requirement::AnyOf(alts) => alts.iter().any(|alt| {
                     alt.iter().all(|&q| {
                         cards::plays_as_sect_or_title(st, m, q, Some((card, mi as u8)))
-                            || cards::holds(
+                            || cards::holds_at(
                                 q,
                                 st,
                                 seat,
@@ -1790,7 +1790,7 @@ impl Engine {
             || actor.is_some_and(|m| {
                 let natural = |q| {
                     cards::plays_as_sect_or_title(st, m, q, Some((card, mi as u8)))
-                        || cards::holds(
+                        || cards::holds_at(
                             q,
                             st,
                             seat,
@@ -1832,7 +1832,7 @@ impl Engine {
                         && st.hand_picks(seat, f).len() >= n.saturating_sub(1) as usize
             )
             || !actor.is_some_and(|m| cards::title_dormant_as_camarilla(st, m, mode, r))
-                && cards::holds(
+                && cards::holds_at(
                     r,
                     st,
                     seat,
@@ -1855,7 +1855,7 @@ impl Engine {
         mode: &cards::ModeDef,
         actor: Option<MinionId>,
         played: Option<&PlayCtx>,
-        action: Option<&crate::actions::ActionCtx>,
+        action: Option<crate::actions::ActionView<'_>>,
         combat: Option<&crate::combat::CombatCtx>,
         referendum: Option<&crate::referendum::ReferendumCtx>,
         as_vampire: Option<cards::AsVampire>,
@@ -2191,7 +2191,7 @@ impl Engine {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn reaction_mode_playable(
         &self,
-        action: &crate::actions::ActionCtx,
+        action: crate::actions::ActionView<'_>,
         seat: SeatId,
         card: u16,
         from: Option<CardId>,
@@ -2208,7 +2208,7 @@ impl Engine {
             || !self.store_play_allowed(seat, card, from, mi, actor)
             || actor.is_some_and(|m| !store_allows_minion(st, seat, from, card, m))
             || self
-                .mode_common_gates(Some(action), None, None, seat, card, mi, mode, actor)
+                .mode_common_gates(Some(&*action), None, None, seat, card, mi, mode, actor)
                 .is_err()
             || !self.meets_clan_and_path(seat, card, actor)
         {
@@ -2218,7 +2218,7 @@ impl Engine {
         if let Some(m) = actor {
             if self
                 .mode_actor_gates(
-                    Some(action),
+                    Some(&*action),
                     None,
                     seat,
                     card,
@@ -3383,6 +3383,28 @@ impl Engine {
         actor: Option<MinionId>,
         id: MinionId,
     ) -> bool {
+        self.minion_target_qualifies_at(
+            seat,
+            reader,
+            spec,
+            host,
+            actor,
+            id,
+            self.action.as_ref().map(crate::actions::ActionView::live),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn minion_target_qualifies_at(
+        &self,
+        seat: SeatId,
+        reader: SeatId,
+        spec: TargetSpec,
+        host: Option<MinionId>,
+        actor: Option<MinionId>,
+        id: MinionId,
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> bool {
         let st = &self.state;
         st.minions[id.index()].present()
             && !(spec.filter.contains(&cards::Requirement::NotHost) && Some(id) == host)
@@ -3406,14 +3428,14 @@ impl Engine {
                 .contains(&cards::Requirement::TargetMarkedByHost)
                 && !host.is_some_and(|h| st.hunt_marked(h, id)))
             && spec.filter.iter().all(|&r| {
-                cards::holds_for_minion(
+                cards::holds_for_minion_at(
                     r,
                     st,
                     if r.reads_capacity() { reader } else { seat },
                     self.referendum.as_ref(),
-                    self.action.as_ref().map(|a| a.acting).or(actor).or(host),
+                    action.map(|a| a.acting).or(actor).or(host),
                     id,
-                    self.action.as_ref(),
+                    action,
                 )
             })
     }

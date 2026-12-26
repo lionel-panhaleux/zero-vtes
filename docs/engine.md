@@ -200,16 +200,32 @@ Noah's employ) unlocks its minion as `next_turn` sweeps it.
 `GameState::layers`, pushed by `Effect::Layer` / `Effect::ActionLayer` and
 `push_mode_layers`; `GameState::layer_active` suspends a contested card's, a
 weapon's its bearer cannot use (`weapon_unusable`), and passive benefit layers
-of barred equipment (`equipment_unusable`, `RTR 20010711`, `LSJ 20050204`) while
-keeping restrictions, drawbacks, and non-bearer effects active. Stats are read
-live through them (`in_play_layers`, `global`). Printed vampire text is not
-layered: `GameState::printed_mod` reads it live (§6.12), beside the text a card
-gives its bearer as printed (`Modifier::BearerPrints`: Imperator's), read with
-its card present, never `layer_active` (which reads printed text: a loop).
+of barred equipment (`equipment_unusable`, classified exhaustively by
+`Modifier::is_bearer_benefit()`, `RTR 20010711`, `LSJ 20050204`) while keeping
+restrictions, drawbacks, and non-bearer effects active. Stats and combat
+riders read layers live through `in_play_layers` / `global` (never raw
+`layers.iter()`). Printed vampire text is not layered: `GameState::printed_mod`
+reads it live (§6.12), beside the text a card gives its bearer as printed
+(`Modifier::BearerPrints`: Imperator's), read with its card present, never
+`layer_active` (which reads printed text: a loop).
+
+**Secrecy and reachability helpers.** Public action-card visibility goes
+through `ActionCtx::public_card()` (hiding a pending named card until played);
+hand-named play visibility goes through `PlayCtx::visible_named(st, viewer)`;
+printed minion `(strength, bleed)` before live modifiers goes through
+`GameState::printed_stats(m)`. Block reachability (`intercept_reachable`,
+`stealth_strippable` in `actions/blocking.rs`) evaluates cards and abilities
+under a hypothetical attempting blocker using zero-clone `ActionView` through
+`reaction_mode_playable`, `ability_gate_at`, and `ability_targets_at`.
+Resolved strikes for the current combat pair live on
+`CombatCtx::resolved_strikes` (`ResolvedStrikes`, populated unconditionally in
+`resolve_strikes_noted` and cleared in `begin_pair`/`new_round`), read directly
+by `crates/host` without mirroring `CombatNote::Strikes` in session state.
 
 ## 3. Enforced and conventional
 
-**Enforced by the compiler.** `Effect::family` and `Requirement::slots`
+**Enforced by the compiler.** `Effect::family`, `Requirement::slots`,
+`Modifier::is_bearer_benefit`, `Terms::uses_x`, and `Terms::ash_is_crypt`
 are exhaustive; `Effect::prevents` is classified in `family`'s own match
 (the one prevention class, never a list by hand; the host's
 `every_prevention_is_told` fails for one it has no arm for);
@@ -754,9 +770,9 @@ CryptAlly}`.
   equipment bars (locquipments are locations once in play, `LSJ 20050315`).
   `GameState::weapon_unusable` bars strikes/abilities and layers of unusable
   weapons (`LSJ 20040608`), and `GameState::equipment_unusable` bars abilities
-  and passive benefit layers of barred equipment while keeping drawbacks,
-  restrictions, and non-bearer effects active (`LSJ 20050204`, `ANK 20231122`,
-  `RTR 20010711`).
+  and passive benefit layers (`Modifier::is_bearer_benefit()`) of barred
+  equipment while keeping drawbacks, restrictions, and non-bearer effects
+  active (`LSJ 20050204`, `ANK 20231122`, `RTR 20010711`).
 
 ### 6.14 Replacement, hand size, draws, searches
 

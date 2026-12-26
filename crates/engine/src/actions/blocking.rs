@@ -1,8 +1,8 @@
 //! The block loop (states A/B/C), reachability, block riders, and torpor
 //! blocks.
 
-use super::{ActionCtx, ActionState, Outcome, Rider};
-use crate::cards::{self, Effect, Hook, Limit, Requirement, Scope, Stat, Window};
+use super::{ActionCtx, ActionState, ActionView, Outcome, Rider};
+use crate::cards::{self, Effect, Hook, Requirement, Scope, Stat, Target, Window};
 use crate::combat::Bank;
 use crate::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
 use crate::game::{Engine, Flow};
@@ -168,9 +168,7 @@ impl Engine {
                 .collect()
         });
         let st = &self.state;
-        let mut hyp = a.clone();
-        hyp.state = ActionState::Attempt(m);
-        hyp.blocker = Some(m);
+        let hyp = ActionView::attempting(a, m);
         let playable = |s: SeatId, card: u16, from: Option<CardId>| {
             cards::lookup(card).is_some_and(|def| {
                 def.modes.iter().enumerate().any(|(mi, mode)| {
@@ -188,7 +186,7 @@ impl Engine {
                         .any(|r| {
                             (!only_attempting || r == m)
                                 && self.reaction_mode_playable(
-                                    &hyp,
+                                    hyp,
                                     s,
                                     card,
                                     from,
@@ -749,6 +747,11 @@ impl Engine {
         third_party_hidden: bool,
     ) -> i32 {
         let st = &self.state;
+        let hyp = ActionView::attempting(a, m);
+        let current = hyp.intercept_of(st, m);
+        if current >= a.stealth(st) {
+            return current;
+        }
         // Any stealth-stripping play makes any block reachable (spec §2.1.1).
         if self.stealth_strippable(a, seat, m, third_party_hidden) {
             return i32::MAX;
@@ -761,37 +764,24 @@ impl Engine {
             .map(|c| c.n as i32)
             .sum();
         let base = a.host_intercept(st, m) + a.given_intercept(m) + conditional;
-        let mut total = self.printed_intercept_reach(seat, m);
-        // Granted and vampire-ability blood-for-intercept burns
-        // (rules-qa 79.1).
+        let mut total = self.printed_intercept_reach(hyp, m);
+        // Granted and grantable blood-for-intercept burns (ANK 20200607;
+        // rules-qa 79.1).
         let blood = st.minions[m.index()].blood;
         let granted = a.burn_for_intercept.iter().filter(|&&x| x == m).count();
-        let grantable = st.minions[m.index()].is_vampire()
-            && st.minions.iter().enumerate().any(|(i, x)| {
-                let v = MinionId(i as u32);
-                x.present()
-                    && !x.locked
-                    && !st.seats[x.owner.index()].ousted
-                    && cards::vampire_of(x).is_some_and(|d| {
-                        d.abilities.iter().enumerate().any(|(ai, ab)| {
-                            ab.effects.contains(&Effect::TargetBurnsBloodForIntercept)
-                                && !a.abilities_used.contains(
-                                    &cards::AbilitySource::Vampire(v).action_key(ai as u8),
-                                )
-                        })
-                    })
-            });
+        let grantable = if blood > 0 && st.minions[m.index()].is_vampire() {
+            self.blood_for_intercept_grantors(hyp, m)
+        } else {
+            0
+        };
         total = total.saturating_add(
-            (granted + usize::from(grantable) + usize::from(a.printed_burn_open(st, m)))
+            (granted + grantable + usize::from(a.printed_burn_open(st, m)))
                 .min(blood as usize)
                 .min(u8::MAX as usize) as u8,
         );
         if a.pool_for_intercept.contains(&(m, seat)) && st.seats[seat.index()].pool > 0 {
             total = total.saturating_add(1);
         }
-        let mut hyp = a.clone();
-        hyp.state = ActionState::Attempt(m);
-        hyp.blocker = Some(m);
         for (card, from) in self.virtual_hand(seat) {
             let Some(def) = cards::lookup(card) else {
                 continue;
@@ -835,7 +825,7 @@ impl Engine {
                     _ => continue,
                 };
                 for actor in actors {
-                    if !self.reaction_mode_playable(&hyp, seat, card, from, mi, mode, actor, true) {
+                    if !self.reaction_mode_playable(hyp, seat, card, from, mi, mode, actor, true) {
                         continue;
                     }
                     let best = mode
@@ -898,77 +888,88 @@ impl Engine {
                 return i32::MAX;
             }
         }
-        for (ci, c) in st.cards.iter().enumerate() {
-            if !c.present() || c.host != Some(m) {
-                continue;
-            }
-            let Some(def) = cards::lookup(c.card) else {
-                continue;
-            };
-            for (ai, ab) in def
-                .abilities
-                .iter()
-                .enumerate()
-                .filter(|(_, ab)| ab.windows.contains(&Window::ActionStealthIntercept))
-            {
-                if ab.limit == Some(Limit::PerAction)
-                    && a.abilities_used.contains(
-                        &cards::AbilitySource::Card(CardId(ci as u32)).action_key(ai as u8),
-                    )
-                {
-                    continue;
-                }
-                if !ab.requires.iter().all(|&r| cards::holds_for_host(r, st, m)) {
-                    continue;
-                }
-                for e in ab.effects {
-                    match *e {
-                        Effect::AddIntercept(n) => total = total.saturating_add(n),
-                        Effect::AttemptingIntercept(n) if n > 0 => {
-                            total = total.saturating_add(n as u8)
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
-        for (ci, c) in st.cards.iter().enumerate() {
-            let Some(h) = c.host.filter(|&h| h != m) else {
-                continue;
-            };
-            let v = &st.minions[h.index()];
-            if !c.present() || v.owner != seat || !v.ready() || v.locked && !a.woken.contains(&h) {
-                continue;
-            }
-            let Some(def) = cards::lookup(c.card) else {
-                continue;
-            };
-            for (ai, ab) in def.abilities.iter().enumerate() {
-                let fits = ab.requires.iter().all(|r| match *r {
-                    cards::Requirement::AttemptingAllyOf(labels) => st.ally_of(m, labels),
-                    _ => true,
-                });
-                let used = ab.limit == Some(Limit::PerAction)
-                    && a.abilities_used.contains(
-                        &cards::AbilitySource::Card(CardId(ci as u32)).action_key(ai as u8),
-                    );
-                let others = ab
-                    .requires
-                    .contains(&cards::Requirement::YourAttemptNeedsIntercept);
-                if !ab.windows.contains(&Window::ActionStealthIntercept) || !others || !fits || used
-                {
-                    continue;
-                }
-                for e in ab.effects {
-                    if let Effect::AttemptingIntercept(n) = *e {
-                        total = total.saturating_add(n.max(0) as u8);
-                    }
-                }
-            }
-        }
-        total = total.saturating_add(self.location_intercept_reach(seat, m));
+        total = total.saturating_add(self.card_intercept_reach(hyp, m));
         total = total.saturating_add(self.stealth_reduction_reach(a));
         base + total as i32 + ActionCtx::intercept_mods(st, m, st.minions[a.acting.index()].owner)
+    }
+
+    /// Unused in-play card and vampire abilities able to grant `m` a
+    /// blood-for-intercept burn (ANK 20200607; rules-qa 79.1).
+    fn blood_for_intercept_grantors(&self, hyp: ActionView<'_>, m: MinionId) -> usize {
+        let st = &self.state;
+        let target = Target::Minion(m);
+        let mut count = 0usize;
+        for (ci, c) in st.cards.iter().enumerate() {
+            let id = CardId(ci as u32);
+            if !c.present() || cards::became(c.card, c.mode) || st.text_suppressed(id) {
+                continue;
+            }
+            let Some(def) = cards::lookup(c.card) else {
+                continue;
+            };
+            let source = cards::AbilitySource::Card(id);
+            let ok = def.abilities.iter().enumerate().any(|(ai, ab)| {
+                if !ab.effects.contains(&Effect::TargetBurnsBloodForIntercept) {
+                    return false;
+                }
+                let (owner, host) = match ab.actor {
+                    cards::Actor::Controller => (st.card_controller(id), c.host),
+                    cards::Actor::Host => {
+                        let Some(h) = c.bearer() else {
+                            return false;
+                        };
+                        if !st.minions[h.index()].present() {
+                            return false;
+                        }
+                        (st.minions[h.index()].owner, Some(h))
+                    }
+                    _ => return false,
+                };
+                !st.seats[owner.index()].ousted
+                    && self
+                        .ability_gate_at(
+                            owner,
+                            Window::ReactionDuringAction,
+                            source,
+                            ai as u8,
+                            None,
+                            Some(hyp),
+                        )
+                        .is_some()
+                    && self
+                        .ability_targets_at(owner, source, ab, host, Some(hyp))
+                        .contains(&target)
+            });
+            count += usize::from(ok);
+        }
+        for (i, x) in st.minions.iter().enumerate() {
+            if !x.present() || st.seats[x.owner.index()].ousted {
+                continue;
+            }
+            let v = MinionId(i as u32);
+            let Some(def) = cards::vampire_of(x) else {
+                continue;
+            };
+            let source = cards::AbilitySource::Vampire(v);
+            let ok = def.abilities.iter().enumerate().any(|(ai, ab)| {
+                ab.effects.contains(&Effect::TargetBurnsBloodForIntercept)
+                    && self
+                        .ability_gate_at(
+                            x.owner,
+                            Window::ReactionDuringAction,
+                            source,
+                            ai as u8,
+                            None,
+                            Some(hyp),
+                        )
+                        .is_some()
+                    && self
+                        .ability_targets_at(x.owner, source, ab, Some(v), Some(hyp))
+                        .contains(&target)
+            });
+            count += usize::from(ok);
+        }
+        count
     }
 
     /// Reachable stealth reduction from in-play abilities (rules-qa 73.8).
@@ -1006,125 +1007,147 @@ impl Engine {
         total
     }
 
-    /// Reachable intercept from unlocked cards in play (spec §3.3).
-    fn location_intercept_reach(&self, seat: SeatId, m: MinionId) -> u8 {
+    /// Reachable intercept from in-play card abilities via shared ability gates
+    /// (spec §3.3).
+    fn card_intercept_reach(&self, hyp: ActionView<'_>, m: MinionId) -> u8 {
         let st = &self.state;
-        let v = &st.minions[m.index()];
         let mut total = 0u8;
         for (ci, c) in st.cards.iter().enumerate() {
             let id = CardId(ci as u32);
-            let locked = match c.body {
-                Some(b) => st.minions[b.index()].locked,
-                None => c.locked,
-            };
-            if !c.present() || locked || c.host == Some(m) || c.body == Some(m) {
+            if !c.present() || cards::became(c.card, c.mode) || st.text_suppressed(id) {
                 continue;
             }
             let Some(def) = cards::lookup(c.card) else {
                 continue;
             };
-            let controller = st.card_controller(id);
-            if st.seats[controller.index()].ousted {
-                continue;
+            let source = cards::AbilitySource::Card(id);
+            let mut best = 0u8;
+            for (ai, ab) in def.abilities.iter().enumerate() {
+                if !ab.windows.contains(&Window::ActionStealthIntercept) {
+                    continue;
+                }
+                let (owner, host) = match ab.actor {
+                    cards::Actor::Controller => (st.card_controller(id), c.host),
+                    cards::Actor::Host => {
+                        let Some(h) = c.bearer() else {
+                            continue;
+                        };
+                        if !st.minions[h.index()].present() {
+                            continue;
+                        }
+                        (st.minions[h.index()].owner, Some(h))
+                    }
+                    _ => continue,
+                };
+                if st.seats[owner.index()].ousted {
+                    continue;
+                }
+                let gain: u8 = ab
+                    .effects
+                    .iter()
+                    .map(|e| match *e {
+                        Effect::AddIntercept(n) if host == Some(m) => n,
+                        Effect::AttemptingIntercept(n) if n > 0 => n as u8,
+                        Effect::AttemptingInterceptX => c.counters,
+                        _ => 0,
+                    })
+                    .sum();
+                if gain == 0 {
+                    continue;
+                }
+                if self
+                    .ability_gate_at(
+                        owner,
+                        Window::ActionStealthIntercept,
+                        source,
+                        ai as u8,
+                        None,
+                        Some(hyp),
+                    )
+                    .is_none()
+                {
+                    continue;
+                }
+                if ab.target.is_some()
+                    && self
+                        .ability_targets_at(owner, source, ab, host, Some(hyp))
+                        .is_empty()
+                {
+                    continue;
+                }
+                // More than its pool cost: a last pool paid ousts before
+                // giving intercept (spec §1.7).
+                if ab
+                    .requires
+                    .contains(&cards::Requirement::OthersAttemptNeedsIntercept)
+                    && st.seats[owner.index()].pool
+                        <= ab
+                            .effects
+                            .iter()
+                            .map(|e| match e {
+                                Effect::PayPool(n) => *n as i32,
+                                _ => 0,
+                            })
+                            .sum::<i32>()
+                {
+                    continue;
+                }
+                best = best.max(gain);
             }
-            let political = self
-                .action
-                .as_ref()
-                .is_some_and(|a| a.kind == crate::decision::ActionKind::Political);
-            let best = def
-                .abilities
-                .iter()
-                .filter(|ab| {
-                    (ab.actor == cards::Actor::Controller
-                        || ab.actor == cards::Actor::Host && c.body.is_some())
-                        && ab.windows.contains(&Window::ActionStealthIntercept)
-                        && ab.requires.iter().all(|&r| match r {
-                            cards::Requirement::YourAttemptNeedsIntercept => controller == seat,
-                            // More than its pool cost: a last pool paid gives
-                            // no intercept (spec §1.7).
-                            cards::Requirement::OthersAttemptNeedsIntercept => {
-                                controller != seat
-                                    && st.seats[controller.index()].pool
-                                        > ab.effects
-                                            .iter()
-                                            .map(|e| match e {
-                                                Effect::PayPool(n) => *n as i32,
-                                                _ => 0,
-                                            })
-                                            .sum::<i32>()
-                            }
-                            cards::Requirement::AttemptingClan(k) => st.clan_or_creed(m) == Some(k),
-                            cards::Requirement::AttemptingCapacityAtLeast(n) => {
-                                st.capacity_of(m).is_some_and(|c| c >= n)
-                            }
-                            cards::Requirement::AttemptingSectIn(s) => {
-                                st.sect_of(m).is_some_and(|x| s.contains(&x))
-                            }
-                            cards::Requirement::AttemptingVampire => v.is_vampire(),
-                            cards::Requirement::NotFirstActionOfPhase => st.phase_actions >= 2,
-                            cards::Requirement::IsPolitical => political,
-                            _ => true,
-                        })
-                })
-                .map(|ab| {
-                    ab.effects
-                        .iter()
-                        .map(|e| match e {
-                            Effect::AttemptingIntercept(n) if *n > 0 => *n as u8,
-                            Effect::AttemptingInterceptX => c.counters,
-                            _ => 0,
-                        })
-                        .sum::<u8>()
-                })
-                // Any vampire with blood can be granted +1 intercept
-                // (ANK 20200607).
-                .chain(def.abilities.iter().filter_map(|ab| {
-                    (ab.effects.contains(&Effect::TargetBurnsBloodForIntercept)
-                        && v.blood > 0
-                        && v.is_vampire())
-                    .then_some(1)
-                }))
-                .max()
-                .unwrap_or(0);
             total = total.saturating_add(best);
         }
         total
     }
 
-    /// Reachable intercept from printed vampire abilities (rules-qa 6.6, 79.3).
-    fn printed_intercept_reach(&self, seat: SeatId, m: MinionId) -> u8 {
+    /// Reachable intercept from printed vampire abilities via shared ability
+    /// gates (rules-qa 6.6, 79.3).
+    fn printed_intercept_reach(&self, hyp: ActionView<'_>, m: MinionId) -> u8 {
         let st = &self.state;
         let mut total = 0u8;
-        let vampires = st
-            .minions
-            .iter()
-            .enumerate()
-            .filter(|(_, x)| x.present() && !st.seats[x.owner.index()].ousted)
-            .map(|(i, x)| (MinionId(i as u32), x.owner));
-        for (v, owner) in vampires {
-            let Some(def) = cards::vampire_of(&st.minions[v.index()]) else {
+        for (i, x) in st.minions.iter().enumerate() {
+            if !x.present() || st.seats[x.owner.index()].ousted {
+                continue;
+            }
+            let (v, owner) = (MinionId(i as u32), x.owner);
+            let Some(def) = cards::vampire_of(x) else {
                 continue;
             };
-            for (ai, ab) in def.abilities.iter().enumerate().filter(|(_, ab)| {
-                ab.windows.contains(&Window::ActionStealthIntercept)
-                    && (owner == seat
-                        || ab
-                            .requires
-                            .contains(&cards::Requirement::AnyAttemptNeedsIntercept))
-                    && (!ab.requires.contains(&cards::Requirement::AttemptingVampire)
-                        || st.minions[m.index()].is_vampire())
-            }) {
+            let source = cards::AbilitySource::Vampire(v);
+            for (ai, ab) in def.abilities.iter().enumerate() {
+                if !ab.windows.contains(&Window::ActionStealthIntercept) {
+                    continue;
+                }
                 let per_use: u8 = ab
                     .effects
                     .iter()
-                    .map(|e| match e {
-                        Effect::AttemptingIntercept(n) if *n > 0 => *n as u8,
-                        Effect::AddIntercept(n) if v == m => *n,
+                    .map(|e| match *e {
+                        Effect::AttemptingIntercept(n) if n > 0 => n as u8,
+                        Effect::AddIntercept(n) if v == m => n,
                         Effect::AddInterceptX if v == m => 1,
                         _ => 0,
                     })
                     .sum();
                 if per_use == 0 {
+                    continue;
+                }
+                if self
+                    .ability_gate_at(
+                        owner,
+                        Window::ActionStealthIntercept,
+                        source,
+                        ai as u8,
+                        None,
+                        Some(hyp),
+                    )
+                    .is_none()
+                {
+                    continue;
+                }
+                if ab.target.is_some()
+                    && self
+                        .ability_targets_at(owner, source, ab, Some(v), Some(hyp))
+                        .is_empty()
+                {
                     continue;
                 }
                 let uses = match ab.terms {
@@ -1135,28 +1158,18 @@ impl Engine {
                     Some(cards::Terms::DiscardAny { of }) => {
                         st.hand_picks(owner, of).len().min(u8::MAX as usize) as u8
                     }
-                    _ if ab
-                        .effects
-                        .iter()
-                        .any(|e| matches!(e, Effect::HostBurnBlood(_))) =>
-                    {
-                        st.minions[v.index()].blood
-                    }
-                    _ => 1,
+                    _ => match ab.effects.iter().find_map(|e| match *e {
+                        Effect::HostBurnBlood(k) => Some(k),
+                        _ => None,
+                    }) {
+                        Some(k) => x.blood / k.max(1),
+                        None => 1,
+                    },
                 };
-                let uses = match ab.limit {
-                    Some(Limit::PerAction) => {
-                        let used = self.action.as_ref().is_some_and(|a| {
-                            a.abilities_used
-                                .contains(&cards::AbilitySource::Vampire(v).action_key(ai as u8))
-                        });
-                        if used {
-                            0
-                        } else {
-                            uses.min(1)
-                        }
-                    }
-                    _ => uses,
+                let uses = if ab.limit.is_some() || ab.effects.contains(&Effect::LockHost) {
+                    uses.min(1)
+                } else {
+                    uses
                 };
                 total = total.saturating_add(per_use.saturating_mul(uses));
             }

@@ -54,6 +54,16 @@ pub struct PsycheNext {
 }
 
 impl ActionCtx {
+    /// Publicly announced action card (hiding a pending named card until
+    /// played).
+    pub fn public_card(&self) -> Option<PlayCtx> {
+        if self.lobby.is_some() && !self.named_played {
+            self.lobby
+        } else {
+            self.card
+        }
+    }
+
     /// Drop continuations when another combat follows; only the final combat
     /// may continue the action (ANK 20250613, RTR 20020501).
     pub(crate) fn drop_continuations(&mut self) {
@@ -93,6 +103,105 @@ impl ActionCtx {
             ActionState::Declined => !self.failed && self.combat_target(st) == Some(m),
             _ => self.queued_opponent(m) == Some(self.acting),
         }
+    }
+}
+
+/// Borrowed `ActionCtx` with an optional hypothetical attempting blocker,
+/// avoiding `ActionCtx::clone` during block-reachability checks.
+#[derive(Clone, Copy)]
+pub(crate) struct ActionView<'a> {
+    ctx: &'a ActionCtx,
+    attempt: Option<MinionId>,
+}
+
+impl<'a> std::ops::Deref for ActionView<'a> {
+    type Target = ActionCtx;
+
+    fn deref(&self) -> &ActionCtx {
+        self.ctx
+    }
+}
+
+impl<'a> ActionView<'a> {
+    pub(crate) fn live(ctx: &'a ActionCtx) -> Self {
+        Self { ctx, attempt: None }
+    }
+
+    pub(crate) fn attempting(ctx: &'a ActionCtx, m: MinionId) -> Self {
+        Self {
+            ctx,
+            attempt: Some(m),
+        }
+    }
+
+    pub(crate) fn state(self) -> ActionState {
+        self.attempt.map_or(self.ctx.state, ActionState::Attempt)
+    }
+
+    pub(crate) fn blocker(self) -> Option<MinionId> {
+        self.attempt.or(self.ctx.blocker)
+    }
+
+    pub(crate) fn attempting_minion(self, m: MinionId) -> bool {
+        match self.state() {
+            ActionState::Attempt(x) => {
+                x == m || (self.ctx.state == ActionState::Attempt(x) && self.ctx.joint == Some(m))
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn intercept_of(self, st: &crate::state::GameState, m: MinionId) -> i32 {
+        match self.attempt {
+            Some(x) if self.ctx.state != ActionState::Attempt(x) => self.ctx.own_intercept(st, m),
+            _ => self.ctx.intercept_of(st, m),
+        }
+    }
+
+    pub(crate) fn attempt_intercept(self, st: &crate::state::GameState) -> i32 {
+        match self.state() {
+            ActionState::Attempt(m) => self.intercept_of(st, m),
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn acting_foe(self, st: &crate::state::GameState) -> Option<MinionId> {
+        match self.state() {
+            ActionState::Blocked(b) => Some(b),
+            ActionState::Declined if !self.ctx.failed => self.ctx.combat_target(st),
+            _ => self.queued_opponent(self.ctx.acting),
+        }
+    }
+
+    pub(crate) fn about_to_fight(self, st: &crate::state::GameState, m: MinionId) -> bool {
+        match self.state() {
+            ActionState::Declined => !self.ctx.failed && self.ctx.combat_target(st) == Some(m),
+            _ => self.queued_opponent(m) == Some(self.ctx.acting),
+        }
+    }
+
+    pub(crate) fn queued_opponent(self, m: MinionId) -> Option<MinionId> {
+        let (n, _) = self
+            .ctx
+            .psyche_next
+            .filter(|_| self.state() == ActionState::QueuedCombat)?;
+        match n.pair {
+            [x, y] if x == m => Some(y),
+            [x, y] if y == m => Some(x),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn condition_holds(
+        self,
+        st: &crate::state::GameState,
+        seat: SeatId,
+        on: MinionId,
+        requires: &[cards::Requirement],
+    ) -> bool {
+        requires.iter().all(|&r| {
+            cards::holds_for_minion_at(r, st, seat, None, Some(self.ctx.acting), on, Some(self))
+        })
     }
 }
 
@@ -572,12 +681,7 @@ impl ActionCtx {
         let mut total = i32::from(self.base_stealth);
         if S::COLLECTS {
             if self.base_stealth > 0 {
-                let active_card = if self.lobby.is_some() && !self.named_played {
-                    self.lobby
-                } else {
-                    self.card
-                };
-                let term = match (active_card, self.source) {
+                let term = match (self.public_card(), self.source) {
                     (Some(p), _) => StatTerm::card(p.card, total),
                     (None, Some(cards::AbilitySource::Card(c))) => {
                         StatTerm::card(st.cards[c.index()].card, total)

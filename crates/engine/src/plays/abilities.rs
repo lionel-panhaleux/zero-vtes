@@ -88,6 +88,25 @@ impl Engine {
         host: Option<MinionId>,
         picks: &[Option<MinionId>],
     ) -> i32 {
+        self.unlock_toll_at(
+            effects,
+            actor,
+            target,
+            host,
+            picks,
+            self.action.as_ref().map(crate::actions::ActionView::live),
+        )
+    }
+
+    fn unlock_toll_at(
+        &self,
+        effects: &[Effect],
+        actor: Option<MinionId>,
+        target: Target,
+        host: Option<MinionId>,
+        picks: &[Option<MinionId>],
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> i32 {
         use cards::families::Unlocks as U;
         let mut reached: Vec<MinionId> = Vec::new();
         for e in effects {
@@ -99,13 +118,8 @@ impl Engine {
                     _ => Vec::new(),
                 },
                 Some(U::Host) => host.into_iter().collect(),
-                Some(U::Acting) => self.action.as_ref().map(|a| a.acting).into_iter().collect(),
-                Some(U::Blocker) => self
-                    .action
-                    .as_ref()
-                    .and_then(|a| a.blocker)
-                    .into_iter()
-                    .collect(),
+                Some(U::Acting) => action.map(|a| a.acting).into_iter().collect(),
+                Some(U::Blocker) => action.and_then(|a| a.blocker()).into_iter().collect(),
                 Some(U::Picks) => picks.iter().flatten().copied().collect(),
                 Some(U::ActorAndPicks) => actor
                     .into_iter()
@@ -363,7 +377,26 @@ impl Engine {
         ai: u8,
         user: Option<MinionId>,
     ) -> Option<AbilityUser> {
-        let u = self.ability_gate_raw(seat, window, source, ai, user)?;
+        self.ability_gate_at(
+            seat,
+            window,
+            source,
+            ai,
+            user,
+            self.action.as_ref().map(crate::actions::ActionView::live),
+        )
+    }
+
+    pub(crate) fn ability_gate_at(
+        &self,
+        seat: SeatId,
+        window: Window,
+        source: AbilitySource,
+        ai: u8,
+        user: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> Option<AbilityUser> {
+        let u = self.ability_gate_raw(seat, window, source, ai, user, action)?;
         let st = &self.state;
         let ability = self.ability_mode(source, ai);
         // Dedup identical PerPhaseEach modes by offering earliest unused legal.
@@ -379,7 +412,7 @@ impl Engine {
                         && b.target == ability.target
                         && b.terms == ability.terms
                         && self
-                            .ability_gate_raw(seat, window, source, bi as u8, user)
+                            .ability_gate_raw(seat, window, source, bi as u8, user, action)
                             .is_some()
                 })
         {
@@ -395,6 +428,7 @@ impl Engine {
         source: AbilitySource,
         ai: u8,
         user: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
     ) -> Option<AbilityUser> {
         let st = &self.state;
         let ability = self.ability_mode(source, ai);
@@ -624,10 +658,7 @@ impl Engine {
                 return None;
             }
             if self.combat.as_ref().is_some_and(|cb| cb.round == 1)
-                && self
-                    .action
-                    .as_ref()
-                    .is_some_and(|a| a.idle_weapon == Some(id))
+                && action.is_some_and(|a| a.idle_weapon == Some(id))
             {
                 return None;
             }
@@ -638,9 +669,7 @@ impl Engine {
                 || LIBRARY[c.card as usize]
                     .labels
                     .contains(&crate::library::Label::Gun);
-            if st.weapon_unusable(id)
-                || weapon && self.action.as_ref().is_some_and(|a| a.no_weapons)
-            {
+            if st.weapon_unusable(id) || weapon && action.is_some_and(|a| a.no_weapons) {
                 return None;
             }
         }
@@ -706,7 +735,7 @@ impl Engine {
             }
         }
         // Pool must cover unlock tolls before taking an unlock ability (D3).
-        if self.unlock_toll(ability.effects, u.actor, Target::None, u.host, &[])
+        if self.unlock_toll_at(ability.effects, u.actor, Target::None, u.host, &[], action)
             > st.seats[seat.index()].pool
         {
             return None;
@@ -726,7 +755,7 @@ impl Engine {
         ability
             .requires
             .iter()
-            .all(|&r| self.ability_holds(r, seat, source, ability.actor, u))
+            .all(|&r| self.ability_holds(r, seat, source, ability.actor, u, action))
             .then_some(u)
     }
 
@@ -737,6 +766,7 @@ impl Engine {
         source: AbilitySource,
         actor: Actor,
         u: AbilityUser,
+        action: Option<crate::actions::ActionView<'_>>,
     ) -> bool {
         use Requirement as R;
         let st = &self.state;
@@ -766,7 +796,7 @@ impl Engine {
                 u.actor.is_some() && st.cards[id.index()].host == u.actor
             }
             (R::ActingIsHost, AbilitySource::Card(id)) => {
-                let acting = self.action.as_ref().map(|a| a.acting);
+                let acting = action.map(|a| a.acting);
                 acting.is_some() && st.cards[id.index()].host == acting
             }
             (R::NotHost, AbilitySource::Card(id)) => {
@@ -774,8 +804,8 @@ impl Engine {
             }
             (R::NotHost, AbilitySource::Vampire(h)) => u.actor != Some(h),
             (R::HostNotInvolved, _) => u.host.is_some_and(|h| {
-                self.action.as_ref().is_none_or(|a| {
-                    a.acting != h && a.state != crate::actions::ActionState::Attempt(h)
+                action.is_none_or(|a| {
+                    a.acting != h && a.state() != crate::actions::ActionState::Attempt(h)
                 })
             }),
             (R::ActorOlderThanHost, AbilitySource::Card(id)) => {
@@ -852,31 +882,24 @@ impl Engine {
                 .as_ref()
                 .is_none_or(|c| !c.placed_this_round.contains(&id)),
             (R::ActingIsHost, AbilitySource::Vampire(h)) => {
-                self.action.as_ref().is_some_and(|a| a.acting == h)
+                action.is_some_and(|a| a.acting == h)
             }
             // Slave fighting in place of master's clan (advanced rules §5.7.2).
             (R::ActingOfHostsMasterClan, AbilitySource::Vampire(h)) => {
                 let clan = st.slave_clan(h);
                 clan.is_some()
-                    && self
-                        .action
-                        .as_ref()
-                        .is_some_and(|a| st.minions[a.acting.index()].clan() == clan)
+                    && action.is_some_and(|a| st.minions[a.acting.index()].clan() == clan)
             }
             (R::HostMayWake, _) => u.host.is_some_and(|h| self.may_wake(h, u.seat)),
-            (R::ActionTargetsHost, AbilitySource::Vampire(h)) => {
-                self.action.as_ref().is_some_and(|a| {
-                    a.directed_seat(st).is_some() && a.target_minions().any(|t| t == h)
-                })
-            }
+            (R::ActionTargetsHost, AbilitySource::Vampire(h)) => action.is_some_and(|a| {
+                a.directed_seat(st).is_some() && a.target_minions().any(|t| t == h)
+            }),
             // "You" is user; "younger" is read by source's controller.
-            (R::OwnActingAllyOrYounger, AbilitySource::Vampire(h)) => {
-                self.action.as_ref().is_some_and(|a| {
-                    a.seat == seat
-                        && (st.minions[a.acting.index()].is_ally()
-                            || st.younger_by(a.acting, h, source.player(st)))
-                })
-            }
+            (R::OwnActingAllyOrYounger, AbilitySource::Vampire(h)) => action.is_some_and(|a| {
+                a.seat == seat
+                    && (st.minions[a.acting.index()].is_ally()
+                        || st.younger_by(a.acting, h, source.player(st)))
+            }),
             (R::ActorOlderThanHost, AbilitySource::Vampire(h)) => u
                 .actor
                 .is_some_and(|a| st.younger_by(h, a, source.player(st))),
@@ -893,11 +916,10 @@ impl Engine {
             (R::ActorIsChosen, AbilitySource::Card(id)) => {
                 u.actor.is_some() && st.cards[id.index()].chosen.first() == u.actor.as_ref()
             }
-            (R::ActorChosenForThisAction, AbilitySource::Card(id)) => u.actor.is_some_and(|m| {
-                self.action
-                    .as_ref()
-                    .is_some_and(|a| a.chosen_for.contains(&(id, m)))
-            }),
+            (R::ActorChosenForThisAction, AbilitySource::Card(id)) => {
+                u.actor
+                    .is_some_and(|m| action.is_some_and(|a| a.chosen_for.contains(&(id, m))))
+            }
             (R::ActorAmongChosen, AbilitySource::Card(id)) => u
                 .actor
                 .is_some_and(|a| st.cards[id.index()].chosen.contains(&a)),
@@ -913,26 +935,22 @@ impl Engine {
                     u.actor
                         .is_some_and(|m| st.minions[m.index()].clan() == Some(clan))
                 }),
-            (R::HostActing, AbilitySource::Card(id)) => self
-                .action
-                .as_ref()
-                .is_some_and(|a| st.cards[id.index()].host == Some(a.acting)),
-            (R::ActingIsChosen, AbilitySource::Card(id)) => self
-                .action
-                .as_ref()
-                .is_some_and(|a| st.cards[id.index()].chosen.first() == Some(&a.acting)),
+            (R::HostActing, AbilitySource::Card(id)) => {
+                action.is_some_and(|a| st.cards[id.index()].host == Some(a.acting))
+            }
+            (R::ActingIsChosen, AbilitySource::Card(id)) => {
+                action.is_some_and(|a| st.cards[id.index()].chosen.first() == Some(&a.acting))
+            }
             (R::ActingIsBy, AbilitySource::Card(id)) => {
                 u.actor.is_some() && st.cards[id.index()].by == u.actor
             }
-            (R::BleedAgainstHostController, AbilitySource::Card(id)) => {
-                self.action.as_ref().is_some_and(|a| {
-                    a.bleed_target.is_some()
-                        && st.cards[id.index()]
-                            .host
-                            .map(|h| st.minions[h.index()].owner)
-                            == a.bleed_target
-                })
-            }
+            (R::BleedAgainstHostController, AbilitySource::Card(id)) => action.is_some_and(|a| {
+                a.bleed_target.is_some()
+                    && st.cards[id.index()]
+                        .host
+                        .map(|h| st.minions[h.index()].owner)
+                        == a.bleed_target
+            }),
             (R::WeaponBurnedOpponent, AbilitySource::Card(id)) => self
                 .combat
                 .as_ref()
@@ -941,22 +959,20 @@ impl Engine {
                 .combat
                 .as_ref()
                 .is_some_and(|cb| cb.held_at_block.contains(&id)),
-            (R::HostAttempting, _) => self.action.as_ref().is_some_and(|a| {
+            (R::HostAttempting, _) => action.is_some_and(|a| {
                 u.host
-                    .is_some_and(|h| a.state == crate::actions::ActionState::Attempt(h))
+                    .is_some_and(|h| a.state() == crate::actions::ActionState::Attempt(h))
             }),
-            (R::AttemptingNotHost, _) => self.action.as_ref().is_some_and(
-                |a| matches!(a.state, crate::actions::ActionState::Attempt(m) if Some(m) != u.host),
+            (R::AttemptingNotHost, _) => action.is_some_and(
+                |a| matches!(a.state(), crate::actions::ActionState::Attempt(m) if Some(m) != u.host),
             ),
             (R::HostNameUnusedThisAction, AbilitySource::Card(id)) => {
                 let card = st.cards[id.index()].card;
-                self.action
-                    .as_ref()
-                    .is_some_and(|a| u.host.is_some_and(|h| !a.named_uses.contains(&(h, card))))
+                action.is_some_and(|a| u.host.is_some_and(|h| !a.named_uses.contains(&(h, card))))
             }
             // Reaction powers follow reaction-card timing unless barred
             // (advanced rules §1.5.1; LSJ 20070403).
-            (R::HostMayReact, _) => self.action.as_ref().is_some_and(|a| {
+            (R::HostMayReact, _) => action.is_some_and(|a| {
                 u.host.is_some_and(|h| {
                     let v = &st.minions[h.index()];
                     a.seat != v.owner
@@ -967,7 +983,7 @@ impl Engine {
                         && (!v.locked || a.woken.contains(&h) || a.aus_unlocked.contains(&h))
                 })
             }),
-            (R::HostMayReactLocked, _) => self.action.as_ref().is_some_and(|a| {
+            (R::HostMayReactLocked, _) => action.is_some_and(|a| {
                 u.host.is_some_and(|h| {
                     let v = &st.minions[h.index()];
                     a.seat != v.owner && v.ready() && v.locked && !v.is_expelled()
@@ -984,9 +1000,7 @@ impl Engine {
             // Vampire that could attempt to block, or currently attempting
             // (ANK 20181122-2).
             (R::CanAttemptBlock, _) => u.actor.is_some_and(|m| {
-                self.action
-                    .as_ref()
-                    .is_some_and(|a| a.state == crate::actions::ActionState::Attempt(m))
+                action.is_some_and(|a| a.state() == crate::actions::ActionState::Attempt(m))
                     || self.can_attempt_block(seat, m)
             }),
             _ => true,
@@ -1010,9 +1024,9 @@ impl Engine {
             AbilitySource::Vampire(_) => None,
         };
         engine
-            && card.is_none_or(|id| cards::holds_for_card(r, st, id, self.action.as_ref()))
+            && card.is_none_or(|id| cards::holds_for_card_at(r, st, id, action))
             && u.host.is_none_or(|h| cards::holds_for_host(r, st, h))
-            && self.holds_live(r, reader, u.actor)
+            && self.holds_live_at(r, reader, u.actor, action)
     }
 
     /// Whether `ability` of `source` spent its per-copy `limit`
@@ -1093,14 +1107,20 @@ impl Engine {
         }
     }
 
-    fn holds_live(&self, r: Requirement, seat: SeatId, actor: Option<MinionId>) -> bool {
-        cards::holds(
+    fn holds_live_at(
+        &self,
+        r: Requirement,
+        seat: SeatId,
+        actor: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> bool {
+        cards::holds_at(
             r,
             &self.state,
             seat,
             actor,
             self.as_played_top(),
-            self.action.as_ref(),
+            action,
             self.combat.as_ref(),
             self.referendum.as_ref(),
             false,
@@ -1114,7 +1134,25 @@ impl Engine {
         ability: &cards::ModeDef,
         host: Option<MinionId>,
     ) -> Vec<Target> {
-        self.ability_targets_by(seat, source, ability, host, None)
+        self.ability_targets_by_at(
+            seat,
+            source,
+            ability,
+            host,
+            None,
+            self.action.as_ref().map(crate::actions::ActionView::live),
+        )
+    }
+
+    pub(crate) fn ability_targets_at(
+        &self,
+        seat: SeatId,
+        source: AbilitySource,
+        ability: &cards::ModeDef,
+        host: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> Vec<Target> {
+        self.ability_targets_by_at(seat, source, ability, host, None, action)
     }
 
     fn ability_targets_by(
@@ -1124,6 +1162,25 @@ impl Engine {
         ability: &cards::ModeDef,
         host: Option<MinionId>,
         actor: Option<MinionId>,
+    ) -> Vec<Target> {
+        self.ability_targets_by_at(
+            seat,
+            source,
+            ability,
+            host,
+            actor,
+            self.action.as_ref().map(crate::actions::ActionView::live),
+        )
+    }
+
+    fn ability_targets_by_at(
+        &self,
+        seat: SeatId,
+        source: AbilitySource,
+        ability: &cards::ModeDef,
+        host: Option<MinionId>,
+        actor: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
     ) -> Vec<Target> {
         let st = &self.state;
         let takes = ability.effects.iter().any(|e| e.takes_control());
@@ -1169,7 +1226,7 @@ impl Engine {
                 .filter(|&t| {
                     spec.filter
                         .iter()
-                        .all(|&r| cards::holds_for_seat(r, st, seat, self.action.as_ref(), t))
+                        .all(|&r| cards::holds_for_seat(r, st, seat, action.as_deref(), t))
                         && !st.seats[t.index()].ousted
                         && !(declared_kind(ability) == Some(ActionKind::Bleed)
                             && actor.or(host).is_some_and(|m| st.bleed_barred(m, t)))
@@ -1185,7 +1242,7 @@ impl Engine {
                         AbilitySource::Card(c) => st.shuns_held(id, st.cards[c.index()].card),
                         AbilitySource::Vampire(_) => false,
                     };
-                    self.minion_target_qualifies_by(seat, reader, spec, host, actor, id)
+                    self.minion_target_qualifies_at(seat, reader, spec, host, actor, id, action)
                         && !shunned
                         && !(ability.limit == Some(Limit::PerPhaseEachTarget)
                             && st.phase_uses_on.0.contains(&(source, id)))

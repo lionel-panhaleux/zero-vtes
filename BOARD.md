@@ -24,6 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Centralize secrecy accessors, exhaustive equipment-bar/terms classification, block-reachability gates, and host visibility/strike helpers**: add `ActionCtx::public_card()`, `PlayCtx::visible_named()`, `GameState::printed_stats()`, exhaustive `Modifier::is_bearer_benefit()` (replacing the inverted allow-list in `equipment_layer_suppressed` and converting remaining `combat/strikes.rs` direct `layers.iter()` readers to `in_play_layers()`), and exhaustive `Terms::uses_x()`/`ash_is_crypt()`; route `intercept_reachable` abilities through shared gates without cloning `ActionCtx`; share `view::in_play_mode` / `view::minion_mode` between `crates/host/src/view.rs` and `events.rs`; and retire `Session::struck` by exposing clean resolved-strike state from `CombatCtx`. Done when unit/host tests and `mise run test` (including `events` and `contract` sweeps) pass with zero duplicated guards. Docs: docs/engine.md, docs/hazards.md
-

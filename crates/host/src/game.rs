@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use zvtes::agent::{Agent, RandomLegal};
-use zvtes::combat::CombatNote;
 use zvtes::decision::{Choice, DecisionRequest, Zone};
 use zvtes::library::LIBRARY;
 use zvtes::referendum::Recipient as R;
@@ -159,14 +158,13 @@ impl ViewerState {
         decks: &Decks,
         names: &[String],
         req: Option<&DecisionRequest>,
-        struck: Option<CombatNote>,
     ) -> TableView {
         let mut v = self.viewer.view(e, decks, names);
         v.viewer = self.seat;
         if let (Some(seat), Some(req)) = (self.seat, req) {
             searched_view(e, req, seat, &mut v);
         }
-        struck_view(e, struck, &mut v);
+        struck_view(e, &mut v);
         self.last_view = Some(v.clone());
         v
     }
@@ -177,7 +175,6 @@ impl ViewerState {
         decks: &Decks,
         names: &[String],
         req: Option<&DecisionRequest>,
-        struck: Option<CombatNote>,
         told: &[Narrated],
     ) -> TableView {
         let (mut v, named) = self.viewer.tell(e, decks, names, told.to_vec());
@@ -185,7 +182,7 @@ impl ViewerState {
         if let (Some(seat), Some(req)) = (self.seat, req) {
             searched_view(e, req, seat, &mut v);
         }
-        struck_view(e, struck, &mut v);
+        struck_view(e, &mut v);
         let entered: Vec<u32> = named
             .iter()
             .filter_map(|(_, k)| match k {
@@ -1167,7 +1164,6 @@ impl Game {
                 &self.decks,
                 &self.names,
                 self.session.request(),
-                self.session.struck(),
             ),
         };
         let mut msgs = vec![Message::Joined(Joined {
@@ -1670,13 +1666,12 @@ impl Game {
             let told = self.session.take_told();
             let e = self.session.engine();
             let req = self.session.request();
-            let struck = self.session.struck();
             self.spectator.joined = true;
             self.spectator
-                .snapshot_view(e, &self.decks, &self.names, req, struck);
+                .snapshot_view(e, &self.decks, &self.names, req);
             let vs = self.viewers.get_mut(&seat).expect("interactive seat");
             vs.joined = true;
-            vs.update_view(e, &self.decks, &self.names, req, struck, &told)
+            vs.update_view(e, &self.decks, &self.names, req, &told)
         } else {
             let told = if first_join {
                 Vec::new()
@@ -1685,13 +1680,12 @@ impl Game {
             };
             let e = self.session.engine();
             let req = self.session.request();
-            let struck = self.session.struck();
             let vs = self.viewers.get_mut(&seat).expect("interactive seat");
             vs.joined = true;
             if first_join {
-                vs.snapshot_view(e, &self.decks, &self.names, req, struck)
+                vs.snapshot_view(e, &self.decks, &self.names, req)
             } else {
-                vs.update_view(e, &self.decks, &self.names, req, struck, &told)
+                vs.update_view(e, &self.decks, &self.names, req, &told)
             }
         };
         if !was_connected {
@@ -1844,7 +1838,6 @@ impl Game {
     fn scene_end_cut(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
         self.collect_told();
         let e = self.session.engine();
-        let struck = self.session.struck();
         let decks = &self.decks;
         let names = &self.names;
         let mut cut = |vs: &mut ViewerState| {
@@ -1852,7 +1845,7 @@ impl Game {
                 return;
             }
             let told = std::mem::take(&mut vs.pending_told);
-            let v = vs.update_view(e, decks, names, None, struck, &told);
+            let v = vs.update_view(e, decks, names, None, &told);
             let has_scene_end = vs.backlog.iter().any(|t| {
                 matches!(
                     t,
@@ -2177,7 +2170,6 @@ impl Game {
             self.collect_told();
             let e = self.session.engine();
             let req = self.session.request();
-            let struck = self.session.struck();
             let decks = &self.decks;
             let names = &self.names;
             let mut deliver_steps = |vs: &mut ViewerState| {
@@ -2186,7 +2178,7 @@ impl Game {
                 }
                 let prev = vs.last_view.clone();
                 let told = std::mem::take(&mut vs.pending_told);
-                let v = vs.update_view(e, decks, names, req, struck, &told);
+                let v = vs.update_view(e, decks, names, req, &told);
                 let r = vs.recipient();
                 let decided = per_viewer.remove(&r).flatten();
                 let events = vs.told_with(decision, decided);
@@ -2222,7 +2214,6 @@ impl Game {
             self.record_checkpoints();
             let e = self.session.engine();
             let req = self.session.request();
-            let struck = self.session.struck();
             let decks = &self.decks;
             let names = &self.names;
             let mut deliver_decisions = |vs: &mut ViewerState| {
@@ -2230,7 +2221,7 @@ impl Game {
                     return;
                 }
                 let told = std::mem::take(&mut vs.pending_told);
-                let _ = vs.update_view(e, decks, names, req, struck, &told);
+                let _ = vs.update_view(e, decks, names, req, &told);
                 let r = vs.recipient();
                 let decided = per_viewer.remove(&r).flatten();
                 let events = vs.told_with(decision, decided);
@@ -2349,12 +2340,11 @@ impl Game {
         self.collect_told();
         let e = self.session.engine();
         let req = self.session.request();
-        let struck = self.session.struck();
         let mut views = BTreeMap::new();
         for (&s, vs) in &mut self.viewers {
             if vs.joined {
                 let told = std::mem::take(&mut vs.pending_told);
-                let v = vs.update_view(e, &self.decks, &self.names, req, struck, &told);
+                let v = vs.update_view(e, &self.decks, &self.names, req, &told);
                 views.insert(Recipient::Seat(s), v);
             }
         }
@@ -2362,7 +2352,7 @@ impl Game {
             let told = std::mem::take(&mut self.spectator.pending_told);
             let v = self
                 .spectator
-                .update_view(e, &self.decks, &self.names, req, struck, &told);
+                .update_view(e, &self.decks, &self.names, req, &told);
             views.insert(Recipient::Spectator, v);
         }
         views
@@ -2488,37 +2478,24 @@ fn searched_view(e: &zvtes::game::Engine, req: &DecisionRequest, seat: Seat, v: 
 
 /// A strike spent as it resolved, kept in the combat's view until the next
 /// pair, with the damage it dealt.
-fn struck_view(e: &zvtes::game::Engine, struck: Option<CombatNote>, v: &mut TableView) {
-    let waiting = e.waiting_strikes().copied();
-    let (
-        Some(c),
-        Some(cv),
-        Some(CombatNote::Strikes {
-            minions,
-            round,
-            pair,
-            strikes,
-            told,
-            strike_damage,
-            ..
-        }),
-    ) = (e.combat(), v.combat.as_mut(), waiting.or(struck))
-    else {
+fn struck_view(e: &zvtes::game::Engine, v: &mut TableView) {
+    let (Some(c), Some(cv)) = (e.combat(), v.combat.as_mut()) else {
         return;
     };
-    if c.round != round || c.pair != pair {
+    let Some(resolved) = c.resolved_strikes else {
+        return;
+    };
+    if c.round != resolved.round || c.pair != resolved.pair {
         return;
     }
-    let held = waiting
-        .and(c.held_strike.as_ref())
-        .map(|&(i, _)| c.sides[i].minion);
+    let held = c.held_strike.as_ref().map(|&(i, _)| c.sides[i].minion);
     for (side, view) in (0..2).map(|i| c.combatant_side(i)).zip(&mut cv.sides) {
-        let Some(j) = minions.iter().position(|&m| m == side.minion) else {
+        let Some(j) = resolved.minions.iter().position(|&m| m == side.minion) else {
             continue;
         };
-        if let (true, None, Some(k)) = (side.chosen, side.strike, strikes[j]) {
-            let mut s = crate::view::told(crate::view::strike(k, None), told[j]);
-            s.resolved = (held != Some(side.minion)).then_some(strike_damage[j]);
+        if let (true, None, Some(k)) = (side.chosen, side.strike, resolved.strikes[j]) {
+            let mut s = crate::view::told(crate::view::strike(k, None), resolved.told[j]);
+            s.resolved = (held != Some(side.minion)).then_some(resolved.strike_damage[j]);
             view.strike = Some(s);
         }
     }

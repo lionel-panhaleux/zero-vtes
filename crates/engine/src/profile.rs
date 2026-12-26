@@ -7,9 +7,8 @@ use crate::game::Engine;
 use crate::ids::{MinionId, SeatId};
 use crate::library::{CardType, LIBRARY};
 
-/// What a profile counts, in `PROFILE`'s order: the observations read
-/// it by position (`zvtes_env::context::names`, appended at its end: a
-/// new count after the context's last group goes there, not here).
+/// What a profile counts, in `PROFILE`'s order: `zvtes_env`'s seat-context
+/// observations read it by position (`PROFILE_LEN`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum Count {

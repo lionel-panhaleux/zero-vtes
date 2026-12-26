@@ -20,7 +20,8 @@ pub(crate) use ctx::{
 };
 pub use ctx::{CombatCtx, CombatOutcome, Landed, ShelfReason, ShelvedDamage, Step};
 pub use side::{
-    Bank, CombatNote, Damage, Held, PendingDamage, Range, Side, StrikeHit, StrikeState, StrikeUndo,
+    Bank, CombatNote, Damage, Held, PendingDamage, Range, ResolvedStrikes, Side, StrikeHit,
+    StrikeState, StrikeUndo,
 };
 
 pub(super) fn cleaves(action: Option<&crate::actions::ActionCtx>, source: Option<CardId>) -> u8 {
@@ -517,5 +518,202 @@ mod tests {
         assert_eq!(c.sides[1].pending.keep_normal, 1);
         assert_eq!(c.sides[1].pending.from_retainers, 1);
         assert_eq!(c.sides[1].pending.damage.normal, 2);
+    }
+
+    #[test]
+    fn resolved_strikes_tracks_first_strike_and_clears_without_notes() {
+        let mut e = Engine::bare(2);
+        assert!(e.notes.is_none());
+        let a = e.add_minion(SeatId(0), 0, 5, false);
+        let x = e.add_minion(SeatId(1), 1, 5, false);
+        e.start_combat(a, x);
+        {
+            let c = e.combat.as_mut().unwrap();
+            c.sides[0].set_strike(Some(StrikeKind::Hand { bonus: 1 }));
+            c.sides[0].first_strike = true;
+            c.sides[0].chosen = true;
+            c.sides[1].set_strike(Some(StrikeKind::Hand { bonus: 0 }));
+            c.sides[1].chosen = true;
+        }
+        e.resolve_strikes_noted();
+        let c = e.combat.as_ref().unwrap();
+        assert!(c.held_strike.is_some());
+        let first = c.resolved_strikes.expect("first-strike resolved summary");
+        assert_eq!(first.strike_damage, [2, 0]);
+        assert_eq!(
+            first.strikes,
+            [
+                Some(StrikeKind::Hand { bonus: 1 }),
+                Some(StrikeKind::Hand { bonus: 0 })
+            ]
+        );
+        // Resolve the held strike pass and confirm damage merges cleanly.
+        {
+            let c = e.combat.as_mut().unwrap();
+            let (j, held) = c.held_strike.take().expect("held strike");
+            c.sides[j].strike_state = held;
+            c.sides[1].pending = PendingDamage::default();
+            c.held_pass = true;
+        }
+        e.resolve_strikes_noted();
+        let c = e.combat.as_mut().unwrap();
+        let merged = c.resolved_strikes.expect("merged resolved summary");
+        assert_eq!(merged.strike_damage, [2, 1]);
+        assert_eq!(
+            merged.strikes,
+            [
+                Some(StrikeKind::Hand { bonus: 1 }),
+                Some(StrikeKind::Hand { bonus: 0 })
+            ]
+        );
+        // Starting the next pair clears `resolved_strikes`.
+        c.begin_pair(&e.state);
+        assert!(c.resolved_strikes.is_none());
+    }
+
+    #[test]
+    fn secrecy_accessors_printed_stats_and_exhaustive_classifiers() {
+        use crate::actions::ActionCtx;
+        use crate::cards::{AshPick, Bearer, Layer, Modifier, Scope, Stat, Terms};
+        use crate::library::{Body, LIBRARY};
+        use crate::state::{CardId, CardInPlay, MinionKind};
+
+        // 1. `ActionCtx::public_card` hides pending named card behind `lobby`.
+        let mut a = ActionCtx::default();
+        let lobby = PlayCtx::new(SeatId(0), 10, 0, None, cards::Target::None, 0);
+        let named = PlayCtx::new(SeatId(0), 20, 0, None, cards::Target::None, 0);
+        a.lobby = Some(lobby);
+        a.card = Some(named);
+        assert_eq!(a.public_card(), Some(lobby));
+        a.named_played = true;
+        assert_eq!(a.public_card(), Some(named));
+        a.lobby = None;
+        a.named_played = false;
+        assert_eq!(a.public_card(), Some(named));
+
+        // 2. `PlayCtx::visible_named` reveals to owner or open-hand viewer.
+        let mut e = Engine::bare(2);
+        let mut p = PlayCtx::new(SeatId(0), 10, 0, None, cards::Target::None, 0);
+        p.named = Some((42, 0));
+        assert_eq!(p.visible_named(&e.state, SeatId(0)), Some((42, 0)));
+        assert_eq!(p.visible_named(&e.state, SeatId(1)), None);
+        e.state.peeks.push((SeatId(1), SeatId(0)));
+        assert_eq!(p.visible_named(&e.state, SeatId(1)), Some((42, 0)));
+
+        // 3. `GameState::printed_stats` covers GreatBeast, Token, Vampire.
+        let vamp = e.add_minion(SeatId(0), 0, 4, false);
+        assert_eq!(e.state.printed_stats(vamp), (1, 1));
+        e.state.minions[vamp.index()].kind = MinionKind::GreatBeast {
+            card: 0,
+            id: CardId(0),
+        };
+        assert_eq!(e.state.printed_stats(vamp), (4, 3));
+        e.state.minions[vamp.index()].kind = MinionKind::Token {
+            card: 0,
+            source: CardId(0),
+            body: Body {
+                life: 2,
+                strength: 3,
+                bleed: 2,
+            },
+        };
+        assert_eq!(e.state.printed_stats(vamp), (3, 2));
+
+        // 4. `Modifier::is_bearer_benefit` and `equipment_layer_suppressed`.
+        let pos_stat = Modifier::Bearer {
+            stat: Stat::Intercept,
+            n: 1,
+            during: &[],
+            who: Bearer::Any,
+        };
+        let neg_stat = Modifier::Bearer {
+            stat: Stat::Intercept,
+            n: -1,
+            during: &[],
+            who: Bearer::Any,
+        };
+        assert!(pos_stat.is_bearer_benefit());
+        assert!(!neg_stat.is_bearer_benefit());
+        assert!(Modifier::ContinuePressOnHitOnce.is_bearer_benefit());
+        assert!(Modifier::CloseStrikesWithThis.is_bearer_benefit());
+        assert!(Modifier::ByInterceptVsBearer(-1).is_bearer_benefit());
+        assert!(!Modifier::ByInterceptVsBearer(1).is_bearer_benefit());
+        assert!(Modifier::YoungerInterceptAgainstBearer {
+            n: -1,
+            who: Bearer::Any
+        }
+        .is_bearer_benefit());
+        assert!(!Modifier::YoungerInterceptAgainstBearer {
+            n: 1,
+            who: Bearer::Any
+        }
+        .is_bearer_benefit());
+        assert!(!Modifier::HostDisciplineCardsCost(1).is_bearer_benefit());
+        assert!(!Modifier::HostBarredFromNewCombat.is_bearer_benefit());
+        assert!(Modifier::SectInterceptWhileHostBleeds {
+            sect: crate::crypt::Sect::Camarilla,
+            n: -1,
+        }
+        .is_bearer_benefit());
+        assert!(!Modifier::SectInterceptWhileHostBleeds {
+            sect: crate::crypt::Sect::Camarilla,
+            n: 1,
+        }
+        .is_bearer_benefit());
+        assert!(Modifier::VampiresInterceptVsBearer {
+            n: -1,
+            who: Bearer::Any,
+        }
+        .is_bearer_benefit());
+        assert!(!Modifier::VampiresInterceptVsBearer {
+            n: 1,
+            who: Bearer::Any,
+        }
+        .is_bearer_benefit());
+        assert!(!Modifier::LocksEnteringFromNeighbours.is_bearer_benefit());
+        assert!(!Modifier::HandSize(1).is_bearer_benefit());
+        assert!(!Modifier::MendingCost(2).is_bearer_benefit());
+
+        let m = e.add_minion(SeatId(0), 0, 4, false);
+        let equip_card = (0..LIBRARY.len() as u16)
+            .find(|&c| cards::is_equipment_in_play(c))
+            .unwrap();
+        let cid = CardId(e.state.cards.len() as u32);
+        e.state
+            .cards
+            .push(CardInPlay::new(equip_card, SeatId(0), Some(m), 0));
+        e.state.equipment_barred.push(m);
+        let benefit = Layer {
+            scope: Scope::InPlay,
+            modifier: pos_stat,
+            source: cid,
+        };
+        let drawback = Layer {
+            scope: Scope::InPlay,
+            modifier: neg_stat,
+            source: cid,
+        };
+        let surcharge = Layer {
+            scope: Scope::InPlay,
+            modifier: Modifier::HostDisciplineCardsCost(1),
+            source: cid,
+        };
+        assert!(!e.state.layer_active(&benefit));
+        assert!(e.state.layer_active(&drawback));
+        assert!(e.state.layer_active(&surcharge));
+
+        // 5. `Terms::uses_x` and `Terms::ash_is_crypt`.
+        assert!(Terms::XBlood.uses_x());
+        assert!(Terms::AnyAshUniqueVampireWithBlood.uses_x());
+        assert!(Terms::LifeFromTarget.uses_x());
+        assert!(!Terms::OwnAshVampire.uses_x());
+        assert!(!Terms::PreyAshCard.uses_x());
+        assert!(Terms::OwnAshVampire.ash_is_crypt(false));
+        assert!(Terms::NameInPlayOrAsh.ash_is_crypt(false));
+        assert!(!Terms::AnyAshPick(AshPick::Mortal).ash_is_crypt(false));
+        assert!(Terms::AnyAshPick(AshPick::Mortal).ash_is_crypt(true));
+        assert!(!Terms::PreyAshCard.ash_is_crypt(false));
+        assert!(Terms::PreyAshCard.ash_is_crypt(true));
+        assert!(!Terms::AnyAshAlly.ash_is_crypt(true));
     }
 }

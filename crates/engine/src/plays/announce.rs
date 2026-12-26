@@ -2709,10 +2709,7 @@ impl Engine {
                     _ => ctx.seat,
                 };
                 ctx.ash = Some((s, *card));
-                ctx.ash_crypt = matches!(
-                    terms,
-                    Some(Terms::AnyAshBurnedAlly | Terms::AnyAshPick(_) | Terms::PreyAshCard)
-                );
+                ctx.ash_crypt = terms.is_some_and(|t| t.ash_is_crypt(true));
                 if terms == Some(Terms::AnyAshUniqueVampireWithBlood) {
                     self.flow = Flow::PlayTerms {
                         ctx,

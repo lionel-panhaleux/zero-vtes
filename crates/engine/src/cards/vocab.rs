@@ -2397,6 +2397,191 @@ pub enum Terms {
     XBloodWithinHand,
 }
 
+impl Terms {
+    /// Whether this term records a player-chosen amount in `PlayCtx::x`.
+    pub const fn uses_x(self) -> bool {
+        match self {
+            Self::BloodRange { .. }
+            | Self::UpToTargetBlood
+            | Self::XBlood
+            | Self::XBloodIn { .. }
+            | Self::XBloodWithinHand
+            | Self::XBloodToOneAboveIntercept
+            | Self::XConvictions
+            | Self::XUnlockedHeld(_)
+            | Self::XHeldForTarget(_)
+            | Self::UpToMargin(_)
+            | Self::CopiesControlled
+            | Self::XPool
+            | Self::XPoolUpTo(_)
+            | Self::XCounters
+            | Self::XCountersAboveTargetCapacity
+            | Self::XAnimalsInHand
+            | Self::ActorGain
+            | Self::HandCards(_)
+            | Self::BoonPool
+            | Self::TargetCapacity
+            | Self::CommandPicks
+            | Self::XMinionPicks { .. }
+            | Self::AnyAshUniqueVampireWithBlood
+            | Self::XPointsAmongMinions { .. }
+            | Self::XHandCardsUpTo(_)
+            | Self::XHandCards(_)
+            | Self::XOwnAshCards(_)
+            | Self::Count { .. }
+            | Self::LifeFromTarget => true,
+            Self::OwnReadyUnlockedOfClan(_)
+            | Self::BurnNamedInPlay(_)
+            | Self::Discard { .. }
+            | Self::DiscardAny { .. }
+            | Self::AshCard
+            | Self::CombatPlayedAshCard
+            | Self::ActionCombatPlayedAshCard
+            | Self::PreyAshPair
+            | Self::PreyAshCard
+            | Self::VampireToHoldTarget { .. }
+            | Self::AnyAshAlly
+            | Self::AnyAshBurnedAlly
+            | Self::EmployFromHand(_)
+            | Self::EmployFromHandIgnoring(_)
+            | Self::RecruitOrEmployFromHand
+            | Self::DirectedHandCard
+            | Self::EquipFromHand { .. }
+            | Self::StrikeFromHand(_)
+            | Self::TauntPair
+            | Self::OptionalSecondTarget { .. }
+            | Self::OwnOfClan { .. }
+            | Self::OwnAllyOfSubtype(_)
+            | Self::AnyBlackHandVampire
+            | Self::CirclePicks(_)
+            | Self::OwnOtherMinionsUpTo(_)
+            | Self::SuperiorDiscipline
+            | Self::ActorSuperiorDiscipline
+            | Self::AnyDiscipline
+            | Self::InferiorDiscipline
+            | Self::OwnAshVampire
+            | Self::OwnAshBurnedVampire { .. }
+            | Self::OwnUncontrolled(_)
+            | Self::AshCards(_)
+            | Self::HoldCardOfTarget
+            | Self::NamePlayedThisCombat
+            | Self::DiscardSameName(_)
+            | Self::ActingHandCard(_)
+            | Self::NamedReferendum
+            | Self::AnyCardName
+            | Self::ChooseYoungerClan
+            | Self::OwnAshMinionCardBurnedSinceLastTurn
+            | Self::NameInPlayOrAsh
+            | Self::RemoveFromAnyAsh { .. }
+            | Self::Discipline
+            | Self::OtherOwnReadySuperiorDiscipline
+            | Self::SecondTarget { .. }
+            | Self::AnyVampireOfClan(_)
+            | Self::AnyAshPick(_)
+            | Self::OwnContestedVampire
+            | Self::OwnContestedCard
+            | Self::CardDestination(_)
+            | Self::RemoveFromPreyAsh { .. }
+            | Self::Clan
+            | Self::MinionPicks { .. }
+            | Self::OthersAshReferendum
+            | Self::UncontrolledSourceAny
+            | Self::PreySlot => false,
+        }
+    }
+
+    /// Whether `PlayCtx::ash` names a crypt card (`ash_crypt` breaks ties for
+    /// terms that accept either library or crypt ash cards).
+    pub const fn ash_is_crypt(self, ash_crypt: bool) -> bool {
+        match self {
+            Self::OwnAshVampire
+            | Self::OwnAshBurnedVampire { .. }
+            | Self::AnyAshUniqueVampireWithBlood
+            | Self::NameInPlayOrAsh => true,
+            Self::AnyAshBurnedAlly | Self::AnyAshPick(_) | Self::PreyAshCard => ash_crypt,
+            Self::BloodRange { .. }
+            | Self::UpToTargetBlood
+            | Self::XBlood
+            | Self::XBloodIn { .. }
+            | Self::XConvictions
+            | Self::XUnlockedHeld(_)
+            | Self::XHeldForTarget(_)
+            | Self::UpToMargin(_)
+            | Self::CopiesControlled
+            | Self::OwnReadyUnlockedOfClan(_)
+            | Self::BurnNamedInPlay(_)
+            | Self::Discard { .. }
+            | Self::DiscardAny { .. }
+            | Self::Count { .. }
+            | Self::LifeFromTarget
+            | Self::AshCard
+            | Self::CombatPlayedAshCard
+            | Self::PreyAshPair
+            | Self::VampireToHoldTarget { .. }
+            | Self::XPool
+            | Self::XCounters
+            | Self::AnyAshAlly
+            | Self::EmployFromHand(_)
+            | Self::EmployFromHandIgnoring(_)
+            | Self::RecruitOrEmployFromHand
+            | Self::DirectedHandCard
+            | Self::EquipFromHand { .. }
+            | Self::StrikeFromHand(_)
+            | Self::TauntPair
+            | Self::OptionalSecondTarget { .. }
+            | Self::OwnOfClan { .. }
+            | Self::OwnAllyOfSubtype(_)
+            | Self::XAnimalsInHand
+            | Self::AnyBlackHandVampire
+            | Self::CirclePicks(_)
+            | Self::OwnOtherMinionsUpTo(_)
+            | Self::SuperiorDiscipline
+            | Self::ActorSuperiorDiscipline
+            | Self::AnyDiscipline
+            | Self::InferiorDiscipline
+            | Self::ActorGain
+            | Self::HandCards(_)
+            | Self::BoonPool
+            | Self::TargetCapacity
+            | Self::OwnUncontrolled(_)
+            | Self::AshCards(_)
+            | Self::CommandPicks
+            | Self::HoldCardOfTarget
+            | Self::NamePlayedThisCombat
+            | Self::DiscardSameName(_)
+            | Self::ActingHandCard(_)
+            | Self::NamedReferendum
+            | Self::AnyCardName
+            | Self::XMinionPicks { .. }
+            | Self::ChooseYoungerClan
+            | Self::OwnAshMinionCardBurnedSinceLastTurn
+            | Self::XPointsAmongMinions { .. }
+            | Self::RemoveFromAnyAsh { .. }
+            | Self::Discipline
+            | Self::OtherOwnReadySuperiorDiscipline
+            | Self::SecondTarget { .. }
+            | Self::AnyVampireOfClan(_)
+            | Self::OwnContestedVampire
+            | Self::OwnContestedCard
+            | Self::CardDestination(_)
+            | Self::XHandCardsUpTo(_)
+            | Self::XOwnAshCards(_)
+            | Self::XHandCards(_)
+            | Self::RemoveFromPreyAsh { .. }
+            | Self::Clan
+            | Self::MinionPicks { .. }
+            | Self::OthersAshReferendum
+            | Self::UncontrolledSourceAny
+            | Self::PreySlot
+            | Self::XBloodToOneAboveIntercept
+            | Self::ActionCombatPlayedAshCard
+            | Self::XPoolUpTo(_)
+            | Self::XCountersAboveTargetCapacity
+            | Self::XBloodWithinHand => false,
+        }
+    }
+}
+
 /// What `Terms::AnyAshPick` names in an ash heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]

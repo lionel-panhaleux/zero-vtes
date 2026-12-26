@@ -2625,6 +2625,23 @@ impl GameState {
         }
     }
 
+    /// Printed `(strength, bleed)` before live modifiers and overrides.
+    pub fn printed_stats(&self, m: MinionId) -> (u8, u8) {
+        match self.minions[m.index()].kind {
+            MinionKind::Ally { card, body, .. } => LIBRARY[card as usize]
+                .body
+                .map_or((body.strength, body.bleed), |b| (b.strength, b.bleed)),
+            MinionKind::GreatBeast { .. } => (4, 3),
+            MinionKind::Represented { of, .. } => (of.strength, of.bleed),
+            MinionKind::Token { body, .. } => (body.strength, body.bleed),
+            MinionKind::Vampire(_)
+            | MinionKind::Imbued(_)
+            | MinionKind::CryptAlly(_)
+            | MinionKind::Created { .. }
+            | MinionKind::Fury { .. } => (1, 1),
+        }
+    }
+
     /// Disciplines granted by master Discipline cards on `m`; none out of play
     /// (advanced rules 5.1.1).
     fn discipline_grants(&self, m: MinionId) -> impl Iterator<Item = &'static str> + '_ {
@@ -8163,33 +8180,7 @@ impl GameState {
         let Some(m) = c.bearer() else {
             return false;
         };
-        if matches!(l.modifier, Modifier::Bearer { n, .. } if n < 0)
-            || matches!(
-                l.modifier,
-                Modifier::YoungerInterceptAgainstBearer { n, .. } if n > 0
-            )
-            || matches!(
-                l.modifier,
-                Modifier::HostCannotHunt
-                    | Modifier::HostDoesNotUnlock
-                    | Modifier::HostCapacityDown(_)
-                    | Modifier::BearerInfernal
-                    | Modifier::BearerNoManeuverToLong
-                    | Modifier::BearerBlocksAndReactsOnlyWhenTargeted
-                    | Modifier::BearerShunsRequiring { .. }
-                    | Modifier::BackfiresAtLong(_)
-                    | Modifier::ByInterceptVsBearer(_)
-                    | Modifier::TitledNonAnarchStrengthVsBearer(_)
-                    | Modifier::MendingCost(_)
-                    | Modifier::HandSize(_)
-                    | Modifier::HandSizeWhileBearer { .. }
-                    | Modifier::ExtraDrawOnReplace
-                    | Modifier::LabelPoolSurcharge { .. }
-            )
-        {
-            return false;
-        }
-        self.equipment_unusable(m)
+        l.modifier.is_bearer_benefit() && self.equipment_unusable(m)
     }
 
     /// Cannot use equipment (combat bar, borne bar, or no-equipment; RTR

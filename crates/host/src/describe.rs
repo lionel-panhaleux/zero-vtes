@@ -2222,41 +2222,7 @@ pub fn play(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Pla
         }
     };
 
-    let has_x = p.x > 0
-        || matches!(
-            terms,
-            Some(
-                Terms::BloodRange { .. }
-                    | Terms::UpToTargetBlood
-                    | Terms::XBlood
-                    | Terms::XBloodIn { .. }
-                    | Terms::XBloodWithinHand
-                    | Terms::XBloodToOneAboveIntercept
-                    | Terms::XConvictions
-                    | Terms::XUnlockedHeld(_)
-                    | Terms::XHeldForTarget(_)
-                    | Terms::UpToMargin(_)
-                    | Terms::CopiesControlled
-                    | Terms::XPool
-                    | Terms::XPoolUpTo(_)
-                    | Terms::XCounters
-                    | Terms::XCountersAboveTargetCapacity
-                    | Terms::XAnimalsInHand
-                    | Terms::ActorGain
-                    | Terms::HandCards(_)
-                    | Terms::BoonPool
-                    | Terms::TargetCapacity
-                    | Terms::CommandPicks
-                    | Terms::XMinionPicks { .. }
-                    | Terms::AnyAshUniqueVampireWithBlood
-                    | Terms::XPointsAmongMinions { .. }
-                    | Terms::XHandCardsUpTo(_)
-                    | Terms::XHandCards(_)
-                    | Terms::XOwnAshCards(_)
-                    | Terms::Count { .. }
-                    | Terms::LifeFromTarget
-            )
-        );
+    let has_x = p.x > 0 || terms.is_some_and(Terms::uses_x);
     let x = has_x.then_some(p.x);
 
     let mut minions = Vec::new();
@@ -2299,24 +2265,13 @@ pub fn play(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Pla
             from: None,
         });
     }
-    if let Some((c, _)) = p.named {
-        if req.seat == p.seat || st.hand_visible_to(p.seat, req.seat) {
-            cards.push(library(c));
-        }
+    if let Some((c, _)) = p.visible_named(st, req.seat) {
+        cards.push(library(c));
     }
     let uncontrolled_ash = matches!(terms, Some(Terms::PreySlot | Terms::UncontrolledSourceAny));
     if let Some((s, c)) = p.ash {
         if !uncontrolled_ash && c != u16::MAX && c != zvtes::state::HIDDEN {
-            let is_crypt = p.ash_crypt
-                || matches!(
-                    terms,
-                    Some(
-                        Terms::OwnAshVampire
-                            | Terms::OwnAshBurnedVampire { .. }
-                            | Terms::AnyAshUniqueVampireWithBlood
-                            | Terms::NameInPlayOrAsh
-                    )
-                );
+            let is_crypt = terms.map_or(p.ash_crypt, |t| t.ash_is_crypt(p.ash_crypt));
             let id = if is_crypt {
                 CRYPT[c as usize].id
             } else {

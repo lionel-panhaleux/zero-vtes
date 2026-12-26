@@ -16,13 +16,13 @@ mod requirement;
 mod vocab;
 
 pub use effect::Effect;
-pub(crate) use eval::is_requirement_tag;
 pub use eval::{
     controls_ready_clan, has_disciplines, holds, holds_for_card, holds_for_card_target,
     holds_for_host, holds_for_minion, holds_for_seat, holds_for_uncontrolled, met_lending,
     met_lending_one_basic, paid_discipline_blood, paid_disciplines, plays_card_as_vampire,
     plays_hand_card_as_vampire, stored_use_source, uncontrolled_picks,
 };
+pub(crate) use eval::{holds_at, holds_for_card_at, holds_for_minion_at, is_requirement_tag};
 pub use modifier::{Layer, Modifier, Scope, Trained};
 #[cfg(feature = "export")]
 pub(crate) use query::merged_def;
@@ -742,5 +742,11 @@ impl PlayCtx {
             grant_surcharge: 0,
             half_cost: false,
         }
+    }
+
+    /// Named hand card if visible to `viewer` (own play or open hand).
+    pub fn visible_named(&self, st: &crate::state::GameState, viewer: SeatId) -> Option<(u16, u8)> {
+        self.named
+            .filter(|_| viewer == self.seat || st.hand_visible_to(self.seat, viewer))
     }
 }

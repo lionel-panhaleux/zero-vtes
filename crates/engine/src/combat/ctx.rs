@@ -2,7 +2,8 @@
 //! §6.7).
 
 use super::side::{
-    Bank, Damage, Held, PendingDamage, Range, Side, StrikeHit, StrikeSnap, StrikeState, StrikeUndo,
+    Bank, Damage, Held, PendingDamage, Range, ResolvedStrikes, Side, StrikeHit, StrikeSnap,
+    StrikeState, StrikeUndo,
 };
 use super::{cleaves, ranged_bonus, source_rider, strike_plus};
 use crate::cards::{self, Effect, PlayCtx, StrikeKind, Window};
@@ -306,6 +307,8 @@ pub struct CombatCtx {
     pub long_by_default: bool,
     pub next_round_hand_only: bool,
     pub strike_order_swapped: bool,
+    /// Resolved strikes for the current pair, cleared at next pair/round.
+    pub resolved_strikes: Option<ResolvedStrikes>,
     /// Random discards due from this resolution: (seat, n).
     pub discards_due: Vec<(SeatId, u8)>,
 }
@@ -2044,6 +2047,7 @@ impl CombatCtx {
         self.strike_undo = [None, None];
         self.others_prevented = false;
         self.strike_order_swapped = false;
+        self.resolved_strikes = None;
         // "Cannot strike" this round: no strike is chosen, in any pair
         // (additional strikes are still gained, uselessly: LSJ 19970814-2).
         let barred = self.no_strikes_round == Some(self.round);

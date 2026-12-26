@@ -3570,3 +3570,126 @@ fn block_can_reach_known_excludes_speculative_third_party_hidden_hands() {
         assert!(view.block_can_reach_known(SeatId(1), b));
     }
 }
+
+/// `intercept_reachable` routes in-play card, printed vampire, and
+/// blood-for-intercept grantor abilities through `ability_gate_at` and
+/// `ability_targets_at` without cloning `ActionCtx`.
+#[test]
+fn intercept_reachable_routes_abilities_through_shared_gates() {
+    let to_stealth_block = |e: &mut Engine, a: zvtes::ids::MinionId| {
+        e.state.minions[a.index()]
+            .timed
+            .push((Lasting::Stealth(1), Expiry::EndOfTurn, SeatId(0)));
+        loop {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended before ActionBlock");
+            };
+            if req.window == WindowLabel::ActionBlock {
+                return;
+            }
+            let idx = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(
+                        o,
+                        Choice::TakeAction {
+                            minion,
+                            action: ActionKind::Bleed,
+                            ..
+                        } if *minion == a
+                    )
+                })
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(idx);
+        }
+    };
+
+    // 1. Equipment ability (Bowl of Convergence): requires AUS, blood >= 1,
+    //    and is blocked when the bearer's equipment is barred.
+    for (aus, blood, barred, expected) in [
+        (true, 1, false, true),
+        (false, 1, false, false),
+        (true, 0, false, false),
+        (true, 1, true, false),
+    ] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), blood, false);
+        if aus {
+            e.state.minions[b.index()].gained_levels = vec!["aus", "aus"];
+        }
+        e.state.cards.push(zvtes::state::CardInPlay::new(
+            find_library("Bowl of Convergence"),
+            SeatId(1),
+            Some(b),
+            0,
+        ));
+        if barred {
+            e.state.equipment_barred.push(b);
+        }
+        to_stealth_block(&mut e, a);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            expected,
+            "Bowl of Convergence aus={aus} blood={blood} barred={barred}"
+        );
+    }
+
+    // 2. Grantor target filter and lock gate (Marciana Giovanni): non-Sabbat
+    //    vampire with blood reaches +1 while Marciana is unlocked; a Sabbat
+    //    vampire or a locked Marciana does not qualify.
+    let sabbat_vamp = zvtes::crypt::CRYPT
+        .iter()
+        .enumerate()
+        .position(|(i, c)| {
+            c.sect == Some(zvtes::crypt::Sect::Sabbat) && zvtes::cards::vampire(i as u16).is_none()
+        })
+        .expect("textless Sabbat vampire") as u16;
+    for (vamp_card, sabbat, locked, expected) in [
+        (plain("Ventrue", 0), false, false, true),
+        (plain("Ventrue", 0), false, true, false),
+        (sabbat_vamp, true, false, false),
+    ] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), vamp_card, 2, false);
+        assert_eq!(
+            e.state.sect_of(b) == Some(zvtes::crypt::Sect::Sabbat),
+            sabbat
+        );
+        let marciana = e.add_minion(
+            SeatId(1),
+            find_card("Marciana Giovanni, Investigator"),
+            2,
+            false,
+        );
+        e.state.minions[marciana.index()].locked = locked;
+        to_stealth_block(&mut e, a);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            expected,
+            "Marciana grantor sabbat={sabbat} locked={locked}"
+        );
+    }
+
+    // 3. Printed vampire ability (Maris Streck): respects HostBloodAtLeast(1)
+    //    via shared `ability_gate_at` (and works while locked).
+    for (blood, locked, expected) in [(1, false, true), (1, true, true), (0, false, false)] {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let maris = e.add_minion(SeatId(2), find_card("Maris Streck"), blood, false);
+        e.state.minions[maris.index()].locked = locked;
+        to_stealth_block(&mut e, a);
+        assert_eq!(
+            e.block_can_reach(SeatId(1), b),
+            expected,
+            "Maris Streck blood={blood} locked={locked}"
+        );
+    }
+}

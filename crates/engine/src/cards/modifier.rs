@@ -1514,6 +1514,423 @@ pub enum Modifier {
     CountsAsMasterDiscipline,
 }
 
+impl Modifier {
+    /// Whether this layer grants a passive benefit to its bearer that is
+    /// suppressed while the bearer cannot use equipment (RTR 20010711; LSJ
+    /// 20050204). Drawbacks, restrictions, and non-bearer effects return false.
+    pub const fn is_bearer_benefit(self) -> bool {
+        match self {
+            // Signed bearer modifiers: positive is a benefit, negative a
+            // drawback.
+            Self::HostBleedAgainstPrey(n)
+            | Self::HostBleedAgainstRemembered(n)
+            | Self::HostVotesWhileControlling { n, .. }
+            | Self::HostInterceptVsMithraic(n)
+            | Self::HostInterceptVsVampires { n, .. }
+            | Self::HostInterceptVsChosen(n)
+            | Self::HostInterceptOnBleedAtYou(n)
+            | Self::HostInterceptDirectedAtYou { n, .. }
+            | Self::Bearer { n, .. }
+            | Self::BearerOnNonHunt { n, .. }
+            | Self::HostInterceptVsDirected(n)
+            | Self::DirectedActionStealth { n, host_only: true }
+            | Self::BearerStealthOnActionsRequiring { n, .. }
+            | Self::BearerStealthBleedingPlayer(n)
+            | Self::HostBleedAgainstController(n)
+            | Self::BearerBleedAgainstByController(n)
+            | Self::HostInterceptOnActionsRequiring { n, .. }
+            | Self::HostBleedAgainstSeatWithReadySect { n, .. }
+            | Self::HostInterceptVsActingClan { n, .. } => n > 0,
+            // Signed anti-bearer modifiers: negative helps the bearer.
+            Self::YoungerInterceptAgainstBearer { n, .. }
+            | Self::ByInterceptVsBearer(n)
+            | Self::ByInterceptVsBearerBleedingYou(n)
+            | Self::SectInterceptWhileHostBleeds { n, .. }
+            | Self::VampiresInterceptVsBearer { n, .. } => n < 0,
+            // Unconditionally beneficial passive bearer effects.
+            Self::HostVotesWhenCallerYounger(_)
+            | Self::HostVotesPerCounterWhenCalling
+            | Self::HostVotesPerGehennaInPolitics
+            | Self::HostStrengthPerLastRoundDamage
+            | Self::CloseStrikesWithThis
+            | Self::LocksInsteadOfBlockerOfCamarilla
+            | Self::DirectedAtBearerCostsPool { .. }
+            | Self::ContinuePressOnHitOnce
+            | Self::BearerFirstRoundEndPress
+            | Self::ActingAtAnarchBearerSkipsUnlock
+            | Self::HostRecruitDiscount(_)
+            | Self::HostStealsOpposingAllyOnBurn(_)
+            | Self::OpenHandOfChosenBlocked
+            | Self::OpposingVampiresNoCloseManeuver { .. }
+            | Self::MithraicMember
+            | Self::Haven
+            | Self::BearerFrenzyImmune { .. }
+            | Self::DisciplineBarAround(_)
+            | Self::HostVoteWhenCalling(_)
+            | Self::HostVotesWhenCallerOfClan { .. }
+            | Self::HostVotesPerOwnBlackHand
+            | Self::HostCombatPress(_)
+            | Self::HostCombatPressVsSect(_)
+            | Self::HostFirstRoundMandatoryPress(_)
+            | Self::DisciplineLevel(_)
+            | Self::ChosenDisciplineLevel
+            | Self::BearerDisciplineLevel(_)
+            | Self::BearerClanDisciplineLevel { .. }
+            | Self::BearerChosenDisciplineLevel
+            | Self::BearerCounterLevels(_)
+            | Self::BearerSuperiorDiscipline(_)
+            | Self::AdditionalStrikeEachRound
+            | Self::BearerHunt(_)
+            | Self::BearerHuntOncePerTurn(_)
+            | Self::OpposingDamageLess(_)
+            | Self::StealersTakeDamage
+            | Self::StrengthPerLife
+            | Self::BleedPerLifeAbove(_)
+            | Self::OpposingVampireDisciplineCardsCost(_)
+            | Self::DamageCapPerEffect(_)
+            | Self::BearerPerCounter { .. }
+            | Self::StealthOnAnarchActions(_)
+            | Self::DirectedOnlyBy(_)
+            | Self::RescueDiscount { .. }
+            | Self::RetainerDamage(_)
+            | Self::RetainerDamageClose { .. }
+            | Self::RetainerDamageWhen { .. }
+            | Self::RetainerBurnsWeaponOrDamagesClose(_)
+            | Self::RetainerImmuneNonAggravated
+            | Self::NoCombatEndsAgainstHost
+            | Self::BigVampiresCannotBlockBearer(_)
+            | Self::FreezesAuspexFoeFirstRound
+            | Self::LifePerFoeBloodLost
+            | Self::OpponentHandSizeInCombat(_)
+            | Self::OpponentActsInCombat
+            | Self::OpponentOpenHandInCombat
+            | Self::BearerCombatCostOff(_)
+            | Self::HalvesBloodCosts
+            | Self::ImmuneToDirectedActions(_)
+            | Self::PlaysAsVampire(_)
+            | Self::AlliesCannotBlockBearer
+            | Self::TargetedCostsBlood(_)
+            | Self::TargetedCostsMonsters(_)
+            | Self::DisciplineSurchargeAround(..)
+            | Self::DisciplineSurchargeActingOrFighting(..)
+            | Self::BlackHandStealth(_)
+            | Self::HostBlackHand
+            | Self::HostSeraph
+            | Self::CapacityToOthers(..)
+            | Self::HostVotePerThree(_)
+            | Self::HostDisciplineBloodOff { .. }
+            | Self::HostCapacity(_)
+            | Self::BlockersOfHostBurn(_)
+            | Self::SmallBlockersOfHostBurn { .. }
+            | Self::SmallTargetersCost { .. }
+            | Self::NoBloodHuntOnHost
+            | Self::HostBlackHandWhileSabbat
+            | Self::UndodgeableStrikes
+            | Self::WeaponDamage(_)
+            | Self::EquipmentPreventsMore(_)
+            | Self::HostMartyrdom(_)
+            | Self::BearerStrengthVsSect { .. }
+            | Self::BearerAggravatedHands
+            | Self::DirectedAtBearerCostsBloodOrLife(_)
+            | Self::BearerPaysToPlayAsBasic { .. }
+            | Self::FoesUpToCapacityNoStrikeFirstRound(_)
+            | Self::ShunsDiscipline(_)
+            | Self::HostMayStayLocked
+            | Self::BurnToPlayAsPrince { .. }
+            | Self::MayTakeTorporedPrinceTitle { .. }
+            | Self::BearerInterceptOnModifier(_)
+            | Self::BearerImmuneNonAggravated
+            | Self::BlockerPlaysSuperiorCombat
+            | Self::BearerPlaysChosenAsSuperior
+            | Self::AdditionalStrikeOnceEachCombat
+            | Self::BearerPlaysMissingAsBasic
+            | Self::NoEffectFromActionsRequiring(_)
+            | Self::BearerSuperiorIfHas(_)
+            | Self::BarsOpposingDisciplines(_)
+            | Self::SmallVampireBlockersOfHostBurn { .. }
+            | Self::BearerActingReactionSurcharge { .. }
+            | Self::PlaysAsVampireOfCardOn
+            | Self::BearerClanChosenDisciplineLevel(_)
+            | Self::BearerCapacity { .. }
+            | Self::HostHealsPerBlood { .. }
+            | Self::HostBlocksVampiresLocked(_)
+            | Self::BearerConsideredSect(_)
+            | Self::BlockCombatOpponentNoEquipment
+            | Self::BearerMayCancelBlockCombat
+            | Self::BlockingVampireBurnedAfterCombat
+            | Self::ChosenCannotBlockBearer
+            | Self::AllyImmuneToDirectedActions(_)
+            | Self::UntargetableByOthersWhileReady
+            | Self::ChosenClanCannotBlockBearer
+            | Self::BearerChosenSuperiorDiscipline
+            | Self::VampireBlockersOfHostToll { .. }
+            | Self::OthersAnimalRetainersLoseTextAround
+            | Self::InfernalCannotBlockOrStrikeBearer
+            | Self::BearerDamageAggravatedOnInfernal
+            | Self::BearerAggravatedVsClan(_)
+            | Self::NotDirectedAt
+            | Self::BearerMayDeclineStrike
+            | Self::HostNoLockBlockingNotOlder
+            | Self::HostBaseStrength(_)
+            | Self::ClanCannotBlockBearer(_)
+            | Self::CastsNoVotesInBloodHuntOnBearer
+            | Self::MeleeWeaponDamageImmune
+            | Self::DamageLessFromEach(_)
+            | Self::BearerPrints(_)
+            | Self::BearerPlaysStoredNamesAsIf
+            | Self::StealReplacedByBurn(_) => true,
+            // Drawbacks, restrictions, tolls, bounds, weapon properties, and
+            // Methuselah / global / clan / sect / non-bearer effects stay
+            // active.
+            Self::GehennaBound
+            | Self::DrawEachPressStep
+            | Self::BearerNoManeuverToLong
+            | Self::MendingCost(_)
+            | Self::StoredCardsCostBlood(_)
+            | Self::BearerSubtypeInstead { .. }
+            | Self::PredatorVpIfOusted(_)
+            | Self::VpAtGameEndIfStanding(_)
+            | Self::HandSizeForChosen(_)
+            | Self::CapacityBelowDoesNotUnlock(_)
+            | Self::HandSizePerVp(_)
+            | Self::NamedCardsCost(..)
+            | Self::HostHuntsToTorpor { .. }
+            | Self::AlliesInterceptVsVampires(_)
+            | Self::ImbuedInterceptVsMonsters
+            | Self::ImbuedInterceptVsMonstersMod(_)
+            | Self::HostCannotGainBlood
+            | Self::MonsterInterceptMod(_)
+            | Self::CostSource(_)
+            | Self::PlainEquipDiscount(_)
+            | Self::ClanDisciplineBloodOff { .. }
+            | Self::DiscardActionReplacesAtUnlock
+            | Self::BearerInfernal
+            | Self::LocationDiscount(_)
+            | Self::LabelPoolSurcharge { .. }
+            | Self::ClanCombatManeuver(_)
+            | Self::SeraphBound
+            | Self::YoungBleedAgainstController { .. }
+            | Self::ClanStat { .. }
+            | Self::OwnMinionsStat { .. }
+            | Self::SectStat { .. }
+            | Self::SectHuntToCapacity(_)
+            | Self::ClanCannotHunt(_)
+            | Self::OwnSectHunt(..)
+            | Self::HostCannotRecruitOrEmploy
+            | Self::FirstDisciplineCardRevealsTop { .. }
+            | Self::ForcedWithdrawals
+            | Self::HostCannotHunt
+            | Self::HostCannotDiablerize
+            | Self::HostCannotBlock
+            | Self::SecondChosenUnblockable
+            | Self::FirstChosenDoesNotUnlock
+            | Self::EquipUnlocksEndOfTurn
+            | Self::SectBound(_)
+            | Self::ClanStealthOnActionsRequiring { .. }
+            | Self::BasicPlaysSuperiorCombat(_)
+            | Self::CostMod { .. }
+            | Self::ReactionBloodCost(_)
+            | Self::InterceptMod { .. }
+            | Self::InterceptModWithout { .. }
+            | Self::NotDirectedByAllyOrCapacityAtMost(_)
+            | Self::ExtraDrawOnReplace
+            | Self::ActionHunt(_)
+            | Self::CorruptedInterceptMod(_)
+            | Self::HandSize(_)
+            | Self::Transfers(_)
+            | Self::HandSizePerCounter
+            | Self::LifeFromHost
+            | Self::HandSizeWhileBearer { .. }
+            | Self::NoNonLaibonTitleCards
+            | Self::SectHuntPerHeld { .. }
+            | Self::TitledNonAnarchStrengthVsBearer(_)
+            | Self::CounterInsteadOfUnlock
+            | Self::CannotBlockVampires
+            | Self::NoEquipmentOrRetainers
+            | Self::NoEquipmentHeld
+            | Self::LocksEnteringFromNeighbours
+            | Self::CastsNoVotes
+            | Self::OnlyActions(_)
+            | Self::NoRangedWeaponsExcept(_)
+            | Self::BackfiresAtLong(_)
+            | Self::HandSizeInCombat(_)
+            | Self::CardDoesNotUnlock
+            | Self::HostDoesNotUnlock
+            | Self::HostBarredFromNewCombat
+            | Self::PreyOpenHand
+            | Self::BearerCannotPlay(_)
+            | Self::TwoMasterPhaseActionsForChosen
+            | Self::DiscardActionCostsPool(_)
+            | Self::NoReplaceInMinionPhaseForChosen
+            | Self::BleedBurnCap(_)
+            | Self::Anathema
+            | Self::VampireMakingTaxed
+            | Self::HostBurnsToAttempt(_)
+            | Self::OnlySubtypeBlocksUndirectedHunts(_)
+            | Self::SubtypeStat { .. }
+            | Self::HostDisciplineCardsCost(_)
+            | Self::MovesClotsOnHit
+            | Self::HostCapacityDown(_)
+            | Self::BurnWhileHostHolds(_)
+            | Self::BurnOverCapacity(..)
+            | Self::BurnOneOnSuccess(_)
+            | Self::BurnOneOnBurning(_)
+            | Self::CircleBleedWhileHostTorpid
+            | Self::NoConfidence
+            | Self::ChosenBound
+            | Self::MovesAsCombatBegins
+            | Self::HostActionToll(_)
+            | Self::HostDirectedToll(_)
+            | Self::HostCannotBlockOlder
+            | Self::BurnedByRangedAggravated
+            | Self::NoGehennaEvents
+            | Self::RedirectCardsCost(_)
+            | Self::NoCombatEndsFirstBlockCombat
+            | Self::TorpidBlood
+            | Self::SuperiorCardsCost(_)
+            | Self::HoldDisciplineReplacements
+            | Self::Thirst
+            | Self::CapacityCapByCounters
+            | Self::NoBloodHuntAboveCounters
+            | Self::BurnsAnEventEachDiscard
+            | Self::TorporPoolBurn
+            | Self::OnlyMustHunt
+            | Self::SectFallen(_)
+            | Self::GhoulArmy
+            | Self::AllyBurnedInCombat { .. }
+            | Self::OwnBleedWhilePreyTorpor(_)
+            | Self::ClanBleedPerPreyTorpor { .. }
+            | Self::BurnUnlessHostHolds { .. }
+            | Self::InterceptModFor { .. }
+            | Self::CannotBlockWithout(_)
+            | Self::HostSterile
+            | Self::ChosenStat { .. }
+            | Self::HostNoAdditionalStrikes
+            | Self::HostPressCost(_)
+            | Self::HostBleedToll(_)
+            | Self::HostCombatCardsCost(_)
+            | Self::VampiresBlockAnywhere
+            | Self::HostNoDirectedActions
+            | Self::HostNoRangedStrikes
+            | Self::HostPlaysHeldUntil(_)
+            | Self::BearerSubtypeOnly(_)
+            | Self::UnlockAfterMinionPhaseForClan(_)
+            | Self::InfernalBound
+            | Self::PoolGainNeedsEdgeOrVp
+            | Self::NoBoons
+            | Self::DirectedActionStealth {
+                host_only: false, ..
+            }
+            | Self::HostNoNonAnarchTitle
+            | Self::TurnSkippable { .. }
+            | Self::ActingPlaysAsVampire(_)
+            | Self::HostUnlockBound
+            | Self::HostReactionsCanceledWhileLocked
+            | Self::BodyBurnedWithoutDisciplineCards
+            | Self::NoTransferCounterMoves
+            | Self::HostMustHunt
+            | Self::ControlToll { .. }
+            | Self::BearerShunsRequiring { .. }
+            | Self::HostCannotBleed
+            | Self::BearerNoActionCards
+            | Self::SpentBloodToCard(_)
+            | Self::ClanSuperiorAtCounters { .. }
+            | Self::BearerPlaysNoCards
+            | Self::BearerNoReactions
+            | Self::BearerInflictsNoCombatDamage
+            | Self::InterceptModYoungerThan { .. }
+            | Self::RemovesPreyBurningMinions
+            | Self::BearerCannotPlaySuperior
+            | Self::MayBurnInsteadOfUnlock { .. }
+            | Self::BloodHuntVotesAgainst(_)
+            | Self::HostUnlockToll(_)
+            | Self::HostCannotBlockCardController
+            | Self::BurnWhileHostControllerPoolBelow(_)
+            | Self::HostBurnsBloodAfterSuccessfulBleed(_)
+            | Self::BurnerVampireGainsBlood(_)
+            | Self::HostBurnedOverCounters
+            | Self::ClanStrengthVsBearer { .. }
+            | Self::BearerNoManeuver
+            | Self::NoUsualHuntStealth
+            | Self::BurnAtMethuselahCounters
+            | Self::StealthDirectedAtPrey { .. }
+            | Self::ActingCannotGainBlood
+            | Self::TakesCombatOfOwnMinion
+            | Self::ClanVotesUnlockedOrActing { .. }
+            | Self::ChosenCannotBlockChosen
+            | Self::InterceptModVampiresBelow { .. }
+            | Self::HostBurnsOnAttempt(_)
+            | Self::HandSizePerCounterWhileBearerReady
+            | Self::DamagesSuccessfulDirectedVampires(_)
+            | Self::BearerCannotUseEquipment
+            | Self::NoRetainersHeld
+            | Self::BurnsWhenHostFailsToBlockVampire
+            | Self::BearerCannotPlayDisciplines
+            | Self::HostCannotBlockBy
+            | Self::PathCard
+            | Self::ClanMayJoinSect { .. }
+            | Self::HostRedList
+            | Self::BearerBlocksAndReactsOnlyWhenTargeted
+            | Self::BearerCannotBleed
+            | Self::BurnsAfterBearerDiablerizes
+            | Self::ControllerMasterPhaseActions(_)
+            | Self::ControllerDiscardPhaseActions(_)
+            | Self::CollectsInfernalUnlockPool
+            | Self::CountersBurnedInPredatorsDiscardPhase
+            | Self::HostDamagedOnUnlock { .. }
+            | Self::BurnIfOthersControlSubtype(_)
+            | Self::ChosenHidden
+            | Self::AgainstFollowsChosen
+            | Self::BurnsWithChosen
+            | Self::HostBleedAnnounceTollVsController(_)
+            | Self::OnlyDiablerieWhileAble
+            | Self::HostBurnedIfMortal
+            | Self::HostTitleVoteMinus(_)
+            | Self::CannotBlockUntitled
+            | Self::HostForgottenWhenBurned
+            | Self::OwnSectInterceptVsTargetingOwnSect { .. }
+            | Self::ActionKindToll { .. }
+            | Self::NoTransfersOnSlot
+            | Self::TurnEndsOnOtherOust
+            | Self::DoublesBloodCosts
+            | Self::ToControlledBurnsPool(_)
+            | Self::HostCannotBlockUndirected
+            | Self::NonInfernalBound
+            | Self::CounterPerOwnTransfer
+            | Self::ChosenUncontrolledBound
+            | Self::VampiresBleedAgainstHostController { .. }
+            | Self::OnlyActionsBurningThis
+            | Self::BearersOpponents { .. }
+            | Self::ControllersWeaponStrikeDamage(_)
+            | Self::HostDamagedWhenStriking(_)
+            | Self::HostBloodToUnlock(_)
+            | Self::HostBleedTollBloodOnly(_)
+            | Self::HostCannotPress
+            | Self::HostNoMeleeWeapons
+            | Self::TakesPredatorBleedEdge
+            | Self::CountersPerDamageTaken
+            | Self::CounterAtRoundEndIfDamaged
+            | Self::HostHuntsFirst
+            | Self::HostBurnedIfHuntsAtCapacity
+            | Self::ContestCostPaidByPrey
+            | Self::TitleStat { .. }
+            | Self::ClanVotesSet { .. }
+            | Self::ClanDoesNotUnlock(_)
+            | Self::ClanBlockToll { .. }
+            | Self::EveryMinionStat { .. }
+            | Self::ClanDisciplineAs { .. }
+            | Self::ClanBloodToUnlock { .. }
+            | Self::HostBurnedAtCountersOverCapacity
+            | Self::ControllerMasterSurcharge(_)
+            | Self::HostNoLeaveTorporAction
+            | Self::HostNoRangedWeapons
+            | Self::BurnsAsBearerDiablerizes
+            | Self::CountsAsMasterDiscipline
+            | Self::ByBleedAgainstHostController(_) => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Scope {

@@ -276,7 +276,16 @@ review finding); one the code or a page now makes impossible leaves it.
   Hammer). A card timed there never offered is this.
 - An ally's own card locks through its body (`Engine::lock_card`,
   `Requirement::CardUnlocked`): a reader of `CardInPlay::locked` misses it
-  (`location_intercept_reach` did, for Political Antagonist).
+  (route ability reachability through `ability_gate_at` rather than hand-rolling
+  lock checks).
+- Active layer readers go through `GameState::in_play_layers()` (not raw
+  `layers.iter()`): direct scans bypass contested, `text_suppressed`,
+  `weapon_unusable`, and `equipment_layer_suppressed`
+  (`Modifier::is_bearer_benefit`).
+- Secrecy boundaries stay centralized: read the announced action card via
+  `ActionCtx::public_card()`, named hand cards via `PlayCtx::visible_named()`,
+  and host card/ally modes via `view::in_play_mode` / `view::minion_mode` so
+  view, event, and rollout redaction cannot drift.
 - A strike's riders that need it resolved sit in `resolve_strikes`' landing
   loop, not in the "strike: combat ends" block beside Oubliette's (Escaped
   Mental Patient's burn was never set there).

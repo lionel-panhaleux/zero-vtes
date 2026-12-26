@@ -352,6 +352,31 @@ pub fn holds(
     referendum: Option<&ReferendumCtx>,
     waives_needed: bool,
 ) -> bool {
+    holds_at(
+        req,
+        st,
+        seat,
+        actor,
+        played,
+        action.map(crate::actions::ActionView::live),
+        combat,
+        referendum,
+        waives_needed,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn holds_at(
+    req: Requirement,
+    st: &GameState,
+    seat: SeatId,
+    actor: Option<MinionId>,
+    played: Option<&PlayCtx>,
+    action: Option<crate::actions::ActionView<'_>>,
+    combat: Option<&CombatCtx>,
+    referendum: Option<&ReferendumCtx>,
+    waives_needed: bool,
+) -> bool {
     // An actor out of the combat plays for its Methuselah's combatant
     // (`Actor::OwnOutOfCombat`).
     let side = combat.and_then(|c| {
@@ -519,7 +544,7 @@ pub fn holds(
             })
         }),
         Requirement::BlockingActingAlly => action.is_some_and(|a| {
-            a.blocker.is_some() && a.blocker == actor && st.minions[a.acting.index()].is_ally()
+            a.blocker().is_some() && a.blocker() == actor && st.minions[a.acting.index()].is_ally()
         }),
         Requirement::FoughtByActingAlly => action.is_some_and(|a| {
             actor.is_some_and(|m| a.about_to_fight(st, m)) && st.minions[a.acting.index()].is_ally()
@@ -530,9 +555,9 @@ pub fn holds(
                     .is_some_and(|f| st.minions[f.index()].is_ally())
         }),
         Requirement::ActorAttempting => {
-            action.is_some_and(|a| matches!(a.state, ActionState::Attempt(m) if actor == Some(m)))
+            action.is_some_and(|a| matches!(a.state(), ActionState::Attempt(m) if actor == Some(m)))
         }
-        Requirement::AttemptingOfActorsMasterClan => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingOfActorsMasterClan => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 Some(m) != actor
                     && st.minions[m.index()].is_vampire()
@@ -543,7 +568,7 @@ pub fn holds(
             _ => false,
         }),
         Requirement::BlockerAllyOrCapacityAtMost(n) => {
-            action.and_then(|a| a.blocker).is_some_and(|b| {
+            action.and_then(|a| a.blocker()).is_some_and(|b| {
                 st.minions[b.index()].is_ally() || st.capacity_by(b, seat).is_some_and(|c| c <= n)
             })
         }
@@ -572,8 +597,8 @@ pub fn holds(
                     .is_some_and(|c| filters.iter().any(|f| f.matches(st.cards[c.index()].card)))
         }),
         Requirement::BlockingActingOfSect(sect) => action.is_some_and(|a| {
-            a.blocker.is_some()
-                && a.blocker == actor
+            a.blocker().is_some()
+                && a.blocker() == actor
                 && st.minions[a.acting.index()].is_vampire()
                 && st.sect_of(a.acting) == Some(sect)
         }),
@@ -589,9 +614,9 @@ pub fn holds(
                 && st.sect_of(a.acting) == Some(sect)
         }),
         Requirement::BlockedByVampireOfSect(sect) => action.is_some_and(|a| {
-            let opposing = match a.state {
+            let opposing = match a.state() {
                 ActionState::QueuedCombat => a.queued_opponent(a.acting),
-                _ => a.blocker,
+                _ => a.blocker(),
             };
             actor == Some(a.acting)
                 && opposing.is_some_and(|b| {
@@ -602,13 +627,13 @@ pub fn holds(
             political.is_some_and(|r| actor.is_some_and(|m| r.terms.minions.contains(&m)))
         }
         Requirement::BlockingYoungerActing => action.is_some_and(|a| {
-            a.blocker.is_some()
-                && a.blocker == actor
+            a.blocker().is_some()
+                && a.blocker() == actor
                 && st.minions[a.acting.index()].is_vampire()
                 && actor.is_some_and(|m| st.younger_by(a.acting, m, seat))
         }),
         Requirement::ActorAllyOf(labels) => actor.is_some_and(|m| st.ally_of(m, labels)),
-        Requirement::AttemptingAllyOf(labels) => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingAllyOf(labels) => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 Some(m) != actor && st.minions[m.index()].owner == seat && st.ally_of(m, labels)
             }
@@ -642,24 +667,25 @@ pub fn holds(
             !st.seats[t.index()].ousted && !st.seats[t.index()].library.is_empty()
         }),
         Requirement::BleedAmountAtLeast(n) => action.is_some_and(|a| a.bleed_amount(st) >= n),
-        Requirement::BlocksDeclined => action.is_some_and(|a| a.state == ActionState::Declined),
+        Requirement::BlocksDeclined => action.is_some_and(|a| a.state() == ActionState::Declined),
         Requirement::AfterBlocksDeclined => action.is_some_and(|a| {
             matches!(
-                a.state,
+                a.state(),
                 ActionState::Declined | ActionState::WouldSucceed | ActionState::AfterResolution
-            ) && a.blocker.is_none()
+            ) && a.blocker().is_none()
         }),
         Requirement::StealthNeeded => {
             waives_needed
                 || action.is_some_and(|a| {
-                    matches!(a.state, ActionState::Attempt(_))
+                    matches!(a.state(), ActionState::Attempt(_))
                         && a.attempt_intercept(st) >= a.stealth(st)
                 })
         }
-        Requirement::InterceptNeeded => action.is_some_and(|a| match a.state {
+        Requirement::InterceptNeeded => action.is_some_and(|a| match a.state() {
             // Includes a joint attempt's second vampire.
             ActionState::Attempt(m) => {
-                actor.is_some_and(|x| a.attempting(x)) && a.stealth(st) > a.intercept_of(st, m)
+                actor.is_some_and(|x| a.attempting_minion(x))
+                    && a.stealth(st) > a.intercept_of(st, m)
             }
             _ => false,
         }),
@@ -991,7 +1017,7 @@ pub fn holds(
         }),
         Requirement::BlockerVampireOfActingClan => action.is_some_and(|a| {
             let clan = st.minions[a.acting.index()].clan();
-            a.blocker.is_some_and(|b| {
+            a.blocker().is_some_and(|b| {
                 let v = &st.minions[b.index()];
                 v.is_vampire() && clan.is_some() && v.clan() == clan
             })
@@ -1001,7 +1027,7 @@ pub fn holds(
             !st.cannot_block(m, a.acting, directed)
         }),
         Requirement::ActorCouldPlayBlockersReactions => actor.zip(action).is_some_and(|(m, a)| {
-            let Some(b) = a.blocker else { return false };
+            let Some(b) = a.blocker() else { return false };
             a.reactions_by
                 .iter()
                 .filter(|&&(r, ..)| r == b)
@@ -1217,7 +1243,7 @@ pub fn holds(
         Requirement::ActorActingInCombat => combat
             .zip(action)
             .zip(actor)
-            .is_some_and(|((c, a), m)| c.acting_in(a) == m),
+            .is_some_and(|((c, a), m)| c.acting_in(&a) == m),
         Requirement::StrikeInflictsAtLeast(n) => combat.zip(actor).is_some_and(|(c, m)| {
             c.side_of_minion(m).is_some_and(|i| {
                 let o = &c.sides[1 - i];
@@ -1384,7 +1410,7 @@ pub fn holds(
         // Unpicked vampires in a joint block
         // count as having blocked (LSJ 20090309).
         Requirement::ActorHasBlocked => action.is_some_and(|a| {
-            a.blocker.is_some() && a.blocker == actor
+            a.blocker().is_some() && a.blocker() == actor
                 || actor.is_some_and(|m| a.joint_blocked.is_some_and(|(j, _)| j == m))
         }),
         Requirement::ActorTitleIn(classes) => actor.is_some_and(|m| {
@@ -1463,7 +1489,7 @@ pub fn holds(
             })
         }
         Requirement::MaskCapable => match (action, actor) {
-            (Some(a), Some(m)) => mask_capable(st, a, m),
+            (Some(a), Some(m)) => mask_capable(st, &a, m),
             _ => false,
         },
         Requirement::NoReadyBlackHand => !(0..st.minions.len()).any(|i| {
@@ -1664,7 +1690,7 @@ pub fn holds(
                 .is_some_and(|&b| !st.younger_by(a.acting, b, seat))
         }),
         Requirement::ActorBloodAtMost(n) => actor.is_some_and(|m| st.minions[m.index()].blood <= n),
-        Requirement::AttemptingNotAllyOf(labels) => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingNotAllyOf(labels) => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => !st.ally_of(m, labels),
             _ => false,
         }),
@@ -1719,11 +1745,11 @@ pub fn holds(
                 })
             })
         }
-        Requirement::AttemptingSectIn(sects) => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingSectIn(sects) => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => st.sect_of(m).is_some_and(|s| sects.contains(&s)),
             _ => false,
         }),
-        Requirement::AnyAttemptNeedsIntercept => action.is_some_and(|a| match a.state {
+        Requirement::AnyAttemptNeedsIntercept => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => a.stealth(st) > a.intercept_of(st, m),
             _ => false,
         }),
@@ -1834,19 +1860,19 @@ pub fn holds(
                     .turn_uses
                     .contains(&(AbilitySource::Vampire(a.acting), u8::MAX - 1))
         }),
-        Requirement::AttemptingAllyOrYounger => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingAllyOrYounger => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 st.minions[m.index()].is_ally() || st.younger_by(m, a.acting, seat)
             }
             _ => false,
         }),
-        Requirement::AttemptingYoungerVampire => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingYoungerVampire => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 st.minions[m.index()].is_vampire() && st.younger_by(m, a.acting, seat)
             }
             _ => false,
         }),
-        Requirement::AttemptingCapacityAtLeast(n) => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingCapacityAtLeast(n) => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => st.capacity_by(m, seat).is_some_and(|c| c >= n),
             _ => false,
         }),
@@ -1857,7 +1883,7 @@ pub fn holds(
         Requirement::ActingBlackHand => action.is_some_and(|a| st.is_black_hand(a.acting)),
         Requirement::ActingNotBlackHand => action.is_some_and(|a| !st.is_black_hand(a.acting)),
         Requirement::ActingNotSeraph => action.is_some_and(|a| !st.is_seraph(a.acting)),
-        Requirement::AttemptingBlackHand => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingBlackHand => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => st.is_black_hand(m),
             _ => false,
         }),
@@ -1871,7 +1897,7 @@ pub fn holds(
         Requirement::OwnMinionInCombat => {
             combat.is_some_and(|cb| cb.sides.iter().any(|s| s.seat == seat))
         }
-        Requirement::AttemptingClan(c) => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingClan(c) => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => st.clan_or_creed(m) == Some(c),
             _ => false,
         }),
@@ -1905,11 +1931,11 @@ pub fn holds(
                     a.acting == m && a.burned_owners.iter().any(|&(s, _, _)| s == prey)
                 })
         }),
-        Requirement::AttemptingVampire => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingVampire => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => st.minions[m.index()].is_vampire(),
             _ => false,
         }),
-        Requirement::AttemptingAlly => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingAlly => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => st.minions[m.index()].is_ally(),
             _ => false,
         }),
@@ -1919,19 +1945,19 @@ pub fn holds(
             !st.minions[m.index()].is_vampire()
                 || action.is_some_and(|a| a.own_intercept(st, m) <= n as i32)
         }),
-        Requirement::AttemptingVampireWithout(d) => action.is_some_and(|a| match a.state {
+        Requirement::AttemptingVampireWithout(d) => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 st.minions[m.index()].is_vampire() && st.discipline_level(m, d) == 0
             }
             _ => false,
         }),
-        Requirement::YourAttemptNeedsIntercept => action.is_some_and(|a| match a.state {
+        Requirement::YourAttemptNeedsIntercept => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 st.minions[m.index()].owner == seat && a.stealth(st) > a.intercept_of(st, m)
             }
             _ => false,
         }),
-        Requirement::OthersAttemptNeedsIntercept => action.is_some_and(|a| match a.state {
+        Requirement::OthersAttemptNeedsIntercept => action.is_some_and(|a| match a.state() {
             ActionState::Attempt(m) => {
                 st.minions[m.index()].owner != seat && a.stealth(st) > a.intercept_of(st, m)
             }
@@ -2097,7 +2123,8 @@ pub fn holds(
             )
         }),
         Requirement::ActorNotBlocking => action.is_none_or(|a| {
-            a.blocker != actor && !matches!(a.state, ActionState::Attempt(m) if Some(m) == actor)
+            a.blocker() != actor
+                && !matches!(a.state(), ActionState::Attempt(m) if Some(m) == actor)
         }),
         Requirement::LifeAtLeast(_)
         | Requirement::ChosenInPlay
@@ -2356,7 +2383,7 @@ pub fn holds(
         Requirement::CombatantFacesAggravatedStrike => combat.is_some_and(|c| {
             (0..2).any(|i| {
                 st.minions[c.sides[i].minion.index()].is_vampire()
-                    && c.aggravated_strike_on(st, action, i)
+                    && c.aggravated_strike_on(st, action.as_deref(), i)
             })
         }),
         Requirement::OpponentNotReady => combat
@@ -2600,34 +2627,36 @@ pub fn holds(
             .any(|m| st.minions[m.index()].locked && st.is_infernal(m)),
         Requirement::BlockCombatRound(n) => action.zip(combat).is_some_and(|(a, c)| {
             let pair = [c.sides[0].minion, c.sides[1].minion];
-            c.round == n && pair.contains(&a.acting) && a.blocker.is_some_and(|b| pair.contains(&b))
+            c.round == n
+                && pair.contains(&a.acting)
+                && a.blocker().is_some_and(|b| pair.contains(&b))
         }),
         Requirement::BlockerOwn => action.is_some_and(|a| {
-            a.blocker.is_some_and(|b| {
+            a.blocker().is_some_and(|b| {
                 st.minions[b.index()].owner == seat
                     && a.last_combat
                         .is_some_and(|c| c.contains(&b) && c.contains(&a.acting))
             })
         }),
         Requirement::BlockerReadyAfterItsCombat => action.is_some_and(|a| {
-            a.blocker.is_some_and(|b| {
+            a.blocker().is_some_and(|b| {
                 st.minions[b.index()].ready()
                     && a.last_combat
                         .is_some_and(|c| c.contains(&b) && c.contains(&a.acting))
             })
         }),
         Requirement::ActorNotBlocker => action
-            .and_then(|a| a.blocker)
+            .and_then(|a| a.blocker())
             .is_none_or(|b| actor != Some(b)),
         // Includes the minion whose block is about to succeed.
         Requirement::BlockerYours => action
-            .and_then(|a| match a.state {
+            .and_then(|a| match a.state() {
                 ActionState::Attempt(m) => Some(m),
-                _ => a.blocker,
+                _ => a.blocker(),
             })
             .is_some_and(|b| st.minions[b.index()].owner == seat),
         Requirement::BlockerOwnAnarch => action.is_some_and(|a| {
-            a.blocker.is_some_and(|b| {
+            a.blocker().is_some_and(|b| {
                 st.minions[b.index()].owner == seat
                     && st.sect_of(b) == Some(Sect::Anarch)
                     && a.last_combat
@@ -2635,7 +2664,7 @@ pub fn holds(
             })
         }),
         Requirement::BlockerOlderNonAnarchCrypts => {
-            action.and_then(|a| a.blocker).is_some_and(|b| {
+            action.and_then(|a| a.blocker()).is_some_and(|b| {
                 let v = &st.minions[b.index()];
                 v.is_vampire()
                     && st.sect_of(b) != Some(Sect::Anarch)
@@ -2644,13 +2673,13 @@ pub fn holds(
                     && !st.seats[seat.index()].crypt.is_empty()
             })
         }
-        Requirement::BlockerTitleIn(classes) => action.and_then(|a| a.blocker).is_some_and(|b| {
+        Requirement::BlockerTitleIn(classes) => action.and_then(|a| a.blocker()).is_some_and(|b| {
             let t = st.title_of(b);
             classes.iter().any(|c| c.matches(t))
         }),
         Requirement::AnyOf(alternatives) => alternatives.iter().any(|reqs| {
             reqs.iter().all(|&r| {
-                holds(
+                holds_at(
                     r,
                     st,
                     seat,
@@ -2675,6 +2704,26 @@ pub fn holds_for_minion(
     acting: Option<MinionId>,
     m: MinionId,
     action: Option<&ActionCtx>,
+) -> bool {
+    holds_for_minion_at(
+        req,
+        st,
+        seat,
+        referendum,
+        acting,
+        m,
+        action.map(crate::actions::ActionView::live),
+    )
+}
+
+pub(crate) fn holds_for_minion_at(
+    req: Requirement,
+    st: &GameState,
+    seat: SeatId,
+    referendum: Option<&ReferendumCtx>,
+    acting: Option<MinionId>,
+    m: MinionId,
+    action: Option<crate::actions::ActionView<'_>>,
 ) -> bool {
     let v = &st.minions[m.index()];
     match req {
@@ -2738,7 +2787,7 @@ pub fn holds_for_minion(
         Requirement::TargetCombatant => st.combatants.is_some_and(|p| p.contains(&m)),
         Requirement::TargetIsActionTargetNeedingIntercept => action.is_some_and(|a| {
             a.target == Target::Minion(m)
-                && a.state == ActionState::Attempt(m)
+                && a.state() == ActionState::Attempt(m)
                 && a.stealth(st) > a.intercept_of(st, m)
         }),
         Requirement::TargetNotOfOpposingController => acting
@@ -2771,7 +2820,7 @@ pub fn holds_for_minion(
             .control_change
             .is_some_and(|c| c.minion == m && c.from == seat && st.stealing_action(c.to).is_some()),
         Requirement::TargetAboutToEnterCombat => action.is_some_and(|a| {
-            let blocked = matches!(a.state, crate::actions::ActionState::Blocked(b)
+            let blocked = matches!(a.state(), crate::actions::ActionState::Blocked(b)
                 if a.acting == m || b == m);
             let fights = |x: MinionId| a.about_to_fight(st, x);
             blocked
@@ -2878,7 +2927,7 @@ pub fn holds_for_minion(
         }
         Requirement::AnyOf(alternatives) => alternatives.iter().any(|reqs| {
             reqs.iter()
-                .all(|&r| holds_for_minion(r, st, seat, referendum, acting, m, action))
+                .all(|&r| holds_for_minion_at(r, st, seat, referendum, acting, m, action))
         }),
         Requirement::SameClanAsActor => {
             acting.is_some_and(|a| v.clan().is_some() && st.minions[a.index()].clan() == v.clan())
@@ -2914,8 +2963,8 @@ pub fn holds_for_minion(
         Requirement::TargetScarce => v.vampire().is_some_and(|c| c.scarce),
         Requirement::TargetUnmerged => st.minions[m.index()].merged.is_none(),
         Requirement::TargetNotRedList => !st.is_red_list(m),
-        Requirement::TargetNotBlocker => action.and_then(|a| a.blocker) != Some(m),
-        Requirement::TargetIsBlocker => action.and_then(|a| a.blocker) == Some(m),
+        Requirement::TargetNotBlocker => action.and_then(|a| a.blocker()) != Some(m),
+        Requirement::TargetIsBlocker => action.and_then(|a| a.blocker()) == Some(m),
         Requirement::TargetAtActionsEnd => action.is_some_and(|a| {
             let owner = v.owner;
             let directed = a.directed_seats(st);
@@ -2936,7 +2985,7 @@ pub fn holds_for_minion(
             })
         }),
         Requirement::TargetNotAttempting => {
-            action.is_none_or(|a| a.state != ActionState::Attempt(m))
+            action.is_none_or(|a| a.state() != ActionState::Attempt(m))
         }
         Requirement::TargetCapacityAtLeast(n) => st.capacity_by(m, seat).is_some_and(|c| c >= n),
         Requirement::TargetCapacityAtMost(n) => st.capacity_by(m, seat).is_some_and(|c| c <= n),
@@ -3299,6 +3348,15 @@ pub fn holds_for_card(
     st: &GameState,
     id: CardId,
     action: Option<&ActionCtx>,
+) -> bool {
+    holds_for_card_at(req, st, id, action.map(crate::actions::ActionView::live))
+}
+
+pub(crate) fn holds_for_card_at(
+    req: Requirement,
+    st: &GameState,
+    id: CardId,
+    action: Option<crate::actions::ActionView<'_>>,
 ) -> bool {
     let c = &st.cards[id.index()];
     match req {

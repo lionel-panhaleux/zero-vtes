@@ -314,11 +314,7 @@ impl Build<'_> {
                 // While a deferred named card is still in hand, show the
                 // granting card; once an action card returns to a hidden
                 // zone, drop its copy so Numbering forgets it (protocol §3).
-                let active_card = if a.lobby.is_some() && !a.named_played {
-                    a.lobby.as_ref()
-                } else {
-                    a.card.as_ref()
-                };
+                let active_card = a.public_card();
                 ActionView {
                     seat: a.seat.0,
                     acting: self.minion_ref(a.acting),
@@ -669,12 +665,7 @@ impl Build<'_> {
             vandal: c.vandal.0,
             contested: c.contested,
             stored: self.pile(&c.stored, false),
-            mode: (!c.effect_only
-                && !c.contested
-                && c.in_play
-                && !c.host.is_some_and(|h| st.minions[h.index()].contested))
-            .then(|| card_mode(c.card, c.mode))
-            .flatten(),
+            mode: in_play_mode(st, c),
         }
     }
 
@@ -788,23 +779,10 @@ impl Build<'_> {
                 ..marker(MarkerKind::Effect, 0)
             });
         }
-        let (printed_str, printed_bld) = match m.kind {
-            zvtes::state::MinionKind::Ally { card, body, .. } => LIBRARY[card as usize]
-                .body
-                .map_or((body.strength, body.bleed), |b| (b.strength, b.bleed)),
-            zvtes::state::MinionKind::GreatBeast { .. } => (4, 3),
-            zvtes::state::MinionKind::Represented { of, .. } => (of.strength, of.bleed),
-            zvtes::state::MinionKind::Token { body, .. } => (body.strength, body.bleed),
-            _ => (1, 1),
-        };
+        let (printed_str, printed_bld) = st.printed_stats(id);
         let live_str = st.base_strength(id);
         let live_bld = st.base_bleed(id);
-        let recruited_mode = match m.kind {
-            zvtes::state::MinionKind::Ally { card, id: cid, .. } if !m.contested => {
-                card_mode(card, st.cards[cid.index()].mode)
-            }
-            _ => None,
-        };
+        let recruited_mode = minion_mode(st, m);
         MinionView {
             card: self.minion_card(m, minion_copy(st, i), card, crypt, kind),
             kind,
@@ -1177,6 +1155,30 @@ const CARD_TYPES: [(&str, &str); 8] = [
 
 pub(crate) fn card_mode(card: u16, m: u8) -> Option<Mode> {
     (LIBRARY[card as usize].modes.len() > 1).then(|| mode(card, m))
+}
+
+/// Played mode shown on an active in-play card (hidden while contested,
+/// effect-only, or on a contested host).
+pub(crate) fn in_play_mode(
+    st: &zvtes::state::GameState,
+    c: &zvtes::state::CardInPlay,
+) -> Option<Mode> {
+    (!c.effect_only
+        && !c.contested
+        && c.in_play
+        && !c.host.is_some_and(|h| st.minions[h.index()].contested))
+    .then(|| card_mode(c.card, c.mode))
+    .flatten()
+}
+
+/// Played mode shown on an uncontested ally minion.
+pub(crate) fn minion_mode(st: &zvtes::state::GameState, m: &zvtes::state::Minion) -> Option<Mode> {
+    match m.kind {
+        zvtes::state::MinionKind::Ally { card, id: cid, .. } if !m.contested => {
+            card_mode(card, st.cards[cid.index()].mode)
+        }
+        _ => None,
+    }
 }
 
 /// A play's mode: its printed line's Disciplines (level by case) and type.
@@ -2143,5 +2145,44 @@ mod tests {
             "card type tag must not leak into disciplines: {:?}",
             m.disciplines
         );
+    }
+
+    #[test]
+    fn in_play_mode_and_minion_mode_hide_contested_and_effect_only() {
+        let mut e = Engine::bare(2);
+        let host = e.add_minion(SeatId(0), 0, 8, false);
+        let multi = zvtes::library::LIBRARY
+            .iter()
+            .position(|c| c.modes.len() > 1)
+            .expect("multi-mode library card") as u16;
+        let cid = zvtes::state::CardId(e.state.cards.len() as u32);
+        e.state.cards.push(zvtes::state::CardInPlay::new(
+            multi,
+            SeatId(0),
+            Some(host),
+            1,
+        ));
+        assert!(super::in_play_mode(&e.state, &e.state.cards[cid.index()]).is_some());
+
+        // Effect-only, contested card, or contested host all suppress mode.
+        e.state.cards[cid.index()].effect_only = true;
+        assert!(super::in_play_mode(&e.state, &e.state.cards[cid.index()]).is_none());
+        e.state.cards[cid.index()].effect_only = false;
+        e.state.cards[cid.index()].contested = true;
+        assert!(super::in_play_mode(&e.state, &e.state.cards[cid.index()]).is_none());
+        e.state.cards[cid.index()].contested = false;
+        e.state.minions[host.index()].contested = true;
+        assert!(super::in_play_mode(&e.state, &e.state.cards[cid.index()]).is_none());
+
+        // Multi-mode ally exposes its mode while uncontested and hides it when
+        // contested.
+        let ally_card = zvtes::library::LIBRARY
+            .iter()
+            .position(|c| c.types.contains(&zvtes::library::CardType::Ally) && c.modes.len() > 1)
+            .expect("multi-mode ally card") as u16;
+        let ally = e.add_ally(SeatId(0), ally_card);
+        assert!(super::minion_mode(&e.state, &e.state.minions[ally.index()]).is_some());
+        e.state.minions[ally.index()].contested = true;
+        assert!(super::minion_mode(&e.state, &e.state.minions[ally.index()]).is_none());
     }
 }

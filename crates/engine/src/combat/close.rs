@@ -100,6 +100,7 @@ impl Engine {
         c.prev_close = c.range == Range::Close;
         c.round += 1;
         c.pair = 0;
+        c.resolved_strikes = None;
         c.placed_this_round.clear();
         c.stolen_this_round.clear();
         // After-combat effects and pending torpor are lost on continue

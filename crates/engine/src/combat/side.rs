@@ -39,6 +39,48 @@ pub enum CombatNote {
     },
 }
 
+/// Resolved strike summary for the current pair, kept on `CombatCtx` until
+/// the next pair or round begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResolvedStrikes {
+    pub minions: [MinionId; 2],
+    pub round: u8,
+    pub pair: u8,
+    pub range: Range,
+    pub strikes: [Option<StrikeKind>; 2],
+    pub told: [Option<StrikeHit>; 2],
+    pub damage: [u8; 2],
+    pub strike_damage: [u8; 2],
+}
+
+impl ResolvedStrikes {
+    pub(super) fn into_note(self) -> CombatNote {
+        CombatNote::Strikes {
+            minions: self.minions,
+            round: self.round,
+            pair: self.pair,
+            range: self.range,
+            strikes: self.strikes,
+            told: self.told,
+            damage: self.damage,
+            strike_damage: self.strike_damage,
+        }
+    }
+
+    /// Merge a held-strike pass into the preceding first-strike pass.
+    pub(super) fn merge(self, held: Self) -> Self {
+        let now: [bool; 2] = std::array::from_fn(|i| held.strikes[i].is_some());
+        let pick = |i: usize| if now[i] { 1 } else { 0 };
+        Self {
+            strikes: std::array::from_fn(|i| [self.strikes[i], held.strikes[i]][pick(i)]),
+            told: std::array::from_fn(|i| [self.told[i], held.told[i]][pick(i)]),
+            damage: std::array::from_fn(|i| self.damage[i] + held.damage[i]),
+            strike_damage: std::array::from_fn(|i| self.strike_damage[i] + held.strike_damage[i]),
+            ..held
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StrikeHit {
     pub n: u8,

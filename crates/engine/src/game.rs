@@ -887,41 +887,34 @@ impl Engine {
         sim.notes_drained = 0;
         sim.combat_outcomes = Some(Vec::new());
         // Scrub unplayed hidden hand cards outside `GameState::legal_view`.
-        let hidden_hand =
-            |seat: SeatId| seat != viewer && !self.state.hand_visible_to(seat, viewer);
         if let Some(a) = &mut sim.action {
-            if hidden_hand(a.seat) {
+            if a.seat != viewer && !self.state.hand_visible_to(a.seat, viewer) {
                 a.exchange = None;
                 if a.lobby.is_some() && !a.named_played {
                     a.card = None;
-                } else if let Some(p) = &mut a.card {
-                    p.named = None;
                 }
-                if let Some(l) = &mut a.lobby {
-                    if !a.named_played {
-                        l.named = None;
-                    }
+            }
+            if let Some(p) = &mut a.card {
+                p.named = p.visible_named(&self.state, viewer);
+            }
+            if let Some(l) = &mut a.lobby {
+                if !a.named_played {
+                    l.named = l.visible_named(&self.state, viewer);
                 }
             }
         }
         if let Some(p) = &mut sim.opening {
-            if hidden_hand(p.seat) {
-                p.named = None;
-            }
+            p.named = p.visible_named(&self.state, viewer);
         }
         fn scrub_flow(flow: &mut Flow, state: &GameState, viewer: SeatId) {
             match flow {
                 Flow::PlayTerms { ctx, resume } | Flow::CostTerms { ctx, resume, .. } => {
-                    if ctx.seat != viewer && !state.hand_visible_to(ctx.seat, viewer) {
-                        ctx.named = None;
-                    }
+                    ctx.named = ctx.visible_named(state, viewer);
                     scrub_flow(resume, state, viewer);
                 }
                 Flow::AsPlayed { stack, resume } => {
                     for p in stack {
-                        if p.ctx.seat != viewer && !state.hand_visible_to(p.ctx.seat, viewer) {
-                            p.ctx.named = None;
-                        }
+                        p.ctx.named = p.ctx.visible_named(state, viewer);
                     }
                     scrub_flow(resume, state, viewer);
                 }

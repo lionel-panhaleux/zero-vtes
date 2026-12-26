@@ -615,6 +615,7 @@ impl Engine {
             return d;
         }
 
+        let action_view = action.map(crate::actions::ActionView::live);
         if !self.mode_requires_hold(
             seat,
             card,
@@ -623,7 +624,7 @@ impl Engine {
             mode,
             actor,
             played,
-            action,
+            action_view,
             combat,
             referendum,
             as_vampire,
@@ -638,7 +639,7 @@ impl Engine {
                     mode,
                     actor,
                     played,
-                    action,
+                    action_view,
                     combat,
                     referendum,
                     as_vampire,

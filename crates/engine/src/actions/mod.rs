@@ -16,6 +16,7 @@ mod options;
 mod outcomes;
 mod resolve;
 
+pub(crate) use ctx::ActionView;
 pub use ctx::{
     is_hunt, ActionCtx, ActionNote, ActionState, Conditional, PsycheNext, QueuedCombat, Rider,
 };

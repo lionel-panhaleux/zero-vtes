@@ -8,6 +8,7 @@ use zvtes::copies::{CopyId, Place};
 
 use zvtes::actions::Outcome;
 use zvtes::agent::Agent;
+#[cfg(test)]
 use zvtes::combat::CombatNote;
 use zvtes::decision::{Choice, DecisionRequest, WindowLabel, Zone};
 use zvtes::game::{Engine, RunStep, Step};
@@ -61,8 +62,6 @@ struct Snapshot {
     engine: Engine,
     standing: Vec<(SeatId, bool)>,
     bots: Vec<Option<Box<dyn Agent>>>,
-    /// The last pair of strikes resolved then (`Session::struck`).
-    struck: Option<CombatNote>,
     wake_declined: Vec<WakeDeclined>,
 }
 
@@ -143,9 +142,6 @@ pub struct Session {
     asked: Option<(u64, Vec<usize>)>,
     /// Seats that explicitly passed a wake/unlock prompt on the current action.
     wake_declined: Vec<WakeDeclined>,
-    /// The last pair of strikes resolved: what each side struck with once
-    /// the strikes are spent (the view's `resolved`).
-    struck: Option<CombatNote>,
     /// The table at the last decision or message, and the facts since.
     mark: Option<Mark>,
     /// Each copy's last place, as the facts told it.
@@ -271,7 +267,6 @@ impl Session {
             prefs,
             asked: None,
             wake_declined: Vec::new(),
-            struck: None,
             mark,
             places,
             told: Vec::new(),
@@ -325,11 +320,6 @@ impl Session {
     /// The pending decision's number.
     pub fn decision(&self) -> u64 {
         self.engine.log.len() as u64
-    }
-
-    /// The last pair of strikes resolved.
-    pub fn struck(&self) -> Option<CombatNote> {
-        self.struck
     }
 
     /// Set prompting mode for all interactive seats (helper for unit tests).
@@ -502,13 +492,7 @@ impl Session {
                     revealed = true;
                     Fact::Looked(l.clone())
                 }
-                Note::Combat(c) => {
-                    match c {
-                        CombatNote::Strikes { .. } => self.struck = Some(*c),
-                        CombatNote::Begins { .. } | CombatNote::Ends { .. } => self.struck = None,
-                    }
-                    Fact::Combat(*c)
-                }
+                Note::Combat(c) => Fact::Combat(*c),
             };
             told.push(Told::new(fact, true));
         }
@@ -516,12 +500,9 @@ impl Session {
         if let Some(before) = &self.mark {
             let resolved = self
                 .engine
-                .waiting_strikes()
-                .or(self.struck.as_ref())
-                .and_then(|n| match *n {
-                    CombatNote::Strikes { round, pair, .. } => Some((round, pair)),
-                    _ => None,
-                });
+                .combat()
+                .and_then(|c| c.resolved_strikes)
+                .map(|r| (r.round, r.pair));
             before.strikes(&now, resolved, &mut told);
         }
         // A card revealed or a hand looked at: no undo back past it (it
@@ -754,7 +735,6 @@ impl Session {
                     engine: self.engine.clone(),
                     standing: self.standing.clone(),
                     bots,
-                    struck: self.struck,
                     wake_declined: self.wake_declined.clone(),
                 });
             }
@@ -923,7 +903,6 @@ impl Session {
                 let s = self.snapshots.swap_remove(i);
                 self.snapshots.truncate(i);
                 self.standing = s.standing;
-                self.struck = s.struck;
                 self.wake_declined = s.wake_declined;
                 for (seat, bot) in s.bots.into_iter().enumerate() {
                     if bot.is_some() {
@@ -941,18 +920,6 @@ impl Session {
                     match engine.run() {
                         Step::Decision(_) => engine.choose(index),
                         Step::Over(_) => unreachable!("the log replays"),
-                    }
-                }
-                // The strikes the view shows resolved, as replayed.
-                self.struck = None;
-                for n in engine.take_notes().unwrap_or_default().into_iter().rev() {
-                    match n {
-                        Note::Combat(c @ CombatNote::Strikes { .. }) => {
-                            self.struck = Some(c);
-                            break;
-                        }
-                        Note::Combat(CombatNote::Begins { .. } | CombatNote::Ends { .. }) => break,
-                        _ => {}
                     }
                 }
                 engine
