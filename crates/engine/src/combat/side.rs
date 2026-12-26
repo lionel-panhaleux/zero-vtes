@@ -1,5 +1,5 @@
-//! Per-combatant state (`Side`, `Damage`, `Held`, `Bank`, `StrikeUndo`;
-//! engine.md §6.7).
+//! Per-combatant state (`Side`, `StrikeState`, `PendingDamage`, `Damage`,
+//! `Held`, `Bank`, `StrikeUndo`; engine.md §6.7).
 
 use super::{requires_any, CombatCtx};
 use crate::cards::{self, PlayCtx, StrikeKind};
@@ -107,6 +107,134 @@ impl Damage {
     }
 }
 
+/// Damage staged for prevention and resolution on one combatant side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PendingDamage {
+    pub damage: Damage,
+    pub strike: Damage,
+    pub unpreventable: u8,
+    pub unpreventable_aggravated: u8,
+    pub unpreventable_strike_hit: (u8, u8),
+    pub hardened: u8,
+    pub keep_normal: u8,
+    pub from_retainers: u8,
+}
+
+impl std::ops::Deref for PendingDamage {
+    type Target = Damage;
+
+    fn deref(&self) -> &Damage {
+        &self.damage
+    }
+}
+
+impl std::ops::DerefMut for PendingDamage {
+    fn deref_mut(&mut self) -> &mut Damage {
+        &mut self.damage
+    }
+}
+
+impl PendingDamage {
+    pub(super) fn merge(&mut self, other: Self) {
+        self.keep_normal =
+            self.keep_normal.min(self.damage.normal) + other.keep_normal.min(other.damage.normal);
+        self.damage.normal += other.damage.normal;
+        self.damage.aggravated += other.damage.aggravated;
+        self.damage.gun += other.damage.gun;
+        self.damage.gun_aggravated += other.damage.gun_aggravated;
+        self.strike.normal += other.strike.normal;
+        self.strike.aggravated += other.strike.aggravated;
+        self.strike.gun += other.strike.gun;
+        self.strike.gun_aggravated += other.strike.gun_aggravated;
+        self.unpreventable += other.unpreventable;
+        self.unpreventable_aggravated += other.unpreventable_aggravated;
+        self.unpreventable_strike_hit.0 += other.unpreventable_strike_hit.0;
+        self.unpreventable_strike_hit.1 += other.unpreventable_strike_hit.1;
+        self.hardened += other.hardened;
+        self.from_retainers += other.from_retainers;
+    }
+}
+
+/// Strike-scoped state on one combatant side; quarantined whole in
+/// `CombatCtx::held_strike` when a first strike delays resolution.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StrikeState {
+    /// Chosen strike this pair (`None` with `chosen` = no strike).
+    pub strike: Option<StrikeKind>,
+    pub strike_source: Option<CardId>,
+    pub strike_play: Option<(u16, u8)>,
+    pub strike_copy: crate::copies::Untracked<crate::copies::CopyId>,
+    /// Retainer targeted by this ranged strike at long range (rulebook
+    /// "Retainers and Combat").
+    pub strike_at: Option<CardId>,
+    pub strike_at_second: bool,
+    pub strike_weapon: Option<CardId>,
+    pub fortitude_proof: bool,
+    pub equipment_proof: bool,
+    pub nullifies_weapons: bool,
+    pub undodgeable_strike: bool,
+    pub aggravated_strike: bool,
+    pub retainer_strike_damage: u8,
+    pub retainer_strike_aggravated: bool,
+    pub retainer_strike_own: bool,
+    pub never_aggravated: bool,
+    pub unpreventable_if_black_hand: bool,
+    /// Aim window after strike choice passed (owner 2026-10-11).
+    pub aim_declined: bool,
+    /// True if an aim was played on this strike, even if canceled (LSJ
+    /// 20100511).
+    pub aim_played: bool,
+    pub first_strike: bool,
+    pub steal_card_on_hit: Option<CardId>,
+    pub strike_zero: bool,
+    pub ends_unless_dodged: bool,
+    pub redirect_rider: Option<MinionId>,
+    pub unpreventable_strike: bool,
+    pub bars_strikes_on_hit: bool,
+    pub dodged_rider: u8,
+    pub also_dodges: bool,
+    pub burn_self_rider: bool,
+    pub unlock_opponent_rider: bool,
+    pub preventable_only_by: Option<&'static [&'static str]>,
+    pub strike_harmless: bool,
+    pub plus_vs_ally: u8,
+    pub strike_extra_normal: u8,
+    /// Close-range hand/melee damage played as ranged; not a hand strike
+    /// (RTR 20010711).
+    pub as_ranged: bool,
+    /// `(n, close_only, aggravated)` self-damage on this round's strike.
+    pub self_strike_damage: Option<(u8, bool, bool)>,
+    pub held: Option<Held>,
+    pub held_self: Option<Held>,
+    /// Held placement enforces uniqueness per minion name (spec §1.1.3).
+    pub held_only_one: bool,
+    pub liquefy_rider: Option<u8>,
+    pub distill_rider: Option<u8>,
+    pub diablerie_rider: bool,
+    pub stuns_on_hit: bool,
+    pub burns_ally_on_hit: bool,
+    pub burns_electronic: bool,
+    pub press_damage_rider: Option<(u8, bool, bool)>,
+    pub continue_rider: Option<(u8, u8)>,
+    pub continue_free: bool,
+    pub after_damage_rider: Option<u8>,
+    pub after_damage_any: bool,
+    pub after_stun_rider: bool,
+    /// `(held, burn_blood, lock, close_only, only_one)` placed on hit after
+    /// combat.
+    pub after_put_rider: Option<(Held, u8, bool, bool, bool)>,
+    pub after_burn_rider: Option<u8>,
+    pub after_gain_rider: Option<(u8, Source)>,
+    pub aim: u8,
+    pub aim_no_press: bool,
+    pub aim_hits: Vec<cards::AimHit>,
+    pub strike_cap: Option<u8>,
+    pub burn_ally_later: bool,
+    pub torpor_at_unlock: Option<Held>,
+    pub pool_if_burned: Option<(u8, Source)>,
+    pub ends_combat_after: bool,
+}
+
 /// Strike choice undo bounds (`pre` to `post`); cancel reverts only changes
 /// within that span (RTR 20040501).
 #[derive(Clone, Debug)]
@@ -139,11 +267,14 @@ impl StrikeSnap {
 }
 
 /// Revert fields that changed `pre` -> `post` and still match `post`.
-/// Exhaustive on `Side` so new fields fail to compile until listed.
-macro_rules! revert_side {
-    ($cur:expr, $pre:expr, $post:expr; $($f:ident),* $(,)?) => {{
-        let (cur, pre, post): (&mut Side, &Side, &Side) = ($cur, $pre, $post);
-        let Side { $($f: _),* } = post;
+/// Exhaustive on `$ty` so new fields fail to compile until listed.
+macro_rules! revert_fields {
+    ($ty:ident, $cur:expr, $pre:expr, $post:expr; $($sub:ident => $fn:ident),*; $($f:ident),* $(,)?) => {{
+        let (cur, pre, post): (&mut $ty, &$ty, &$ty) = ($cur, $pre, $post);
+        let $ty { $($sub: _,)* $($f: _),* } = post;
+        $(
+            $fn(&mut cur.$sub, &pre.$sub, &post.$sub);
+        )*
         $(
             if pre.$f != post.$f && cur.$f == post.$f {
                 cur.$f = pre.$f.clone();
@@ -158,11 +289,92 @@ pub(super) fn drain_span<T>(v: &mut Vec<T>, a: usize, b: usize) {
     v.drain(a..b);
 }
 
+fn revert_pending_damage(cur: &mut PendingDamage, pre: &PendingDamage, post: &PendingDamage) {
+    revert_fields!(PendingDamage, cur, pre, post; ;
+        damage,
+        strike,
+        unpreventable,
+        unpreventable_aggravated,
+        unpreventable_strike_hit,
+        hardened,
+        keep_normal,
+        from_retainers,
+    );
+}
+
+fn revert_strike_state(cur: &mut StrikeState, pre: &StrikeState, post: &StrikeState) {
+    revert_fields!(StrikeState, cur, pre, post; ;
+        strike,
+        strike_source,
+        strike_play,
+        strike_copy,
+        strike_at,
+        strike_at_second,
+        strike_weapon,
+        fortitude_proof,
+        equipment_proof,
+        nullifies_weapons,
+        undodgeable_strike,
+        aggravated_strike,
+        retainer_strike_damage,
+        retainer_strike_aggravated,
+        retainer_strike_own,
+        never_aggravated,
+        unpreventable_if_black_hand,
+        aim_declined,
+        aim_played,
+        first_strike,
+        steal_card_on_hit,
+        strike_zero,
+        ends_unless_dodged,
+        redirect_rider,
+        unpreventable_strike,
+        bars_strikes_on_hit,
+        dodged_rider,
+        also_dodges,
+        burn_self_rider,
+        unlock_opponent_rider,
+        preventable_only_by,
+        strike_harmless,
+        plus_vs_ally,
+        strike_extra_normal,
+        as_ranged,
+        self_strike_damage,
+        held,
+        held_self,
+        held_only_one,
+        liquefy_rider,
+        distill_rider,
+        diablerie_rider,
+        stuns_on_hit,
+        burns_ally_on_hit,
+        burns_electronic,
+        press_damage_rider,
+        continue_rider,
+        continue_free,
+        after_damage_rider,
+        after_damage_any,
+        after_stun_rider,
+        after_put_rider,
+        after_burn_rider,
+        after_gain_rider,
+        aim,
+        aim_no_press,
+        aim_hits,
+        strike_cap,
+        burn_ally_later,
+        torpor_at_unlock,
+        pool_if_burned,
+        ends_combat_after,
+    );
+}
+
 pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
-    revert_side!(cur, pre, post;
+    revert_fields!(Side, cur, pre, post;
+        strike_state => revert_strike_state,
+        pending => revert_pending_damage;
         minion,
         seat,
-        strike,
         chosen,
         maneuvers,
         presses,
@@ -179,7 +391,6 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         pre_range_environmental,
         strike_shield,
         celerity_burn_prevent,
-        pending,
         preventing,
         torpor_offered,
         landing_offered,
@@ -196,25 +407,12 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         combat_ends_round,
         combat_ends_any,
         no_equipment,
-        continue_rider,
-        continue_free,
-        after_damage_rider,
-        after_damage_any,
-        after_stun_rider,
-        after_put_rider,
         round_end_put,
-        after_burn_rider,
-        after_gain_rider,
-        burn_self_rider,
-        strike_source,
-        strike_play,
-        strike_copy,
         discipline_strike_bonus,
         resolved_with,
         resolved_inflicted,
         retainer_with,
         transfer_on_torpor,
-        strike_at,
         committed,
         committed_range_set,
         committed_ability,
@@ -243,7 +441,6 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         more_damage_taken,
         strike_toll,
         toll_due,
-        self_strike_damage,
         maneuver_or_press,
         round_maneuver_or_press,
         round_maneuver,
@@ -265,11 +462,8 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         strength_growth,
         strength_minus,
         no_additional_strikes,
-        fortitude_proof,
-        nullifies_weapons,
         no_fortitude_prevention,
         weapons_harmless,
-        equipment_proof,
         no_equipment_prevention,
         burned_blood,
         round_strike,
@@ -281,17 +475,8 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         environmental,
         environmental_close,
         environmental_while,
-        undodgeable_strike,
-        aggravated_strike,
         reflects_landed,
-        retainer_strike_damage,
-        retainer_strike_aggravated,
-        retainer_strike_own,
         undodgeable_round,
-        aim_declined,
-        never_aggravated,
-        unpreventable_if_black_hand,
-        keep_normal,
         cleaved_hit,
         costly_hit,
         mend_cost,
@@ -299,30 +484,21 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         healed,
         expiate,
         expiated,
-        first_strike,
         first_strike_round,
-        held,
-        held_self,
         strength_round,
         prevent_each_round,
         round_prevents_from,
         each_round_from,
-        strike_damage,
         self_damage,
-        unpreventable,
         strikes_prevented,
         guard,
         sent_to_torpor,
         burned_by_strike,
-        burns_ally_on_hit,
-        stuns_on_hit,
-        burns_electronic,
         reflects,
         committed_card,
         committed_card_play,
         committed_weapon,
         additional_only,
-        strike_weapon,
         no_close_maneuver,
         no_continue_press,
         frenzy_no_equipment,
@@ -339,11 +515,7 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         hand_landed,
         hand_landed_round,
         hand_landed_last_round,
-        liquefy_rider,
-        distill_rider,
         diablerie_round,
-        diablerie_rider,
-        press_damage_rider,
         no_maneuver,
         imprisoned,
         combat_card_surcharge,
@@ -354,7 +526,6 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         damage_last_round,
         close_maneuvers,
         long_maneuvers,
-        ends_combat_after,
         close_maneuver_blood,
         maneuver_blood,
         hand_damage_bonus,
@@ -362,72 +533,47 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         aggravated_as_normal,
         aggravated_as_normal_points,
         strike_card_toll,
-        aim,
-        aim_played,
         library_aim,
         no_press_round,
         inflicted_round,
         inflicted_combat,
         second,
         second_strike,
-        strike_at_second,
-        steal_card_on_hit,
-        strike_zero,
-        ends_unless_dodged,
         hand_strikes_each_round,
         hand_only_strikes,
         hand_only_pair,
         resolution_damage_close,
-        redirect_rider,
-        pool_if_burned,
-        unpreventable_strike,
-        unpreventable_aggravated,
-        unpreventable_strike_hit,
         strike_treated_normal,
         continue_press_blood,
         unlock_blood,
         restrained,
         aggravated_as_normal_combat,
         immune_to,
-        bars_strikes_on_hit,
-        dodged_rider,
         weapon_bonus,
-        aim_no_press,
         damage_presses,
         struck_round,
         initial_first_strike,
         hand_size_next_round,
-        also_dodges,
         no_additional_round,
-        held_only_one,
         weapon_round,
-        hardened,
-        burn_ally_later,
-        torpor_at_unlock,
         untouchable_round,
         mirror,
-        from_retainers,
         retainer_prevents,
         hand_shield,
         first_strike_next_round,
-        aim_hits,
         weapon_proof,
-        strike_cap,
         struck_round_aggravated,
         agony,
         barred_disciplines,
         banked_from,
         strength_minus_round,
-        unlock_opponent_rider,
         torpor_at,
         strike_prevent_each_round,
         round_strike_prevents,
-        preventable_only_by,
         prevention_only_by,
         torpor_instead_of_burn,
         hand_hit_down,
         press_env,
-        strike_harmless,
         initial_strength_round,
         additional_strength,
         pair_strength,
@@ -440,15 +586,12 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         strike_aggravated_as_normal,
         immune_aggravated_round,
         hand_melee_first_round,
-        plus_vs_ally,
         aggravate_next_hm,
         aggravated_melee_combat,
-        strike_extra_normal,
         reflects_hand_round,
         burned_capacity,
         combat_lost,
         wave,
-        as_ranged,
     );
 }
 
@@ -509,8 +652,7 @@ impl Bank {
 pub struct Side {
     pub minion: MinionId,
     pub seat: SeatId,
-    /// Chosen strike this pair (`None` with `chosen` = no strike).
-    pub strike: Option<StrikeKind>,
+    pub strike_state: StrikeState,
     pub chosen: bool,
     pub maneuvers: u8,
     pub presses: u8,
@@ -530,7 +672,7 @@ pub struct Side {
     pub pre_range_environmental: u8,
     pub strike_shield: u8,
     pub celerity_burn_prevent: Option<(u8, Source)>,
-    pub pending: Damage,
+    pub pending: PendingDamage,
     pub preventing: bool,
     pub torpor_offered: bool,
     pub landing_offered: bool,
@@ -551,21 +693,7 @@ pub struct Side {
     pub combat_ends_any: Option<bool>,
     /// Must be set via `bar_equipment` to keep `equipment_barred` in sync.
     pub no_equipment: bool,
-    pub continue_rider: Option<(u8, u8)>,
-    pub continue_free: bool,
-    pub after_damage_rider: Option<u8>,
-    pub after_damage_any: bool,
-    pub after_stun_rider: bool,
-    /// `(held, burn_blood, lock, close_only, only_one)` placed on hit after
-    /// combat.
-    pub after_put_rider: Option<(Held, u8, bool, bool, bool)>,
     pub round_end_put: Option<Held>,
-    pub after_burn_rider: Option<u8>,
-    pub after_gain_rider: Option<(u8, Source)>,
-    pub burn_self_rider: bool,
-    pub strike_source: Option<CardId>,
-    pub strike_play: Option<(u16, u8)>,
-    pub strike_copy: crate::copies::Untracked<crate::copies::CopyId>,
     pub discipline_strike_bonus: Vec<(&'static str, u8)>,
     pub resolved_with: Option<CardId>,
     pub resolved_inflicted: u8,
@@ -573,9 +701,6 @@ pub struct Side {
     /// immune targets (LSJ 20080210).
     pub retainer_with: Vec<(CardId, u8)>,
     pub transfer_on_torpor: Option<CardId>,
-    /// Retainer targeted by this ranged strike at long range (rulebook
-    /// "Retainers and Combat").
-    pub strike_at: Option<CardId>,
     /// Card this round's initial strike is committed to (rulebook "Choose
     /// Strike").
     pub committed: Option<CardId>,
@@ -612,8 +737,6 @@ pub struct Side {
     /// Blood/life toll per non-card strike; `toll_due` tracks unpaid choice.
     pub strike_toll: u8,
     pub toll_due: bool,
-    /// `(n, close_only, aggravated)` self-damage on this round's strike.
-    pub self_strike_damage: Option<(u8, bool, bool)>,
     pub maneuver_or_press: u8,
     pub round_maneuver_or_press: u8,
     pub round_maneuver: u8,
@@ -639,11 +762,8 @@ pub struct Side {
     pub strength_growth: u8,
     pub strength_minus: u8,
     pub no_additional_strikes: bool,
-    pub fortitude_proof: bool,
-    pub nullifies_weapons: bool,
     pub no_fortitude_prevention: bool,
     pub weapons_harmless: bool,
-    pub equipment_proof: bool,
     pub no_equipment_prevention: bool,
     /// Blood on this vampire when burned this round, before diablerie drain
     /// (LSJ 19970410, LSJ 20020411).
@@ -657,18 +777,8 @@ pub struct Side {
     pub environmental: u8,
     pub environmental_close: u8,
     pub environmental_while: Vec<(CardId, u8)>,
-    pub undodgeable_strike: bool,
-    pub aggravated_strike: bool,
     pub reflects_landed: Option<bool>,
-    pub retainer_strike_damage: u8,
-    pub retainer_strike_aggravated: bool,
-    pub retainer_strike_own: bool,
     pub undodgeable_round: bool,
-    /// Aim window after strike choice passed (owner 2026-10-11).
-    pub aim_declined: bool,
-    pub never_aggravated: bool,
-    pub unpreventable_if_black_hand: bool,
-    pub keep_normal: u8,
     pub cleaved_hit: u8,
     pub costly_hit: u8,
     pub mend_cost: u8,
@@ -678,34 +788,25 @@ pub struct Side {
     pub healed: u8,
     pub expiate: u8,
     pub expiated: bool,
-    pub first_strike: bool,
     pub first_strike_round: bool,
-    pub held: Option<Held>,
-    pub held_self: Option<Held>,
     pub strength_round: u8,
     pub prevent_each_round: u8,
     /// Discipline tags per source of `round_prevents` for prevention
     /// restrictions (LSJ 20040812-2).
     pub round_prevents_from: Vec<&'static [&'static str]>,
     pub each_round_from: Vec<&'static [&'static str]>,
-    pub strike_damage: Damage,
     pub self_damage: u8,
-    pub unpreventable: u8,
     pub strikes_prevented: bool,
     pub guard: u8,
     pub sent_to_torpor: bool,
     /// Burned directly by opposing strike; burns imbued rather than
     /// incapacitating (spec §5.7.5).
     pub burned_by_strike: bool,
-    pub burns_ally_on_hit: bool,
-    pub stuns_on_hit: bool,
-    pub burns_electronic: bool,
     pub reflects: bool,
     pub committed_card: Option<StrikeKind>,
     pub committed_card_play: Option<(u16, u8)>,
     pub committed_weapon: Option<(CardId, u8)>,
     pub additional_only: Option<StrikeKind>,
-    pub strike_weapon: Option<CardId>,
     pub no_close_maneuver: bool,
     pub no_continue_press: bool,
     /// Set through `bar_equipment`, as `no_equipment`.
@@ -723,11 +824,7 @@ pub struct Side {
     pub hand_landed: bool,
     pub hand_landed_round: bool,
     pub hand_landed_last_round: bool,
-    pub liquefy_rider: Option<u8>,
-    pub distill_rider: Option<u8>,
     pub diablerie_round: Option<u8>,
-    pub diablerie_rider: bool,
-    pub press_damage_rider: Option<(u8, bool, bool)>,
     pub no_maneuver: bool,
     pub imprisoned: u8,
     pub combat_card_surcharge: u8,
@@ -739,7 +836,6 @@ pub struct Side {
     pub damage_last_round: u8,
     pub close_maneuvers: u8,
     pub long_maneuvers: u8,
-    pub ends_combat_after: bool,
     pub close_maneuver_blood: u8,
     pub maneuver_blood: u8,
     pub hand_damage_bonus: u8,
@@ -747,10 +843,6 @@ pub struct Side {
     pub aggravated_as_normal: bool,
     pub aggravated_as_normal_points: u8,
     pub strike_card_toll: u8,
-    pub aim: u8,
-    /// True if an aim was played on this strike, even if canceled (LSJ
-    /// 20100511).
-    pub aim_played: bool,
     pub library_aim: Option<u16>,
     pub no_press_round: bool,
     /// Strike damage landed on opposing minion this round, after dodge,
@@ -759,19 +851,10 @@ pub struct Side {
     pub inflicted_combat: u8,
     pub second: Option<MinionId>,
     pub second_strike: Option<Box<Side>>,
-    pub strike_at_second: bool,
-    pub steal_card_on_hit: Option<CardId>,
-    pub strike_zero: bool,
-    pub ends_unless_dodged: bool,
     pub hand_strikes_each_round: u8,
     pub hand_only_strikes: u8,
     pub hand_only_pair: bool,
     pub resolution_damage_close: u8,
-    pub redirect_rider: Option<MinionId>,
-    pub pool_if_burned: Option<(u8, Source)>,
-    pub unpreventable_strike: bool,
-    pub unpreventable_aggravated: u8,
-    pub unpreventable_strike_hit: (u8, u8),
     /// Aggravated strike points treated as normal (damage type unchanged, RTR
     /// 20111202, LSJ 20100527).
     pub strike_treated_normal: u8,
@@ -780,34 +863,22 @@ pub struct Side {
     pub restrained: bool,
     pub aggravated_as_normal_combat: bool,
     pub immune_to: Vec<(&'static str, Option<u8>)>,
-    pub bars_strikes_on_hit: bool,
-    pub dodged_rider: u8,
     pub weapon_bonus: Vec<(CardId, u8, bool)>,
-    pub aim_no_press: bool,
     pub damage_presses: Vec<cards::DamagePress>,
     /// Opposing strike damage inflicted this round (undodged, before
     /// prevention/immunity; rules-qa 116.44).
     pub struck_round: u8,
     pub initial_first_strike: bool,
     pub hand_size_next_round: u8,
-    pub also_dodges: bool,
     pub no_additional_round: bool,
-    /// Held placement enforces uniqueness per minion name (spec §1.1.3).
-    pub held_only_one: bool,
     /// `(weapon, +n, aggravated, hardened)` bonuses for this round.
     pub weapon_round: Vec<(CardId, u8, bool, bool)>,
-    pub hardened: u8,
-    pub burn_ally_later: bool,
-    pub torpor_at_unlock: Option<Held>,
     pub untouchable_round: bool,
     pub mirror: bool,
-    pub from_retainers: u8,
     pub retainer_prevents: u8,
     pub hand_shield: u8,
     pub first_strike_next_round: bool,
-    pub aim_hits: Vec<cards::AimHit>,
     pub weapon_proof: bool,
-    pub strike_cap: Option<u8>,
     pub struck_round_aggravated: u8,
     /// `Some(additional_strikes_barred_too)` damage rider this combat.
     pub agony: Option<bool>,
@@ -816,18 +887,15 @@ pub struct Side {
     /// rules-qa 121.161).
     pub banked_from: Vec<(Bank, &'static [&'static str])>,
     pub strength_minus_round: u8,
-    pub unlock_opponent_rider: bool,
     /// `(threshold, baseline_combat_damage)`: torpored at threshold (LSJ
     /// 20010610).
     pub torpor_at: Option<(u8, u8)>,
     pub strike_prevent_each_round: u8,
     pub round_strike_prevents: u8,
-    pub preventable_only_by: Option<&'static [&'static str]>,
     pub prevention_only_by: Option<&'static [&'static str]>,
     pub torpor_instead_of_burn: bool,
     pub hand_hit_down: Option<(u8, u8)>,
     pub press_env: u8,
-    pub strike_harmless: bool,
     pub initial_strength_round: u8,
     /// Strength bonus on next additional strike (`pair_strength` once taken;
     /// LSJ 19970331).
@@ -844,10 +912,8 @@ pub struct Side {
     pub strike_aggravated_as_normal: bool,
     pub immune_aggravated_round: bool,
     pub hand_melee_first_round: bool,
-    pub plus_vs_ally: u8,
     pub aggravate_next_hm: bool,
     pub aggravated_melee_combat: bool,
-    pub strike_extra_normal: u8,
     /// Copies reflecting opposing hand-strike damage this round
     /// (LSJ 19980225).
     pub reflects_hand_round: u8,
@@ -855,9 +921,20 @@ pub struct Side {
     pub combat_lost: u8,
     /// `Some(strike_cards_too)` surcharge this round.
     pub wave: Option<bool>,
-    /// Close-range hand/melee damage played as ranged; not a hand strike
-    /// (RTR 20010711).
-    pub as_ranged: bool,
+}
+
+impl std::ops::Deref for Side {
+    type Target = StrikeState;
+
+    fn deref(&self) -> &StrikeState {
+        &self.strike_state
+    }
+}
+
+impl std::ops::DerefMut for Side {
+    fn deref_mut(&mut self) -> &mut StrikeState {
+        &mut self.strike_state
+    }
 }
 
 impl Side {
@@ -968,14 +1045,14 @@ impl Side {
     }
 
     pub(super) fn strike_prevented(&mut self, a: u8, n: u8) {
-        let cut = a.min(self.strike_damage.aggravated) + n.min(self.strike_damage.normal);
+        let cut = a.min(self.pending.strike.aggravated) + n.min(self.pending.strike.normal);
         let watched = self.all_prevented_watch.map(|(_, d)| d);
         if watched.is_some() && self.preventing_with == watched {
             self.strike_prevented_by.0 += cut;
         } else {
             self.strike_prevented_by.1 += cut;
         }
-        let d = &mut self.strike_damage;
+        let d = &mut self.pending.strike;
         d.aggravated -= a.min(d.aggravated);
         d.normal -= n.min(d.normal);
         d.gun = d.gun.min(d.normal);
@@ -983,12 +1060,12 @@ impl Side {
     }
 
     pub(super) fn strike_pending(&self) -> u8 {
-        let (s, p) = (self.strike_damage, self.pending);
+        let (s, p) = (self.pending.strike, self.pending.damage);
         s.normal.min(p.normal) + s.aggravated.min(p.aggravated)
     }
 
     pub(crate) fn prevent_strike(&mut self, n: u8, aggravated: bool) {
-        let (s, p) = (self.strike_damage, self.pending);
+        let (s, p) = (self.pending.strike, self.pending.damage);
         let before = Damage {
             normal: s.normal.min(p.normal),
             aggravated: s.aggravated.min(p.aggravated),
@@ -998,7 +1075,7 @@ impl Side {
         let mut d = before;
         d.prevent(n, aggravated);
         let (pa, pn) = (before.aggravated - d.aggravated, before.normal - d.normal);
-        let p = &mut self.pending;
+        let p = &mut self.pending.damage;
         p.aggravated -= pa;
         p.normal -= pn;
         p.gun = p.gun.saturating_sub(before.gun - d.gun).min(p.normal);
@@ -1036,16 +1113,16 @@ impl Side {
         if self.strikes_prevented {
             return;
         }
-        self.pending.add(n, aggravated);
-        self.strike_damage.add(n, aggravated);
+        self.pending.damage.add(n, aggravated);
+        self.pending.strike.add(n, aggravated);
         match (gun, aggravated) {
             (true, false) => {
-                self.pending.gun += n;
-                self.strike_damage.gun += n;
+                self.pending.damage.gun += n;
+                self.pending.strike.gun += n;
             }
             (true, true) => {
-                self.pending.gun_aggravated += n;
-                self.strike_damage.gun_aggravated += n;
+                self.pending.damage.gun_aggravated += n;
+                self.pending.strike.gun_aggravated += n;
             }
             (false, _) => {}
         }
@@ -1095,40 +1172,27 @@ impl Side {
     }
 
     pub(super) fn set_strike(&mut self, k: Option<StrikeKind>) {
-        self.strike = k;
-        self.strike_at_second = false;
-        self.strike_source = None;
-        self.strike_play = None;
-        self.strike_copy = Default::default();
-        self.fortitude_proof = false;
-        self.equipment_proof = false;
-        self.nullifies_weapons = false;
-        self.undodgeable_strike = false;
-        self.aggravated_strike = false;
-        self.retainer_strike_damage = 0;
-        self.retainer_strike_aggravated = false;
-        self.retainer_strike_own = false;
-        self.never_aggravated = false;
-        self.unpreventable_if_black_hand = false;
-        self.aim_declined = false;
-        self.aim_played = false;
-        self.first_strike = false;
-        self.strike_weapon = None;
-        self.steal_card_on_hit = None;
-        self.strike_zero = false;
-        self.ends_unless_dodged = false;
-        self.redirect_rider = None;
-        self.unpreventable_strike = false;
-        self.bars_strikes_on_hit = false;
-        self.dodged_rider = 0;
-        self.also_dodges = false;
-        self.burn_self_rider = false;
-        self.unlock_opponent_rider = false;
-        self.preventable_only_by = None;
-        self.strike_harmless = false;
-        self.plus_vs_ally = 0;
-        self.strike_extra_normal = 0;
-        self.as_ranged = false;
+        self.strike_state = StrikeState {
+            strike: k,
+            ..Default::default()
+        };
+    }
+
+    /// Clear resolved strike fields while retaining post-resolution riders
+    /// consumed during prevention and damage landing.
+    pub(super) fn clear_resolved_strike(&mut self) {
+        let s = &mut self.strike_state;
+        *s = StrikeState {
+            aim: s.aim,
+            aim_no_press: s.aim_no_press,
+            aim_hits: std::mem::take(&mut s.aim_hits),
+            strike_cap: s.strike_cap,
+            burn_ally_later: s.burn_ally_later,
+            torpor_at_unlock: s.torpor_at_unlock,
+            pool_if_burned: s.pool_if_burned,
+            ends_combat_after: s.ends_combat_after,
+            ..Default::default()
+        };
     }
 
     pub(super) fn new_round(&mut self) {
@@ -1217,12 +1281,6 @@ impl Side {
             strike_toll: self.strike_toll,
             combat_prevents: self.combat_prevents,
             round_prevents: self.prevent_each_round,
-            continue_rider: None,
-            continue_free: false,
-            after_damage_rider: None,
-            after_stun_rider: false,
-            after_burn_rider: None,
-            after_gain_rider: None,
             maneuvers,
             mirror: self.mirror,
             weapon_proof: self.weapon_proof,
@@ -1272,7 +1330,7 @@ impl Side {
         {
             d.aggravated
         } else if self.strike_aggravated_as_normal {
-            self.strike_damage.aggravated.min(d.aggravated)
+            self.pending.strike.aggravated.min(d.aggravated)
         } else {
             0
         };

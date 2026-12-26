@@ -157,7 +157,7 @@ impl Engine {
                 o.resolved_with.filter(|&w| {
                     let wc = &st.cards[w.index()];
                     o.melee_struck
-                        && c.sides[i].strike_damage.total() > 0
+                        && c.sides[i].pending.strike.total() > 0
                         && wc.present()
                         && wc.host == Some(o.minion)
                         && cards::melee_strike(wc.card).is_some()
@@ -239,7 +239,7 @@ impl Engine {
                 };
                 if let cards::Target::Minion(m) = play.target {
                     if let Some(t) = c.side_of_minion(m) {
-                        let before = c.sides[t].pending;
+                        let before = c.sides[t].pending.damage;
                         c.sides[t].pending.prevent(n, false);
                         c.settle_source(t, before, false, play.seat, back);
                     }
@@ -316,10 +316,9 @@ impl Engine {
                 let initial = c.pair == 0;
                 // Strike cards paid tolls in costs; innate/weapon pay here.
                 let card = cards::lookup(play.card).is_some_and(|d| {
-                    d.modes.get(play.mode as usize).is_some_and(|m| {
-                        m.effects.contains(&Effect::Strike(k))
-                            || m.effects.contains(&Effect::CommittedStrike(k))
-                    })
+                    d.modes
+                        .get(play.mode as usize)
+                        .is_some_and(|m| m.effects.iter().any(|e| e.strike_kind() == Some(k)))
                 });
                 let second = c.sides[1 - i].second;
                 let s = &mut c.sides[i];
@@ -327,8 +326,6 @@ impl Engine {
                 s.strike_play = Some((play.card, play.mode));
                 s.strike_copy = play.copy;
                 s.toll_due = !card;
-                s.burn_ally_later = false;
-                s.torpor_at_unlock = None;
                 match (k, play.target) {
                     (
                         StrikeKind::BurnEquipment { .. }
@@ -789,15 +786,15 @@ impl Engine {
             // Immunity: the damage is gone, not prevented.
             Effect::ImmuneStrikeNonAggravated => {
                 let s = &mut c.sides[i];
-                let n = s.strike_damage.normal.min(s.pending.normal);
+                let n = s.pending.strike.normal.min(s.pending.normal);
                 s.pending.normal -= n;
                 s.pending.gun = s.pending.gun.min(s.pending.normal);
-                s.strike_damage.normal = 0;
-                s.strike_damage.gun = 0;
+                s.pending.strike.normal = 0;
+                s.pending.strike.gun = 0;
             }
             Effect::ImmuneEffectNonAggravated => {
                 let s = &mut c.sides[i];
-                s.pending.normal = s.strike_damage.normal.min(s.pending.normal);
+                s.pending.normal = s.pending.strike.normal.min(s.pending.normal);
                 s.pending.gun = s.pending.gun.min(s.pending.normal);
             }
             Effect::Maneuver => {
@@ -860,7 +857,7 @@ impl Engine {
                 add_this_round(&mut c.sides[i].environmental_round, n, c.round)
             }
             Effect::PreventHalfStrike => {
-                let d = c.sides[i].strike_damage;
+                let d = c.sides[i].pending.strike;
                 let n = (d.normal + d.aggravated).div_ceil(2);
                 c.sides[i].prevent_strike(n, true);
             }
@@ -1008,13 +1005,13 @@ impl Engine {
             Effect::Prevent(n) => c.prevent(i, n),
             Effect::PreventXPlus(k) => c.prevent(i, play.x + k),
             Effect::PreventNonAggravated(n) => {
-                let before = c.sides[i].pending;
+                let before = c.sides[i].pending.damage;
                 c.sides[i].pending.prevent(n, false);
                 let by = c.sides[i].seat;
                 c.settle_source(i, before, false, by, Some(i));
             }
             Effect::AggravatedToNormal(n) => {
-                let d = &mut c.sides[i].pending;
+                let d = &mut c.sides[i].pending.damage;
                 let k = n.min(d.aggravated);
                 let gun = k.saturating_sub(d.aggravated - d.gun_aggravated);
                 d.aggravated -= k;
@@ -1023,7 +1020,7 @@ impl Engine {
                 d.gun += gun;
                 // The strike's share follows what is left of it.
                 let (left, left_gun) = (d.aggravated, d.gun_aggravated);
-                let sd = &mut c.sides[i].strike_damage;
+                let sd = &mut c.sides[i].pending.strike;
                 let moved = sd.aggravated.saturating_sub(left);
                 let moved_gun = sd.gun_aggravated.saturating_sub(left_gun);
                 sd.aggravated -= moved;
@@ -1033,13 +1030,13 @@ impl Engine {
                 c.sides[i].strike_treated_normal += moved;
             }
             Effect::PreventAggravated(n) => {
-                let before = c.sides[i].pending;
+                let before = c.sides[i].pending.damage;
                 c.sides[i].pending.prevent_aggravated(n);
                 let by = c.sides[i].seat;
                 c.settle_source(i, before, false, by, Some(i));
             }
             Effect::PreventNonGun(n) => {
-                let d = c.sides[i].pending;
+                let d = c.sides[i].pending.damage;
                 if d.normal > d.gun
                     && d.aggravated > d.gun_aggravated
                     && n < d.total() - d.gun - d.gun_aggravated
@@ -1052,7 +1049,7 @@ impl Engine {
                         with: c.sides[i].preventing_with,
                     };
                 } else {
-                    let before = c.sides[i].pending;
+                    let before = c.sides[i].pending.damage;
                     c.sides[i].pending.prevent_non_gun(n);
                     let by = c.sides[i].seat;
                     c.settle_source(i, before, true, by, Some(i));
@@ -1080,7 +1077,7 @@ impl Engine {
             Effect::StrikeAggravatedAsNormal => c.sides[i].strike_aggravated_as_normal = true,
             Effect::PreventStrikeAggravated => {
                 let s = &mut c.sides[i];
-                let n = s.strike_damage.aggravated.min(s.pending.aggravated);
+                let n = s.pending.strike.aggravated.min(s.pending.aggravated);
                 s.prevent_strike(n, true);
             }
             Effect::ImmuneAggravatedThisRound => c.sides[i].immune_aggravated_round = true,

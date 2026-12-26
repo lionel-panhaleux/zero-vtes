@@ -145,11 +145,9 @@ pub fn weapon_damage_strike(card: u16) -> Option<(usize, StrikeKind)> {
     let def = lookup(card)?;
     let weapon = is_weapon(card);
     def.abilities.iter().enumerate().find_map(|(i, m)| {
-        m.effects.iter().find_map(|e| match e {
-            Effect::Strike(k @ (StrikeKind::Melee { .. } | StrikeKind::Damage { .. })) => {
-                Some((i, *k))
-            }
-            Effect::Strike(k @ StrikeKind::Hand { .. }) if weapon => Some((i, *k)),
+        m.effects.iter().find_map(|e| match e.strike_kind()? {
+            k @ (StrikeKind::Melee { .. } | StrikeKind::Damage { .. }) => Some((i, k)),
+            k @ StrikeKind::Hand { .. } if weapon => Some((i, k)),
             _ => None,
         })
     })
@@ -162,14 +160,10 @@ pub fn regular_strike_damage(card: u16) -> Option<(u8, bool)> {
     def.abilities
         .iter()
         .flat_map(|m| m.effects.iter())
-        .filter_map(|e| match e {
-            Effect::Strike(StrikeKind::Damage { n, aggravated, .. }) => Some((*n, *aggravated)),
-            Effect::Strike(StrikeKind::Melee { bonus, aggravated }) => {
-                Some((1 + bonus, *aggravated))
-            }
-            Effect::Strike(StrikeKind::Hand { bonus }) if is_weapon(card) => {
-                Some((1 + bonus, false))
-            }
+        .filter_map(|e| match e.strike_kind()? {
+            StrikeKind::Damage { n, aggravated, .. } => Some((n, aggravated)),
+            StrikeKind::Melee { bonus, aggravated } => Some((1 + bonus, aggravated)),
+            StrikeKind::Hand { bonus } if is_weapon(card) => Some((1 + bonus, false)),
             _ => None,
         })
         .reduce(|(a, x), (b, y)| (a.max(b), x || y))
@@ -204,16 +198,16 @@ pub fn is_ranged_weapon(card: u16) -> bool {
     is_weapon(card)
         && lookup(card).is_some_and(|d| {
             d.abilities.iter().flat_map(|m| m.effects.iter()).any(|e| {
-                matches!(
-                    e,
-                    Effect::Strike(
+                e.strike_kind().is_some_and(|k| {
+                    matches!(
+                        k,
                         StrikeKind::Damage { ranged: true, .. }
                             | StrikeKind::StealBlood { ranged: true, .. }
                             | StrikeKind::RangedBurnEquipment
                             // Ranged strength-based strike (LSJ 20060825).
                             | StrikeKind::RangedStrength { .. }
                     )
-                )
+                })
             })
         })
 }

@@ -83,8 +83,6 @@ impl Engine {
 
     pub(crate) fn new_round(&mut self) {
         self.round_end_counters();
-        // After-combat effects are lost when combat continues (RTR 20020501).
-        self.discard_held(true);
         for m in &mut self.state.minions {
             m.timed.retain(|&(_, until, _)| until != Expiry::Round);
         }
@@ -104,8 +102,13 @@ impl Engine {
         c.pair = 0;
         c.placed_this_round.clear();
         c.stolen_this_round.clear();
-        // Pending end-of-combat torpor is lost on continue (RTR 20020501).
+        // After-combat effects and pending torpor are lost on continue
+        // (RTR 20020501).
         c.rotschreck = None;
+        c.redirect = None;
+        c.redirect_first = None;
+        c.illusion = None;
+        c.lose_after_combat_effects(false);
         for s in &mut c.sides {
             let n = std::mem::take(&mut s.hand_size_next_round);
             if n > 0 {
@@ -181,7 +184,6 @@ impl Engine {
         if before_range && !pre_range && self.weather_damage() {
             return;
         }
-        self.discard_held(false);
         let c = self.combat.as_mut().expect("combat context");
         c.round_over = true;
         c.press_continue = false;

@@ -1,7 +1,9 @@
 //! Combat context (`CombatCtx`, `Step`) and damage resolution math (engine.md
 //! §6.7).
 
-use super::side::{Bank, Damage, Held, Range, Side, StrikeHit, StrikeSnap, StrikeUndo};
+use super::side::{
+    Bank, Damage, Held, PendingDamage, Range, Side, StrikeHit, StrikeSnap, StrikeState, StrikeUndo,
+};
 use super::{cleaves, ranged_bonus, source_rider, strike_plus};
 use crate::cards::{self, Effect, PlayCtx, StrikeKind, Window};
 use crate::decision::WindowLabel;
@@ -63,12 +65,21 @@ pub(super) enum HitDue {
     TorporAtUnlock(Held),
 }
 
-/// Shelved `(pending, strike_damage, unpreventable, unprev_agg, unprev_strike,
-/// hardened)` + retainers.
-pub type DamageShelf = (
-    [(Damage, Damage, u8, u8, (u8, u8), u8); 2],
-    Vec<(CardId, u8)>,
-);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShelfReason {
+    Aim,
+    Reflection,
+    AfterPrevention,
+}
+
+/// Pending damage shelved during nested prevention (ANK 20200517-2, LSJ
+/// 20070930).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelvedDamage {
+    pub reason: ShelfReason,
+    pub sides: [PendingDamage; 2],
+    pub retainers: Vec<(CardId, u8)>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Landed {
@@ -171,18 +182,14 @@ pub struct CombatCtx {
     pub reflect_due: bool,
     pub strike_undo: [Option<Box<StrikeUndo>>; 2],
     pub round_end_counters: Vec<CardId>,
-    /// Pending damage shelved during nested prevention (ANK 20200517-2, LSJ
-    /// 20070930).
-    pub damage_shelf: Option<DamageShelf>,
-    /// True while deferred `AimExtraDamage` is in nested prevention.
-    pub aim_staged: bool,
+    pub damage_shelf: Option<ShelvedDamage>,
     /// Martyrdom damage awaiting prevention before resuming (LSJ 20100205).
     pub martyrdom: bool,
     /// Diablerie burn was replaced; re-run going-to-torpor step for victim
     /// (ANK 20210424).
     pub back_to_torpor: bool,
     /// Non-first-strike side held until the first strike's damage applies.
-    pub held_strike: Option<(usize, Side)>,
+    pub held_strike: Option<(usize, StrikeState)>,
     /// Active second choosing its strike: `(side_idx, main_side, saved_range)`
     /// while range is temporarily treated as close.
     pub second_swap: Option<(usize, Box<Side>, Range)>,
@@ -332,43 +339,27 @@ pub(crate) fn requires_any(tags: &[&str], only: &[&str]) -> bool {
 }
 
 impl CombatCtx {
-    pub(super) fn shelve_damage(&mut self) {
-        let sides = self.sides.each_mut().map(|s| {
-            (
-                std::mem::take(&mut s.pending),
-                std::mem::take(&mut s.strike_damage),
-                std::mem::take(&mut s.unpreventable),
-                std::mem::take(&mut s.unpreventable_aggravated),
-                std::mem::take(&mut s.unpreventable_strike_hit),
-                std::mem::take(&mut s.hardened),
-            )
-        });
+    pub(super) fn shelve_damage(&mut self, reason: ShelfReason) {
+        let sides = self
+            .sides
+            .each_mut()
+            .map(|s| std::mem::take(&mut s.pending));
         let retainers = std::mem::take(&mut self.retainer_pending);
-        self.damage_shelf = Some((sides, retainers));
+        self.damage_shelf = Some(ShelvedDamage {
+            reason,
+            sides,
+            retainers,
+        });
     }
 
     pub(super) fn unshelve_damage(&mut self) -> bool {
-        let Some((sides, retainers)) = self.damage_shelf.take() else {
+        let Some(shelf) = self.damage_shelf.take() else {
             return false;
         };
-        for (s, (pending, strike, unpreventable, aggravated, unprev_strike, hardened)) in
-            self.sides.iter_mut().zip(sides)
-        {
-            s.pending.normal += pending.normal;
-            s.pending.aggravated += pending.aggravated;
-            s.pending.gun += pending.gun;
-            s.pending.gun_aggravated += pending.gun_aggravated;
-            s.strike_damage.normal += strike.normal;
-            s.strike_damage.aggravated += strike.aggravated;
-            s.strike_damage.gun += strike.gun;
-            s.strike_damage.gun_aggravated += strike.gun_aggravated;
-            s.unpreventable += unpreventable;
-            s.unpreventable_aggravated += aggravated;
-            s.unpreventable_strike_hit.0 += unprev_strike.0;
-            s.unpreventable_strike_hit.1 += unprev_strike.1;
-            s.hardened += hardened;
+        for (s, pending) in self.sides.iter_mut().zip(shelf.sides) {
+            s.pending.merge(pending);
         }
-        self.retainer_pending.extend(retainers);
+        self.retainer_pending.extend(shelf.retainers);
         true
     }
 
@@ -720,7 +711,7 @@ impl CombatCtx {
         let me = &self.sides[side];
         if self.all_aggravated
             || me.pending.aggravated > 0
-            || me.unpreventable_aggravated > 0
+            || me.pending.unpreventable_aggravated > 0
             || me
                 .self_strike_damage
                 .is_some_and(|(n, _, agg)| n > 0 && agg)
@@ -1363,11 +1354,9 @@ impl CombatCtx {
         match s.strike_play {
             Some((card, mode))
                 if cards::lookup(card).is_some_and(|d| {
-                    d.modes.get(mode as usize).is_some_and(|m| {
-                        m.effects
-                            .iter()
-                            .any(|e| matches!(e, Effect::Strike(_) | Effect::CommittedStrike(_)))
-                    })
+                    d.modes
+                        .get(mode as usize)
+                        .is_some_and(|m| m.effects.iter().any(|e| e.strike_kind().is_some()))
                 }) =>
             {
                 LIBRARY[card as usize]
@@ -1673,10 +1662,8 @@ impl CombatCtx {
                 .iter()
                 .any(|&(_, x, r, _)| x == w && r == self.round)
         }) && mode.effects.iter().any(|e| {
-            matches!(
-                e,
-                Effect::Strike(_) | Effect::CommitStrike | Effect::CommitStrikeOf(_)
-            )
+            e.strike_kind().is_some()
+                || matches!(e, Effect::CommitStrike | Effect::CommitStrikeOf(_))
         }) {
             return false;
         }
@@ -1689,147 +1676,147 @@ impl CombatCtx {
                 cards::Modifier::HostNoRangedStrikes,
             )
         };
-        mode.effects.iter().all(|e| match e {
-            // Ranged strikes barred, including maneuvers committing to them
-            // (LSJ 20001126).
-            Effect::Strike(k) | Effect::CommittedStrike(k) if k.ranged() && no_ranged() => false,
-            Effect::CommitStrike | Effect::CommitStrikeOf(_)
-                if no_ranged()
-                    && from.is_some_and(|c| {
-                        cards::lookup(st.cards[c.index()].card).is_some_and(|d| {
-                            d.abilities
-                                .iter()
-                                .flat_map(|a| a.effects)
-                                .any(|e| matches!(e, Effect::Strike(k) if k.ranged()))
-                        })
-                    }) =>
-            {
-                false
+        mode.effects.iter().all(|e| {
+            if let Some(k) = e.strike_kind() {
+                // Ranged strikes barred, including maneuvers committing to
+                // them (LSJ 20001126).
+                if k.ranged() && no_ranged() {
+                    return false;
+                }
+                if frozen {
+                    return false;
+                }
+                if matches!(k, StrikeKind::CombatEnds { .. }) && no_ends {
+                    return false;
+                }
+                if only_evade && !matches!(k, StrikeKind::Dodge | StrikeKind::CombatEnds { .. }) {
+                    return false;
+                }
+                if k == StrikeKind::Dodge
+                    && (self.sides[side].no_dodge_round == Some(self.round)
+                        || self.round == 1
+                            && st.printed_mod(
+                                self.sides[1 - side].minion,
+                                cards::Stat::OpposingNoDodgeFirstRound,
+                                crate::state::PrintedCtx::default(),
+                            ) > 0)
+                {
+                    return false;
+                }
+                // A strike card played at the maneuver: a maneuver in turn,
+                // one commitment a round, a strike that can be used
+                // (LSJ 20021028).
+                if matches!(e, Effect::CommittedStrike(_)) && self.step == Step::DetermineRange {
+                    return self.last_maneuver != Some(side)
+                        && self.may_maneuver(st, side)
+                        && self.sides[side].committed.is_none()
+                        && self.sides[side].committed_card.is_none()
+                        && !self.strikes_barred(st, side)
+                        && (!self.hand_only(side) || matches!(k, StrikeKind::Hand { .. }));
+                }
+                if self.hand_only(side) {
+                    return matches!(k, StrikeKind::Hand { .. });
+                }
+                return true;
             }
-            Effect::Strike(_)
-            | Effect::Maneuver
-            | Effect::CommitStrike
-            | Effect::CommitStrikeOf(_)
-            | Effect::CommittedStrike(_)
-            | Effect::WeaponStrikePlus(_)
-            | Effect::CommittedWeaponStrikePlus(_)
-                if frozen =>
-            {
-                false
+            match e {
+                Effect::CommitStrike | Effect::CommitStrikeOf(_)
+                    if no_ranged()
+                        && from.is_some_and(|c| {
+                            cards::lookup(st.cards[c.index()].card).is_some_and(|d| {
+                                d.abilities
+                                    .iter()
+                                    .flat_map(|a| a.effects)
+                                    .any(|e| e.strike_kind().is_some_and(StrikeKind::ranged))
+                            })
+                        }) =>
+                {
+                    false
+                }
+                Effect::Maneuver
+                | Effect::CommitStrike
+                | Effect::CommitStrikeOf(_)
+                | Effect::WeaponStrikePlus(_)
+                | Effect::CommittedWeaponStrikePlus(_)
+                    if frozen =>
+                {
+                    false
+                }
+                Effect::CommitStrike
+                | Effect::CommitStrikeOf(_)
+                | Effect::WeaponStrikePlus(_)
+                | Effect::CommittedWeaponStrikePlus(_)
+                    if only_evade =>
+                {
+                    false
+                }
+                Effect::Maneuver if self.step == Step::DetermineRange => {
+                    self.last_maneuver != Some(side) && self.may_maneuver(st, side)
+                }
+                // Nor maneuvers committing to a strike that cannot be used
+                // (LSJ 20001126).
+                Effect::CommitStrike | Effect::CommitStrikeOf(_) => {
+                    let committed = self.sides[side].committed;
+                    (committed.is_none() || committed == from && from.is_some())
+                        && !self.strikes_barred(st, side)
+                }
+                Effect::SetRange(_) => !self.range_set,
+                // The weapon's strike is not a hand strike (LSJ 20080409).
+                Effect::CommittedWeaponStrikePlus(_) if self.step == Step::DetermineRange => {
+                    self.last_maneuver != Some(side)
+                        && self.may_maneuver(st, side)
+                        && self.sides[side].committed.is_none()
+                        && self.sides[side].committed_card.is_none()
+                        && !self.strikes_barred(st, side)
+                        && !self.hand_only(side)
+                }
+                // Targeted weapon strike cards check hand-strike eligibility
+                // via their target filter (LSJ 20090114).
+                Effect::WeaponStrikePlus(_) if mode.target.is_some() => true,
+                Effect::WeaponStrikePlus(_) | Effect::CommittedWeaponStrikePlus(_) => {
+                    !self.hand_only(side)
+                }
+                Effect::Press if self.step == Step::Press => {
+                    self.last_press != Some(side)
+                        && self.may_press(side)
+                        && !self.end_press_barred(st, side)
+                }
+                // Only one pending additional-strike grant at a time; next may
+                // be played after the prior pair resolves (spec §4.3.5).
+                Effect::AdditionalStrikes { limited: true, .. }
+                | Effect::AdditionalStrikeWithStrength { limited: true, .. }
+                | Effect::AdditionalStrikeWithUsedWeapon
+                | Effect::AdditionalStrikesX { limited: true }
+                | Effect::AdditionalStrikeOnly { limited: true, .. }
+                | Effect::AdditionalHandStrikesEachRoundX => {
+                    !self.sides[side].limited_used
+                        && self.sides[side].additional == 0
+                        && !self.sides[side].no_additional(st)
+                }
+                Effect::AdditionalStrikes { .. }
+                | Effect::AdditionalStrikesX { .. }
+                | Effect::AdditionalStrikeOnly { .. } => {
+                    self.sides[side].additional == 0 && !self.sides[side].no_additional(st)
+                }
+                // Both a hand strike and a dodge: neither "only hand strikes"
+                // nor a dodge barred (LSJ 20010919).
+                Effect::StrikeAlsoDodges => {
+                    !self.hand_only(side)
+                        && self.sides[side].no_dodge_round != Some(self.round)
+                        && !(self.round == 1
+                            && st.printed_mod(
+                                self.sides[1 - side].minion,
+                                cards::Stat::OpposingNoDodgeFirstRound,
+                                crate::state::PrintedCtx::default(),
+                            ) > 0)
+                }
+                // One strike commitment a round (rulebook "Determine Range").
+                Effect::CommitInitialStrike(_) => {
+                    self.sides[side].committed.is_none()
+                        && self.sides[side].committed_card.is_none()
+                }
+                _ => true,
             }
-            Effect::Strike(StrikeKind::CombatEnds { .. })
-            | Effect::CommittedStrike(StrikeKind::CombatEnds { .. })
-                if no_ends =>
-            {
-                false
-            }
-            Effect::Strike(k) | Effect::CommittedStrike(k)
-                if only_evade
-                    && !matches!(k, StrikeKind::Dodge | StrikeKind::CombatEnds { .. }) =>
-            {
-                false
-            }
-            Effect::CommitStrike
-            | Effect::CommitStrikeOf(_)
-            | Effect::WeaponStrikePlus(_)
-            | Effect::CommittedWeaponStrikePlus(_)
-                if only_evade =>
-            {
-                false
-            }
-            Effect::Strike(StrikeKind::Dodge) | Effect::CommittedStrike(StrikeKind::Dodge)
-                if self.sides[side].no_dodge_round == Some(self.round) =>
-            {
-                false
-            }
-            Effect::Strike(StrikeKind::Dodge) | Effect::CommittedStrike(StrikeKind::Dodge)
-                if self.round == 1
-                    && st.printed_mod(
-                        self.sides[1 - side].minion,
-                        cards::Stat::OpposingNoDodgeFirstRound,
-                        crate::state::PrintedCtx::default(),
-                    ) > 0 =>
-            {
-                false
-            }
-            Effect::Maneuver if self.step == Step::DetermineRange => {
-                self.last_maneuver != Some(side) && self.may_maneuver(st, side)
-            }
-            // Nor maneuvers committing to a strike that cannot be used
-            // (LSJ 20001126).
-            Effect::CommitStrike | Effect::CommitStrikeOf(_) => {
-                let committed = self.sides[side].committed;
-                (committed.is_none() || committed == from && from.is_some())
-                    && !self.strikes_barred(st, side)
-            }
-            Effect::SetRange(_) => !self.range_set,
-            // A strike card played at the maneuver: a maneuver in turn, one
-            // commitment a round, a strike that can be used (LSJ 20021028).
-            Effect::CommittedStrike(k) if self.step == Step::DetermineRange => {
-                self.last_maneuver != Some(side)
-                    && self.may_maneuver(st, side)
-                    && self.sides[side].committed.is_none()
-                    && self.sides[side].committed_card.is_none()
-                    && !self.strikes_barred(st, side)
-                    && (!self.hand_only(side) || matches!(k, StrikeKind::Hand { .. }))
-            }
-            // The weapon's strike is not a hand strike (LSJ 20080409).
-            Effect::CommittedWeaponStrikePlus(_) if self.step == Step::DetermineRange => {
-                self.last_maneuver != Some(side)
-                    && self.may_maneuver(st, side)
-                    && self.sides[side].committed.is_none()
-                    && self.sides[side].committed_card.is_none()
-                    && !self.strikes_barred(st, side)
-                    && !self.hand_only(side)
-            }
-            // Targeted weapon strike cards check hand-strike eligibility via
-            // their target filter (LSJ 20090114).
-            Effect::WeaponStrikePlus(_) if mode.target.is_some() => true,
-            Effect::WeaponStrikePlus(_) | Effect::CommittedWeaponStrikePlus(_) => {
-                !self.hand_only(side)
-            }
-            Effect::Press if self.step == Step::Press => {
-                self.last_press != Some(side)
-                    && self.may_press(side)
-                    && !self.end_press_barred(st, side)
-            }
-            // Only one pending additional-strike grant at a time; next may be
-            // played after the prior pair resolves (spec §4.3.5).
-            Effect::AdditionalStrikes { limited: true, .. }
-            | Effect::AdditionalStrikeWithStrength { limited: true, .. }
-            | Effect::AdditionalStrikeWithUsedWeapon
-            | Effect::AdditionalStrikesX { limited: true }
-            | Effect::AdditionalStrikeOnly { limited: true, .. }
-            | Effect::AdditionalHandStrikesEachRoundX => {
-                !self.sides[side].limited_used
-                    && self.sides[side].additional == 0
-                    && !self.sides[side].no_additional(st)
-            }
-            Effect::AdditionalStrikes { .. }
-            | Effect::AdditionalStrikesX { .. }
-            | Effect::AdditionalStrikeOnly { .. } => {
-                self.sides[side].additional == 0 && !self.sides[side].no_additional(st)
-            }
-            Effect::Strike(k) | Effect::CommittedStrike(k) if self.hand_only(side) => {
-                matches!(k, StrikeKind::Hand { .. })
-            }
-            // Both a hand strike and a dodge: neither "only hand strikes"
-            // nor a dodge barred (LSJ 20010919).
-            Effect::StrikeAlsoDodges => {
-                !self.hand_only(side)
-                    && self.sides[side].no_dodge_round != Some(self.round)
-                    && !(self.round == 1
-                        && st.printed_mod(
-                            self.sides[1 - side].minion,
-                            cards::Stat::OpposingNoDodgeFirstRound,
-                            crate::state::PrintedCtx::default(),
-                        ) > 0)
-            }
-            // One strike commitment a round (rulebook "Determine Range").
-            Effect::CommitInitialStrike(_) => {
-                self.sides[side].committed.is_none() && self.sides[side].committed_card.is_none()
-            }
-            _ => true,
         })
     }
 }
@@ -1858,9 +1845,9 @@ pub(crate) fn going_to_torpor(st: &crate::state::GameState, c: &CombatCtx, i: us
     {
         return false;
     }
-    let mut d = s.pending;
-    d.normal += s.unpreventable;
-    d.aggravated += s.unpreventable_aggravated;
+    let mut d = s.pending.damage;
+    d.normal += s.pending.unpreventable;
+    d.aggravated += s.pending.unpreventable_aggravated;
     let d = s.landing(st, d);
     let r = resolve_damage_healing(m.blood, d, false, st.heal_per_blood(s.minion));
     (r.wounded || s.sent_to_torpor || basilisk_sends(c, i))
@@ -1873,9 +1860,9 @@ fn basilisk_sends(c: &CombatCtx, i: usize) -> bool {
     let (s, o) = (&c.sides[i], &c.sides[1 - i]);
     o.hand_struck
         && o.hand_hit_down.is_some_and(|(r, _)| r == c.round)
-        && s.strike_damage.total().min(s.pending.total())
-            + s.unpreventable
-            + s.unpreventable_aggravated
+        && s.pending.strike.total().min(s.pending.total())
+            + s.pending.unpreventable
+            + s.pending.unpreventable_aggravated
             > 0
 }
 
@@ -1887,9 +1874,9 @@ pub(crate) fn going_down(st: &crate::state::GameState, c: &CombatCtx, i: usize) 
         return true;
     }
     let m = &st.minions[s.minion.index()];
-    let mut d = s.pending;
-    d.normal += s.unpreventable;
-    d.aggravated += s.unpreventable_aggravated;
+    let mut d = s.pending.damage;
+    d.normal += s.pending.unpreventable;
+    d.aggravated += s.pending.unpreventable_aggravated;
     let d = s.landing(st, d);
     let r = if m.is_ally() {
         resolve_life_damage(m.blood, d)
@@ -1904,9 +1891,9 @@ pub(crate) fn going_down(st: &crate::state::GameState, c: &CombatCtx, i: usize) 
 pub(crate) fn destruction_pending(st: &crate::state::GameState, c: &CombatCtx, i: usize) -> bool {
     let s = &c.sides[i];
     let m = &st.minions[s.minion.index()];
-    let mut d = s.pending;
-    d.normal += s.unpreventable;
-    d.aggravated += s.unpreventable_aggravated;
+    let mut d = s.pending.damage;
+    d.normal += s.pending.unpreventable;
+    d.aggravated += s.pending.unpreventable_aggravated;
     let Damage {
         normal, aggravated, ..
     } = s.landing(st, d);
@@ -2069,7 +2056,6 @@ impl CombatCtx {
                 s.second_strike = None;
             }
             s.set_strike(None);
-            s.strike_cap = None;
             s.hand_only_pair = false;
             s.strike_aggravated_as_normal = false;
             s.pair_strength = 0;
@@ -2108,8 +2094,8 @@ impl CombatCtx {
         let mut out = [0; 2];
         for (s, o) in self.sides.iter_mut().zip(&mut out) {
             let free = s.pending.normal.saturating_sub(s.pending.gun);
-            s.hardened = s.hardened.min(free);
-            *o = s.hardened;
+            s.pending.hardened = s.pending.hardened.min(free);
+            *o = s.pending.hardened;
             s.pending.normal -= *o;
         }
         out
@@ -2124,7 +2110,7 @@ impl CombatCtx {
     /// Pending damage on side `i` eligible for general prevention.
     pub(crate) fn preventable(&self, i: usize) -> u8 {
         let s = &self.sides[i];
-        s.pending.total() - s.hardened.min(s.pending.normal)
+        s.pending.total() - s.pending.hardened.min(s.pending.normal)
     }
 
     /// A prevention of `n` (aggravated allowed) on side `i`: a partial
@@ -2135,7 +2121,7 @@ impl CombatCtx {
     }
 
     pub(super) fn prevent_by(&mut self, i: usize, n: u8, by: SeatId, back: Option<usize>) {
-        let d = self.sides[i].pending;
+        let d = self.sides[i].pending.damage;
         if d.normal > 0 && d.aggravated > 0 && n < d.total() {
             self.step = Step::Allocate {
                 side: i,
@@ -2145,7 +2131,7 @@ impl CombatCtx {
                 with: self.sides[i].preventing_with,
             };
         } else {
-            let before = self.sides[i].pending;
+            let before = self.sides[i].pending.damage;
             self.sides[i].pending.prevent(n, true);
             self.settle_source(i, before, false, by, back);
         }
@@ -2161,8 +2147,8 @@ impl CombatCtx {
         by: SeatId,
         back: Option<usize>,
     ) -> bool {
-        let now = self.sides[i].pending;
-        let sd = self.sides[i].strike_damage;
+        let now = self.sides[i].pending.damage;
+        let sd = self.sides[i].pending.strike;
         let (pa, pn) = (
             before.aggravated - now.aggravated,
             before.normal - now.normal,

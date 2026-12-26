@@ -615,7 +615,8 @@ impl Engine {
             let opposing_steal = ability.actor == Actor::OpposingCombatant
                 && ability
                     .effects
-                    .contains(&Effect::Strike(crate::cards::StrikeKind::StealEquipment));
+                    .iter()
+                    .any(|e| e.strike_kind() == Some(crate::cards::StrikeKind::StealEquipment));
             if (cards::is_equipment_in_play(c.card) || cards::becomes_weapon(c.card))
                 && (bearer_use || opposing_steal)
                 && st.equipment_unusable(host)
@@ -4275,7 +4276,7 @@ impl Engine {
                     let aggravated = cb.sides[i].pending.gun_aggravated.min(1);
                     let gun = cb.sides[i].pending.gun.min(1 - aggravated);
                     cb.sides[i].pending.prevent_gun(1);
-                    let sd = &mut cb.sides[i].strike_damage;
+                    let sd = &mut cb.sides[i].pending.strike;
                     sd.aggravated -= aggravated.min(sd.aggravated);
                     sd.gun_aggravated -= aggravated.min(sd.gun_aggravated);
                     sd.normal -= gun.min(sd.normal);

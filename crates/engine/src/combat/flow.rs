@@ -655,14 +655,11 @@ impl Engine {
         let hand_or_melee =
             |k: &StrikeKind| matches!(k, StrikeKind::Hand { .. } | StrikeKind::Melee { .. });
         let fits = |mode: &cards::ModeDef, target: cards::Target| {
-            mode.effects.iter().any(|e| match e {
-                Effect::Strike(k) | Effect::CommittedStrike(k) => {
-                    hand_or_melee(k) && target == cards::Target::None
-                }
-                Effect::WeaponStrikePlus(_) => {
-                    matches!(target, cards::Target::Card(w) if st.melee_weapon(w))
-                }
-                _ => false,
+            mode.effects.iter().any(|e| {
+                e.strike_kind()
+                    .is_some_and(|k| hand_or_melee(&k) && target == cards::Target::None)
+                    || matches!(e, Effect::WeaponStrikePlus(_))
+                        && matches!(target, cards::Target::Card(w) if st.melee_weapon(w))
             })
         };
         let mut options = vec![Choice::Pass, Choice::HandStrike];
@@ -1030,7 +1027,8 @@ impl Engine {
                 // The round's allowance covers this minion only, not its
                 // retainers.
                 let free = c.preventable(i);
-                let free_normal = side.pending.normal - side.hardened.min(side.pending.normal);
+                let free_normal =
+                    side.pending.normal - side.pending.hardened.min(side.pending.normal);
                 // Enforce prevention Discipline restriction and Fortitude-proof
                 // strike blocks (LSJ 20040812-2).
                 let general = side.prevention_only_by.is_none();
@@ -1040,8 +1038,8 @@ impl Engine {
                         && (side.round_normal_prevents > 0 && free_normal > 0
                             || side.round_strike_prevents > 0 && side.strike_pending() > 0
                             || side.retainer_prevents > 0
-                                && side.from_retainers > 0
-                                && side.pending.normal > side.strike_damage.normal)
+                                && side.pending.from_retainers > 0
+                                && side.pending.normal > side.pending.strike.normal)
                 {
                     options.push(Choice::UsePrevent);
                 }
@@ -1373,12 +1371,12 @@ impl Engine {
             (Step::Prevent(i), Choice::UsePrevent)
                 if c.sides[i].prevention_only_by.is_none()
                     && c.sides[i].retainer_prevents > 0
-                    && c.sides[i].from_retainers > 0
-                    && c.sides[i].pending.normal > c.sides[i].strike_damage.normal =>
+                    && c.sides[i].pending.from_retainers > 0
+                    && c.sides[i].pending.normal > c.sides[i].pending.strike.normal =>
             {
                 let s = &mut c.sides[i];
                 s.retainer_prevents -= 1;
-                s.from_retainers -= 1;
+                s.pending.from_retainers -= 1;
                 s.pending.normal -= 1;
                 s.pending.gun = s.pending.gun.min(s.pending.normal);
                 None
@@ -1386,11 +1384,11 @@ impl Engine {
             (Step::Prevent(i), Choice::UsePrevent)
                 if c.sides[i].prevention_only_by.is_none()
                     && c.sides[i].round_normal_prevents > 0
-                    && c.sides[i].pending.normal > c.sides[i].hardened =>
+                    && c.sides[i].pending.normal > c.sides[i].pending.hardened =>
             {
                 c.sides[i].round_normal_prevents -= 1;
                 let shelved = c.shelve_hardened();
-                let before = c.sides[i].pending;
+                let before = c.sides[i].pending.damage;
                 c.sides[i].pending.prevent(1, false);
                 let by = c.sides[i].seat;
                 c.settle_source(i, before, false, by, Some(i));
@@ -1434,8 +1432,8 @@ impl Engine {
                 },
                 Choice::SetX(k),
             ) => {
-                let before = c.sides[side].pending;
-                let d = &mut c.sides[side].pending;
+                let before = c.sides[side].pending.damage;
+                let d = &mut c.sides[side].pending.damage;
                 d.aggravated -= k;
                 d.normal -= n - k;
                 d.gun = d.gun.min(d.normal);
@@ -2046,18 +2044,14 @@ impl Engine {
         let ranged = |mode: &cards::ModeDef| {
             !mode.requires.contains(&cards::Requirement::OpponentVampire)
                 && mode.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        Effect::Strike(
-                            StrikeKind::Damage { ranged: true, .. }
-                                | StrikeKind::StealBlood { ranged: true, .. }
-                                | StrikeKind::RangedStrength { .. }
-                        ) | Effect::CommittedStrike(
+                    e.strike_kind().is_some_and(|k| {
+                        matches!(
+                            k,
                             StrikeKind::Damage { ranged: true, .. }
                                 | StrikeKind::StealBlood { ranged: true, .. }
                                 | StrikeKind::RangedStrength { .. }
                         )
-                    )
+                    })
                 })
         };
         let seat = c.sides[i].seat;

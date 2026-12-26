@@ -664,7 +664,7 @@ impl Engine {
             let pending = self.combat.as_ref().is_some_and(|c| {
                 c.sides
                     .iter()
-                    .any(|s| s.pending.total() > 0 || s.unpreventable > 0)
+                    .any(|s| s.pending.total() > 0 || s.pending.unpreventable > 0)
             });
             // Pending combat damage resolves before ending combat.
             if !(pending && self.apply_damage()) && self.combat.is_some() {
@@ -715,7 +715,7 @@ impl Engine {
             let pending = self.combat.as_ref().is_some_and(|c| {
                 c.sides
                     .iter()
-                    .any(|s| s.pending.total() > 0 || s.unpreventable > 0)
+                    .any(|s| s.pending.total() > 0 || s.pending.unpreventable > 0)
             });
             if !(pending && self.apply_damage()) && self.combat.is_some() {
                 self.end_combat_now();

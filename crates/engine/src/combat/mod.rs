@@ -18,8 +18,10 @@ pub(crate) use ctx::{
     destruction_pending, going_down, going_to_torpor, played_tags, requires_any,
     resolve_damage_healing, resolve_life_damage,
 };
-pub use ctx::{CombatCtx, CombatOutcome, DamageShelf, Landed, Step};
-pub use side::{Bank, CombatNote, Damage, Held, Range, Side, StrikeHit, StrikeUndo};
+pub use ctx::{CombatCtx, CombatOutcome, Landed, ShelfReason, ShelvedDamage, Step};
+pub use side::{
+    Bank, CombatNote, Damage, Held, PendingDamage, Range, Side, StrikeHit, StrikeState, StrikeUndo,
+};
 
 pub(super) fn cleaves(action: Option<&crate::actions::ActionCtx>, source: Option<CardId>) -> u8 {
     action.map_or(0, |a| {
@@ -134,10 +136,7 @@ pub(super) fn weapon_strike_kind(st: &crate::state::GameState, w: CardId) -> Opt
         .iter()
         .filter(|m| m.windows.contains(&cards::Window::CombatStrikeDeclaration))
         .flat_map(|m| m.effects)
-        .find_map(|e| match e {
-            Effect::Strike(k) => Some(*k),
-            _ => None,
-        })
+        .find_map(|e| e.strike_kind())
 }
 
 #[derive(Default)]
@@ -262,7 +261,8 @@ pub(super) fn strike_rider(
         d.abilities.iter().any(|m| {
             m.effects.contains(&e)
                 && m.effects.iter().any(|x| {
-                    matches!(x, Effect::Strike(s) if std::mem::discriminant(s) == std::mem::discriminant(&k))
+                    x.strike_kind()
+                        .is_some_and(|s| std::mem::discriminant(&s) == std::mem::discriminant(&k))
                 })
         })
     })
@@ -395,7 +395,7 @@ mod tests {
         let x = e.add_minion(SeatId(1), 1, 3, false);
         e.start_combat(a, x);
         let c = e.combat.as_mut().unwrap();
-        c.sides[1].pending = d(2, 1);
+        c.sides[1].pending.damage = d(2, 1);
         c.sides[1].preventing = true;
         c.step = Step::Prevent(1);
         e.apply_combat_effect(
@@ -406,7 +406,7 @@ mod tests {
         assert_eq!(req.window, WindowLabel::CombatPreventionAllocation);
         assert_eq!(req.options, vec![Choice::SetX(0), Choice::SetX(1)]);
         e.combat_apply(&Choice::SetX(0));
-        assert_eq!(e.combat.as_ref().unwrap().sides[1].pending, d(0, 1));
+        assert_eq!(e.combat.as_ref().unwrap().sides[1].pending.damage, d(0, 1));
         assert_eq!(e.combat.as_ref().unwrap().step, Step::Prevent(1));
     }
 
@@ -418,5 +418,104 @@ mod tests {
         let mut q = d(2, 1);
         assert_eq!(q.prevent(4, false), 2);
         assert_eq!(q, d(0, 1));
+    }
+
+    #[test]
+    fn committed_strike_matches_strike_kind_and_respects_no_equipment() {
+        const STEAL: StrikeKind = StrikeKind::StealEquipment;
+        assert_eq!(Effect::Strike(STEAL).strike_kind(), Some(STEAL));
+        assert_eq!(Effect::CommittedStrike(STEAL).strike_kind(), Some(STEAL));
+        assert!(Effect::CommittedStrike(STEAL).takes_card());
+        assert_eq!(Effect::Maneuver.strike_kind(), None);
+
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), 0, 4, false);
+        let x = e.add_minion(SeatId(1), 1, 4, false);
+        e.start_combat(a, x);
+        let c = e.combat.as_mut().unwrap();
+        c.step = Step::ChooseStrike(0);
+        let steal_card = crate::library::LIBRARY
+            .iter()
+            .position(|c| c.name == "Fast Hands")
+            .unwrap() as u16;
+        let mode = cards::ModeDef {
+            windows: &[cards::Window::CombatStrikeDeclaration],
+            actor: cards::Actor::Combatant,
+            requires: &[],
+            target: None,
+            effects: &[Effect::CommittedStrike(STEAL)],
+            limit: None,
+            terms: None,
+            waives_needed: false,
+        };
+        assert!(e
+            .play_extra_actor_gates(
+                None,
+                e.combat.as_ref(),
+                SeatId(0),
+                steal_card,
+                None,
+                0,
+                &mode,
+                Some(a),
+                None
+            )
+            .is_ok());
+        let ban = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(crate::state::CardInPlay::new(
+            steal_card,
+            SeatId(0),
+            Some(a),
+            0,
+        ));
+        e.state.layers.push(cards::Layer {
+            source: ban,
+            scope: cards::Scope::InPlay,
+            modifier: cards::Modifier::NoEquipmentHeld,
+        });
+        assert_eq!(
+            e.play_extra_actor_gates(
+                None,
+                e.combat.as_ref(),
+                SeatId(0),
+                steal_card,
+                None,
+                0,
+                &mode,
+                Some(a),
+                None,
+            ),
+            Err(crate::plays::GateReject::Barred(None)),
+        );
+    }
+
+    #[test]
+    fn shelve_damage_shelves_keep_normal_across_nested_prevention() {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), 0, 4, false);
+        let x = e.add_minion(SeatId(1), 1, 4, false);
+        e.start_combat(a, x);
+        let c = e.combat.as_mut().unwrap();
+        c.all_aggravated = true;
+        // Base strike had 2 keep_normal with 1 prevented before shelving.
+        c.sides[1].pending.damage = d(1, 0);
+        c.sides[1].pending.strike = d(1, 0);
+        c.sides[1].pending.keep_normal = 2;
+        c.sides[1].pending.from_retainers = 1;
+
+        e.inflict_after_prevention(0, 1);
+        let c = e.combat.as_ref().unwrap();
+        let shelf = c.damage_shelf.as_ref().expect("shelved damage");
+        assert_eq!(shelf.reason, ShelfReason::AfterPrevention);
+        assert_eq!(shelf.sides[1].keep_normal, 2);
+        assert_eq!(shelf.sides[1].from_retainers, 1);
+        assert_eq!(c.sides[1].pending.keep_normal, 0);
+        assert_eq!(c.sides[1].pending.from_retainers, 0);
+
+        let c = e.combat.as_mut().unwrap();
+        assert!(c.unshelve_damage());
+        assert_eq!(c.sides[1].pending.keep_normal, 1);
+        assert_eq!(c.sides[1].pending.from_retainers, 1);
+        assert_eq!(c.sides[1].pending.damage.normal, 2);
     }
 }

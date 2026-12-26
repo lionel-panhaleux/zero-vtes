@@ -1043,13 +1043,14 @@ pub fn holds(
         Requirement::InitialStrike => combat.is_some_and(|c| c.pair == 0),
         Requirement::StrikeDamagePending => combat
             .zip(side)
-            .is_some_and(|(c, i)| c.sides[i].strike_damage.total() > 0),
+            .is_some_and(|(c, i)| c.sides[i].pending.strike.total() > 0),
         Requirement::StrikeNormalDamagePending => combat
             .zip(side)
-            .is_some_and(|(c, i)| c.sides[i].strike_damage.normal > 0),
+            .is_some_and(|(c, i)| c.sides[i].pending.strike.normal > 0),
         Requirement::StrikeAggravatedDamagePending => combat.zip(side).is_some_and(|(c, i)| {
             c.sides[i]
-                .strike_damage
+                .pending
+                .strike
                 .aggravated
                 .min(c.sides[i].pending.aggravated)
                 > 0
@@ -1059,7 +1060,7 @@ pub fn holds(
         }
         Requirement::EffectNormalDamagePending => combat
             .zip(side)
-            .is_some_and(|(c, i)| c.sides[i].pending.normal > c.sides[i].strike_damage.normal),
+            .is_some_and(|(c, i)| c.sides[i].pending.normal > c.sides[i].pending.strike.normal),
         Requirement::ActorAllyCard(f) => actor.is_some_and(|m| {
             matches!(st.minions[m.index()].kind, crate::state::MinionKind::Ally { card, .. }
                 if f.matches(card))
@@ -1220,9 +1221,9 @@ pub fn holds(
         Requirement::StrikeInflictsAtLeast(n) => combat.zip(actor).is_some_and(|(c, m)| {
             c.side_of_minion(m).is_some_and(|i| {
                 let o = &c.sides[1 - i];
-                o.pending.total().min(o.strike_damage.total())
-                    + o.unpreventable
-                    + o.unpreventable_aggravated
+                o.pending.total().min(o.pending.strike.total())
+                    + o.pending.unpreventable
+                    + o.pending.unpreventable_aggravated
                     >= n
             })
         }),
@@ -1358,7 +1359,7 @@ pub fn holds(
                     let s = &c.sides[i];
                     p == i
                         && c.sides[1 - i].melee_struck
-                        && s.strike_damage.total().min(s.pending.total()) > 0
+                        && s.pending.strike.total().min(s.pending.total()) > 0
                 }
                 _ => false,
             })

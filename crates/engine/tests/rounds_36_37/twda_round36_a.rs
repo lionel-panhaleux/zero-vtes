@@ -897,7 +897,7 @@ fn blood_of_acid_reflects_the_damage_left_after_prevention() {
             } else {
                 assert_eq!(pending(&e, 1), (2, 0), "the acid alone");
                 let c = e.combat().expect("combat");
-                assert_eq!(c.sides[1].strike_damage.total(), 0, "no strike damage");
+                assert_eq!(c.sides[1].pending.strike.total(), 0, "no strike damage");
                 assert_eq!(pending(&e, 0), (0, 0), "A's damage set aside");
                 e.choose(index_of(&req, Choice::Pass));
                 break;

@@ -334,10 +334,10 @@ pub(crate) fn version_modes(card: u16, versions: u16) -> Vec<u8> {
 
 fn mode_strike(card: u16, mode: u8) -> Option<cards::StrikeKind> {
     cards::lookup(card).and_then(|d| {
-        d.modes[mode as usize].effects.iter().find_map(|e| match e {
-            Effect::Strike(k) | Effect::CommittedStrike(k) => Some(*k),
-            _ => None,
-        })
+        d.modes[mode as usize]
+            .effects
+            .iter()
+            .find_map(|e| e.strike_kind())
     })
 }
 
@@ -365,14 +365,11 @@ pub(crate) fn strike_as_ranged(
     let Some(def) = cards::lookup(lib) else {
         return false;
     };
-    let mut strikes = def.modes[mode as usize]
-        .effects
-        .iter()
-        .filter_map(|e| match e {
-            Effect::Strike(k) | Effect::CommittedStrike(k) => Some(k.ranged()),
-            Effect::WeaponStrikePlus(_) => Some(false),
-            _ => None,
-        });
+    let mut strikes = def.modes[mode as usize].effects.iter().filter_map(|e| {
+        e.strike_kind()
+            .map(cards::StrikeKind::ranged)
+            .or_else(|| matches!(e, Effect::WeaponStrikePlus(_)).then_some(false))
+    });
     let any = strikes.clone().next().is_some();
     any && strikes.all(|ranged| !ranged)
         && LIBRARY[lib as usize].modes[cards::library_mode(lib, mode as usize)]
@@ -383,12 +380,10 @@ pub(crate) fn strike_as_ranged(
 
 pub(crate) fn is_strike_mode(card: u16, mode: u8) -> bool {
     cards::lookup(card).is_some_and(|d| {
-        d.modes[mode as usize].effects.iter().any(|e| {
-            matches!(
-                e,
-                Effect::Strike(_) | Effect::CommittedStrike(_) | Effect::WeaponStrikePlus(_)
-            )
-        })
+        d.modes[mode as usize]
+            .effects
+            .iter()
+            .any(|e| e.strike_kind().is_some() || matches!(e, Effect::WeaponStrikePlus(_)))
     })
 }
 

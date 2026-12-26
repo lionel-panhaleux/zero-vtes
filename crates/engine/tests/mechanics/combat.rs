@@ -1472,3 +1472,200 @@ fn anathema_burn_at_zero_blood_skips_additional_strikes() {
     assert_eq!(e.state.seats[0].hand.len(), 1, "Pursuit unused");
     assert!(e.combat().is_none());
 }
+
+// Held strikes quarantine full `StrikeState`: surviving strikers keep `held`
+// riders and `as_ranged`; torpored strikers drop `held_self` without placing
+// it during the first-strike pass (ANK 20200203-1).
+#[test]
+fn held_strike_preserves_riders_and_as_ranged_and_drops_on_torpor() {
+    // 1. Sculpt the Flesh [VIC] (`held` rider) survives Quick Jab first strike
+    // and attaches to the opposing vampire when its held strike lands.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("cel", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Tzimisce", 0), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["vic", "vic"];
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Quick Jab"]);
+    hand(&mut e, 1, &["Sculpt the Flesh"]);
+    blocked_bleed(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a)); // Quick Jab (first strike, cap 1)
+    pick_when(&mut e, play(0, 1, x)); // Sculpt the Flesh [VIC] (hand+1 + held)
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, x), 3, "Quick Jab dealt 1");
+    assert_eq!(blood(&e, a), 2, "Sculpt the Flesh [VIC] dealt 2");
+    assert!(
+        e.state
+            .cards
+            .iter()
+            .any(|c| c.in_play && c.host == Some(a) && c.card == find_library("Sculpt the Flesh")),
+        "held Sculpt the Flesh attached on held-strike resolution"
+    );
+
+    // 2. Molotov Cocktail (`held_self`) torpored by Quick Jab first strike
+    // never attaches during the first-strike pass and stays in the ash heap.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("cel", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 0, false);
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Quick Jab"]);
+    hand(&mut e, 1, &["Molotov Cocktail"]);
+    blocked_bleed(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, x));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.minions[x.index()].in_torpor, "x torpored first");
+    let molotov = find_library("Molotov Cocktail");
+    assert!(
+        !e.state.cards.iter().any(|c| c.in_play && c.card == molotov),
+        "Molotov Cocktail must not attach when held strike never resolves"
+    );
+    assert!(
+        e.state.seats[1].ash.contains(&molotov),
+        "Molotov Cocktail stays in ash heap"
+    );
+
+    // 3. Blood of the Cobra [QUI] (`as_ranged`) playing Vascular Explosion at
+    // long range against Ruth McGinley's .44 Magnum gun first strike preserves
+    // `as_ranged` across the hold and inflicts 2 unpreventable damage.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), find_card("Ruth McGinley"), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), vampire_with("QUI", 0), 5, false);
+    e.state.turn = 4;
+    let gun = in_play(&mut e, 0, ".44 Magnum", Some(a));
+    hand(&mut e, 1, &["Blood of the Cobra", "Vascular Explosion"]);
+    blocked_bleed(&mut e, a, x);
+    // Maneuver to long range with .44 Magnum.
+    let req = expect(&mut e, SeatId(0), WindowLabel::CombatDetermineRange);
+    let man = req
+        .options
+        .iter()
+        .copied()
+        .find(|o| {
+            matches!(
+                *o,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(id),
+                    ability: 1,
+                    ..
+                } if id == gun
+            )
+        })
+        .expect(".44 Magnum maneuver");
+    pick(&mut e, man);
+    // Maneuvering with .44 Magnum commits Ruth's strike (eliding her strike
+    // window); x plays Blood of the Cobra [QUI] (mode 1) and chooses Vascular
+    // Explosion [qui] (mode 0, 2 unpreventable close-only damage, as ranged).
+    pick_when(&mut e, play(0, 1, x));
+    let req = expect(&mut e, SeatId(1), WindowLabel::PlayTerms);
+    let vasc = req
+        .options
+        .iter()
+        .copied()
+        .find(|o| matches!(*o, Choice::EmployFromHand { mode: 0, .. }))
+        .expect("Vascular Explosion [qui]");
+    pick(&mut e, vasc);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, x), 5 - 2 - 2, "2 blood cost + 2R Magnum damage");
+    assert_eq!(
+        blood(&e, a),
+        5 - 2,
+        "held Vascular Explosion kept as_ranged at long range"
+    );
+
+    // 4. Eye of Unforgiving Heaven [val] (`pool_if_burned`) survives Quick Jab
+    // first strike (leaving x at 0 blood, ready), then burns x on the held
+    // pass and grants +2 pool rather than being consumed during first strike.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("cel", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Salubri", 0), 1, false);
+    e.state.minions[x.index()].gained_levels = vec!["val"];
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Quick Jab"]);
+    hand(&mut e, 1, &["Eye of Unforgiving Heaven"]);
+    blocked_bleed(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, x));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[x.index()].in_play, "x burned on held pass");
+    assert_eq!(
+        e.state.seats[1].pool, 32,
+        "pool_if_burned survived first-strike quarantine"
+    );
+}
+
+// `stage_aim_damage` shelves `PendingDamage` (including `keep_normal`) under
+// `ShelfReason::Aim` so base `keep_normal` never leaks into nested aim
+// prevention (Dawn Operation + Psychic Assault + Target Vitals).
+#[test]
+fn nested_aim_prevention_shelves_keep_normal_with_typed_shelf() {
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("FOR", 0), 6, false);
+    e.state.minions[a.index()].gained_levels = vec!["aus", "aus"];
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), vampire_with("for", 0), 6, false);
+    e.state.turn = 4;
+    hand(
+        &mut e,
+        0,
+        &["Dawn Operation", "Psychic Assault", "Target Vitals"],
+    );
+    hand(
+        &mut e,
+        1,
+        &["Unflinching Persistence", "Unflinching Persistence"],
+    );
+    pick(&mut e, bleed(a));
+    // Play Dawn Operation [FOR] (mode 1: all combat damage aggravated).
+    pick(&mut e, play(0, 1, a));
+    pick(&mut e, block(x));
+    // Strike with Psychic Assault [AUS] (2R normal, NeverAggravatedStrike),
+    // then play Target Vitals (+2 aim).
+    pick_when(&mut e, play(0, 1, a));
+    let req = expect(&mut e, SeatId(0), WindowLabel::CombatStrike);
+    let aim = req
+        .options
+        .iter()
+        .copied()
+        .find(|o| matches!(*o, Choice::Play { .. }))
+        .expect("Target Vitals");
+    pick(&mut e, aim);
+    pick_when(&mut e, Choice::Pass);
+    // Base prevention window for x: 2 normal (not aggravated), keep_normal = 2.
+    expect(&mut e, SeatId(1), WindowLabel::CombatPrevention);
+    {
+        let c = e.combat().expect("combat");
+        assert_eq!(c.sides[1].pending.normal, 2);
+        assert_eq!(c.sides[1].pending.aggravated, 0);
+        assert_eq!(c.sides[1].pending.keep_normal, 2);
+        assert!(c.damage_shelf.is_none());
+    }
+    pick(&mut e, Choice::Pass);
+    // Nested aim prevention window: base PendingDamage (keep_normal = 2) is
+    // shelved under ShelfReason::Aim; active keep_normal is 2 (not 4).
+    expect(&mut e, SeatId(1), WindowLabel::CombatPrevention);
+    {
+        let c = e.combat().expect("combat");
+        let shelf = c.damage_shelf.as_ref().expect("aim shelf");
+        assert_eq!(shelf.reason, zvtes::combat::ShelfReason::Aim);
+        assert_eq!(shelf.sides[1].damage.normal, 2);
+        assert_eq!(shelf.sides[1].keep_normal, 2);
+        assert_eq!(c.sides[1].pending.normal, 2);
+        assert_eq!(c.sides[1].pending.aggravated, 0);
+        assert_eq!(
+            c.sides[1].pending.keep_normal, 2,
+            "base keep_normal shelved instead of accumulating to 4"
+        );
+    }
+    pick(&mut e, play(0, 0, x)); // prevent 1 of the 2 aim damage
+    pick(&mut e, Choice::Pass);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(
+        !e.state.minions[x.index()].in_torpor,
+        "all damage stayed normal"
+    );
+    assert_eq!(blood(&e, x), 6 - 3, "2 base + 1 unprevented aim normal");
+}

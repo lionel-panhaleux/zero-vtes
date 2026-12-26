@@ -121,17 +121,22 @@ impl Effect {
         )
     }
 
+    /// Strike kind for either `Strike` or `CommittedStrike`.
+    pub fn strike_kind(self) -> Option<crate::cards::StrikeKind> {
+        match self {
+            Effect::Strike(k) | Effect::CommittedStrike(k) => Some(k),
+            _ => None,
+        }
+    }
+
     /// Moves a target card in play to its chooser's control by choice; unique
     /// duplicates already controlled are illegal (advanced rules §1.13.1;
     /// rulebook "Contested Cards").
     pub fn takes_card(self) -> bool {
         matches!(
             self,
-            Effect::StealTargetCard
-                | Effect::TargetCardToActor
-                | Effect::StealLocation
-                | Effect::Strike(crate::cards::StrikeKind::StealEquipment)
-        )
+            Effect::StealTargetCard | Effect::TargetCardToActor | Effect::StealLocation
+        ) || self.strike_kind() == Some(crate::cards::StrikeKind::StealEquipment)
     }
 
     /// How `ActionKind::Ability` resolves this effect in `Engine::succeed`
@@ -2524,9 +2529,7 @@ mod tests {
         let mut failures = Vec::new();
         let mut checked = 0;
         let mut check = |name: &str, effects: &[Effect]| {
-            let strike_pos = effects
-                .iter()
-                .rposition(|e| matches!(e, Effect::Strike(_) | Effect::CommittedStrike(_)));
+            let strike_pos = effects.iter().rposition(|e| e.strike_kind().is_some());
             let first_pos = effects.iter().position(|e| *e == Effect::FirstStrike);
             if let (Some(s), Some(f)) = (strike_pos, first_pos) {
                 checked += 1;

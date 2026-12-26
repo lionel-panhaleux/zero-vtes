@@ -1187,7 +1187,8 @@ impl Engine {
                 && (lib.types.contains(&CardType::Equipment)
                     || mode
                         .effects
-                        .contains(&Effect::Strike(cards::StrikeKind::StealEquipment)))
+                        .iter()
+                        .any(|e| e.strike_kind() == Some(cards::StrikeKind::StealEquipment)))
             {
                 return Err(GateReject::Barred(None));
             }
@@ -1212,7 +1213,7 @@ impl Engine {
                     }
                     // Hardened damage is unpreventable (LSJ 20001114).
                     if let crate::combat::Step::Prevent(p) = c.step {
-                        let hard = c.sides[p].hardened;
+                        let hard = c.sides[p].pending.hardened;
                         if hard > 0
                             && c.preventable(p) == 0
                             && mode.effects.iter().any(|e| e.prevents())
@@ -1239,13 +1240,12 @@ impl Engine {
                     if (c.sides[i].no_strike_cards_round == Some(c.round)
                         || c.sides[i].no_strike_cards_combat)
                         && mode.effects.iter().any(|e| {
-                            matches!(
-                                e,
-                                Effect::Strike(_)
-                                    | Effect::CommittedStrike(_)
-                                    | Effect::WeaponStrikePlus(_)
-                                    | Effect::CommittedWeaponStrikePlus(_)
-                            )
+                            e.strike_kind().is_some()
+                                || matches!(
+                                    e,
+                                    Effect::WeaponStrikePlus(_)
+                                        | Effect::CommittedWeaponStrikePlus(_)
+                                )
                         })
                     {
                         return Err(GateReject::Barred(None));

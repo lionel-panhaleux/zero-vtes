@@ -217,9 +217,17 @@ review finding); one the code or a page now makes impossible leaves it.
   bound (`Engine::action_card_to_ash`), not the ash heap.
 - A strike card's mode holds `Effect::Strike(k)` or, committing at the
   maneuver, `Effect::CommittedStrike(k)` (Thrown Gate, Slam): code asking
-  whether a mode strikes matches both (`is_strike_mode`). Matching only
-  `Strike` once charged Lucian's toll twice on a Thrown Gate played as
-  the strike.
+  whether a mode strikes or reading its `StrikeKind` goes through
+  `Effect::strike_kind()` (`is_strike_mode`), never matching `Effect::Strike`
+  alone (matching only `Strike` once charged Lucian's toll twice on a Thrown
+  Gate and missed `CommittedStrike(StealEquipment)` under `no_equipment`).
+- Per-strike fields on a combatant live in `StrikeState` (quarantined whole in
+  `CombatCtx::held_strike` during first-strike passes and reset by
+  `Side::set_strike`; only the post-resolution riders survive
+  `Side::clear_resolved_strike`), and staged damage lives in `PendingDamage`
+  (shelved whole in `ShelvedDamage { reason, sides, retainers }`): adding a
+  strike-scoped or pending-damage field outside those sub-structs causes
+  first-strike quarantine or nested prevention to drop or leak it.
 - A granted action's `terms` are not asked like an ability's: `use_ability`
   declares the action and returns before `Flow::AbilityTerms`, so a term
   with no arm in its `DeclareAction` branch is silently skipped (Talbot's
