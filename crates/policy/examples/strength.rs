@@ -5,16 +5,9 @@
 //! <policy.zvp> <deals> [variant]...`: each variant prints the VPs a seat
 //! of each half. A variant is `none` (the control) or `+`-joined parts:
 //! `habits:<set>` (`zvtes_env::habits::Set::parse`, comma-separated),
-//! `t:<temperature>` (logits divided by it), and the nudges
-//! (`zvtes_policy::Nudges`): `rescue:<bonus>` (added to the logit of a
-//! rescue of one's own vampire), `pass:<bonus>` (to passing one's discard
-//! phase), `reaction:<bonus>` (taken off cycling a reaction),
-//! `bleed:<bonus>` (taken off a bleed for nothing), `idle:<bonus>` (taken
-//! off ending the influence phase with a crypt draw offered), `draw:<bonus>`
-//! (to that crypt draw), `chores:1`
-//! (the chores never declined) — e.g.
-//! `t:0.5+rescue:1.5`. Every seat plays the default politics, as in
-//! training.
+//! `t:<temperature>` (logits divided by it) and `chores:1` (the chores never
+//! declined) — e.g. `t:0.5+chores:1`. Every seat plays the default politics, as
+//! in training.
 
 use std::sync::Arc;
 use zvtes::agent::Agent;
@@ -24,14 +17,13 @@ use zvtes::game::{Engine, Step};
 use zvtes::rng::Rng;
 use zvtes_env::habits::{self, Set};
 use zvtes_env::{obs, politics};
-use zvtes_policy::{chores, Net, Nudges};
+use zvtes_policy::{chores, Net};
 
 /// A way of playing: the plain network is `Variant::default()`.
 #[derive(Clone, Copy, Debug)]
 struct Variant {
     habits: Option<Set>,
     temperature: f32,
-    nudges: Nudges,
     /// The chores never declined (`zvtes_policy::chores`).
     chores: bool,
 }
@@ -41,7 +33,6 @@ impl Default for Variant {
         Variant {
             habits: None,
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: false,
         }
     }
@@ -59,20 +50,8 @@ impl Variant {
             match k {
                 "habits" => v.habits = Some(Set::parse(x)?),
                 "t" => v.temperature = num()?,
-                "rescue" => v.nudges.rescue = num()?,
-                "pass" => v.nudges.pass = num()?,
-                "reaction" => v.nudges.reaction = num()?,
-                "bleed" => v.nudges.bleed = num()?,
-                "idle" => v.nudges.idle = num()?,
-                "draw" => v.nudges.draw = num()?,
-                "stuck" => v.nudges.stuck = num()?,
-                "nightmare" => v.nudges.nightmare = num()?,
                 "chores" => v.chores = num()? != 0.0,
-                _ => {
-                    return Err(format!(
-                        "{k:?}: habits, t, rescue, pass, reaction, bleed, idle, draw"
-                    ))
-                }
+                _ => return Err(format!("{k:?}: habits, t, chores")),
             }
         }
         Ok(v)
@@ -86,7 +65,6 @@ struct Player {
     net: Arc<Net>,
     rng: Rng,
     v: Variant,
-    h: Vec<f32>,
 }
 
 impl Agent for Player {
@@ -102,12 +80,8 @@ impl Agent for Player {
         if let Some(i) = self.v.habits.and_then(|set| habits::choice(e, req, set)) {
             return i;
         }
-        let (mut logits, _) = self.net.forward_with_state(
-            &obs::encode(e, req, self.net.version),
-            (!self.h.is_empty()).then_some(&mut self.h),
-        );
-        for (l, o) in logits.iter_mut().zip(&req.options) {
-            *l += self.v.nudges.bias(e, req, o);
+        let (mut logits, _) = self.net.forward(&obs::encode(e, req, self.net.version));
+        for l in &mut logits {
             *l /= self.v.temperature;
         }
         let pol = if self.net.coalition_politics {
@@ -173,7 +147,6 @@ fn play(path: &str, deals: u64, variant: Variant, t: u64, threads: u64) -> (u64,
                 net: net.clone(),
                 rng: Rng::new(game * 10 + s as u64),
                 v: if half(s) { variant } else { Variant::default() },
-                h: vec![0.0; net.gru_dim()],
             })
             .collect();
         let vps = loop {

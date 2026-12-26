@@ -126,7 +126,7 @@ class League:
             old = saved.get("vocab", vocab)
             load_state_dict(net, remap_vocab(saved["model"], old, vocab, state_dict(net)))
             self.frozen[FROZEN + k] = net.eval()
-            self.frozen_versions[FROZEN + k] = ocfg.get("obs", 1)
+            self.frozen_versions[FROZEN + k] = ocfg.get("obs", 7)
             self.frozen_configs[FROZEN + k] = ocfg
             p = Path(path)
             name = p.parent.name if p.stem in ("model", "best") and p.parent.name else p.stem

@@ -20,12 +20,12 @@ volume ceiling:
 Four code bottlenecks drive those numbers:
 
 1. **Tabular card blindness** (`crates/env/src/obs.rs`, `train/model.py`):
-   cards (`T_HAND`, `T_CARD`, `T_ASH`, `T_DECK`) and vampires (`T_MINION`,
-   `T_SLOT`) are represented only by an atomic `vocab` row index, omitting
-   card types, costs, Discipline requirements/levels, clan/sect, printed stat
-   modifiers, and AST mechanics; `with_deck` collapses remaining library/crypt
-   tokens via an unweighted mean that washes out tactical card counts; human BC
-   (`89%` train vs. `52%` held-out) memorizes specific IDs.
+   cards (`T_HAND`, `T_CARD`, ash heaps, `T_DECK`) and vampires (`T_MINION`,
+   `T_SLOT`) were originally represented only by an atomic `vocab` row index,
+   omitting card types, costs, Discipline requirements/levels, clan/sect,
+   printed stat modifiers, and AST mechanics; remaining library/crypt tokens
+   collapsed via an unweighted mean that washed out tactical card counts; human
+   BC (`89%` train vs. `52%` held-out) memorized specific IDs.
 2. **Stateless Markovian policy** (`train/model.py`): `Policy.__call__` carries
    no recurrent state across decisions, and `Engine::history` keeps only the
    last 32 *public* choices (omitting discards, tutors, bottomed cards, and
@@ -50,7 +50,7 @@ Four code bottlenecks drive those numbers:
   bounce/wake/tutor bits), combined as
   `Linear(mech) + SmallResidualEmbedding(vocab_id)` with 20–30% card-only ID
   dropout during training, plus copy-weighted role-bucketed remaining-deck
-  counts (`deck_mech`) replacing `with_deck`'s flat mean (`V5` adds
+  counts (`deck_mech`) replacing the earlier flat deck mean (`V5` added
   `Minion::path` and dedicated `Choice::FollowPath`).
 - **`B2` — Option-to-Hand/Board Cross-Attention + Combat Outcome Head**:
   replace the additive MLP scorer with a cross-attention layer where candidate
@@ -124,12 +124,11 @@ and Rust/Python `.zvp` forward parity (`train/tests/test_export.py`):
 - **`B2`** (`--cross-attn true --combat-aux-coef 0.25`): `OptAttn`
   option-to-tokens cross-attention + 4-output combat outcome head supervised by
   opt-in `Engine::combat_outcomes` (`GamePool(..., track_combat=True)`).
-- **`B3`** (`--gru true --bptt 16 --board-aux-coef 0.1`): per-seat `GRUCell`
-  episodic state (`Net::forward_with_state`, `NetAgent`, `humanset`,
-  `strength`, `assess`, `position`), truncated BPTT sub-chunked under
-  `attention_budget`, `STAR_FEATURES` in `context::names()`, and training-only
-  2-round `board_aux` regularizer (stripped on `.zvp` export).
-- **`B4`** (`--coalition-politics true`): `VOTE_LEDGER` in `context::names()`
+- **`B3`** (*retired and deleted post-`p23`*): Stage 0 tested a per-seat GRU
+  episodic state + truncated BPTT + 2-round board-advantage regularizer (star
+  features moved into `seat_ctx`). After Stage 0 rejected `B3`, the GRU code
+  path was deleted post-`p23`.
+- **`B4`** (`--coalition-politics true`): per-seat vote ledger in `seat_ctx`
   (excluding cast votes and burned Edge during polling), `coalition_mask` /
   `coalition_terms_choice` Pareto packages + `polices_table` (plus
   `PoolForVotesRound` margin/budget/pool-floor guarding in both `mask` and
@@ -205,10 +204,10 @@ iters, `lr=1e-4` flat, `0` engine panics):
      Path precons (whose `obs=5` `FollowPath` slice saw zero gradient during
      V5-only training).
 3. **`bench-v2-gru`** (`B1 + B2 + B3 + B4`: exact `bench-v2-precons` config
-   plus `--gru true --bptt 16 --board-aux-coef 0.1`, after vectorizing
-   transformer + critic across BPTT steps in `7aaf32a3`, cutting `update_s`
-   from `146.5s -> 84–95s`, still ~`1.9x` slower per iter than non-GRU;
-   `best.zvp` at iter `6040`):
+   plus per-seat GRU with truncated 16-step BPTT and 0.1 board-advantage aux,
+   after vectorizing transformer + critic across BPTT steps in `7aaf32a3`,
+   cutting `update_s` from `146.5s -> 84–95s`, still ~`1.9x` slower per iter
+   than non-GRU; `best.zvp` at iter `6040`):
    - Training evals vs `served-p18`: `best.pt` (iter `6040`) reached
      `frozen_mean 2.25`, `vs_frozen4 1.062 VP`, `vs_frozen5 1.078 VP`,
      `combat_loss 0.196`, `board_loss 0.065`, `bc_val_nll 1.442` (`56.2%` with
@@ -225,11 +224,11 @@ iters, `lr=1e-4` flat, `0` engine panics):
      overall (`1.027` on 14 V5, `0.925` on 2 unseen Anniversary, `0.333` on 4
      Sabbat) — trailing `bench-v2-precons` across every split; head-to-head
      against 3x `bench-v2-precons`: `0.896 ± 0.169 VP` (`18.8%` GW).
-   - **Stage 0 Final Verdict**: **keep `B1 + B2 + B4`** (plus `obs=5`
-     `STAR_FEATURES`) for **Stage 1 (`p21`)**; **drop `B3` GRU (`--gru false`)**
-     for Stage 1 (nearly `2x` training cost while trailing `B1 + B2 + B4` on
-     `decks`, unseen transfer, `humanset` replays, and rush aggression); keep
-     **`B5` opt-in / off on `NETWORK`**.
+   - **Stage 0 Final Verdict**: **keep `B1 + B2 + B4`** (plus star-vampire
+     features) for **Stage 1 (`p21`)**; **drop `B3` GRU** for Stage 1 (nearly
+     `2x` training cost while trailing `B1 + B2 + B4` on `decks`, unseen
+     transfer, `humanset` replays, and rush aggression); keep **`B5` opt-in /
+     off on `NETWORK`**.
 
 ## 6. Stage 1 (`p21`) completion and cloud GPU notes
 
@@ -266,11 +265,11 @@ count** (`< €100` budget, `< 2 ms` pure-Rust CPU serving).
 
 Stage 2's code (`obs=6`, `mode_mech`, distributional Critic + episode sidecar,
 cross-obs `d22` distillation, `NashPG` EMA-KL + hybrid snapshot league, `B4.1`
-politics, and depletion-aware `B5` search) is implemented and verified on the
-`p22` branch, ready for the M6 `train.value` offline probe and `d22` → `p22`
-runs. Legacy `obs <= 5` encodings, `vocab_mech_v5()` (`96d`),
-`context::features()`, and per-agent `net_nudges` stay intact so frozen `p18`
-and `p21` opponents play identically in `GamePool` and `.zvp` loading.
+politics, and depletion-aware `B5` search) shipped `p22`. Post-`p23`, pre-`p23`
+legacy (`V1`–`V6`, 96d v5 mech table, flat `context::features()`, per-token ash
+heaps, additive logit nudges, `B3` GRU, and the legacy `.pt` converter) was
+deleted, retaining `V7` (`served-p23`) and collapsing unserved `V8`/`V9`/`V10`
+into one `p24` version (`V8`, §7.7).
 
 ### 7.1 Vector sizes and parameter footprint budget (`d=256, L=4, heads=4`)
 
@@ -283,39 +282,35 @@ faster**:
 |---|---|---|---|
 | `TOK_F` / `OPT_F` | `64` / `24` | **`64` / `24` (unchanged)** | `0` new floats; live action/combat/minion/slot/hand features reuse disjoint unused slots per token type. |
 | `OPT_IDS` | `5` | **`6`** (`+1` `i32` `mode_id`) | Indexes compile-time `mode_mech()` (`5,700 × 108`, `~2.46 MB` VRAM); reuses `mech_proj` (`0` new params, no float copies over PyO3). |
-| `MECH_DIM` | `96` (`vocab_mech_v5`) | **`108`** (`+12` AST slots; `v5` `96d` kept separate) | `mech_proj` `+3.1K` (`27.6K`), `deck_mech` `+6.1K` (`55.3K`), `T_ACTION_CARD` `token_type` `+0.3K`. |
+| `MECH_DIM` | `96` (v5 table) | **`108`** (`+12` AST slots; `V8` extends to `117`) | `mech_proj` `+3.1K` (`27.6K`), `deck_mech` `+6.1K` (`55.3K`), `T_ACTION_CARD` `token_type` `+0.3K`. |
 | Seat context | Flat `ctx` `[5 × 74 = 370]` on `T_CONTEXT` (`94.7K` params) | Shared per-seat `seat_ctx` **`[73]`** on `T_SEAT[0..N]` (`18.7K` params) | **Saves `76.0K` params** vs. `p21`; drops duplicates of `T_SEAT.tok_f`, `sum_disc[29]`, and ash-redundant profile counts. |
-| Ash heaps (`T_ASH`) | `~80–120` tokens in self-attention | Packed **`ash_ids: [B, A, 3]`** (`[rel_seat, vocab_id, copies]`, **no `ash_f`**) + `obs_mech` `[108]` (`+27.6K` params) on `T_SEAT[0..N]` | **22.7× smaller** ash transfer (`12 B` vs. `272 B`/entry), cuts late-game `T` by **~35–50%** (`256 -> 96–128` buckets; **~1.8–2.2× faster attention**), stops ash dilution of value pooling. |
+| Ash heaps | `~80–120` tokens in self-attention | Packed **`ash_ids: [B, A, 3]`** (`[rel_seat, vocab_id, copies]`, **no `ash_f`**) + `obs_mech` `[108]` (`+27.6K` params) on `T_SEAT[0..N]` | **22.7× smaller** ash transfer (`12 B` vs. `272 B`/entry), cuts late-game `T` by **~35–50%** (`256 -> 96–128` buckets; **~1.8–2.2× faster attention**), stops ash dilution of value pooling. |
 | `OptAttn` query | `opt` only (blind to `ctx`) | `opt + Linear(ctx)` (`+65.5K` params) | Gives pointer-less options (`Pass`, `HandStrike`, `DrawCrypt`, `UsePress`, `UsePrevent`) window-conditioned cross-attention. |
 | **Served Policy (`.zvp`)** | **`5.41M` params (`21.7 MB`)** | **`5.44M` params (`21.8 MB`, `+26.6K` = `+0.5%`)** | Faster mid/late-game forward pass than `p21`; zero extra runtime deps. |
-| **Training-only Policy aux** | `0` (`board_aux` dropped) | **`~16.3K` params (`0.3%`)** on `T_SEAT[0..N]` | Stripped on `.zvp` export (`opp_deck_mech` `40d`: `10.3K`, `seat_return` `12d` + `draw`: `3.6K`, `opp_hand_belief` `8d`: `2.1K`, `next_oust` `1d`: `0.3K`). |
-| **Training-only Critic** | `d=256, L=4`, scalar `2d->d->1` (`131.6K`) | `d=256, L=4`, no `T_ASH` in attn, shared `deck_mech` on `T_SEAT[0..N]` (`0` extra), distributional `d->d->12` + `draw` (`69K`, **`-62K` net**) | Faster and slightly smaller than `p21`'s Critic; stripped on export. |
+| **Training-only Policy aux** | `0` | **`~16.3K` params (`0.3%`)** on `T_SEAT[0..N]` | Stripped on `.zvp` export (`opp_deck_mech` `40d`: `10.3K`, `seat_return` `12d` + `draw`: `3.6K`, `opp_hand_belief` `8d`: `2.1K`, `next_oust` `1d`: `0.3K`). |
+| **Training-only Critic** | `d=256, L=4`, scalar `2d->d->1` (`131.6K`) | `d=256, L=4`, packed ash, shared `deck_mech` on `T_SEAT[0..N]` (`0` extra), distributional `d->d->12` + `draw` (`69K`, **`-62K` net**) | Faster and slightly smaller than `p21`'s Critic; stripped on export. |
 
 ### 7.2 Uncollapsed card/vampire AST and per-mode option mechanics (`crates/env/src/mech.rs`)
 
-1. **Versioned `MECH_DIM` (`96d` preserved as `vocab_mech_v5()`, `obs=6` uses
-   `108d` `vocab_mech()`)**:
-   - Keep `MECH_DIM_V5 = 96` (`vocab_mech_v5()`) intact and route `obs <= 5`
-     vs. `obs >= 6` in `zvtes_py.vocab_mech(obs)`, `Trainer`/`League`, and
-     `Net::load`/`Net::forward` so frozen `p18`/`p21` opponents, the `d22`
-     teacher, and `p21.zvp` stay bit-for-bit invariant.
-   - Extend `obs=6` `MECH_DIM` to `108` (`+12`, 100% AST-derived):
-     - **Bleed and bleed defense (`+2`)**: split `M_BOUNCE_REDUCE` into
-       `M_BOUNCE` (`RedirectBleed`) vs. `M_BLEED_REDUCE`; add continuous
-       `M_BLEED_MAG` (`+1` vs. `+2`/`+3`).
+1. **Uncollapsed `MECH_DIM` (`108d` in `V6`/`V7`, `117d` in `V8`, 100%
+   AST-derived)**:
+   - Extended the original 96d table to `108` (`+12`, later `117` in `V8`):
+     - **Bleed and bleed defense (`+2`)**: split bounce/reduce into `M_BOUNCE`
+       (`RedirectBleed`) vs. `M_BLEED_REDUCE`; add continuous `M_BLEED_MAG`
+       (`+1` vs. `+2`/`+3`).
      - **Orthogonal combat axes (`+6`)** (*Disabling / Grinding / Resisting*):
-       split `M_STRIKE_DAMAGE`, `M_STRIKE_DEFENSE`, and `M_MANEUVER_PRESS` into
+       split strike damage, strike defense, and maneuver/press into
        `M_MELEE_DAMAGE`, `M_RANGED_STRIKE`, `M_AGGRAVATED`, `M_NO_SCE_GRAPPLE`,
        `M_ADD_STRIKE`, `M_MANEUVER`, `M_PRESS`, `M_SCE_DODGE`, and `M_PREVENT`.
      - **Politics (`+2`)**: add `M_VOTE_PUSH` (*Bewitching Oration*, *Awe*,
        *Voter Captivation*, *Closed Session*, *Cryptic Rider*) and
        `M_VOTE_POOL_BURN` (*Kine Resources Contested*, *Parity Shift*,
        *Conservative Agitation*).
-     - **Bloat vs. table pressure (`+1`)**: split `M_POOL_ECON` into
+     - **Bloat vs. table pressure (`+1`)**: split pool economy into
        `M_POOL_GAIN` (*Villein*, *Vessel*, *Powerbase: Montreal*, *Parity
        Shift*) vs. `M_POOL_BURN` (*Smiling Jack*, *Constant Revolution*,
        *Creeping Sabotage*, *Anarch Revolt*, *Fame*).
-     - **Cancels vs. permanent removal (`+1`)**: split `M_CANCEL_REMOVAL` into
+     - **Cancels vs. permanent removal (`+1`)**: split cancel/removal into
        `M_CANCEL` (*Sudden Reversal*, *Wash*, *Direct Intervention*, *Delaying
        Tactics*) vs. `M_REMOVAL` (*Banishment*, *Pentex Subversion*,
        *BurnWeapon*, *Diablerie*).
@@ -348,7 +343,7 @@ faster**:
      `vocab_raw` + pre-projected `mode_proj` (`mech_proj(mode_mech)`) for exact
      `mode_id > 0` option lookups (verified by `train/tests/test_export.py`).
 
-### 7.3 `obs=6` `TableView` parity, `T_ASH` pooling, `T_SEAT` injection, and `OptAttn`
+### 7.3 `obs=6` `TableView` parity, ash-heap pooling, `T_SEAT` injection, and `OptAttn`
 
 Keep `TOK_F = 64` and `OPT_F = 24` unchanged by placing `obs=6` features into
 verified collision-free slots (`F_ACTION` spans `36..51` with `N_ACTION_KINDS =
@@ -397,9 +392,10 @@ verified collision-free slots (`F_ACTION` spans `36..51` with `N_ACTION_KINDS =
   - **`T_HAND` (`6..9`)**: `playable_by_ready`, `playable_by_uncontrolled`, and
     `copies_in_hand / 4` (evaluated against the hand's owner in
     `encode_critic`).
-- **Compact `T_ASH` pooling out of self-attention onto `T_SEAT[0..N]`**:
-  - `T_ASH` has zero incoming pointers yet accounts for ~80–120 tokens in late
-    5p games. Extract ash heaps into packed integer rows `ash_ids: [B, A, 3]` =
+- **Compact ash-heap pooling out of self-attention onto `T_SEAT[0..N]`**:
+  - Ash-heap tokens had zero incoming pointers yet accounted for ~80–120 tokens
+    in late 5p games. Extract ash heaps into packed integer rows `ash_ids: [B,
+    A, 3]` =
     `[rel_seat, vocab_id, copies]` (**no `ash_f` tensor** — **22.7× smaller**
     than `[B, A, 64]`, coarse `ASH_BUCKETS = (0, 64, 128, 256)` to keep
     `mx.compile`'s shape cache tight).
@@ -410,8 +406,8 @@ verified collision-free slots (`F_ACTION` spans `36..51` with `N_ACTION_KINDS =
   `T_SEAT[0..N]`**:
   - Replace the flat `ctx` (`370d`) projection on `T_CONTEXT` with one shared
     `seat_ctx: Linear(73, d)` (`18.7K` params, **saving `76K` params** vs.
-    `p21`) onto `T_SEAT[0..N]` (legacy `context::features()` and `PROFILE[21]`
-    kept untouched for `obs <= 5`):
+    `p21`) onto `T_SEAT[0..N]` (extended to `74d` in `V8`; the earlier flat
+    context was deleted post-`p23`):
     - **Live board, lunge, and star (`16`)**: `ready_vampires`, `ready_allies`,
       `unlocked`, `ready_blood`, `torpor`, `lunge`, `lunged`, `prey_margin`,
       `ready_capacity`, `ready_equipment`, `live_ready_bleed`,
@@ -463,8 +459,8 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
     opp_hand_8d)` to train both the distributional Critic and Policy `T_SEAT`
     aux heads on unbiased full-game Monte-Carlo targets.
 - **Structured Distributional `(VP, GW)` Omniscient Critic**:
-  - Uses the same `obs=6` `d=256, L=4` backbone (no `T_ASH` in attention),
-    shares `deck_mech` across `T_SEAT[0..N]`, and reads Critic-only
+  - Uses the same `obs >= 7` `d=256, L=4` backbone (packed ash, not in
+    attention), shares `deck_mech` across `T_SEAT[0..N]`, and reads Critic-only
     `turns_left`/`near_timeout` on `T_CONTEXT[34..36]`.
   - Replaces scalar MSE onto bimodal `(VPs + 5 * GW) / 5` with a per-seat
     distributional head (`Linear(d, d) + GELU + Linear(d, 12)` + `draw` logit
@@ -497,11 +493,8 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
 ### 7.5 Distillation (`d22`), nudge retirement, credit assignment, and `NashPG` league
 
 - **Phase 2A (`d22`, ~120 iters) — cross-obs distillation & nudge retirement**:
-  - Add per-agent `net_nudges` on `GamePool` (mirroring `net_obs`) so frozen
-    `p18`/`p21` opponents keep their served `NETWORK` nudges while `d22`/`p22`
-    train and evaluate nudge-free (`Nudges::default()`); record a `nudges 0`
-    header (or `obs >= 6` default `Nudges::default()`) in `.zvp` respected by
-    `Profile::agent` / `Profile::record` and all eval binaries.
+  - Distilled nudged `p21` into nudge-free `d22`/`p22` (`.zvp` header
+    `nudges 0`; legacy additive nudges were then deleted entirely post-`p23`).
   - Precompute the frozen teacher's `t_logp = log_softmax(p21(teacher_obs) +
     teacher_bias)` **once per iter during rollout** (`[O]` `float16`, never
     storing `obs=5` `teacher_obs` in `learner.chains` — saves `~3–5 GB` RAM and
@@ -613,8 +606,8 @@ Darby playtest feedback, 2026-12-18..19):
 - **Implemented Rust foundation (`obs=7`, public value export + `B5 ΔV`, packed
   CPU GEMM, fast BC replay)**:
   - **`obs::Version::V7` (`crates/env/src/obs.rs`)**: widens `TOK_F` `64 -> 72`
-    and `OPT_F` `24 -> 28` (zero-padded in both `Net::load` and `remap_vocab`
-    so all `V1`–`V6` `.zvp`/`.safetensors` checkpoints load identically):
+    and `OPT_F` `24 -> 28` (retained as the minimum supported version after
+    `V1`–`V6` were dropped post-`p23`):
     - Seat-role disambiguation: populates `F_PREY` (`15`) and `F_PREDATOR`
       (`16`) on `T_MINION` and `T_CARD`, adds `C7_BLEED_BOUNCED` (`64`),
       `C7_ACTOR_PREY` (`65`), `C7_ACTOR_PREDATOR` (`66`), `C7_BLEED_LETHAL`
@@ -632,7 +625,7 @@ Darby playtest feedback, 2026-12-18..19):
   - **Exported public value head & opt-in `B5 ΔV` (`train/export.py`,
     `crates/policy/src/lib.rs`, `crates/policy/src/search.rs`)**: `obs >= 6`
     `.zvp` exports retain `seat_return_head` and `seat_draw_head` (`+14 KB`;
-    only `board_aux.`, `opp_deck_head.`, `next_oust_head.`, `opp_hand_head.`
+    only `opp_deck_head.`, `next_oust_head.`, `opp_hand_head.`
     stay stripped). `Net::public_value` computes `(evp0 + 5 * p_gw0) / 5`
     without option scoring (calibrated on `p22`: Q1–Q4 $R^2$ `+0.04 / +0.08 /
     +0.54 / +0.71`; offline 120-position `p22` probe raised `human_blk_win`
@@ -1044,36 +1037,35 @@ Darby playtest feedback, 2026-12-18..19):
     | Target-polarity class | `served-p23` self-play (`T=0.5`, `416` 4p games) | Held-out `p22-holdout` (human vs `p23 P(0.5\|play)`) | Full human-winner corpus (`314g`, human vs `p23`) | Root cause |
     |---|---|---|---|---|
     | **Hostile targeted masters on own minions** (*Fame*, *Haven Uncovered*, *Pentex(TM) Subversion*, *Misdirection*, *Society of Leopold*, *Dirty/Hand Contract*, *Vampiric Disease*, *Shakar*, *Rötschreck*) | **`72.6%` (`491/676`)** both-legal (`73.9%` precons, `66.2%` TWDA, `67.1%` targeted, `79.3%` Martyr slice; `T=1.0` `70.4%`). Per-card: *Fame* `61.9–76.6%`, *Haven* `66.7–82.1%`, *Misdirection* `66.7–94.4%`, *Pentex* `20.0–50.0%`, *Society* `41.7–75.0%`. | Human **`0/2` (`0.0%`)** vs `p23` **`82.1%`** (`top1_w=87.5%`). | Human **`0/51` (`0.0%`)** vs `p23` **`70.7%`** (`top1_w=77.1%`; *Fame* `77.0%`/`97.9%`, *Haven* `89.5%`/`98.9%`, *Pentex* `56.4%`, *Misdirection* `80.5%`). | `mode_mech` omitted `def.riders`/`def.abilities` on `PutOnTarget` modes (collapsing *Fame*, *Haven*, *Vessel*, *Society* to identical `M_PERMANENT=1`), `mech` had no polarity axis, and `OPT_F` aliased self-targeted and untargeted options (`O7_TARGET_*=0`). |
-    | **Discipline skill cards on opponents** (`Master: Discipline`) | **`19.5%` (`92/471`)** both-legal (`23.7%` precons, `12.5%` TWDA, `20.7%` targeted; `T=1.0` `20.6%`), **`39.8%` (`251/630`)** all plays (`51–55%` when wrong-only). Worst: *Oblivion* `42.1–50.0%`, *Animalism* `40.0–43.1%`, *Dominate* `44.4%`, *Protean* `25.0–27.7%`. | `0` both-legal offers. | Human **`0/16` (`0.0%`)** both-legal (`3/15 = 20.0%` intentional Trifle *Oblivion* cycling when wrong-only — proving why per-card masks must not be added, `rules-qa 17.4`) vs `p23` **`11.8%`** (`T=1.0` `20.8%`), `52.9%` wrong-only. | Missing `O9_TARGET_SELF` vs `O9_TARGET_OPP` and explicit polarity alignment against `GainDiscipline` modes. |
+    | **Discipline skill cards on opponents** (`Master: Discipline`) | **`19.5%` (`92/471`)** both-legal (`23.7%` precons, `12.5%` TWDA, `20.7%` targeted; `T=1.0` `20.6%`), **`39.8%` (`251/630`)** all plays (`51–55%` when wrong-only). Worst: *Oblivion* `42.1–50.0%`, *Animalism* `40.0–43.1%`, *Dominate* `44.4%`, *Protean* `25.0–27.7%`. | `0` both-legal offers. | Human **`0/16` (`0.0%`)** both-legal (`3/15 = 20.0%` intentional Trifle *Oblivion* cycling when wrong-only — proving why per-card masks must not be added, `rules-qa 17.4`) vs `p23` **`11.8%`** (`T=1.0` `20.8%`), `52.9%` wrong-only. | Missing `O8_TARGET_SELF` vs `O8_TARGET_OPP` and explicit polarity alignment against `GainDiscipline` modes. |
     | **Other beneficial masters on opponents** (*Vessel*, *Charisma*, *Giant's Blood*, *Life in the City*, *Libertas*) | **`10.5%` (`76/722`)** both-legal (`T=1.0` `16.1%`), driven by *Vessel* **`17.0%` (`59/347`; `T=1.0` `33.3%`)** and *Charisma* **`31.9%` (`15/47`)** (*Giant's Blood* `0.4%`). | Human **`0/13` (`0.0%`)** vs `p23` *Vessel* **`45.9%`**. | Human **`0/106` (`0.0%`)** both-legal vs `p23` **`10.3%`** (*Vessel* `22.2%`). | Same `PutOnTarget` rider blindness (*Vessel* / *Charisma*) + missing target ownership/polarity alignment. |
     | **Targeted combat prevention on opponents** (*Martyr's Resilience*) | **`50.9%` (`27/53`)** both-legal (`50.0%` TWDA, `55.6%` targeted, `50.0%` `21/42` Martyr slice), **`59.4%` (`38/64`)** all plays (`P(w\|play)=45.4–62.1%`, `top1_w=42.4–80.0%`). | `0` offers. | `2` offers (`0` plays), `p23` `P(w\|play)=28.7%` (`T=1.0` `38.8%`). | `M_PREVENT` did not encode beneficial target polarity and `OPT_F` lacked `target_self` / polarity match bits on `TargetKind::Minion` combat plays. |
     | **Other targeted non-masters** (*Seduction*, *Rewilding*, *CrimethInc.*) | `hostile_other` `4.3%` (`12/276`) both-legal. | — | Human `hostile_other` `0/48` vs `p23 8.8%` (*Rewilding* `96.6%`); *CrimethInc.* `0/7` vs `p23 79.4%` (`100%` top-1 wrong). | Same missing AST polarity & ownership alignment. |
 
-  - **Implementation (`obs::Version::V9`, zero per-card masks, full
-    backward-compatible loading)**:
-    - **`crates/env/src/mech.rs`**: appended 2 pure-AST columns past frozen
-      `obs <= 8` columns `0..108`, widening `MECH_DIM` `108 -> 110`
-      (`M_TARGET_BENEFICIAL = 108`, `M_TARGET_HOSTILE = 109`; `OPP_DECK_DIM =
-      40` untouched). `mode_target_polarity(m, def)` inspects targeted
-      `ModeDef` effects/layers (`TargetKind::Minion | Card | Seat`) plus the
-      attached permanent's `CardDef` `riders` and `abilities` (skipping host
-      curse-escape actions containing `BurnCard`, `BurnSource`, or
-      `MoveSourceToTarget` so *Haven Uncovered* and *Society of Leopold* stay
-      purely hostile; dual-polarity effects like `RemoveTargetForPool` on
+  - **Implementation (prototyped as `obs=9`, collapsed into `obs::Version::V8`
+    post-`p23`; zero per-card masks, `V7 -> V8` warm-start compatible)**:
+    - **`crates/env/src/mech.rs`**: appended 2 pure-AST columns past `V7`'s
+      columns `0..108` (`M_TARGET_BENEFICIAL = 108`, `M_TARGET_HOSTILE = 109`;
+      `OPP_DECK_DIM = 40` untouched). `mode_target_polarity(m, def)` inspects
+      targeted `ModeDef` effects/layers (`TargetKind::Minion | Card | Seat`)
+      plus the attached permanent's `CardDef` `riders` and `abilities`
+      (skipping host curse-escape actions containing `BurnCard`, `BurnSource`,
+      or `MoveSourceToTarget` so *Haven Uncovered* and *Society of Leopold*
+      stay purely hostile; dual-polarity effects like `RemoveTargetForPool` on
       *Golconda: Inner Peace* set both `(true, true)`).
     - **`crates/env/src/obs.rs`**: widened `OPT_F` `28 -> 32` (`E_OPT + OPT_F
-      = 40 <= TOK_F = 72`) and added `obs::Version::V9`. Under `v >= V9` (and
-      `!is_event`), populates `O9_TARGET_SELF = 28`, `O9_TARGET_OPP = 29`,
-      `O9_POLARITY_MATCH = 30`, `O9_POLARITY_MISMATCH = 31` from target seat
-      ownership and `mode_id_target_polarity` (plus `TakeAction` `Rescue`
-      beneficial / `Diablerie | BurnImbued | RedListHunt` hostile). Match and
-      mismatch fire only on unambiguous polarity (`ben ^ hos`), leaving
-      dual-polarity cards neutral `(0, 0)` and `V8` slots `28..32` at `0.0`.
+      = 40 <= TOK_F = 72`; active under `obs::Version::V8`). Populates
+      `O8_TARGET_SELF = 28`, `O8_TARGET_OPP = 29`, `O8_POLARITY_MATCH = 30`,
+      `O8_POLARITY_MISMATCH = 31` from target seat ownership and
+      `mode_id_target_polarity` (plus `TakeAction` `Rescue` beneficial /
+      `Diablerie | BurnImbued | RedListHunt` hostile). Match and mismatch fire
+      only on unambiguous polarity (`ben ^ hos`), leaving dual-polarity cards
+      neutral `(0, 0)` and `V7` slots `28..32` at `0.0`.
     - **Compatibility & parity (`crates/policy`, `crates/py`,
       `train/model.py`)**: `Net::load` and `remap_vocab` zero-pad narrow
-      `opt_f`, `mech_proj`, `deck_mech`, and `obs_mech` weights from
-      `obs <= 8` `.zvp` and `.safetensors` files — verified exact `0.00e+00`
-      step-0 warm-start equivalence on logits, values, and Critic from
+      `opt_f`, `mech_proj`, `deck_mech`, and `obs_mech` weights from `V7`
+      `.zvp` and `.safetensors` files — verified exact `0.00e+00` step-0
+      warm-start equivalence on logits, values, and Critic from
       `runs/served-p23.safetensors` and `<= 2e-4` Rust/Python `.zvp` parity.
   - **200-iter M6 controlled bench ablation** (`obs=9` vs `obs=8`, warm-started
     from `served-p23` iter `2350 -> 2550`, 8-deck bench `2,4,5,8,9,48,113,131`,
@@ -1097,7 +1089,7 @@ Darby playtest feedback, 2026-12-18..19):
     `served-p23`, `hostile_master` barely moved (`56.2%` `obs=9` vs `52.8%`
     `obs=8`) because only `51` `hostile_master` plays exist in `53,886` BC
     rows (~`9` sampled draws in 200 iters, not upweighted by `bc_rare_weight`),
-    leaving `opt_f[:, 31]` (`O9_POLARITY_MISMATCH`) at norm `0.259` (vs
+    leaving `opt_f[:, 31]` (`O8_POLARITY_MISMATCH`) at norm `0.259` (vs
     `1.45–1.96` on existing `opt_f` cols; `mech_proj[:, 108:110]` norm `0.07`).
     A controlled 200-step `ema_kl`-free BC probe from `served-p23` (`160`
     non-holdout human-winner games, `5×` weight on targeted-polarity rows,
@@ -1276,25 +1268,26 @@ Darby playtest feedback, 2026-12-18..19):
     pre-`73.8` replay tests green.
 - **`obs=10` tactical free-slot features, scalar magnitudes, symmetric
   rare-action BC weighting, and M6 ablation verdict (`p24` prep, 2026-12-25)**:
-  - **Implementation (`obs::Version::V10`, zero `TOK_F`/`OPT_F` width bump,
-    full backward-compatible loading)**:
+  - **Implementation (prototyped as `obs=10`, collapsed into `obs::Version::V8`
+    post-`p23`; zero `TOK_F`/`OPT_F` width bump, `V7 -> V8` warm-start
+    compatible)**:
     - **`crates/env/src/obs.rs` & `crates/env/src/context.rs`**: under
-      `v >= Version::V10`, populated free slots `M10_WOKEN = 13` and
-      `M10_HUNTS_TO_TORPOR = 14` on `T_MINION`, `C10_ALIVE_SEATS = 70` and
-      `C10_OWN_TURN = 71` on `T_CONTEXT`, `R10_VIEWER_VOTED_FOR = 40` and
-      `R10_VIEWER_VOTED_AGAINST = 41` on `T_REFERENDUM`, `Choice::DrawCrypt`
-      `ptr_a -> T_SEAT[0]` + `O10_EMPTY_UNC = 26` / `O10_STRANDED_CRYPT = 27`
+      `v >= Version::V8`, populated free slots `M8_WOKEN = 13` and
+      `M8_HUNTS_TO_TORPOR = 14` on `T_MINION`, `C8_ALIVE_SEATS = 70` and
+      `C8_OWN_TURN = 71` on `T_CONTEXT`, `R8_VIEWER_VOTED_FOR = 40` and
+      `R8_VIEWER_VOTED_AGAINST = 41` on `T_REFERENDUM`, `Choice::DrawCrypt`
+      `ptr_a -> T_SEAT[0]` + `O8_EMPTY_UNC = 26` / `O8_STRANDED_CRYPT = 27`
       in `OPT_F`, and `O7_BLOCK_REACHES` / `O7_BLOCK_MARGIN` on `Effect::Wake`
       / `Effect::WakeTarget` options (including any mode intercept bonus).
       Widened `SEAT_CTX_LEN` `73 -> 74` with `seat_unlock_drain(st, s)` at
-      slot `73` (zeroed when `v < Version::V10`).
-    - **`crates/env/src/mech.rs`**: appended 7 pure-AST columns past frozen
-      `obs <= 9` columns `0..110` (`MECH_DIM` `110 -> 117`, `0..110`
-      bit-for-bit untouched): normalized scalar magnitudes `M_STEALTH_MAG =
-      110`, `M_INTERCEPT_MAG = 111`, `M_BLEED_REDUCE_MAG = 112`,
-      `M_PREVENT_MAG = 113`, `M_VOTE_PUSH_MAG = 114`, `M_COMBAT_DMG_MAG = 115`,
-      and mandatory controller upkeep `M_CTRL_UPKEEP = 116` (`PoolToCounter`,
-      `Controller` unlock-phase pool burns).
+      slot `73` (zeroed when `v < Version::V8`).
+    - **`crates/env/src/mech.rs`**: appended 7 pure-AST columns past `108..110`
+      (`MECH_DIM = 117`, `0..108` bit-for-bit untouched for `V7`): normalized
+      scalar magnitudes `M_STEALTH_MAG = 110`, `M_INTERCEPT_MAG = 111`,
+      `M_BLEED_REDUCE_MAG = 112`, `M_PREVENT_MAG = 113`, `M_VOTE_PUSH_MAG =
+      114`, `M_COMBAT_DMG_MAG = 115`, and mandatory controller upkeep
+      `M_CTRL_UPKEEP = 116` (`PoolToCounter`, `Controller` unlock-phase pool
+      burns).
     - **`crates/env/src/habits.rs`**: extended `is_rare_action` symmetrically
       (tagging both play and pass on the human's actual choice) across
       premature `Attempt` zero-stealth bleed modifiers, `Open`/`Attempt` vs.
@@ -1306,11 +1299,11 @@ Darby playtest feedback, 2026-12-18..19):
       both-polarity targeted decisions (`bc_rare = 6,661 / 53,884 = 12.36%`).
     - **Compatibility, parity & host fix (`crates/policy`, `crates/py`,
       `crates/host/src/view.rs`, `train/model.py`, `train/ppo.py`)**:
-      `Net::load` and `remap_vocab` zero-pad narrow `seat_ctx` (`73 -> 74`),
-      `mech_proj`, `obs_mech`, and both halves of `deck_mech` (`108/110 ->
-      117`) — verified exact `0.00e+00` step-0 warm-start equivalence from
-      `runs/served-p23.safetensors` and `obs=9` checkpoints on Policy and
-      Critic, and `<= 2e-4` Rust/Python `.zvp` parity. Fixed an adjacent
+      `Net::load` and `remap_vocab` zero-pad narrow `V7` `seat_ctx`
+      (`73 -> 74`), `mech_proj`, `obs_mech`, and both halves of `deck_mech`
+      (`108 -> 117`) — verified exact `0.00e+00` step-0 warm-start equivalence
+      from `runs/served-p23.safetensors` on Policy and Critic, and `<= 2e-4`
+      Rust/Python `.zvp` parity. Fixed an adjacent
       `crates/host/src/view.rs::stat_parts` bounds panic on `HIDDEN` (`65535`)
       cards surfaced by `load_human_critic` replay.
   - **200-iter M6 controlled bench ablation** (`obs=10` + symmetric
@@ -1339,14 +1332,30 @@ Darby playtest feedback, 2026-12-18..19):
     DrawCrypt` (`12` dec) logp **`-2.657 -> -1.950` (`+0.707`)**. Internal
     iter-2550 eval hit `vs_frozen4 1.156 VP / 25.0% GW`, `vs_frozen5 1.117 VP /
     23.4% GW`, `vs_habits4 1.742 VP / 37.5% GW`.
-    **Verdict**: promote `obs=10` (`MECH_DIM=117`, `SEAT_CTX_LEN=74`) and
-    symmetric `habits::is_rare_action` (`bc_rare_weight=3.0`) as the `p24`
-    baseline — lowest held-out BC NLL (`0.8080`), best `2v2` vs `served-p23`
-    (`1.062 VP / 46.9% GW`), best unseen `humanset` (`72.8% / -0.766 / 0.8%`,
-    cutting `<1%` collapses `4.4×` vs `served-p23` and `2×` vs `obs=8`), strong
-    lifts across every targeted failure window, `+0.10 ms/dec` CPU overhead,
-    and zero per-card masks. Pair with a clean `d24` warm-start and convex VP
-    reward ablation for full `p24`.
+    **Verdict**: promote the full `obs=10` bundle (`MECH_DIM=117`,
+    `SEAT_CTX_LEN=74`) and symmetric `habits::is_rare_action`
+    (`bc_rare_weight=3.0`) as the `p24` baseline — lowest held-out BC NLL
+    (`0.8080`), best `2v2` vs `served-p23` (`1.062 VP / 46.9% GW`), best
+    unseen `humanset` (`72.8% / -0.766 / 0.8%`, cutting `<1%` collapses
+    `4.4×` vs `served-p23` and `2×` vs `obs=8`), strong lifts across every
+    targeted failure window, `+0.10 ms/dec` CPU overhead, and zero per-card
+    masks. Pair with a clean `d24` warm-start and convex VP reward ablation for
+    full `p24`.
+- **Post-`p23` legacy cleanup & `p24` `V8` collapse (2026-12-26)**:
+  - Dropped pre-`p23` obs/policy legacy: `V1`–`V6`, the 96d v5 mech table,
+    legacy flat `Obs::ctx` / `context::features()`, per-token ash heaps,
+    context/deck fusion branches, scalar `Critic` value head, retired additive
+    logit nudges / legacy `GamePool` path, the rejected Stage 0 `B3` GRU
+    recurrence path across Rust and Python, and the obsolete `.pt` converter.
+  - Collapsed the three unserved `p24`-prep versions (`V8` asymmetric
+    `tok_ptr_a`/`tok_ptr_b` + `host_agg` + combat/playability fixes, `V9` AST
+    target polarity + `OPT_F = 32`, and `V10` tactical free slots + scalar
+    magnitudes + `seat_unlock_drain` + `MECH_DIM = 117` / `SEAT_CTX_LEN = 74`)
+    into one `obs::Version::V8` (default for `p24`), retaining `V7` solely for
+    `served-p23` (`obs_mech[108..]` and `seat_ctx[73]` zeroed when `v < V8`;
+    verified `0.00e+00` step-0 warm-start equivalence from
+    `runs/served-p23.safetensors` to `V8` and `<= 2e-4` Rust/Python `.zvp`
+    parity).
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

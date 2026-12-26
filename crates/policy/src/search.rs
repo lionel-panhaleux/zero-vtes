@@ -18,7 +18,7 @@ use zvtes::state::{GameState, HIDDEN};
 use zvtes::twda::TWDA;
 use zvtes_env::context::{DISCIPLINES, LATE_DISCIPLINES};
 
-use crate::{Net, NetAgent, Nudges};
+use crate::{Net, NetAgent};
 
 /// Maximum combat-entry candidates searched per decision.
 const MAX_CANDIDATES: usize = 6;
@@ -346,11 +346,9 @@ fn determinize(st: &mut GameState, viewer: SeatId, pools: &SeatPools, rng: &mut 
 pub struct SearchCfg<'a> {
     pub net: &'a Arc<Net>,
     pub temperature: f32,
-    pub nudges: Nudges,
     pub chores: bool,
     pub rollouts: usize,
     pub parallel: bool,
-    pub viewer_h: &'a [f32],
     /// Opt-in leaf `ΔV` scale using the exported public value head (`0.0` =
     /// flat combat heuristic; `> 0.0` = `V_public(leaf) - V_public(root)`).
     pub dv_scale: f32,
@@ -403,18 +401,12 @@ fn run_one(
     let n_seats = sim.state.seats.len();
     let mut agents: Vec<NetAgent> = (0..n_seats)
         .map(|s| {
-            let a = NetAgent::new(
+            NetAgent::new(
                 cfg.net.clone(),
                 seed.wrapping_mul(31).wrapping_add(s as u64),
             )
             .temperature(cfg.temperature)
-            .nudges(cfg.nudges)
-            .chores(cfg.chores);
-            if s == viewer.index() && !cfg.viewer_h.is_empty() {
-                a.with_hidden(cfg.viewer_h.to_vec())
-            } else {
-                a
-            }
+            .chores(cfg.chores)
         })
         .collect();
 
@@ -457,10 +449,7 @@ fn run_one(
         } else {
             let leaf_req = DecisionRequest::new(viewer, leaf_window, vec![Choice::Pass]);
             let obs = zvtes_env::obs::encode(&sim, &leaf_req, cfg.net.version);
-            let h = &agents[viewer.index()].h;
-            cfg.net
-                .public_value(&obs, (!h.is_empty()).then_some(h.as_slice()))
-                .unwrap_or(vb)
+            cfg.net.public_value(&obs).unwrap_or(vb)
         };
         return v_after - vb;
     }
@@ -590,10 +579,7 @@ pub fn adjust_logits(
     let pools = opponent_pools(&base_sim.state, req.seat);
     let v_before = if cfg.dv_scale > 0.0 && cfg.net.has_public_value() {
         let obs_before = zvtes_env::obs::encode(&base_sim, req, cfg.net.version);
-        cfg.net.public_value(
-            &obs_before,
-            (!cfg.viewer_h.is_empty()).then_some(cfg.viewer_h),
-        )
+        cfg.net.public_value(&obs_before)
     } else {
         None
     };
@@ -726,11 +712,9 @@ mod tests {
         let cfg_s = SearchCfg {
             net: &net,
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: true,
             rollouts: 8,
             parallel: false,
-            viewer_h: &[],
             dv_scale: 0.0,
         };
         let cfg_p = SearchCfg {
@@ -803,11 +787,9 @@ mod tests {
         let cfg = SearchCfg {
             net: &net,
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: true,
             rollouts: 16,
             parallel: true,
-            viewer_h: &[],
             dv_scale: 0.0,
         };
         let mut rng = Rng::new(7);
@@ -868,11 +850,9 @@ mod tests {
         let cfg = SearchCfg {
             net: &net,
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: true,
             rollouts: 16,
             parallel: true,
-            viewer_h: &[],
             dv_scale: 0.0,
         };
         let mut rng = Rng::new(11);
@@ -986,11 +966,9 @@ mod tests {
         let cfg_s = SearchCfg {
             net: &net,
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: true,
             rollouts: 6,
             parallel: false,
-            viewer_h: &[],
             dv_scale: 10.0,
         };
         let cfg_p = SearchCfg {
@@ -1049,11 +1027,9 @@ mod tests {
         let cfg = SearchCfg {
             net: &net,
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: true,
             rollouts: 16,
             parallel: false,
-            viewer_h: &[],
             dv_scale: 0.0,
         };
         let mut rng = Rng::new(19);

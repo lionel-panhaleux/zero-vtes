@@ -3,13 +3,12 @@ outside Python (the server's bots, docs/online-plan.md "The bots").
 
 `uv run python -m train.export runs/<name>/best.safetensors policy.zvp`
 
-The file: a text header — `zvp 1`, `d`, `layers`, `heads`, `obs <version>`
-when the network reads `zvtes_env::obs::Version::V2` or later (absent: V1),
-optionally `coalition_politics 1` (`B4`), one `vocab <key>`
-line per vocabulary row, one `tensor <name> <dims…>` line per tensor — a
-blank line, then the tensors' float32 values, little-endian, in header
-order. The vocabulary keys let the loader re-key the embedding to its own
-pool, as `remap_vocab` does here.
+The file: a text header — `zvp 1`, `d`, `layers`, `heads`, `obs <7|8>`,
+optionally `coalition_politics 1` (`B4`), `logit_cap <C>`, `combat_gate 1`,
+one `vocab <key>` line per vocabulary row, one `tensor <name> <dims…>` line
+per tensor — a blank line, then the tensors' float32 values, little-endian,
+in header order. The vocabulary keys let the loader re-key the embedding to
+its own pool, as `remap_vocab` does here.
 """
 
 import sys
@@ -19,17 +18,6 @@ import numpy as np
 
 from train.model import AUX_HEAD_PREFIXES, load_checkpoint
 
-NUDGE_KEYS = (
-    "rescue_bonus",
-    "pass_bonus",
-    "reaction_bonus",
-    "bleed_bonus",
-    "idle_bonus",
-    "draw_bonus",
-    "stuck_bonus",
-    "nightmare_bonus",
-)
-
 
 def dump(
     state,
@@ -37,24 +25,17 @@ def dump(
     d,
     layers,
     heads=4,
-    obs=1,
+    obs=8,
     coalition_politics=False,
-    nudges=None,
     logit_cap=0.0,
     combat_gate=False,
 ):
     """The `.zvp` bytes of a policy's state dict saved under vocabulary
-    `vocab` (keys by id), reading observation version `obs`."""
+    `vocab` (keys by id), reading observation version `obs` (`7` or `8`)."""
     assert len(vocab) == state["vocab.weight"].shape[0], "vocabulary and embedding differ"
-    header = ["zvp 1", f"d {d}", f"layers {layers}", f"heads {heads}"]
-    if obs != 1:
-        header.append(f"obs {obs}")
+    header = ["zvp 1", f"d {d}", f"layers {layers}", f"heads {heads}", f"obs {obs}"]
     if coalition_politics:
         header.append("coalition_politics 1")
-    if nudges is None and obs >= 6:
-        nudges = False
-    if nudges is not None:
-        header.append(f"nudges {1 if nudges else 0}")
     if logit_cap and float(logit_cap) > 0.0:
         header.append(f"logit_cap {float(logit_cap):g}")
     if combat_gate:
@@ -80,8 +61,7 @@ def export(checkpoint, out):
     layers = cfg.get("layers") or 1 + max(
         int(k.split(".")[2]) for k in state if k.startswith("trunk.layers.")
     )
-    obs = cfg.get("obs", 1)
-    has_nudges = any(float(cfg.get(k, 0.0)) != 0.0 for k in NUDGE_KEYS)
+    obs = cfg.get("obs", 8)
     data = dump(
         state,
         saved["vocab"],
@@ -89,7 +69,6 @@ def export(checkpoint, out):
         layers,
         obs=obs,
         coalition_politics=bool(cfg.get("coalition_politics", False)),
-        nudges=(has_nudges if obs >= 6 else None),
         logit_cap=float(cfg.get("logit_cap", 0.0)),
         combat_gate=bool(cfg.get("combat_gate", False)),
     )

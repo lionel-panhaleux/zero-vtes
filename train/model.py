@@ -1,16 +1,8 @@
 """The policy (DESIGN §5 "Encoding sketch"): entity tokens through a
 transformer trunk; each offered option is scored against the tokens it
 points at (pointer-network style), so new cards and options change data, not
-the network's shape. A value head reads the context token.
-
-Inputs are `zvtes_py.GamePool.observe()` batches (see `zvtes_env::obs`): ids
-`[kind/type, vocabulary, pointer, pointer(, pointer)]` with pointers as
-token index + 1 (0 = none), plus float features. Observation `V3`'s deck
-rows (the viewer's library and crypt, `deck_*`) are pooled into the context
-token (the last), out of attention: unweighted mean for pre-`B1` models, or
-copy-weighted pool plus role-bucketed mechanical counts (`deck_mech`) when
-`B1` (`vocab_mech` / `mech_proj`) is enabled. The seats' context (`ctx`,
-`zvtes::context`) is added to it too, through a layer started at zero.
+the network's shape. Per-seat remaining deck, ash heap, seat context, and
+observed mechanics pool out of attention onto `T_SEAT[0..N]`.
 """
 
 import json
@@ -107,29 +99,6 @@ class Trunk(nn.Module):
         return x
 
 
-class GRUCell(nn.Module):
-    """Per-seat GRU cell matching PyTorch/Rust `.zvp` gate order `(r, z, n)`."""
-
-    def __init__(self, d):
-        super().__init__()
-        bound = 1.0 / math.sqrt(d)
-        self.weight_ih = mx.random.uniform(-bound, bound, (3 * d, d))
-        self.bias_ih = mx.random.uniform(-bound, bound, (3 * d,))
-        self.weight_hh = mx.random.uniform(-bound, bound, (3 * d, d))
-        self.bias_hh = mx.random.uniform(-bound, bound, (3 * d,))
-
-    def __call__(self, x, h):
-        x32, h32 = x.astype(mx.float32), h.astype(mx.float32)
-        gi = x32 @ self.weight_ih.T + self.bias_ih
-        gh = h32 @ self.weight_hh.T + self.bias_hh
-        ir, iz, in_ = mx.split(gi, 3, axis=-1)
-        hr, hz, hn = mx.split(gh, 3, axis=-1)
-        r = mx.sigmoid(ir + hr)
-        z = mx.sigmoid(iz + hz)
-        n = mx.tanh(in_ + r * hn)
-        return (1.0 - z) * n + z * h32
-
-
 def gather(x, ptr):
     """Rows of `x` [B, T, D] at pointers `ptr` [B, K] (index + 1, 0 = none:
     a zero row)."""
@@ -204,35 +173,8 @@ def _seat_slice(x, tok_ids, tok_keep, t_seat, max_seats=5):
     return seat_x, seat_mask
 
 
-def with_deck(net, base, tok_n, deck_ids, deck_f, deck_n, drop_ids=True, dt=mx.float32):
-    """`base` with the remaining-deck representation added to each row's
-    context token: unweighted mean for pre-`B1`, copy-weighted embedding pool
-    plus role-bucketed library/crypt mechanical counts when `deck_mech` is set."""
-    if deck_ids is None or deck_ids.shape[1] == 0:
-        return base
-    emb = (
-        embed_vocab(net, deck_ids[..., 1], drop_ids=drop_ids, dt=dt)
-        + net.token_type(deck_ids[..., 0]).astype(dt)
-        + _linear(net.tok_f, deck_f.astype(dt), dt)
-    )
-    keep = mx.arange(deck_ids.shape[1])[None, :] < deck_n[:, None]
-    emb_f32 = emb.astype(mx.float32)
-    if net.deck_mech is None:
-        pooled = (emb_f32 * keep[..., None].astype(mx.float32)).sum(axis=1) / mx.maximum(deck_n, 1)[:, None].astype(mx.float32)
-        pooled = pooled.astype(dt)
-    else:
-        w = mx.maximum(deck_f[..., net.f_blood].astype(mx.float32) * 10.0, 0.0) * keep.astype(mx.float32)
-        pooled = ((emb_f32 * w[..., None]).sum(axis=1) / mx.maximum(w.sum(axis=1), 1.0)[:, None]).astype(dt)
-        m = net._vocab_mech[deck_ids[..., 1]]
-        lib_counts = (m * (w * m[..., 1])[..., None]).sum(axis=1) / 10.0
-        crypt_counts = (m * (w * m[..., 0])[..., None]).sum(axis=1) / 4.0
-        pooled = pooled + _linear(net.deck_mech, mx.concatenate([lib_counts, crypt_counts], axis=-1).astype(dt), dt)
-    at = mx.arange(base.shape[1])[None, :] == mx.maximum(tok_n - 1, 0)[:, None]
-    return base + at[..., None].astype(dt) * pooled[:, None, :]
-
-
-def with_deck_v6(net, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_ids=True, dt=mx.float32):
-    """`obs >= 6`: pool each seat's `deck_ids` (`ids[2] = rel_seat`) onto
+def with_seat_deck(net, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_ids=True, dt=mx.float32):
+    """Pool each seat's `deck_ids` (`ids[2] = rel_seat`) onto
     `T_SEAT[rel_seat]`, sharing `deck_mech` across `Policy` and `Critic`."""
     if deck_ids is None or deck_ids.shape[1] == 0:
         return base
@@ -265,8 +207,8 @@ def with_deck_v6(net, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_id
     return _add_to_seats(base, add, tok_ids, tok_keep, net.t_seat)
 
 
-def with_ash_v6(net, base, tok_ids, tok_keep, ash_ids, drop_ids=True, dt=mx.float32):
-    """`obs >= 6`: pool copy-weighted ash heap vocab embeddings (`ash_ids`:
+def with_seat_ash(net, base, tok_ids, tok_keep, ash_ids, drop_ids=True, dt=mx.float32):
+    """Pool copy-weighted ash heap vocab embeddings (`ash_ids`:
     `[rel_seat, vocab_id, copies]`) out of attention onto `T_SEAT[0..N]`."""
     if ash_ids is None or ash_ids.shape[1] == 0:
         return base
@@ -285,8 +227,8 @@ def with_ash_v6(net, base, tok_ids, tok_keep, ash_ids, drop_ids=True, dt=mx.floa
 
 
 def apply_tok_ptrs(net, base, tok_ids, tok_keep, dt=mx.float32):
-    """Apply entity pointers (`tok_ptr` for `obs <= 7`, asymmetric
-    `tok_ptr_a`/`tok_ptr_b` + `T_CARD -> host` `host_agg` for `obs >= 8`)."""
+    """Apply entity pointers (`tok_ptr` for `V7`, asymmetric
+    `tok_ptr_a`/`tok_ptr_b` + `T_CARD -> host` `host_agg` for `V8`)."""
     if net.tok_ptr_a is None:
         return base + _linear(net.tok_ptr, gather(base, tok_ids[..., 2]) + gather(base, tok_ids[..., 3]), dt)
     out = (
@@ -306,12 +248,11 @@ def apply_tok_ptrs(net, base, tok_ids, tok_keep, dt=mx.float32):
     return out
 
 
-def with_seat_ctx_v6(net, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=mx.float32):
-    """`obs >= 6`: inject per-seat `SEAT_CTX` and `observed_mech`
-    (`MECH_DIM`) onto `T_SEAT[0..N]`."""
-    if seat_ctx is not None and seat_ctx.shape[1] > 0 and net.seat_ctx is not None:
+def with_seat_ctx(net, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=mx.float32):
+    """Inject per-seat `SEAT_CTX` and `observed_mech` (`MECH_DIM`) onto `T_SEAT[0..N]`."""
+    if seat_ctx is not None and seat_ctx.shape[1] > 0:
         base = _add_to_seats(base, _linear(net.seat_ctx, seat_ctx.astype(dt), dt), tok_ids, tok_keep, net.t_seat)
-    if obs_mech is not None and obs_mech.shape[1] > 0 and net.obs_mech is not None:
+    if obs_mech is not None and obs_mech.shape[1] > 0:
         base = _add_to_seats(base, _linear(net.obs_mech, obs_mech.astype(dt), dt), tok_ids, tok_keep, net.t_seat)
     return base
 
@@ -349,24 +290,6 @@ def distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel, hl
     return gw_loss + vp_loss
 
 
-def with_ctx(net, base, tok_n, context, dt=mx.float32):
-    """`base` with the seats' context (`zvtes::context`, [B, LEN]) added to
-    each row's context token through `net.ctx` (zeros at first: a network
-    trained without it plays as before); none when `context` is None."""
-    if context is None or net.ctx is None:
-        return base
-    at = mx.arange(base.shape[1])[None, :] == mx.maximum(tok_n - 1, 0)[:, None]
-    return base + at[..., None].astype(dt) * _linear(net.ctx, context.astype(dt), dt)[:, None, :]
-
-
-def ctx_layer(schema, d):
-    """The seats' context into the model width, zeros: a resumed network
-    reads it only once trained."""
-    layer = nn.Linear(schema["ctx"], d, bias=False)
-    layer.weight = mx.zeros_like(layer.weight)
-    return layer
-
-
 def init_mech(net, schema, d, vocab_mech, id_dropout):
     """Attach optional `B1` mechanical encoder layers and non-parameter table."""
     net.f_blood = schema.get("f_blood", 17)
@@ -387,7 +310,6 @@ def init_mech(net, schema, d, vocab_mech, id_dropout):
 
 
 AUX_HEAD_PREFIXES = (
-    "board_aux.",
     "opp_deck_head.",
     "next_oust_head.",
     "opp_hand_head.",
@@ -404,15 +326,14 @@ class Policy(nn.Module):
         vocab_mech=None,
         id_dropout=0.0,
         cross_attn=False,
-        use_gru=False,
-        obs=5,
+        obs=8,
         mode_mech=None,
         logit_cap=0.0,
         combat_gate=False,
     ):
         super().__init__()
         self._init_args = (
-            schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, use_gru, obs, mode_mech,
+            schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, obs, mode_mech,
             logit_cap, combat_gate,
         )
         self._eval_cache = {}
@@ -441,19 +362,11 @@ class Policy(nn.Module):
             self.host_agg = None
         self.trunk = Trunk(d, layers, heads)
         self.norm = nn.LayerNorm(d)
-        if use_gru:
-            self.gru = GRUCell(d)
-            self.gru_out = nn.Linear(d, d, bias=False)
-            self.gru_out.weight = mx.zeros_like(self.gru_out.weight)
-            self.board_aux = nn.Linear(2 * d, 1)
-        else:
-            self.gru = None
-            self.board_aux = None
         self.opt_kind = PadEmbedding(schema["choice_kinds"], d)
         self.opt_f = nn.Linear(schema["opt_f"], d)
         self.opt_ptr = [nn.Linear(d, d, bias=False) for _ in range(3)]
         if cross_attn:
-            self.opt_ctx = nn.Linear(d, d, bias=False) if self.obs >= 6 else None
+            self.opt_ctx = nn.Linear(d, d, bias=False)
             self.opt_norm = nn.LayerNorm(d)
             self.opt_q = nn.Linear(d, d, bias=False)
             self.opt_kv = nn.Linear(d, 2 * d, bias=False)
@@ -465,38 +378,25 @@ class Policy(nn.Module):
             self.opt_q = None
         self.score = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
         self.value = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
-        if self.obs >= 6:
-            self.ctx = None
-            self.seat_ctx = nn.Linear(schema.get("seat_ctx", 74), d, bias=False)
-            self.obs_mech = nn.Linear(schema.get("mech_dim", 117), d, bias=False)
-            # T_SEAT auxiliary heads (`seat_return_head` and `seat_draw_head`
-            # export to `.zvp` as the public value head; the rest stay
-            # training-only).
-            self.opp_deck_head = nn.Linear(d, schema.get("opp_deck_dim", 40))
-            self.next_oust_head = nn.Linear(d, 1)
-            self.seat_return_head = nn.Linear(d, 12)
-            self.seat_draw_head = nn.Linear(2 * d, 1)
-            self.opp_hand_head = nn.Linear(d, schema.get("opp_hand_dim", 8))
-        else:
-            self.ctx = ctx_layer(schema, d)
-            self.seat_ctx = None
-            self.obs_mech = None
-            self.opp_deck_head = None
-            self.next_oust_head = None
-            self.seat_return_head = None
-            self.seat_draw_head = None
-            self.opp_hand_head = None
+        self.seat_ctx = nn.Linear(schema.get("seat_ctx", 74), d, bias=False)
+        self.obs_mech = nn.Linear(schema.get("mech_dim", 117), d, bias=False)
+        # `seat_return_head` and `seat_draw_head` export to `.zvp` as the
+        # public value head; the rest stay training-only.
+        self.opp_deck_head = nn.Linear(d, schema.get("opp_deck_dim", 40))
+        self.next_oust_head = nn.Linear(d, 1)
+        self.seat_return_head = nn.Linear(d, 12)
+        self.seat_draw_head = nn.Linear(2 * d, 1)
+        self.opp_hand_head = nn.Linear(d, schema.get("opp_hand_dim", 8))
         init_mech(self, schema, d, vocab_mech, id_dropout)
-        self._mode_mech = mx.array(np.asarray(mode_mech, dtype=np.float32)) if (self.obs >= 6 and mode_mech is not None) else None
+        self._mode_mech = mx.array(np.asarray(mode_mech, dtype=np.float32)) if mode_mech is not None else None
         if self._mode_mech is not None:
             mm_np = np.asarray(mode_mech, dtype=np.float32)
             self._mode_rush = mx.array((mm_np[:, 87] > 0.5) & (mm_np[:, 74] > 0.5))
             self._vocab_rush = None
         elif vocab_mech is not None:
             vm_np = np.asarray(vocab_mech, dtype=np.float32)
-            m_rush = 87 if self.obs >= 6 else 85
             self._mode_rush = None
-            self._vocab_rush = mx.array((vm_np[:, m_rush] > 0.5) & (vm_np[:, 74] > 0.5))
+            self._vocab_rush = mx.array((vm_np[:, 87] > 0.5) & (vm_np[:, 74] > 0.5))
         else:
             self._mode_rush = None
             self._vocab_rush = None
@@ -527,39 +427,18 @@ class Policy(nn.Module):
         load_state_dict(copy, {k: mx.array(v) for k, v in state_dict(self).items()})
         return copy
 
-    def compiled_eval(self, dtype=mx.float32, return_h=False):
-        key = (dtype, return_h)
-        fn = self._eval_cache.get(key)
+    def compiled_eval(self, dtype=mx.float32):
+        fn = self._eval_cache.get(dtype)
         if fn is None:
-            if self.obs >= 6:
-                if return_h:
-                    def _f(tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech, h):
-                        return self(
-                            tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, None,
-                            h=h, return_h=True, drop_ids=False, dtype=dtype,
-                            ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
-                        )
-                else:
-                    def _f(tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech):
-                        return self(
-                            tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, None,
-                            drop_ids=False, dtype=dtype,
-                            ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
-                        )
-            elif return_h:
-                def _f(tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx, h):
-                    return self(
-                        tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
-                        h=h, return_h=True, drop_ids=False, dtype=dtype,
-                    )
-            else:
-                def _f(tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx):
-                    return self(
-                        tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
-                        drop_ids=False, dtype=dtype,
-                    )
+            def _f(tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech):
+                return self(
+                    tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n,
+                    drop_ids=False, dtype=dtype,
+                    ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
+                )
+
             fn = mx.compile(_f, inputs=self.state)
-            self._eval_cache[key] = fn
+            self._eval_cache[dtype] = fn
         return fn
 
     def __call__(
@@ -573,13 +452,8 @@ class Policy(nn.Module):
         deck_ids=None,
         deck_f=None,
         deck_n=None,
-        context=None,
         return_combat=False,
-        h=None,
-        return_h=False,
-        return_board=False,
         drop_ids=True,
-        step_counts=None,
         dtype=mx.float32,
         ash_ids=None,
         seat_ctx=None,
@@ -587,8 +461,8 @@ class Policy(nn.Module):
         return_aux=False,
     ):
         """Option logits [B, O] (padding at -1e9), values [B], and optional
-        auxiliary outputs (`return_combat`, `return_h`, `return_board`, `return_aux`).
-        Dense option scoring avoids data-dependent shapes for `mx.compile`."""
+        auxiliary outputs (`return_combat`, `return_aux`). Dense option
+        scoring avoids data-dependent shapes for `mx.compile`."""
         b, t, _ = tok_ids.shape
         o = opt_ids.shape[1]
         ar_t = mx.arange(t)
@@ -602,38 +476,15 @@ class Policy(nn.Module):
             + self.token_type(tok_ids[..., 0]).astype(dtype)
             + _linear(self.tok_f, tok_f.astype(dtype), dtype)
         )
-        if self.obs >= 6:
-            base = with_deck_v6(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_ids=drop_ids, dt=dtype)
-            base = with_ash_v6(self, base, tok_ids, tok_keep, ash_ids, drop_ids=drop_ids, dt=dtype)
-            base = with_seat_ctx_v6(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
-        else:
-            base = with_deck(self, base, tok_n, deck_ids, deck_f, deck_n, drop_ids=drop_ids, dt=dtype)
-            base = with_ctx(self, base, tok_n, context, dt=dtype)
+        base = with_seat_deck(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_ids=drop_ids, dt=dtype)
+        base = with_seat_ash(self, base, tok_ids, tok_keep, ash_ids, drop_ids=drop_ids, dt=dtype)
+        base = with_seat_ctx(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
         base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
         x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
 
         last = mx.maximum(tok_n - 1, 0)
         ctx = x[mx.arange(b), last]
-        h_new = None
-        if self.gru is not None:
-            if step_counts is not None:
-                h_cur = mx.zeros((step_counts[0], self.d), dtype=mx.float32) if h is None else h
-                parts, off = [], 0
-                for n_t in step_counts:
-                    h_cur = self.gru(ctx[off : off + n_t], h_cur[:n_t])
-                    parts.append(ctx[off : off + n_t] + _linear(self.gru_out, h_cur.astype(dtype), dtype))
-                    off += n_t
-                ctx = mx.concatenate(parts, axis=0)
-                h_new = h_cur
-            else:
-                h_in = mx.zeros((b, self.d), dtype=mx.float32) if h is None else h
-                h_new = self.gru(ctx, h_in)
-                ctx = ctx + _linear(self.gru_out, h_new.astype(dtype), dtype)
-
-        if self.obs >= 6:
-            pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
-        else:
-            pool_mask = tok_keep[..., None].astype(mx.float32)
+        pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
         mean = (x.astype(mx.float32) * pool_mask).sum(axis=1) / mx.maximum(pool_mask.sum(axis=1), 1.0)
         glob = mx.concatenate([ctx.astype(mx.float32), mean], axis=-1)
 
@@ -648,8 +499,7 @@ class Policy(nn.Module):
         ctx_exp = mx.broadcast_to(ctx.astype(mx.float32)[:, None, :], (b, o, self.d))
         combat_out = None
         if self.opt_q is not None:
-            if self.opt_ctx is not None:
-                opt = opt + _linear(self.opt_ctx, ctx, dtype)[:, None, :]
+            opt = opt + _linear(self.opt_ctx, ctx, dtype)[:, None, :]
             hd = self.d // self.heads
             kv = _linear(self.opt_kv, x, dtype).reshape(b, t, 2, self.heads, hd)
             k_t = kv[:, :, 0].transpose(0, 2, 1, 3)
@@ -672,42 +522,33 @@ class Policy(nn.Module):
             score = self.logit_cap * mx.tanh(score / self.logit_cap)
         logits = mx.where(opt_pad, mx.array(-1e9, dtype=mx.float32), score)
         val = _mlp(self.value, glob, mx.float32).squeeze(-1)
-        if not (return_combat or return_h or return_board or return_aux):
+        if not (return_combat or return_aux):
             return logits, val
         extras = [logits, val]
         if return_combat:
             extras.append(combat_out)
-        if return_h:
-            extras.append(h_new)
-        if return_board:
-            extras.append(_linear(self.board_aux, glob, mx.float32).squeeze(-1) if self.board_aux is not None else None)
         if return_aux:
-            if self.opp_deck_head is not None:
-                seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
-                opp_deck_pred = _linear(self.opp_deck_head, seat_x, mx.float32)
-                next_oust_logits = _linear(self.next_oust_head, seat_x, mx.float32).squeeze(-1)
-                seat_ret = _linear(self.seat_return_head, seat_x, mx.float32)
-                draw_logit = _linear(self.seat_draw_head, glob, mx.float32)
-                seat_gw_logits = mx.concatenate(
-                    [mx.where(seat_mask, seat_ret[..., 0], mx.array(-1e9, dtype=mx.float32)), draw_logit], axis=-1
-                )
-                seat_vp_logits = seat_ret[..., 1:]
-                opp_hand_logits = _linear(self.opp_hand_head, seat_x, mx.float32)
-                extras.append((opp_deck_pred, next_oust_logits, seat_gw_logits, seat_vp_logits, opp_hand_logits, seat_mask))
-            else:
-                extras.append(None)
+            seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
+            opp_deck_pred = _linear(self.opp_deck_head, seat_x, mx.float32)
+            next_oust_logits = _linear(self.next_oust_head, seat_x, mx.float32).squeeze(-1)
+            seat_ret = _linear(self.seat_return_head, seat_x, mx.float32)
+            draw_logit = _linear(self.seat_draw_head, glob, mx.float32)
+            seat_gw_logits = mx.concatenate(
+                [mx.where(seat_mask, seat_ret[..., 0], mx.array(-1e9, dtype=mx.float32)), draw_logit], axis=-1
+            )
+            seat_vp_logits = seat_ret[..., 1:]
+            opp_hand_logits = _linear(self.opp_hand_head, seat_x, mx.float32)
+            extras.append((opp_deck_pred, next_oust_logits, seat_gw_logits, seat_vp_logits, opp_hand_logits, seat_mask))
         return tuple(extras)
 
 
 class Critic(nn.Module):
-    """The omniscient value network (DESIGN §5 "asymmetric critic"): the
-    policy's token encoder and value head, reading `encode_critic`'s
-    tokens (every hand, every uncontrolled vampire). Its parameter names
-    match the policy's, so it starts as a copy of a trained policy's
-    encoder and value head (`load_state_dict(critic, state_dict(policy), strict=False)`).
-    In `obs >= 6`, predicts per-seat distributional `(GW, VP)` over `T_SEAT[0..N]`."""
+    """The omniscient distributional value network (DESIGN §5 "asymmetric
+    critic"): the policy's token encoder reading `encode_critic`'s tokens
+    (every hand, every uncontrolled vampire) and predicting per-seat
+    distributional `(GW, VP)` over `T_SEAT[0..N]`."""
 
-    def __init__(self, schema, d=128, layers=3, heads=4, vocab_mech=None, id_dropout=0.0, obs=5, gw_weight=5.0):
+    def __init__(self, schema, d=128, layers=3, heads=4, vocab_mech=None, id_dropout=0.0, obs=8, gw_weight=5.0):
         super().__init__()
         self._init_args = (schema, d, layers, heads, vocab_mech, id_dropout, obs, gw_weight)
         self._eval_cache = {}
@@ -735,20 +576,10 @@ class Critic(nn.Module):
             self.host_agg = None
         self.trunk = Trunk(d, layers, heads)
         self.norm = nn.LayerNorm(d)
-        if self.obs >= 6:
-            self.value = None
-            self.ctx = None
-            self.seat_ctx = nn.Linear(schema.get("seat_ctx", 74), d, bias=False)
-            self.obs_mech = nn.Linear(schema.get("mech_dim", 117), d, bias=False)
-            self.dist_head = [nn.Linear(d, d), nn.GELU(), nn.Linear(d, 12)]
-            self.draw_head = nn.Linear(2 * d, 1)
-        else:
-            self.value = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
-            self.ctx = ctx_layer(schema, d)
-            self.seat_ctx = None
-            self.obs_mech = None
-            self.dist_head = None
-            self.draw_head = None
+        self.seat_ctx = nn.Linear(schema.get("seat_ctx", 74), d, bias=False)
+        self.obs_mech = nn.Linear(schema.get("mech_dim", 117), d, bias=False)
+        self.dist_head = [nn.Linear(d, d), nn.GELU(), nn.Linear(d, 12)]
+        self.draw_head = nn.Linear(2 * d, 1)
         init_mech(self, schema, d, vocab_mech, id_dropout)
 
     @property
@@ -763,15 +594,12 @@ class Critic(nn.Module):
     def compiled_eval(self, dtype=mx.float32):
         fn = self._eval_cache.get(dtype)
         if fn is None:
-            if self.obs >= 6:
-                def _f(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech):
-                    return self(
-                        tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, None,
-                        ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, dtype=dtype,
-                    )
-            else:
-                def _f(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx):
-                    return self(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, dtype=dtype)
+            def _f(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech):
+                return self(
+                    tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n,
+                    ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, dtype=dtype,
+                )
+
             fn = mx.compile(_f, inputs=self.state)
             self._eval_cache[dtype] = fn
         return fn
@@ -784,15 +612,14 @@ class Critic(nn.Module):
         deck_ids=None,
         deck_f=None,
         deck_n=None,
-        context=None,
         dtype=mx.float32,
         ash_ids=None,
         seat_ctx=None,
         obs_mech=None,
         return_dist=False,
     ):
-        """Values [B], or `(v0, gw_logits, vp_logits, seat_mask)` when
-        `obs >= 6` and `return_dist=True`."""
+        """Expected return `v0` [B], or `(v0, gw_logits, vp_logits, seat_mask)`
+        when `return_dist=True`."""
         b, t, _ = tok_ids.shape
         tok_keep = mx.arange(t)[None, :] < tok_n[:, None]
         attn_mask = tok_keep[:, None, None, :]
@@ -801,39 +628,31 @@ class Critic(nn.Module):
             + self.token_type(tok_ids[..., 0]).astype(dtype)
             + _linear(self.tok_f, tok_f.astype(dtype), dtype)
         )
-        if self.obs >= 6:
-            base = with_deck_v6(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, dt=dtype)
-            base = with_ash_v6(self, base, tok_ids, tok_keep, ash_ids, dt=dtype)
-            base = with_seat_ctx_v6(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
-        else:
-            base = with_deck(self, base, tok_n, deck_ids, deck_f, deck_n, dt=dtype)
-            base = with_ctx(self, base, tok_n, context, dt=dtype)
+        base = with_seat_deck(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, dt=dtype)
+        base = with_seat_ash(self, base, tok_ids, tok_keep, ash_ids, dt=dtype)
+        base = with_seat_ctx(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
         base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
         x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
         last = mx.maximum(tok_n - 1, 0)
         ctx = x[mx.arange(b), last]
-        if self.obs >= 6:
-            pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
-            mean = (x.astype(mx.float32) * pool_mask).sum(axis=1) / mx.maximum(pool_mask.sum(axis=1), 1.0)
-            glob = mx.concatenate([ctx.astype(mx.float32), mean], axis=-1)
-            seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
-            dist = _mlp(self.dist_head, seat_x, mx.float32)
-            draw_logit = _linear(self.draw_head, glob, mx.float32)
-            gw_logits = mx.concatenate(
-                [mx.where(seat_mask, dist[..., 0], mx.array(-1e9, dtype=mx.float32)), draw_logit], axis=-1
-            )
-            vp_logits = dist[..., 1:]
-            p_gw0 = mx.softmax(gw_logits, axis=-1)[:, 0]
-            vp_probs0 = mx.softmax(vp_logits[:, 0, :], axis=-1)
-            bins = mx.arange(11, dtype=mx.float32) * 0.5
-            evp0 = (vp_probs0 * bins[None, :]).sum(axis=-1)
-            v0 = (evp0 + self.gw_weight * p_gw0) / 5.0
-            if return_dist:
-                return v0, gw_logits, vp_logits, seat_mask
-            return v0
-        keep_f32 = tok_keep[..., None].astype(mx.float32)
-        mean = (x.astype(mx.float32) * keep_f32).sum(axis=1) / mx.maximum(keep_f32.sum(axis=1), 1.0)
-        return _mlp(self.value, mx.concatenate([ctx.astype(mx.float32), mean], axis=-1), mx.float32).squeeze(-1)
+        pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
+        mean = (x.astype(mx.float32) * pool_mask).sum(axis=1) / mx.maximum(pool_mask.sum(axis=1), 1.0)
+        glob = mx.concatenate([ctx.astype(mx.float32), mean], axis=-1)
+        seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
+        dist = _mlp(self.dist_head, seat_x, mx.float32)
+        draw_logit = _linear(self.draw_head, glob, mx.float32)
+        gw_logits = mx.concatenate(
+            [mx.where(seat_mask, dist[..., 0], mx.array(-1e9, dtype=mx.float32)), draw_logit], axis=-1
+        )
+        vp_logits = dist[..., 1:]
+        p_gw0 = mx.softmax(gw_logits, axis=-1)[:, 0]
+        vp_probs0 = mx.softmax(vp_logits[:, 0, :], axis=-1)
+        bins = mx.arange(11, dtype=mx.float32) * 0.5
+        evp0 = (vp_probs0 * bins[None, :]).sum(axis=-1)
+        v0 = (evp0 + self.gw_weight * p_gw0) / 5.0
+        if return_dist:
+            return v0, gw_logits, vp_logits, seat_mask
+        return v0
 
 
 def state_dict(model):
@@ -897,24 +716,10 @@ def load_checkpoint(path):
 
 def remap_vocab(state, old_keys, new_keys, fresh):
     """A state dict saved under vocabulary `old_keys`, for a network built
-    on `new_keys` (the pool grew, ids shifted): each embedding row follows
-    its key; rows of new keys come from `fresh` (a new network's state).
-    Choice kinds appended since, and their event token types, start at
-    zero, and so does the seats' context layer of a network saved before it, or
-    its columns for the context's features appended since
-    (`zvtes_env::context`)."""
+    on `new_keys`: each embedding row follows its key; rows of new keys come
+    from `fresh`. Widened feature/mech columns and newly appended choice kinds
+    or token types start at zero."""
     out = dict(state)
-    if "ctx.weight" in fresh:
-        w = state.get("ctx.weight", mx.zeros((fresh["ctx.weight"].shape[0], 0), dtype=mx.float32))
-        width = fresh["ctx.weight"].shape[1]
-        if w.shape[1] < width:
-            out["ctx.weight"] = mx.concatenate([w, mx.zeros((w.shape[0], width - w.shape[1]), dtype=w.dtype)], axis=1)
-    elif "seat_ctx.weight" in fresh:
-        out.pop("ctx.weight", None)
-    if "dist_head.0.weight" in fresh and "value.0.weight" not in fresh:
-        for k in list(out):
-            if k.startswith("value."):
-                out.pop(k)
     for key in ("tok_f.weight", "opt_f.weight"):
         if key in fresh and key in state:
             w = state[key]
@@ -954,8 +759,6 @@ def remap_vocab(state, old_keys, new_keys, fresh):
     for key in (
         "opt_norm.weight", "opt_norm.bias", "opt_q.weight", "opt_kv.weight",
         "combat_head.0.weight", "combat_head.0.bias", "combat_head.2.weight", "combat_head.2.bias",
-        "gru.weight_ih", "gru.bias_ih", "gru.weight_hh", "gru.bias_hh",
-        "board_aux.weight", "board_aux.bias",
         "dist_head.0.weight", "dist_head.0.bias", "dist_head.2.weight", "dist_head.2.bias",
         "draw_head.weight", "draw_head.bias",
         "opp_deck_head.weight", "opp_deck_head.bias",
@@ -970,7 +773,7 @@ def remap_vocab(state, old_keys, new_keys, fresh):
         out["tok_ptr_a.weight"] = mx.array(state["tok_ptr.weight"])
         out["tok_ptr_b.weight"] = mx.array(state["tok_ptr.weight"])
         out.pop("tok_ptr.weight", None)
-    for key in ("opt_out.weight", "opt_ctx.weight", "combat_in.weight", "gru_out.weight", "host_agg.weight"):
+    for key in ("opt_out.weight", "opt_ctx.weight", "combat_in.weight", "host_agg.weight"):
         if key in fresh and key not in state:
             out[key] = mx.zeros_like(fresh[key])
     # Zero-residual depth expansion: new trunk layers start as exact identity.
@@ -1002,10 +805,7 @@ def load_value(path, schema, vocab, vocab_mech=None):
     `vocab`, in eval mode) and the saved dict (`gw_weight`, `checkpoint`, `obs`)."""
     saved = load_checkpoint(path)
     use_mech = "mech_proj.weight" in saved["value"]
-    obs = saved.get(
-        "obs",
-        8 if "tok_ptr_a.weight" in saved["value"] else (6 if "seat_ctx.weight" in saved["value"] else 5),
-    )
+    obs = saved.get("obs", 8 if "tok_ptr_a.weight" in saved["value"] else 7)
     if use_mech and vocab_mech is None:
         raise ValueError(f"{path}: B1 value checkpoint requires vocab_mech")
     net = Critic(

@@ -336,37 +336,23 @@ the league and the remaining-deck tokens included.
   next decisions and returns the batches for one GPU inference; the
   serialized protocol is for clients.
 - **Encoding sketch**: entity tokens (players with relative-seat encoding,
-  minions, hand, in-play cards; since `obs::Version::V2` the ash heaps'
-  contents and the last public choices, since `V4` the cards revealed to
-  all, §11.2), transformer trunk, auto-regressive head over options; the
-  viewer's remaining deck pooled into the context token
+  minions, hand, in-play cards, packed ash heaps, last public choices, cards
+  revealed to all, §11.2), transformer trunk, auto-regressive head over
+  options; the viewer's remaining deck pooled onto `T_SEAT[0]`
   (`train/model.py`); reward = tournament scoring (VPs, GW) — a
   potential-based shaping by the position, tried in p15, cut the rushes
   and was dropped (§11.2 "p15"; `--shaping` kept), as was a survival
   shaping; league = current agent + snapshots + exploiters + scripted
   bots, PFSP (`train/league.py`); decks × seats sampled per episode.
-- **The seats' context** (owner with Tom: "a better view of
-  the opponents' action history: what they did, what they're capable of …
-  as part of a context vector", the position for the policy too): every
-  observation carries `Obs::ctx` (`zvtes_env::context`), for each seat from
-  the viewer's, clockwise: its position (pool, VPs, ready and unlocked
-  minions and their blood, capacity and equipment, torpor, hand and library
-  sizes, the edge, the lunge both ways), the Disciplines of its ready
-  vampires (summed levels, a fixed order), and its play over the whole game
-  counted per round (`Engine::profiles`, `zvtes::profile`: the public
-  choices by kind — cards played by type, bleeds, hunts, political
-  actions, rushes, builds, blocks, strikes, stealth and intercept shown —
-  and the outcomes all see: actions declared, blocks that land,
-  hindrances, pool bled) — what the history's last 32 choices cannot hold.
-  Public only (the legal view's encoding equals the full state's,
-  `crates/env/tests/obs.rs`). The policy and the critic add it to the
-  context token through a layer started at zero (`train/model.py`,
-  `crates/policy`'s `Net`, `ctx.weight` in a `.zvp`): a network saved
-  before it plays unchanged, and its first resume starts the optimizer's
-  moments afresh. Laid out feature by feature, each across the seats
-  (`context::names`, owner): a feature is appended at the end, never
-  inserted (`crates/env/tests/context.rs` pins the names), so an older
-  layer reads it as zero columns at the end (`remap_vocab`, `Net::load`).
+- **The seats' context** (`zvtes_env::context::seat_features`, `SEAT_CTX_LEN =
+  74` per seat): every observation carries per-seat `Obs::seat_ctx` in relative
+  seat order (injected onto `T_SEAT[0..N]` beside `obs_mech` and packed
+  `ash_ids`): live board/lunge/star counts, live vote ledger and title classes,
+  ready-vampire Discipline ceilings, non-ash gameplay profile/peaks from
+  `Engine::profiles` (`zvtes::profile`), and public mandatory unlock drain
+  (`V8`). Public only (the legal view's encoding equals the full state's,
+  `crates/env/tests/obs.rs`). Narrow `V7` (`73d`) checkpoints zero-pad
+  appended columns on load (`remap_vocab`, `Net::load`).
 
 ## 6. Window census (V5 pool)
 
@@ -708,25 +694,20 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   or tokens of public identity; `ActionCtx::card` is never read.
 - Versions (`obs::Version`, a network's `obs`): a network reads the encoding it
   was trained on, the pool each network's (`net_obs`), the critic the
-  learner's; a `.zvp` carries `obs N` (absent: `V1`) and `crates/policy`
+  learner's; a `.zvp` carries `obs N` (`7` or `8`) and `crates/policy`
   encodes with the file's version, so a new version needs a server built with
-  it; `crates/env/tests/obs.rs` checks each version is the one before plus
-  (`V3`: less) its tokens. `V2` (owner, 2026-10-03: ground the decisions in
-  what may be in hand) adds `T_ASH`, a token per seat and card in its ash heap,
-  and `T_EVENT + kind`, the last `HISTORY` = 32 public choices
-  (`Engine::history`), each as the option it was, with the chooser's relative
-  seat, its age in choices and turns, and two pointers to tokens still
-  present. Its trust boundary is `game::public_choice`, a whitelist the owner
-  may veto an entry of: plays and what follows them face up; never a Pass, a
-  search, a draw, a card put under the library or taken from a hidden zone, X
-  choices or slot picks. `V3` keeps `V2`'s content in fewer tokens ("Faster
-  iterations"): the viewer's library and crypt embedded apart and pooled into
-  the context token, others' face-down uncontrolled vampires as counts, the
-  transfers left on the context token (76 tokens a decision, p90 101). `V4`
-  adds `T_REVEAL`, the last 8 cards revealed to all (`Engine::reveals`), what
-  the host tells every seat (`revealed`); it is `T_EVENT` itself, so no table
-  grows. `V5` adds `Minion::path` one-hot features on minions and unmasks the
-  dedicated `Choice::FollowPath` kind (`zvtes_policy::untrained`).
+  it. Pre-`p23` versions (`V1`–`V6`, legacy ash-heap tokens, flat `Obs::ctx`,
+  and the 96d v5 mech table) were dropped post-`p23`, leaving `V7` (retained
+  for `served-p23`:
+  packed `ash_ids`, per-seat `seat_ctx`, `obs_mech`, `T_EVENT` last `HISTORY`
+  = 32 public choices via `game::public_choice`, `T_REVEAL` last 8 revealed
+  cards, `T_ACTION_CARD`, `TOK_F = 72`, `OPT_F = 28`, `MECH_DIM = 108`,
+  `SEAT_CTX_LEN = 73`) and `V8` (collapsed `p24` version: asymmetric
+  `tok_ptr_a`/`tok_ptr_b`, pre-trunk `host_agg`, AST target polarity +
+  `OPT_F = 32`, scalar magnitudes + controller upkeep `MECH_DIM = 117`,
+  `seat_unlock_drain` `SEAT_CTX_LEN = 74`, and tactical free-slot features;
+  `obs_mech[108..]` and `seat_ctx[73]` zeroed for `V7` for exact step-0
+  warm-start from `served-p23`).
 
 **Training** (`crates/py`: `zvtes_py.GamePool`, `replay`, `schema`,
 `deck_names`, `deck_families`, `vocab_keys`; `train/`: `model.py`, `ppo.py`,
@@ -769,8 +750,7 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   `mx.compile` caches a tiny set of shapes without ragged recompiles; GPU runs
   use `bfloat16` matmuls/attention with `float32` master weights, heads, and
   Adam moments (`--bf16`). Checkpoints are single-file `.safetensors`
-  archives with embedded JSON metadata (legacy `.pt` checkpoints convert via
-  `train.convert_pt`).
+  archives with embedded JSON metadata.
 - The omniscient critic (`critic`; `model.Critic`, `obs::encode_critic`): the
   learner's values come from a separate network reading `encode`'s tokens plus
   every other hand and every face-down uncontrolled vampire, trained on the
@@ -822,28 +802,28 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   seats at a table not begun from a human game plays one of those decks
   (p19: the rush decks, `waste --by-deck`'s rush offered).
 - **Stage 2 (`obs=6`, `d22` → `p22`, `docs/bot-v2.md` §7)**: `108d`
-  `vocab_mech` + `5,700 × 108` compile-time `mode_mech` via `opt_ids[5]` (with
-  `vocab_mech_v5` `96d` preserved for `obs <= 5`), `TableView` parity in
-  `TOK_F = 64` (live action/block/symmetric combat scoreboard, `T_ACTION_CARD`,
-  live minion/slot/hand stats, Critic-only timeout clock), packed `ash_ids`
-  pooling + per-seat `SEAT_CTX` (`73d`) + `obs_mech` (`108d`) + `deck_mech`
-  injected onto `T_SEAT[0..N]`, masked `T_SEAT` value pooling, `opt_ctx`,
-  subsampled full-game episode sidecar + distributional `(GW, VP)` Critic +
-  stripped `T_SEAT` Policy aux heads, nudge-free `.zvp` (`nudges 0`) via
-  per-agent `net_nudges` + cross-obs precomputed-logit distillation,
-  turn-clocked GAE, normalized entropy, `AdamW`, masked label-smoothed/tapered
-  BC, hybrid snapshot + `NashPG` EMA-KL league (`vs_2v2`), `B4.1` vote-aware
-  coalition politics, and depletion-aware without-replacement `B5` search.
+  `vocab_mech` + `5,700 × 108` compile-time `mode_mech` via `opt_ids[5]`,
+  `TableView` parity in `TOK_F = 64` (live action/block/symmetric combat
+  scoreboard, `T_ACTION_CARD`, live minion/slot/hand stats, Critic-only timeout
+  clock), packed `ash_ids` pooling + per-seat `SEAT_CTX` (`73d`) + `obs_mech`
+  (`108d`) + `deck_mech` injected onto `T_SEAT[0..N]`, masked `T_SEAT` value
+  pooling, `opt_ctx`, subsampled full-game episode sidecar + distributional
+  `(GW, VP)` Critic + stripped `T_SEAT` Policy aux heads, nudge-free `.zvp`
+  (`nudges 0`) via cross-obs precomputed-logit distillation, turn-clocked GAE,
+  normalized entropy, `AdamW`, masked label-smoothed/tapered BC, hybrid
+  snapshot + `NashPG` EMA-KL league (`vs_2v2`), `B4.1` vote-aware coalition
+  politics, and depletion-aware without-replacement `B5` search.
 - **Stage 3 foundation (`obs=7`, `docs/bot-v2.md` §7.7)**: widens `TOK_F` to
-  `72` and `OPT_F` to `28` (zero-padded on `V1`–`V6` loads) to expose live
-  `F_PREY`/`F_PREDATOR` on `T_MINION`/`T_CARD`, action bounce/role/lethality
-  and viewer unlocked count on `T_CONTEXT` (`C7_*`), and option target-role,
-  remaining-unlocked, and open-window `DeclareBlock` reach/margin on `OPT_F`
-  (`O7_*`); exports optional `seat_return_head` + `seat_draw_head` in `obs >= 6`
-  `.zvp` files for `Net::public_value` and opt-in `B5 ΔV` leaf scoring
-  (`SearchCfg::dv_scale`, keeping `B5` off on `NETWORK`); packs batched linear
-  weights into 8-row panels for zero-dep tiled CPU GEMM (`crates/policy`); and
-  adds a silent `winner_only` fast path to `zvtes_py.replay_decisions`
+  `72` and `OPT_F` to `28` (minimum supported version after `V1`–`V6` were
+  dropped post-`p23`) to expose live `F_PREY`/`F_PREDATOR` on
+  `T_MINION`/`T_CARD`, action bounce/role/lethality and viewer unlocked count
+  on `T_CONTEXT` (`C7_*`), and option target-role, remaining-unlocked, and
+  open-window `DeclareBlock` reach/margin on `OPT_F` (`O7_*`); exports optional
+  `seat_return_head` + `seat_draw_head` in `.zvp` files for
+  `Net::public_value` and opt-in `B5 ΔV` leaf scoring (`SearchCfg::dv_scale`,
+  keeping `B5` off on `NETWORK`); packs batched linear weights into 8-row
+  panels for zero-dep tiled CPU GEMM (`crates/policy`); and adds a silent
+  `winner_only` fast path to `zvtes_py.replay_decisions`
   (`Replayer::new_silent`) for BC loading.
 - **Human games as data** (owner, 2026-10-03: "use the game log as a teaching
   vector"): a record replays exactly, every decision as (observation,
@@ -887,18 +867,10 @@ stays offered and legal, rules-qa 17.4)
   Edge's pool or a hunting ground's free blood is offered; with the Sabbat
   slices, the optional effects the rulings call never worse (Fever Pitch,
   Cursed Abattoir's counter). No measurable strength lost.
-- **Nudges** (`zvtes_policy::Nudges`, the pool's `opt_bias`): a bias on every
-  network seat's logits inside the distribution, sampled and trained alike
-  (each row keeps its bias): `rescue` +6 (its own vampire's rescue), `bleed` −4
-  (a bleed for 0), `idle` −3 (ending influence with a crypt draw offered and 5+
-  pool), `draw` +7 (that crypt draw), `stuck` −6 (a transfer onto a copy of a
-  unique vampire it cannot bring out), `nightmare` −6 (Week of Nightmares'
-  counters onto its own minions); `pass` and `reaction` left to imitation.
-  Permanent since p9: faded in p8, every behaviour went back. None costs
-  measurable strength (`examples/strength.rs`, 512 games each). The served
-  profile (temperature 0.5 and these nudges) is
-  `zvtes_policy::profiles::NETWORK`; 0.5 against 1 is worth ~+0.17 VP a seat
-  (the decisive bot).
+- **Served temperature (`zvtes_policy::profiles::NETWORK`)**: temperature `0.5`
+  on raw un-nudged logits (`0.5` against `1` is worth ~`+0.17 VP` a seat).
+  Legacy additive logit `Nudges` (`opt_bias`) were retired in `p22` and deleted
+  post-`p23`.
 - **Futile blocks masked** (owner, 2026-10-15):
   `zvtes_policy::reachable_blocks`, the outermost mask of `NetAgent` and the
   pool: a network never attempts a block that cannot reach the stealth (no
@@ -915,13 +887,13 @@ stays offered and legal, rules-qa 17.4)
 
 **Faster iterations** (owner, 2026-10-05: "aim for a 2 to 5 times speed
 improvement total … to make this project viable"). In place: evaluations play
-all their games at once (`refill=False`), every 20 iterations; observation
-`V3`; `learner_seats` 1; `--bc-every 4`; no pairing. The rollout is mostly the
-networks' forwards (the frozen opponents ~45% of it), the engine ~10%; the
-update is GPU-bound (backward ~40%). On the M6 (32 GB), MLX `bf16` with
-bucketed `mx.compile` (`bench-v2-precons` `B1+B2+B4`, `d=96, L=2`,
-`games=1024, steps=64, epochs=3, minibatch=1024`, ~13,200 samples) runs at
-~16.0 s/iter once warm (rollout 6.2 s, update 9.8 s).
+all their games at once (`refill=False`), every 20 iterations; compact
+entity/deck/ash observations (`V7`/`V8`); `learner_seats` 1; `--bc-every 4`; no
+pairing. The rollout is mostly the networks' forwards (the frozen opponents
+~45% of it), the engine ~10%; the update is GPU-bound (backward ~40%). On the
+M6 (32 GB), MLX `bf16` with bucketed `mx.compile` (`bench-v2-precons`
+`B1+B2+B4`, `d=96, L=2`, `games=1024, steps=64, epochs=3, minibatch=1024`,
+~13,200 samples) runs at ~16.0 s/iter once warm (rollout 6.2 s, update 9.8 s).
 
 **The measures** (the training skill's steps 4 and 5 run them; ± two standard
 errors)

@@ -8,14 +8,12 @@
 //! two on real observations).
 //!
 //! Weights come as a `.zvp` file (`python -m train.export`): a text header
-//! — `zvp 1`, `d`, `layers`, `heads`, optionally `obs <version>` (the
-//! observation it reads, `obs::Version`: 1 when absent, every file written
-//! before 2026-10-03), optionally `coalition_politics 1` (`B4`), one `vocab`
-//! `<key>` line per vocabulary row, one `tensor <name> <dims…>` line per
-//! tensor — a blank line, then the tensors' f32 values, little-endian, in
-//! header order. The vocabulary is re-keyed on load (as `remap_vocab` does):
-//! a checkpoint trained on an older pool still plays, its unknown cards as
-//! zero rows.
+//! — `zvp 1`, `d`, `layers`, `heads`, `obs <7|8>`, optionally
+//! `coalition_politics 1` (`B4`), one `vocab <key>` line per vocabulary row,
+//! one `tensor <name> <dims…>` line per tensor — a blank line, then the
+//! tensors' f32 values, little-endian, in header order. The vocabulary is
+//! re-keyed on load (as `remap_vocab` does): a checkpoint trained on an older
+//! pool still plays, its unknown cards as zero rows.
 
 use std::collections::HashMap;
 
@@ -28,11 +26,9 @@ use zvtes::cards::Stat;
 use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::ids::SeatId;
-use zvtes::library::{CardType, LIBRARY};
 use zvtes::rng::Rng;
 use zvtes_env::context::SEAT_CTX_LEN;
-use zvtes_env::habits::{self, Habit};
-use zvtes_env::mech::{self, MECH_DIM, MECH_DIM_V5, MECH_IS_CRYPT, MECH_IS_LIBRARY};
+use zvtes_env::mech::{self, MECH_DIM, MECH_IS_CRYPT, MECH_IS_LIBRARY};
 use zvtes_env::obs::{self, Obs};
 use zvtes_env::politics;
 
@@ -163,35 +159,21 @@ struct OptAttn {
     combat_gate: bool,
 }
 
-/// `B3` per-seat GRUCell episodic memory and residual output projection
-/// (docs/bot-v2.md §2).
-struct Gru {
-    weight_ih: Vec<f32>,
-    bias_ih: Vec<f32>,
-    weight_hh: Vec<f32>,
-    bias_hh: Vec<f32>,
-    out: Vec<f32>,
-}
-
-/// `obs >= 6` public distributional value head (`seat_return_head`,
-/// `seat_draw_head`), exported optionally in `.zvp` (`docs/bot-v2.md`).
+/// Public distributional value head (`seat_return_head`, `seat_draw_head`),
+/// exported optionally in `.zvp` (`docs/bot-v2.md`).
 struct PublicValue {
     seat_return: (Packed, Vec<f32>),
     seat_draw: (Vec<f32>, Vec<f32>),
 }
 
 pub struct Net {
-    /// The encoding the network was trained on.
+    /// The encoding the network was trained on (`V7` or `V8`).
     pub version: obs::Version,
-    /// Whether this checkpoint expects served external logit nudges (`true`
-    /// for `obs <= 5` unless header says `nudges 0`; `false` for `obs >= 6`
-    /// unless header says `nudges 1`).
-    pub nudges: bool,
     d: usize,
     heads: usize,
     zero: Vec<f32>,
     vocab: Vec<f32>,
-    /// Unfolded `vocab.weight` kept for `obs=6` `mode_id > 0` option lookups.
+    /// Unfolded `vocab.weight` kept for `mode_id > 0` option lookups.
     vocab_raw: Option<Vec<f32>>,
     /// Pre-projected `mech_proj(mode_mech)` table (`[mode_mech_len, d]`).
     mode_proj: Option<Vec<f32>>,
@@ -199,7 +181,7 @@ pub struct Net {
     tok_f: (Packed, Vec<f32>),
     tok_ptr_a: Vec<f32>,
     tok_ptr_b: Vec<f32>,
-    /// Pre-trunk `T_CARD -> host T_MINION` aggregation (`obs >= 8`, [d, d]).
+    /// Pre-trunk `T_CARD -> host T_MINION` aggregation (`V8`, [d, d]).
     host_agg: Option<Vec<f32>>,
     layers: Vec<Layer>,
     norm: (Vec<f32>, Vec<f32>),
@@ -208,29 +190,18 @@ pub struct Net {
     opt_ptr: [Vec<f32>; 3],
     score: Head,
     value: Head,
-    /// The seats' context into the context token (`ctx`, [d, LEN]); none
-    /// in a network trained before it or in `obs >= 6`.
-    ctx: Option<Vec<f32>>,
-    /// Per-seat context projection onto `T_SEAT[0..N]`
-    /// (`obs >= 6`, [d, SEAT_CTX_LEN]).
+    /// Per-seat context projection onto `T_SEAT[0..N]` ([d, SEAT_CTX_LEN]).
     seat_ctx: Option<Vec<f32>>,
-    /// Per-seat observed mechanics onto `T_SEAT[0..N]`
-    /// (`obs >= 6`, [d, MECH_DIM]).
+    /// Per-seat observed mechanics onto `T_SEAT[0..N]` ([d, MECH_DIM]).
     obs_mech: Option<Vec<f32>>,
-    /// Role-bucketed remaining-deck projection (`B1`, [d, 2 * MECH_DIM(_V5)]);
-    /// none in pre-B1 networks.
+    /// Role-bucketed remaining-deck projection (`B1`, [d, 2 * MECH_DIM]).
     deck_mech: Option<Vec<f32>>,
-    /// Option-to-tokens cross-attention + combat outcome head (`B2`); none in
-    /// pre-B2 networks.
+    /// Option-to-tokens cross-attention + combat outcome head (`B2`).
     opt_attn: Option<OptAttn>,
-    /// Per-seat GRUCell episodic memory (`B3`); none in pre-B3 networks.
-    gru: Option<Gru>,
-    /// Optional exported public distributional value head (`obs >= 6`).
+    /// Optional exported public distributional value head.
     public_value: Option<PublicValue>,
     /// Optional soft logit cap `C * tanh(z / C)` (`0.0` = uncapped).
     logit_cap: f32,
-    /// Whether `mech_proj.weight` was loaded (`B1`).
-    has_mech: bool,
     /// Coalition-aware Pareto politics (`B4`): policy scores Pareto terms
     /// packages instead of deterministic `politics::terms_choice`.
     pub coalition_politics: bool,
@@ -356,25 +327,15 @@ impl Net {
         let (d, n_layers, heads) = (get("d")?, get("layers")?, get("heads")?);
         let coalition_politics = meta.get("coalition_politics").copied().unwrap_or(0) != 0;
         let combat_gate = meta.get("combat_gate").copied().unwrap_or(0) != 0;
-        let version = match meta.get("obs").copied().unwrap_or(1) {
-            1 => obs::Version::V1,
-            2 => obs::Version::V2,
-            3 => obs::Version::V3,
-            4 => obs::Version::V4,
-            5 => obs::Version::V5,
-            6 => obs::Version::V6,
+        let version = match get("obs")? {
             7 => obs::Version::V7,
             8 => obs::Version::V8,
-            9 => obs::Version::V9,
-            10 => obs::Version::V10,
-            v => return Err(format!("unknown obs version {v}")),
+            v => return Err(format!("unsupported obs version {v} (supported: 7, 8)")),
         };
-        let nudges = meta
-            .get("nudges")
-            .map_or(version < obs::Version::V6, |&v| v != 0);
-        // The seats' context layer, if the network has one: [d, its LEN],
-        // features appended since read as zero columns.
-        let ctx_saved = tensors.remove("ctx.weight");
+        // `served-p23.zvp` carries `nudges 0`; non-zero nudges are retired.
+        if meta.get("nudges").copied().unwrap_or(0) != 0 {
+            return Err("non-zero nudges header is retired".into());
+        }
         let seat_ctx_saved = tensors.remove("seat_ctx.weight");
         let obs_mech_saved = tensors.remove("obs_mech.weight");
         let opt_ctx_saved = tensors.remove("opt_ctx.weight");
@@ -383,7 +344,6 @@ impl Net {
         let tok_f_saved = tensors.remove("tok_f.weight");
         let opt_f_saved = tensors.remove("opt_f.weight");
         let has_opt_attn = tensors.contains_key("opt_q.weight");
-        let has_gru = tensors.contains_key("gru.weight_ih");
         let has_public_value = tensors.contains_key("seat_return_head.weight")
             && tensors.contains_key("seat_draw_head.weight");
         let has_ptr_a = tensors.contains_key("tok_ptr_a.weight");
@@ -512,17 +472,6 @@ impl Net {
         } else {
             None
         };
-        let gru = if has_gru {
-            Some(Gru {
-                weight_ih: take("gru.weight_ih", &[3 * d, d])?,
-                bias_ih: take("gru.bias_ih", &[3 * d])?,
-                weight_hh: take("gru.weight_hh", &[3 * d, d])?,
-                bias_hh: take("gru.bias_hh", &[3 * d])?,
-                out: take("gru_out.weight", &[d, d])?,
-            })
-        } else {
-            None
-        };
         let public_value = if has_public_value {
             Some(PublicValue {
                 seat_return: (
@@ -570,59 +519,45 @@ impl Net {
                 None => vocab.extend(std::iter::repeat_n(0.0, d)),
             }
         }
-        let is_v6 = version >= obs::Version::V6;
-        let mdim = if is_v6 { MECH_DIM } else { MECH_DIM_V5 };
-        let has_mech = mech_saved.is_some();
         let (vocab_raw, mode_proj) = if let Some((s, v)) = mech_saved {
-            if s.len() != 2 || s[0] != d || s[1] > mdim {
+            if s.len() != 2 || s[0] != d || s[1] > MECH_DIM {
                 return Err(format!(
-                    "mech_proj.weight: shape {s:?}, expected [{d}, ≤{mdim}]"
+                    "mech_proj.weight: shape {s:?}, expected [{d}, ≤{MECH_DIM}]"
                 ));
             }
             let m = s[1];
             let mut proj = vec![0.0; d];
-            if is_v6 {
-                let raw = vocab.clone();
-                for (i, row) in mech::vocab_mech().iter().enumerate() {
-                    linear(&v, None, &row[..m], &mut proj);
-                    let dst = &mut vocab[i * d..(i + 1) * d];
-                    for (a, b) in dst.iter_mut().zip(&proj) {
-                        *a += *b;
-                    }
+            let raw = vocab.clone();
+            for (i, row) in mech::vocab_mech().iter().enumerate() {
+                linear(&v, None, &row[..m], &mut proj);
+                let dst = &mut vocab[i * d..(i + 1) * d];
+                for (a, b) in dst.iter_mut().zip(&proj) {
+                    *a += *b;
                 }
-                let modes = mech::mode_mech();
-                let mut mproj = vec![0.0; modes.len() * d];
-                for (i, row) in modes.iter().enumerate() {
-                    linear(&v, None, &row[..m], &mut mproj[i * d..(i + 1) * d]);
-                }
-                (Some(raw), Some(mproj))
-            } else {
-                for (i, row) in mech::vocab_mech_v5().iter().enumerate() {
-                    linear(&v, None, &row[..m], &mut proj);
-                    let dst = &mut vocab[i * d..(i + 1) * d];
-                    for (a, b) in dst.iter_mut().zip(&proj) {
-                        *a += *b;
-                    }
-                }
-                (None, None)
             }
+            let modes = mech::mode_mech();
+            let mut mproj = vec![0.0; modes.len() * d];
+            for (i, row) in modes.iter().enumerate() {
+                linear(&v, None, &row[..m], &mut mproj[i * d..(i + 1) * d]);
+            }
+            (Some(raw), Some(mproj))
         } else {
             (None, None)
         };
         let deck_mech = match deck_mech_saved {
             Some((s, v)) => {
-                if s.len() != 2 || s[0] != d || s[1] % 2 != 0 || s[1] / 2 > mdim {
+                if s.len() != 2 || s[0] != d || s[1] % 2 != 0 || s[1] / 2 > MECH_DIM {
                     return Err(format!(
                         "deck_mech.weight: shape {s:?}, expected [{d}, ≤{}]",
-                        2 * mdim
+                        2 * MECH_DIM
                     ));
                 }
                 let half = s[1] / 2;
-                let full = 2 * mdim;
+                let full = 2 * MECH_DIM;
                 let mut w = vec![0.0; d * full];
                 for r in 0..d {
                     w[r * full..r * full + half].copy_from_slice(&v[r * s[1]..r * s[1] + half]);
-                    w[r * full + mdim..r * full + mdim + half]
+                    w[r * full + MECH_DIM..r * full + MECH_DIM + half]
                         .copy_from_slice(&v[r * s[1] + half..(r + 1) * s[1]]);
                 }
                 Some(w)
@@ -630,20 +565,6 @@ impl Net {
             None => None,
         };
         let token_type = take("token_type.weight", &[])?;
-        let ctx = match ctx_saved {
-            Some((s, v)) => {
-                let len = zvtes_env::context::LEN;
-                if s.len() != 2 || s[0] != d || s[1] > len {
-                    return Err(format!("ctx.weight: shape {s:?}, expected [{d}, ≤{len}]"));
-                }
-                let mut w = vec![0.0; d * len];
-                for r in 0..d {
-                    w[r * len..r * len + s[1]].copy_from_slice(&v[r * s[1]..(r + 1) * s[1]]);
-                }
-                Some(w)
-            }
-            None => None,
-        };
         let seat_ctx = match seat_ctx_saved {
             Some((s, v)) => {
                 if s.len() != 2 || s[0] != d || s[1] > SEAT_CTX_LEN {
@@ -679,7 +600,6 @@ impl Net {
 
         Ok(Net {
             version,
-            nudges,
             d,
             heads,
             zero: vec![0.0; d],
@@ -698,32 +618,20 @@ impl Net {
             opt_ptr,
             score,
             value,
-            ctx,
             seat_ctx,
             obs_mech,
             deck_mech,
             opt_attn,
-            gru,
             public_value,
             logit_cap,
-            has_mech,
             coalition_politics,
         })
     }
 
-    /// Whether this checkpoint includes the exported `obs >= 6` public
-    /// distributional value head (`seat_return_head` + `seat_draw_head`).
+    /// Whether this checkpoint includes the exported public distributional
+    /// value head (`seat_return_head` + `seat_draw_head`).
     pub fn has_public_value(&self) -> bool {
         self.public_value.is_some()
-    }
-
-    /// Hidden-state dimension of the per-seat GRU (`B3`), or `0` when absent.
-    pub fn gru_dim(&self) -> usize {
-        if self.gru.is_some() {
-            self.d
-        } else {
-            0
-        }
     }
 
     /// An embedding row; a zero row past the table (an id the checkpoint
@@ -735,28 +643,14 @@ impl Net {
             .unwrap_or(&self.zero)
     }
 
-    /// The options' logits and the value of one observation (stateless; zero
-    /// GRU state if the network has a `B3` GRU).
-    pub fn forward(&self, o: &Obs) -> (Vec<f32>, f32) {
-        self.forward_with_state(o, None)
-    }
-
-    /// Run the token encoder + transformer trunk + optional GRU, returning
-    /// `(x [t * d], ctx [d], mean [d])`. When `hidden` is `Some`, updates the
-    /// GRU state in place; otherwise reads `read_hidden` without mutating it.
-    fn encode_tokens(
-        &self,
-        o: &Obs,
-        hidden: Option<&mut Vec<f32>>,
-        read_hidden: Option<&[f32]>,
-    ) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    /// Run the token encoder + transformer trunk, returning
+    /// `(x [t * d], ctx [d], mean [d])`.
+    fn encode_tokens(&self, o: &Obs) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         let d = self.d;
         let t = o.tok_ids.len();
         let mut tmp = vec![0f32; d];
         let mut out = vec![0f32; d];
 
-        // Tokens: vocabulary + type + features, then the pointed tokens'
-        // bases (a card's host, the context's minions).
         let mut base = vec![0f32; t * d];
         self.tok_f
             .0
@@ -772,11 +666,11 @@ impl Net {
                 x[k] += a[k] + b[k];
             }
         }
-        // `V3`–`V5`: deck rows pooled into `T_CONTEXT` (`t - 1`).
-        // `V6`: deck rows pooled onto `T_SEAT[rel_seat]` (`rel_seat = ids[2]`,
-        // `0` for Policy viewer) plus packed `ash_ids`, `seat_ctx`, and
-        // `obs_mech` on `T_SEAT[0..N]`.
-        let is_v6 = self.version >= obs::Version::V6;
+        let n_seats = o
+            .tok_ids
+            .iter()
+            .take_while(|id| id[0] == obs::T_SEAT)
+            .count();
         if !o.deck_ids.is_empty() && t > 0 {
             let dk = o.deck_ids.len();
             let mut deck_proj = vec![0f32; dk * d];
@@ -786,128 +680,69 @@ impl Net {
                 dk,
                 &mut deck_proj,
             );
-            if is_v6 {
-                let n_seats = o
-                    .tok_ids
-                    .iter()
-                    .take_while(|id| id[0] == obs::T_SEAT)
-                    .count()
-                    .max(1);
-                let mut pooled = vec![0f32; n_seats * d];
-                let mut total_w = vec![0f32; n_seats];
-                let mut counts = if self.deck_mech.is_some() {
-                    vec![0f32; n_seats * 2 * MECH_DIM]
-                } else {
-                    Vec::new()
-                };
-                let table = mech::vocab_mech();
-                for (di, (ids, f)) in o.deck_ids.iter().zip(&o.deck_f).enumerate() {
-                    let s = (ids[2].max(0) as usize).min(n_seats - 1);
-                    let w = if self.deck_mech.is_some() {
-                        (f[obs::F_BLOOD] * 10.0).max(0.0)
-                    } else {
-                        1.0
-                    };
-                    total_w[s] += w;
-                    let dp = &deck_proj[di * d..(di + 1) * d];
-                    let (a, b) = (
-                        self.row(&self.token_type, ids[0]),
-                        self.row(&self.vocab, ids[1]),
-                    );
-                    let dst = &mut pooled[s * d..(s + 1) * d];
-                    for k in 0..d {
-                        dst[k] += w * (dp[k] + a[k] + b[k]);
-                    }
-                    if self.deck_mech.is_some() {
-                        if let Some(m) = table.get(ids[1].max(0) as usize) {
-                            let wl = w * m[MECH_IS_LIBRARY] / 10.0;
-                            let wc = w * m[MECH_IS_CRYPT] / 4.0;
-                            let cdst = &mut counts[s * 2 * MECH_DIM..(s + 1) * 2 * MECH_DIM];
-                            for j in 0..MECH_DIM {
-                                cdst[j] += wl * m[j];
-                                cdst[MECH_DIM + j] += wc * m[j];
-                            }
-                        }
-                    }
-                }
-                for s in 0..n_seats {
-                    if total_w[s] <= 0.0 {
-                        continue;
-                    }
-                    let denom = total_w[s].max(1.0);
-                    let psrc = &pooled[s * d..(s + 1) * d];
-                    let bdst = &mut base[s * d..(s + 1) * d];
-                    for k in 0..d {
-                        bdst[k] += psrc[k] / denom;
-                    }
-                    if let Some(dm) = &self.deck_mech {
-                        linear(
-                            dm,
-                            None,
-                            &counts[s * 2 * MECH_DIM..(s + 1) * 2 * MECH_DIM],
-                            &mut tmp,
-                        );
-                        for k in 0..d {
-                            bdst[k] += tmp[k];
-                        }
-                    }
-                }
+            let s_eff = n_seats.max(1);
+            let mut pooled = vec![0f32; s_eff * d];
+            let mut total_w = vec![0f32; s_eff];
+            let mut counts = if self.deck_mech.is_some() {
+                vec![0f32; s_eff * 2 * MECH_DIM]
             } else {
-                let mut pooled = vec![0f32; d];
-                if let Some(dm) = &self.deck_mech {
-                    let table = mech::vocab_mech_v5();
-                    let mut counts = vec![0f32; 2 * MECH_DIM_V5];
-                    let mut total_w = 0f32;
-                    for (di, (ids, f)) in o.deck_ids.iter().zip(&o.deck_f).enumerate() {
-                        let w = (f[obs::F_BLOOD] * 10.0).max(0.0);
-                        total_w += w;
-                        let dp = &deck_proj[di * d..(di + 1) * d];
-                        let (a, b) = (
-                            self.row(&self.token_type, ids[0]),
-                            self.row(&self.vocab, ids[1]),
-                        );
-                        for k in 0..d {
-                            pooled[k] += w * (dp[k] + a[k] + b[k]);
-                        }
-                        if let Some(m) = table.get(ids[1].max(0) as usize) {
-                            let wl = w * m[MECH_IS_LIBRARY] / 10.0;
-                            let wc = w * m[MECH_IS_CRYPT] / 4.0;
-                            for j in 0..MECH_DIM_V5 {
-                                counts[j] += wl * m[j];
-                                counts[MECH_DIM_V5 + j] += wc * m[j];
-                            }
-                        }
-                    }
-                    let denom = total_w.max(1.0);
-                    linear(dm, None, &counts, &mut tmp);
-                    for k in 0..d {
-                        base[(t - 1) * d + k] += pooled[k] / denom + tmp[k];
-                    }
+                Vec::new()
+            };
+            let table = mech::vocab_mech();
+            for (di, (ids, f)) in o.deck_ids.iter().zip(&o.deck_f).enumerate() {
+                let s = (ids[2].max(0) as usize).min(s_eff - 1);
+                let w = if self.deck_mech.is_some() {
+                    (f[obs::F_BLOOD] * 10.0).max(0.0)
                 } else {
-                    for (di, ids) in o.deck_ids.iter().enumerate() {
-                        let dp = &deck_proj[di * d..(di + 1) * d];
-                        let (a, b) = (
-                            self.row(&self.token_type, ids[0]),
-                            self.row(&self.vocab, ids[1]),
-                        );
-                        for k in 0..d {
-                            pooled[k] += dp[k] + a[k] + b[k];
+                    1.0
+                };
+                total_w[s] += w;
+                let dp = &deck_proj[di * d..(di + 1) * d];
+                let (a, b) = (
+                    self.row(&self.token_type, ids[0]),
+                    self.row(&self.vocab, ids[1]),
+                );
+                let dst = &mut pooled[s * d..(s + 1) * d];
+                for k in 0..d {
+                    dst[k] += w * (dp[k] + a[k] + b[k]);
+                }
+                if self.deck_mech.is_some() {
+                    if let Some(m) = table.get(ids[1].max(0) as usize) {
+                        let wl = w * m[MECH_IS_LIBRARY] / 10.0;
+                        let wc = w * m[MECH_IS_CRYPT] / 4.0;
+                        let cdst = &mut counts[s * 2 * MECH_DIM..(s + 1) * 2 * MECH_DIM];
+                        for j in 0..MECH_DIM {
+                            cdst[j] += wl * m[j];
+                            cdst[MECH_DIM + j] += wc * m[j];
                         }
                     }
-                    let n = dk as f32;
+                }
+            }
+            for s in 0..s_eff {
+                if total_w[s] <= 0.0 {
+                    continue;
+                }
+                let denom = total_w[s].max(1.0);
+                let psrc = &pooled[s * d..(s + 1) * d];
+                let bdst = &mut base[s * d..(s + 1) * d];
+                for k in 0..d {
+                    bdst[k] += psrc[k] / denom;
+                }
+                if let Some(dm) = &self.deck_mech {
+                    linear(
+                        dm,
+                        None,
+                        &counts[s * 2 * MECH_DIM..(s + 1) * 2 * MECH_DIM],
+                        &mut tmp,
+                    );
                     for k in 0..d {
-                        base[(t - 1) * d + k] += pooled[k] / n;
+                        bdst[k] += tmp[k];
                     }
                 }
             }
         }
-        if is_v6 && t > 0 {
-            let n_seats = o
-                .tok_ids
-                .iter()
-                .take_while(|id| id[0] == obs::T_SEAT)
-                .count();
-            if !o.ash_ids.is_empty() && n_seats > 0 {
+        if t > 0 && n_seats > 0 {
+            if !o.ash_ids.is_empty() {
                 let mut apool = vec![0f32; n_seats * d];
                 let mut aw = vec![0f32; n_seats];
                 for &[rel_s, vid, copies] in &o.ash_ids {
@@ -950,15 +785,6 @@ impl Net {
                     for k in 0..d {
                         dst[k] += tmp[k];
                     }
-                }
-            }
-        } else if let Some(w) = &self.ctx {
-            // `V1`–`V5`: flat seats' context onto the context token.
-            debug_assert_eq!(o.ctx.len(), zvtes_env::context::LEN, "the seats' context");
-            if t > 0 {
-                linear(w, None, &o.ctx, &mut tmp);
-                for k in 0..d {
-                    base[(t - 1) * d + k] += tmp[k];
                 }
             }
         }
@@ -1094,58 +920,25 @@ impl Net {
         for i in 0..t {
             layer_norm(&self.norm, &x[i * d..(i + 1) * d], &mut tmp);
             x[i * d..(i + 1) * d].copy_from_slice(&tmp);
-            if is_v6 {
-                if o.tok_ids[i][0] == obs::T_SEAT {
-                    seat_count += 1.0;
-                    for j in 0..d {
-                        mean[j] += tmp[j];
-                    }
-                }
-            } else {
+            if o.tok_ids[i][0] == obs::T_SEAT {
+                seat_count += 1.0;
                 for j in 0..d {
-                    mean[j] += tmp[j] / t as f32;
+                    mean[j] += tmp[j];
                 }
             }
         }
-        if is_v6 {
-            let denom = seat_count.max(1.0);
-            for v in &mut mean {
-                *v /= denom;
-            }
+        let denom = seat_count.max(1.0);
+        for v in &mut mean {
+            *v /= denom;
         }
-
-        let mut ctx = x[(t - 1) * d..].to_vec();
-        if let Some(g) = &self.gru {
-            let h_in: &[f32] = match hidden.as_deref().map(Vec::as_slice).or(read_hidden) {
-                Some(buf) if buf.len() == d => buf,
-                _ => &self.zero,
-            };
-            let mut gi = vec![0f32; 3 * d];
-            let mut gh = vec![0f32; 3 * d];
-            linear(&g.weight_ih, Some(&g.bias_ih), &ctx, &mut gi);
-            linear(&g.weight_hh, Some(&g.bias_hh), h_in, &mut gh);
-            let mut h_new = vec![0f32; d];
-            for j in 0..d {
-                let r = sigmoid(gi[j] + gh[j]);
-                let z = sigmoid(gi[d + j] + gh[d + j]);
-                let n = (gi[2 * d + j] + r * gh[2 * d + j]).tanh();
-                h_new[j] = (1.0 - z) * n + z * h_in[j];
-            }
-            linear(&g.out, None, &h_new, &mut tmp);
-            for j in 0..d {
-                ctx[j] += tmp[j];
-            }
-            if let Some(h_buf) = hidden {
-                *h_buf = h_new;
-            }
-        }
+        let ctx = x[(t - 1) * d..].to_vec();
         (x, ctx, mean)
     }
 
     /// Public distributional value `(v0, p_gw0, evp0)` from exported
     /// `seat_return_head` + `seat_draw_head` (`v0 = (evp0 + 5 * p_gw0) / 5`),
-    /// skipping option scoring and never mutating `hidden`.
-    pub fn public_value_detail(&self, o: &Obs, hidden: Option<&[f32]>) -> Option<(f32, f32, f32)> {
+    /// skipping option scoring.
+    pub fn public_value_detail(&self, o: &Obs) -> Option<(f32, f32, f32)> {
         let pv = self.public_value.as_ref()?;
         let n_seats = o
             .tok_ids
@@ -1156,7 +949,7 @@ impl Net {
             return None;
         }
         let d = self.d;
-        let (x, ctx, mean) = self.encode_tokens(o, None, hidden);
+        let (x, ctx, mean) = self.encode_tokens(o);
         let mut seat_ret = vec![0f32; n_seats * 12];
         pv.seat_return.0.apply_batch(
             Some(&pv.seat_return.1),
@@ -1201,17 +994,15 @@ impl Net {
 
     /// Public expected return `(evp0 + 5 * p_gw0) / 5` from the exported
     /// distributional head, or `None` if this `.zvp` lacks it.
-    pub fn public_value(&self, o: &Obs, hidden: Option<&[f32]>) -> Option<f32> {
-        self.public_value_detail(o, hidden).map(|(v, _, _)| v)
+    pub fn public_value(&self, o: &Obs) -> Option<f32> {
+        self.public_value_detail(o).map(|(v, _, _)| v)
     }
 
-    /// The options' logits and the value of one observation, updating the
-    /// optional per-seat GRU hidden state `h` in place (`B3`).
-    pub fn forward_with_state(&self, o: &Obs, hidden: Option<&mut Vec<f32>>) -> (Vec<f32>, f32) {
+    /// The options' logits and the value of one observation.
+    pub fn forward(&self, o: &Obs) -> (Vec<f32>, f32) {
         let d = self.d;
         let t = o.tok_ids.len();
-        let is_v6 = self.version >= obs::Version::V6;
-        let (x, ctx, mean) = self.encode_tokens(o, hidden, None);
+        let (x, ctx, mean) = self.encode_tokens(o);
 
         let n_opts = o.opt_ids.len();
         let mut opt = vec![0f32; n_opts * d];
@@ -1225,7 +1016,7 @@ impl Net {
         for (oi, ids) in o.opt_ids.iter().enumerate() {
             let dst = &mut opt[oi * d..(oi + 1) * d];
             let a = self.row(&self.opt_kind, ids[0]);
-            if is_v6 && ids[5] > 0 {
+            if ids[5] > 0 {
                 if let (Some(vr), Some(mp)) = (&self.vocab_raw, &self.mode_proj) {
                     let b = self.row(vr, ids[1]);
                     let m = self.row(mp, ids[5]);
@@ -1328,12 +1119,6 @@ impl Net {
                                         m[mech::M_RUSH_COMBAT] > 0.5
                                             && m[mech::M_W_ACTION_DECLARE] > 0.5
                                     })
-                                } else if self.has_mech {
-                                    let vid = o.opt_ids[oi][1] as usize;
-                                    mech::vocab_mech_v5().get(vid).is_some_and(|m| {
-                                        m[mech::M_RUSH_COMBAT_V5] > 0.5
-                                            && m[mech::M_W_ACTION_DECLARE_V5] > 0.5
-                                    })
                                 } else {
                                     false
                                 })
@@ -1406,119 +1191,6 @@ impl Net {
     }
 }
 
-/// Nudges on the network's logits (owner, 2026-10-05: "a guiding harness
-/// like we do for the votes", "until it learns by itself"): added before
-/// sampling, inside the distribution training learns from (`opt_bias` in
-/// `crates/py`), faded out over a run. Every option stays offered and
-/// legal (rules-qa 17.4): a nudge only makes one likelier.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Nudges {
-    /// Added to a rescue of one's own vampire (`habits::Habit::Rescue`).
-    pub rescue: f32,
-    /// Added to passing one's discard phase when a card could be cycled:
-    /// the hand kept (the network cycles in 95% of its discard phases, the
-    /// owner in 53%).
-    pub pass: f32,
-    /// Taken off cycling a reaction card in one's discard phase (the
-    /// owner keeps them: 31% of the hand, 23% of the cards cycled; the
-    /// network cycles them as often as it holds them).
-    pub reaction: f32,
-    /// Taken off a bleed for nothing (`empty_bleed`; owner, 2026-10-05:
-    /// "it bleeds with Aggressive Corpse and that minion has zero bleed …
-    /// doing an action with no effect should not be favored").
-    pub bleed: f32,
-    /// Taken off ending one's influence phase while a crypt draw is still
-    /// offered (4 transfers unspent) with 5 pool or more (owner,
-    /// 2026-10-05: "it has a tendency to stay idle with all in torpor when
-    /// it could draw a crypt card or try to influence one more vampire";
-    /// the network ends 69% of its influence phases with none made, pool
-    /// 11.7 on average, the owner 25%).
-    pub idle: f32,
-    /// Added to a crypt draw (4 transfers) with 5 pool or more (owner,
-    /// 2026-10-10: "the bot never pays 4 transfers to draw from the
-    /// crypt": offered ~40 times a game, never taken — p8 gave it 6e-8 —
-    /// the owner 11% of the times it is offered).
-    pub draw: f32,
-    /// Taken off a transfer onto a vampire that cannot be influenced out
-    /// (`stuck_transfer`; owner, 2026-10-10: a Toreador bot's pool spent
-    /// on a second copy of its unique vampire — the network makes it in
-    /// 35% of the influence decisions offering one, the owner never).
-    pub stuck: f32,
-    /// Taken off moving a nightmare counter onto one's own minion
-    /// (`own_nightmare`; owner, 2026-10-10: "never a good move").
-    pub nightmare: f32,
-}
-
-impl Nudges {
-    pub fn is_zero(&self) -> bool {
-        *self == Nudges::default()
-    }
-
-    /// Each nudge by name, as a record keeps them (a new field fails to
-    /// compile here until it is named).
-    pub fn named(&self) -> [(&'static str, f32); 8] {
-        let Nudges {
-            rescue,
-            pass,
-            reaction,
-            bleed,
-            idle,
-            draw,
-            stuck,
-            nightmare,
-        } = *self;
-        [
-            ("rescue", rescue),
-            ("pass", pass),
-            ("reaction", reaction),
-            ("bleed", bleed),
-            ("idle", idle),
-            ("draw", draw),
-            ("stuck", stuck),
-            ("nightmare", nightmare),
-        ]
-    }
-
-    /// The nudge on option `o` of `req`. Reads only the deciding seat's
-    /// legal view.
-    pub fn bias(&self, e: &Engine, req: &DecisionRequest, o: &Choice) -> f32 {
-        let mut b = 0.0;
-        if self.rescue != 0.0 && habits::habit(e, req.seat, o) == Some(Habit::Rescue) {
-            b += self.rescue;
-        }
-        if self.bleed != 0.0 && empty_bleed(e, o) {
-            b -= self.bleed;
-        }
-        if self.idle != 0.0 && *o == Choice::Pass && idle_influence(e, req) {
-            b -= self.idle;
-        }
-        if self.draw != 0.0 && *o == Choice::DrawCrypt && idle_influence(e, req) {
-            b += self.draw;
-        }
-        if self.stuck != 0.0 && stuck_transfer(e, req.seat, o) {
-            b -= self.stuck;
-        }
-        if self.nightmare != 0.0 && own_nightmare(e, req.seat, o) == Some(true) {
-            b -= self.nightmare;
-        }
-        if (self.pass != 0.0 || self.reaction != 0.0) && cycling(e, req) {
-            let hand = &e.state.seats[req.seat.index()].hand;
-            match *o {
-                Choice::Pass => b += self.pass,
-                Choice::Discard(i)
-                    if LIBRARY[hand[i as usize] as usize]
-                        .types
-                        .contains(&CardType::Reaction) =>
-                {
-                    b -= self.reaction
-                }
-                _ => {}
-            }
-        }
-        b
-    }
-}
-
 /// `o` is a rulebook bleed by a minion that bleeds for 0 before any
 /// action modifier: its base bleed (an ally's printed one: Aggressive
 /// Corpse) and the cards it bears. An action card's bleed is not one.
@@ -1581,18 +1253,12 @@ pub fn choice_kind(c: &Choice) -> String {
         .to_string()
 }
 
-/// Choices masked for a network at observation version `v`: withdrawals
-/// always, and `FollowPath` for pre-`V5` networks (where it was folded into
-/// another kind). `None` when none is offered.
-pub fn untrained(req: &DecisionRequest, v: obs::Version) -> Option<Vec<bool>> {
+/// Choices masked for a network (withdrawals). `None` when none is offered.
+pub fn untrained(req: &DecisionRequest) -> Option<Vec<bool>> {
     let mask: Vec<bool> = req
         .options
         .iter()
-        .map(|o| match o {
-            Choice::WithdrawFromGame => false,
-            Choice::FollowPath { .. } => v >= obs::Version::V5,
-            _ => true,
-        })
+        .map(|o| !matches!(o, Choice::WithdrawFromGame))
         .collect();
     mask.contains(&false).then_some(mask)
 }
@@ -1637,14 +1303,12 @@ pub fn cycling(e: &Engine, req: &DecisionRequest) -> bool {
         && req.options.iter().any(|o| matches!(o, Choice::Discard(_)))
 }
 
-/// The options a network seat may take at observation version `v` (None: all):
-/// blocks it can reach, the kinds it was trained on, the default politics, and
-/// the chores never declined when `chores`.
+/// The options a network seat may take (None: all): blocks it can reach,
+/// untrained choices, the default politics, and chores when `chores`.
 pub fn mask(
     e: &Engine,
     req: &DecisionRequest,
     chores: bool,
-    v: obs::Version,
     coalition_politics: bool,
 ) -> Option<Vec<bool>> {
     let pol = if coalition_politics {
@@ -1653,51 +1317,36 @@ pub fn mask(
         politics::mask(e, req)
     };
     combine(
-        combine(reachable_blocks(e, req), untrained(req, v)),
+        combine(reachable_blocks(e, req), untrained(req)),
         combine(pol, chores.then(|| chores::mask(e, req)).flatten()),
     )
 }
 
 /// The policy as a player: samples an option from the network's
-/// distribution, as training does (`train/ppo.py` `act`), with the nudges
-/// training plays with (`nudges`), sharpened by a temperature under 1
-/// (`temperature`: the human-play bot).
+/// distribution, as training does (`train/ppo.py` `act`), sharpened by a
+/// temperature under 1 (`temperature`: the human-play bot).
 #[derive(Clone)]
 pub struct NetAgent {
     net: std::sync::Arc<Net>,
     rng: Rng,
     temperature: f32,
-    nudges: Nudges,
     chores: bool,
     combat_search: usize,
     search_parallel: bool,
     search_dv: f32,
-    /// Per-seat GRU episodic hidden state (`B3`), empty when `net.gru` is none.
-    h: Vec<f32>,
 }
 
 impl NetAgent {
     pub fn new(net: std::sync::Arc<Net>, seed: u64) -> NetAgent {
-        let h = vec![0.0; net.gru_dim()];
         NetAgent {
             net,
             rng: Rng::new(seed),
             temperature: 1.0,
-            nudges: Nudges::default(),
             chores: true,
             combat_search: 0,
             search_parallel: true,
             search_dv: 0.0,
-            h,
         }
-    }
-
-    /// Seed the per-seat GRU hidden state (e.g. for determinized rollouts).
-    pub fn with_hidden(mut self, h: Vec<f32>) -> NetAgent {
-        if h.len() == self.net.gru_dim() {
-            self.h = h;
-        }
-        self
     }
 
     /// Determinized combat micro-search rollouts per candidate (`B5`; 0 = off).
@@ -1722,9 +1371,7 @@ impl NetAgent {
     }
 
     /// The logits divided by `t` before sampling: 1 samples as training
-    /// does, under 1 picks the network's favourites more often (owner,
-    /// 2026-10-05: "it has a tendency to play cards for the sake of it" —
-    /// a card it rates 30% is played 30% of the time).
+    /// does, under 1 picks the network's favourites more often.
     pub fn temperature(mut self, t: f32) -> NetAgent {
         assert!(t > 0.0, "a positive temperature");
         self.temperature = t;
@@ -1735,13 +1382,6 @@ impl NetAgent {
     /// in training).
     pub fn chores(mut self, on: bool) -> NetAgent {
         self.chores = on;
-        self
-    }
-
-    /// The nudges added to the logits (before the temperature), as the
-    /// training pool's do.
-    pub fn nudges(mut self, n: Nudges) -> NetAgent {
-        self.nudges = n;
         self
     }
 }
@@ -1759,34 +1399,22 @@ impl Agent for NetAgent {
         }
         // Options score independently (each against the context): the
         // masked ones change nothing of the others' logits.
-        let mask = mask(
-            engine,
-            req,
-            self.chores,
-            self.net.version,
-            self.net.coalition_politics,
-        );
+        let mask = mask(engine, req, self.chores, self.net.coalition_politics);
         if let Some(m) = &mask {
             if let [only] = (0..m.len()).filter(|&i| m[i]).collect::<Vec<_>>()[..] {
                 return only;
             }
         }
-        let (mut logits, _) = self.net.forward_with_state(
-            &obs::encode(engine, req, self.net.version),
-            (!self.h.is_empty()).then_some(&mut self.h),
-        );
-        for (l, o) in logits.iter_mut().zip(&req.options) {
-            *l += self.nudges.bias(engine, req, o);
-        }
+        let (mut logits, _) = self
+            .net
+            .forward(&obs::encode(engine, req, self.net.version));
         if self.combat_search > 0 {
             let cfg = search::SearchCfg {
                 net: &self.net,
                 temperature: self.temperature,
-                nudges: self.nudges,
                 chores: self.chores,
                 rollouts: self.combat_search,
                 parallel: self.search_parallel,
-                viewer_h: &self.h,
                 dv_scale: self.search_dv,
             };
             search::adjust_logits(
@@ -1871,7 +1499,7 @@ pub(crate) mod tests {
             ("token_type.weight", &[1, d]),
         ];
         let mut header =
-            format!("zvp 1\nd {d}\nlayers 0\nheads 1\nobs 1\ntensor vocab.weight 0 {d}\n");
+            format!("zvp 1\nd {d}\nlayers 0\nheads 1\nobs 7\ntensor vocab.weight 0 {d}\n");
         let mut n = 0;
         for (name, shape) in shapes {
             let dims: Vec<String> = shape.iter().map(|x| x.to_string()).collect();
@@ -1976,7 +1604,7 @@ pub(crate) mod tests {
                 .iter()
                 .position(|o| *o == Choice::DeclareBlock { minion: b })
                 .expect("DeclareBlock offered");
-            let m = mask(&e, &req, true, obs::Version::V7, true);
+            let m = mask(&e, &req, true, true);
             let allowed = m.as_ref().is_none_or(|mk| mk[bi]);
             assert_eq!(allowed, baron_present, "baron={baron_present}");
         }
@@ -2126,7 +1754,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn untrained_unmasks_follow_path_at_v5_only() {
+    fn untrained_masks_withdraw_from_game() {
         let req = DecisionRequest::new(
             SeatId(0),
             WindowLabel::InfluenceTransfers,
@@ -2139,18 +1767,11 @@ pub(crate) mod tests {
                 Choice::WithdrawFromGame,
             ],
         );
-        assert_eq!(
-            untrained(&req, obs::Version::V4),
-            Some(vec![true, false, false])
-        );
-        assert_eq!(
-            untrained(&req, obs::Version::V5),
-            Some(vec![true, true, false])
-        );
+        assert_eq!(untrained(&req), Some(vec![true, true, false]));
     }
 
     #[test]
-    fn zvp_coalition_politics_header_round_trips() {
+    fn zvp_headers_round_trip_and_reject_retired_versions_or_nudges() {
         let base = uniform_net();
         assert!(!base.coalition_politics);
         let d = 4;
@@ -2176,21 +1797,33 @@ pub(crate) mod tests {
             ("opt_kind.weight", &[1, d]),
             ("token_type.weight", &[1, d]),
         ];
-        let mut header = format!(
-            "zvp 1\nd {d}\nlayers 0\nheads 1\nobs 5\ncoalition_politics 1\ntensor vocab.weight 0 {d}\n"
-        );
-        let mut n = 0;
-        for (name, shape) in shapes {
-            let dims: Vec<String> = shape.iter().map(|x| x.to_string()).collect();
-            header += &format!("tensor {name} {}\n", dims.join(" "));
-            n += shape.iter().product::<usize>();
-        }
-        let mut bytes = header.into_bytes();
-        bytes.push(b'\n');
-        bytes.resize(bytes.len() + 4 * n, 0);
-        let loaded = Net::load(&bytes).expect("coalition_politics zvp");
+        let build = |extra: &str| {
+            let mut header =
+                format!("zvp 1\nd {d}\nlayers 0\nheads 1\n{extra}tensor vocab.weight 0 {d}\n");
+            let mut n = 0;
+            for (name, shape) in shapes {
+                let dims: Vec<String> = shape.iter().map(|x| x.to_string()).collect();
+                header += &format!("tensor {name} {}\n", dims.join(" "));
+                n += shape.iter().product::<usize>();
+            }
+            let mut bytes = header.into_bytes();
+            bytes.push(b'\n');
+            bytes.resize(bytes.len() + 4 * n, 0);
+            bytes
+        };
+        let loaded = Net::load(&build("obs 8\ncoalition_politics 1\nnudges 0\n"))
+            .expect("v8 coalition_politics zvp with nudges 0");
         assert!(loaded.coalition_politics);
-        assert_eq!(loaded.version, obs::Version::V5);
+        assert_eq!(loaded.version, obs::Version::V8);
+        assert!(Net::load(&build("obs 6\n")).is_err(), "V6 retired");
+        assert!(
+            Net::load(&build("obs 9\n")).is_err(),
+            "V9 collapsed into V8"
+        );
+        assert!(
+            Net::load(&build("obs 7\nnudges 1\n")).is_err(),
+            "non-zero nudges retired"
+        );
     }
 
     #[test]

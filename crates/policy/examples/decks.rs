@@ -72,8 +72,8 @@ fn table(rng: &mut Rng, decks: &[Deck], first: Option<usize>) -> (Vec<usize>, us
 /// (VPs in half points, game wins, seats, squared half points) per deck index.
 type Tally = BTreeMap<usize, (u64, u64, u64, u64)>;
 
-/// A seat's agent: `NetAgent::new` (temperature 1, no nudges) or, as the
-/// server plays it, `NETWORK.agent`.
+/// A seat's agent: `NetAgent::new` (temperature 1) or, as the server plays
+/// it, `NETWORK.agent`.
 type Seat = fn(Arc<Net>, u64) -> NetAgent;
 
 fn play(
@@ -326,7 +326,7 @@ fn deck_file(path: &str, games: u64) {
             "the deck at one seat drawn uniformly, precons (V5, anniversary, Sabbat) at the \
              three others dealt as the server deals bots, no vampire contested but Anarch Convert \
              and one other at 1-2 copies; 4 seats, every seat the \
-             served bot (temperature {}, its nudges); games ending at 75 player turns; {games} \
+             served bot (temperature {}); games ending at 75 player turns; {games} \
              games a deck",
             NETWORK.temperature
         ),

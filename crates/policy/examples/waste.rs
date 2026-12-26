@@ -4,12 +4,11 @@
 //! `data/server-records`: the humans' seats apart from the bots', by
 //! profile and weights) and self-play of an exported network.
 //! `cargo run -p zvtes-policy --profile ci --example waste -- <policy.zvp>
-//! <games> [--t T] [--rescue B] [--pass B] [--reaction B] [--bleed B]
-//! [--idle B] [--seats N] [--twda] [--by-deck] [--cards N]
+//! <games> [--t T] [--seats N] [--twda] [--by-deck] [--cards N]
 //! [record.json | records dir]...` (self-play at N seats, 4 by default,
-//! the precons or with `--twda` the TWDA decks, at temperature T, with
-//! those nudges: `zvtes_policy::Nudges`; none with 0 games, the policy
-//! then unread: `waste - 0 data/server-records`). Per group:
+//! the precons or with `--twda` the TWDA decks, at temperature T; none
+//! with 0 games, the policy then unread:
+//! `waste - 0 data/server-records`). Per group:
 //! - rescues of one's own vampire offered (minion-phase decisions) and
 //!   taken; bleeds for nothing (`zvtes_policy::empty_bleed`: Aggressive
 //!   Corpse's) offered and taken;
@@ -98,7 +97,7 @@ use zvtes::notes::Note;
 use zvtes_api::record::GameRecord;
 use zvtes_env::habits;
 use zvtes_host::replay::Replay;
-use zvtes_policy::{Net, NetAgent, Nudges};
+use zvtes_policy::{Net, NetAgent};
 
 #[derive(Default, Debug)]
 struct Counts {
@@ -1036,13 +1035,12 @@ fn deck_name(list: &zvtes_api::spec::DeckList) -> String {
 }
 
 /// Self-play: `games` at `seats` seats, the precons or the TWDA decks,
-/// at `temperature` with `nudges`.
+/// at `temperature`.
 struct SelfPlay {
     games: u64,
     seats: u64,
     twda: bool,
     temperature: f32,
-    nudges: Nudges,
     search: usize,
 }
 
@@ -1052,7 +1050,6 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
         seats,
         twda,
         temperature,
-        nudges,
         search,
     } = *play;
     let net = Arc::new(Net::load(&std::fs::read(path).expect("the policy")).expect("a policy"));
@@ -1062,16 +1059,8 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
         Deck::all().take(14).collect()
     };
     let group = format!(
-        "self-play ({seats} seats{}, t {temperature}, search {search}, nudges rescue {} pass {} reaction {} bleed {} idle {} draw {} stuck {} nightmare {})",
+        "self-play ({seats} seats{}, t {temperature}, search {search})",
         if twda { ", TWDA" } else { "" },
-        nudges.rescue,
-        nudges.pass,
-        nudges.reaction,
-        nudges.bleed,
-        nudges.idle,
-        nudges.draw,
-        nudges.stuck,
-        nudges.nightmare
     );
     for g in 0..games {
         let table: Vec<Deck> = (0..seats)
@@ -1084,7 +1073,6 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
             .map(|s| {
                 NetAgent::new(net.clone(), g * 10 + s)
                     .temperature(temperature)
-                    .nudges(nudges)
                     .combat_search(search)
             })
             .collect();
@@ -1111,11 +1099,11 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let usage = "usage: waste <policy.zvp> <games> [--t T] [--rescue B] [--pass B] [--reaction B] [--bleed B] [--idle B] [--draw B] [--stuck B] [--nightmare B] [--seats N] [--twda] [--by-deck] [--cards N] [--search K] [record.json | records dir]... (`- 0`: the records only, no network)";
+    let usage = "usage: waste <policy.zvp> <games> [--t T] [--seats N] [--twda] [--by-deck] [--cards N] [--search K] [record.json | records dir]... (`- 0`: the records only, no network)";
     let policy = args.next().expect(usage);
     let games: u64 = args.next().and_then(|n| n.parse().ok()).expect(usage);
-    let (mut temperature, mut nudges, mut replays, mut seats, mut twda, mut by_deck) =
-        (1.0, Nudges::default(), Vec::new(), 4, false, false);
+    let (mut temperature, mut replays, mut seats, mut twda, mut by_deck) =
+        (1.0, Vec::new(), 4, false, false);
     let mut cards = 0;
     let mut search = 0usize;
     while let Some(a) = args.next() {
@@ -1126,14 +1114,6 @@ fn main() {
         };
         match a.as_str() {
             "--t" => temperature = num(),
-            "--rescue" => nudges.rescue = num(),
-            "--pass" => nudges.pass = num(),
-            "--reaction" => nudges.reaction = num(),
-            "--bleed" => nudges.bleed = num(),
-            "--idle" => nudges.idle = num(),
-            "--draw" => nudges.draw = num(),
-            "--stuck" => nudges.stuck = num(),
-            "--nightmare" => nudges.nightmare = num(),
             "--seats" => seats = num() as u64,
             "--twda" => twda = true,
             "--by-deck" => by_deck = true,
@@ -1162,7 +1142,6 @@ fn main() {
             seats,
             twda,
             temperature,
-            nudges,
             search,
         };
         self_play(&policy, &play, by_deck, &mut counts);

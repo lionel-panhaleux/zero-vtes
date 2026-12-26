@@ -48,7 +48,7 @@ def test_positions_follow_the_game():
 
 
 def test_replayed_decisions_carry_the_position():
-    game = zvtes_py.replay_decisions(json.dumps(record(spec(11), [0] * 30)), 1)
+    game = zvtes_py.replay_decisions(json.dumps(record(spec(11), [0] * 30)), 8)
     for d in game["decisions"]:
         assert len(d["position"]) == len(NAMES)
     assert dict(zip(NAMES, game["decisions"][0]["position"]))["pool"] == 1.0
@@ -76,9 +76,9 @@ def test_self_play_ends_on_truncated_games():
     schema = json.loads(zvtes_py.schema())
     mx.set_default_device(mx.cpu)
     mx.random.seed(0)
-    policy = Policy(schema, d=4, layers=1, heads=1).eval()
-    critic = Critic(schema, d=4, layers=1, heads=1).eval()
-    cfg = {"obs": 3, "decks": "3"}
+    policy = Policy(schema, d=4, layers=1, heads=1, obs=8).eval()
+    critic = Critic(schema, d=4, layers=1, heads=1, obs=8).eval()
+    cfg = {"obs": 8, "decks": "3"}
     out, over, dropped = self_play(policy, critic, cfg, 3, 4, 1, mx.cpu, budget=40)
     assert (out, over, dropped) == ([], {}, 3)
     samples, over, dropped = self_play(policy, critic, cfg, 1, 4, 11, mx.cpu, budget=20_000)
@@ -89,24 +89,22 @@ def test_self_play_ends_on_truncated_games():
 
 
 def test_the_measure_plays_as_training_played():
-    cfg = {"obs": 3, "decks": "precons", "bleed_bonus": 4.0, "draw_bonus": 7.0, "iteration": 12, "nudge_until": 24}
+    cfg = {"obs": 8, "decks": "precons"}
 
     def played(pool):
         rng = np.random.default_rng(7)
         out = []
         for _ in range(200):
             obs = pool.observe()
-            out.append((obs["opt_n"].tolist(), float(obs["opt_bias"].sum())))
+            out.append(obs["opt_n"].tolist())
             pool.act([int(rng.integers(n)) for n in obs["opt_n"]])
         return out
 
     families = dict(zvtes_py.deck_families())
-    bare = dict(seed=9, decks=families["precons"], budget=20_000, critic=True, obs=3)
+    bare = dict(seed=9, decks=families["precons"], budget=20_000, critic=True, obs=8)
     measured = trained_pool(cfg, 6, 4, 9, 20_000)
-    assert measured.nudges["bleed"] == 2.0 and measured.nudges["draw"] == 3.5, "halfway through their fade"
     direct = zvtes_py.GamePool(6, ["net:0"] * 4, politics=True, chores=True,
                                tables=[{"seats": ["net:0"] * 4}] * 6, **bare)
-    direct.nudges = measured.nudges
     default = zvtes_py.GamePool(6, ["net:0"] * 4, tables=[{"seats": ["net:0"] * 4}] * 6, **bare)
     trained = played(measured)
     assert trained == played(direct)

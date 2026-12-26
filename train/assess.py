@@ -34,25 +34,24 @@ def load(path):
     cfg = saved.get("config", {})
     schema, vocab = json.loads(zvtes_py.schema()), zvtes_py.vocab_keys()
     old = saved.get("vocab", vocab)
-    obs = cfg.get("obs", 1)
+    obs = cfg.get("obs", 7)
     c_obs = cfg.get("critic_obs") or obs
     size = dict(d=cfg.get("d", 96), layers=cfg.get("layers", 2))
     use_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["model"])
-    vm = zvtes_py.vocab_mech(obs) if use_mech else None
-    mm = zvtes_py.mode_mech() if (use_mech and obs >= 6) else None
+    vm = zvtes_py.vocab_mech() if use_mech else None
+    mm = zvtes_py.mode_mech() if use_mech else None
     ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
-    ug = bool(cfg.get("gru") or "gru.weight_ih" in saved["model"])
     lcap = float(cfg.get("logit_cap", 0.0))
     cgate = bool(cfg.get("combat_gate", False))
     policy = Policy(
-        schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug, obs=obs, mode_mech=mm,
+        schema, **size, vocab_mech=vm, cross_attn=ca, obs=obs, mode_mech=mm,
         logit_cap=lcap, combat_gate=cgate,
     )
     load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
     critic = None
     if "critic" in saved:
         c_use_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["critic"])
-        cvm = zvtes_py.vocab_mech(c_obs) if c_use_mech else None
+        cvm = zvtes_py.vocab_mech() if c_use_mech else None
         critic = Critic(schema, **size, vocab_mech=cvm, obs=c_obs, gw_weight=cfg.get("gw_weight", 5.0))
         load_state_dict(critic, remap_vocab(saved["critic"], old, vocab, state_dict(critic)))
         critic.eval()
@@ -64,31 +63,15 @@ def load(path):
 def evaluate(policy, critic, decisions, batch=64):
     """Each decision's option probabilities and the critic's value."""
     rows = [decision_row(d) for d in decisions]
-    c_v6 = critic is not None and critic.obs >= 6
-    use_critic = critic is not None and (not c_v6 or (bool(rows) and rows[0][C_SEAT_CTX] is not None))
+    use_critic = critic is not None and bool(rows) and rows[0][C_SEAT_CTX] is not None
     probs, values = [], []
-    if policy.gru is not None:
-        h_by_seat = {}
-        for d, row in zip(decisions, rows):
-            b = collate([row])
-            seat = d["seat"]
-            h_in = h_by_seat.get(seat, mx.zeros((1, policy.d), dtype=mx.float32))
-            logits, v, h_new = forward(policy, b, h=h_in, return_h=True, drop_ids=False)
-            h_by_seat[seat] = h_new
-            p = mx.softmax(logits, axis=-1)
-            if use_critic:
-                v = critic.compiled_eval()(*collate_critic([row], v6=c_v6))
-            mx.eval(p, v, h_new)
-            probs.append(np.asarray(p[0, : int(b["opt_n"][0].item())], dtype=np.float32))
-            values.append(float(v[0].item()))
-        return probs, values
     for i in range(0, len(rows), batch):
         part = rows[i : i + batch]
         b = collate(part)
         logits, v = forward(policy, b, drop_ids=False)
         p = mx.softmax(logits, axis=-1)
         if use_critic:
-            v = critic.compiled_eval()(*collate_critic(part, v6=c_v6))
+            v = critic.compiled_eval()(*collate_critic(part))
         mx.eval(p, v)
         p_np = np.asarray(p, dtype=np.float32)
         opt_n = np.asarray(b["opt_n"], dtype=np.int32)
@@ -175,11 +158,11 @@ def bot_report(game, values, top):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("replay", help="a game record (JSON)")
-    parser.add_argument("checkpoint", nargs="?", default="runs/served-p18.safetensors")
+    parser.add_argument("checkpoint", nargs="?", default="runs/served-p23.safetensors")
     parser.add_argument("--top", type=int, default=15)
     args = parser.parse_args()
     policy, critic, cfg, trained = load(args.checkpoint)
-    obs = cfg.get("obs", 1)
+    obs = cfg.get("obs", 7)
     with open(args.replay) as f:
         game = zvtes_py.replay_decisions(f.read(), obs)
     decisions = game["decisions"]

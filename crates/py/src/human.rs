@@ -92,12 +92,11 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// `entries` of the decision entry it took), `combat` (with `chosen`: the
 /// choice enters a combat, `combat_entry`), `before` (what happened since
 /// the previous decision), the deciding seat's policy encoding (`tok_ids`,
-/// `tok_f`, `opt_ids`, `opt_f`), optional `bot_mask` (`zvtes_policy::mask`
-/// bool array or None), and critic encoding (`critic_tok_ids`,
-/// `critic_tok_f`), both in observation version `obs`, the seats' context
-/// (`ctx`, `zvtes_env::context::features`), and `position`
-/// (`position_names`' features for the deciding seat). The dict `over`
-/// (`vps`, `before`) ends a finished game; `stopped` (why) a game whose
+/// `tok_f`, `opt_ids`, `opt_f`, `deck_ids`, `deck_f`, `ash_ids`, `seat_ctx`,
+/// `obs_mech`), optional `bot_mask` (`zvtes_policy::mask` bool array or
+/// None), critic encoding (`critic_*`), both in observation version `obs`,
+/// and `position` (`position_names`' features for the deciding seat). The dict
+/// `over` (`vps`, `before`) ends a finished game; `stopped` (why) a game whose
 /// record stops reading (a rule change since: the decisions up to it, the
 /// last unanswered). Also `names` (seats') and `humans` (the seats a human
 /// played).
@@ -109,7 +108,7 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// `critic_*` from a deterministically sampled live seat (`critic_seat`)
 /// via `encode_critic_as`.
 #[pyfunction]
-#[pyo3(signature = (record, obs=1, winner_only=false, coalition_politics=false, chores=true, critic_viewer_seed=None))]
+#[pyo3(signature = (record, obs=8, winner_only=false, coalition_politics=false, chores=true, critic_viewer_seed=None))]
 pub fn replay_decisions<'py>(
     py: Python<'py>,
     record: &str,
@@ -150,9 +149,8 @@ pub fn replay_decisions<'py>(
         x.set_item("imputed", d.imputed)?;
         let req = r.request().expect("a decision is pending");
         let policy = encode(r.engine(), req, v);
-        x.set_item("ctx", PyArray1::from_vec(py, policy.ctx.clone()))?;
         put(py, &x, "", policy, true)?;
-        match zvtes_policy::mask(r.engine(), req, chores, v, coalition_politics) {
+        match zvtes_policy::mask(r.engine(), req, chores, coalition_politics) {
             Some(mask) => x.set_item("bot_mask", PyArray1::from_vec(py, mask))?,
             None => x.set_item("bot_mask", py.None())?,
         }

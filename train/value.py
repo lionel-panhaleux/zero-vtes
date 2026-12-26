@@ -91,43 +91,37 @@ def predict(net, rows, device, size=256):
     mx.set_default_device(device)
     dt = mx.bfloat16 if device == mx.gpu else mx.float32
     net.eval()
-    v6 = net.obs >= 6
     out = np.zeros(len(rows), np.float32)
     for chunk in batches(rows, size, np.random.default_rng(0)):
-        v = net.compiled_eval(dtype=dt)(*collate_critic([rows[i]["row"] for i in chunk], v6=v6))
+        v = net.compiled_eval(dtype=dt)(*collate_critic([rows[i]["row"] for i in chunk]))
         mx.eval(v)
         out[chunk] = np.asarray(v, dtype=np.float32)
     return out
 
 
 def fit(net, shards, held, device, epochs=10, lr=1e-4, size=256, seed=0, log=print):
-    """`net` fitted to the targets of `shards` by MSE (`obs <= 5`) or
-    distributional `(GW, VP)` loss (`obs >= 6`) and AdamW, the weights of its
-    best epoch on `held` kept — its starting ones if none beats them."""
+    """`net` fitted to the targets of `shards` by distributional `(GW, VP)` loss
+    and AdamW, the weights of its best epoch on `held` kept — its starting ones
+    if none beats them."""
     mx.set_default_device(device)
     dt = mx.bfloat16 if device == mx.gpu else mx.float32
     rng = np.random.default_rng(seed)
     opt = optim.AdamW(learning_rate=lr, weight_decay=1e-4, bias_correction=True)
-    v6 = net.obs >= 6
-    use_dist = v6 and bool(held) and "vps_rel" in held[0]
+    use_dist = bool(held) and "vps_rel" in held[0]
 
     if use_dist:
         def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech, vps_rel, winner_rel):
             _, gw_logits, vp_logits, seat_mask = net(
-                tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, None,
+                tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n,
                 ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, return_dist=True, dtype=dt,
             )
             return distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel)
-    elif v6:
+    else:
         def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ash_ids, seat_ctx, obs_mech, y):
             v = net(
-                tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, None,
+                tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n,
                 ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, dtype=dt,
             )
-            return ((v - y) ** 2).mean()
-    else:
-        def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, y):
-            v = net(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, dtype=dt)
             return ((v - y) ** 2).mean()
 
     vg = nn.value_and_grad(net, loss_fn)
@@ -151,7 +145,7 @@ def fit(net, shards, held, device, epochs=10, lr=1e-4, size=256, seed=0, log=pri
         for k in rng.permutation(len(shards)):
             train = shards[k]()
             for chunk in batches(train, size, rng):
-                c_args = collate_critic([train[i]["row"] for i in chunk], v6=v6)
+                c_args = collate_critic([train[i]["row"] for i in chunk])
                 if use_dist:
                     vps_b = mx.array(np.stack([train[i]["vps_rel"] for i in chunk]), dtype=mx.float32)
                     win_b = mx.array([train[i]["winner_rel"] for i in chunk], dtype=mx.int32)
@@ -276,12 +270,12 @@ def main():
         print(json.dumps({"games": n, "done": True}), flush=True)
     elif a.cmd == "fit":
         held = load_rows(a.held)
-        c_obs = a.critic_obs or cfg.get("critic_obs") or cfg.get("obs", 1)
+        c_obs = a.critic_obs or cfg.get("critic_obs") or cfg.get("obs", 8)
         if a.init == "critic" and critic.obs == c_obs:
             net = critic
         else:
             schema = json.loads(zvtes_py.schema())
-            vm = zvtes_py.vocab_mech(c_obs) if cfg.get("mech") else None
+            vm = zvtes_py.vocab_mech() if cfg.get("mech") else None
             net = Critic(
                 schema,
                 d=a.d or cfg.get("d", 96),
@@ -300,11 +294,7 @@ def main():
         )
     else:
         peek = load_checkpoint(a.value)
-        v_obs = peek.get(
-            "obs",
-            8 if "tok_ptr_a.weight" in peek["value"] else (6 if "seat_ctx.weight" in peek["value"] else 5),
-        )
-        v_vm = zvtes_py.vocab_mech(v_obs) if "mech_proj.weight" in peek["value"] else None
+        v_vm = zvtes_py.vocab_mech() if "mech_proj.weight" in peek["value"] else None
         net, _ = load_value(a.value, json.loads(zvtes_py.schema()), zvtes_py.vocab_keys(), vocab_mech=v_vm)
         report = {"checkpoint": a.checkpoint, "value": a.value}
         report |= measure(net, critic, cfg, load_rows(a.held), record_paths(a.records), device)

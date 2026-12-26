@@ -1,13 +1,9 @@
 //! Observations (`zvtes_env::obs`, DESIGN §5): the encoding of a request reads
 //! only what the deciding seat may know — it equals the encoding of the
 //! same request from the seat's legal view — and every pointer names a
-//! token or carries an identity. Games from the opening (bots and random seats) and the fuzz
-//! tables (`common::tables`, random play). `OBS_STATS=1` prints the largest
-//! token and option counts met. `V2` is `V1` plus its ash heap and event
-//! tokens, and the history it reads holds only public choices. `V3` is
-//! `V2` with its deck tokens apart and the others' face-down uncontrolled
-//! vampires gone, pointers following. `V4` is `V3` plus a token per card
-//! revealed to all (`Engine::reveals`), of a type `V3` never uses.
+//! token or carries an identity. Games from the opening (bots and random seats)
+//! and the fuzz tables (`common::tables`, random play). `OBS_STATS=1` prints
+//! the largest token and option counts met.
 
 #[path = "../../engine/tests/common/mod.rs"]
 mod common;
@@ -19,11 +15,10 @@ use zvtes::game::{Engine, Step};
 use zvtes::library::{CardType, LIBRARY};
 use zvtes::profile;
 use zvtes_env::bots::{Scripted, Style};
-use zvtes_env::context;
 use zvtes_env::mech;
 use zvtes_env::obs::{
-    encode, encode_critic, Obs, Version, T_ACTION_CARD, T_ASH, T_CONTEXT, T_DECK, T_EVENT, T_HAND,
-    T_MINION, T_REFERENDUM, T_REVEAL, T_SEAT, T_SLOT, V_CRYPT, V_HIDDEN, V_LIBRARY,
+    encode, encode_critic, Obs, Version, T_ACTION_CARD, T_DECK, T_HAND, T_MINION, T_REFERENDUM,
+    T_REVEAL, T_SEAT, T_SLOT, V_CRYPT, V_HIDDEN, V_LIBRARY,
 };
 
 const DECISION_BUDGET: u64 = 100_000;
@@ -101,247 +96,66 @@ fn check(o: &Obs, req: &zvtes::decision::DecisionRequest, what: &str) {
 #[derive(Default)]
 struct Stats {
     tokens: usize,
-    tokens_v2: usize,
-    tokens_v3: usize,
     options: usize,
     samples: usize,
     strikes: usize,
     rushes: usize,
 }
 
-/// `V2` without its ash heap and event tokens is `V1`: they come after
-/// every token a pointer names, before the context token.
-fn extends_v1(v1: &Obs, v2: &Obs, what: &str) {
-    let added = |t: &[i32; 4]| t[0] == T_ASH || t[0] >= T_EVENT;
-    let keep: Vec<usize> = (0..v2.tok_ids.len())
-        .filter(|&i| !added(&v2.tok_ids[i]))
-        .collect();
-    let first = v2
-        .tok_ids
-        .iter()
-        .position(added)
-        .unwrap_or(v2.tok_ids.len());
-    assert!(
-        keep.iter().all(|&i| i < first || i == v2.tok_ids.len() - 1),
-        "{what}: added tokens before the context"
-    );
-    let ids: Vec<_> = keep.iter().map(|&i| v2.tok_ids[i]).collect();
-    let f: Vec<_> = keep.iter().map(|&i| v2.tok_f[i]).collect();
-    let n = v1.tok_ids.len();
-    assert!(ids[..n - 1] == v1.tok_ids[..n - 1], "{what}: tokens");
-    assert!(ids[n - 1] == v1.tok_ids[n - 1], "{what}: context");
-    assert!(f == v1.tok_f, "{what}: features");
-    assert!(
-        v2.opt_ids == v1.opt_ids && v2.opt_f == v1.opt_f,
-        "{what}: options"
-    );
-}
-
-/// `V3` is `V2` with its deck tokens in `deck_ids` and its face-down
-/// slots gone (none with `omniscient`), pointers to them 0 and the others
-/// following; the same features but the seat and context tokens' (the
-/// face-down counters, the transfers left).
-fn lightens_v2(v2: &Obs, v3: &Obs, omniscient: bool, what: &str) {
-    let deck: Vec<usize> = (0..v2.tok_ids.len())
-        .filter(|&i| v2.tok_ids[i][0] == T_DECK)
-        .collect();
-    assert!(
-        deck.iter()
-            .map(|&i| v2.tok_ids[i])
-            .eq(v3.deck_ids.iter().copied())
-            && deck
-                .iter()
-                .map(|&i| v2.tok_f[i])
-                .eq(v3.deck_f.iter().copied()),
-        "{what}: deck"
-    );
-    let gone = |t: &[i32; 4]| t[0] == T_DECK || (t[0] == T_SLOT && t[1] == V_HIDDEN);
-    assert!(
-        !omniscient
-            || v2
-                .tok_ids
-                .iter()
-                .all(|t| !(t[0] == T_SLOT && t[1] == V_HIDDEN))
-    );
-    let mut map = vec![0i32; v2.tok_ids.len() + 1];
-    let mut k = 0;
-    for (i, t) in v2.tok_ids.iter().enumerate() {
-        if !gone(t) {
-            k += 1;
-            map[i + 1] = k;
-        }
-    }
-    assert_eq!(k as usize, v3.tok_ids.len(), "{what}: token count");
-    let moved4 = |ids: [i32; 4]| -> [i32; 4] {
-        [ids[0], ids[1], map[ids[2] as usize], map[ids[3] as usize]]
-    };
-    let moved6 = |ids: [i32; 6]| -> [i32; 6] {
-        [
-            ids[0],
-            ids[1],
-            map[ids[2] as usize],
-            map[ids[3] as usize],
-            map[ids[4] as usize],
-            ids[5],
-        ]
-    };
-    let kept = (0..v2.tok_ids.len()).filter(|&i| !gone(&v2.tok_ids[i]));
-    for (i, j) in kept.zip(0..) {
-        let (a, b) = (v2.tok_ids[i], v3.tok_ids[j]);
-        // An event's pointer may have named a face-down slot: now 0.
-        assert!(moved4(a) == b, "{what}: token {a:?} → {b:?}");
-        if a[0] != T_SEAT && a[0] != T_CONTEXT {
-            assert!(v2.tok_f[i] == v3.tok_f[j], "{what}: features of {a:?}");
-        }
-    }
-    for (&a, &b) in v2.opt_ids.iter().zip(&v3.opt_ids) {
-        assert!(moved6(a) == b, "{what}: option {a:?} → {b:?}");
-    }
-    assert!(v2.opt_f == v3.opt_f, "{what}: option features");
-}
-
-/// `V4` is `V3` with a token per reveal the engine keeps, oldest first,
-/// just before the context token; `V3` has none of their type.
-fn reveals_on_v3(v3: &Obs, v4: &Obs, e: &Engine, what: &str) {
-    assert!(
-        v3.tok_ids.iter().all(|t| t[0] != T_REVEAL),
-        "{what}: the reveal type in V3"
-    );
-    let n = v3.tok_ids.len() - 1;
-    let k = e.reveals.len();
-    assert_eq!(v4.tok_ids.len(), n + k + 1, "{what}: token count");
-    assert!(
-        v4.tok_ids[..n] == v3.tok_ids[..n] && v4.tok_f[..n] == v3.tok_f[..n],
-        "{what}: V3's tokens"
-    );
-    for (t, (_, r)) in v4.tok_ids[n..n + k].iter().zip(&e.reveals) {
-        let id = if r.crypt { V_CRYPT } else { V_LIBRARY } + r.card as i32;
-        assert!(*t == [T_REVEAL, id, 0, 0], "{what}: {t:?} for {r:?}");
-    }
-    assert!(
-        v4.tok_ids[n + k] == v3.tok_ids[n] && v4.tok_f[n + k] == v3.tok_f[n],
-        "{what}: context"
-    );
-    assert!(
-        (&v4.opt_ids, &v4.opt_f, &v4.deck_ids, &v4.deck_f, &v4.ctx)
-            == (&v3.opt_ids, &v3.opt_f, &v3.deck_ids, &v3.deck_f, &v3.ctx),
-        "{what}: options, deck and context"
-    );
-}
-
 fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut Stats) {
     while let Step::Decision(req) = e.run() {
         assert!(e.decisions < DECISION_BUDGET, "{what}: decision budget");
-        let seeing = encode(&e, &req, Version::V1);
-        let seeing_v2 = encode(&e, &req, Version::V2);
         let what = format!("{what}, decision {}", e.decisions);
-        check(&seeing, &req, &what);
-        check(&seeing_v2, &req, &what);
-        extends_v1(&seeing, &seeing_v2, &what);
-        let seeing_v3 = encode(&e, &req, Version::V3);
-        check(&seeing_v3, &req, &what);
-        // The seats' context: every version alike, one slot a seat.
-        assert!(
-            seeing.ctx == seeing_v3.ctx && seeing.ctx.len() == context::LEN,
-            "{what}"
-        );
-        for (k, &present) in seeing.ctx.iter().enumerate().take(context::SLOTS) {
-            assert!(
-                present == (k < e.state.seats.len()) as u8 as f32,
-                "{what}: slot {k}"
-            );
-        }
-        lightens_v2(&seeing_v2, &seeing_v3, false, &what);
-        let seeing_v4 = encode(&e, &req, Version::V4);
-        check(&seeing_v4, &req, &what);
-        reveals_on_v3(&seeing_v3, &seeing_v4, &e, &what);
-        let seeing_v5 = encode(&e, &req, Version::V5);
-        check(&seeing_v5, &req, &what);
-        let seeing_v6 = encode(&e, &req, Version::V6);
-        check(&seeing_v6, &req, &what);
-        assert!(
-            seeing_v6
-                .tok_f
-                .iter()
-                .all(|f| f[64..].iter().all(|&x| x == 0.0))
-                && seeing_v6
-                    .opt_f
-                    .iter()
-                    .all(|f| f[20..].iter().all(|&x| x == 0.0)),
-            "{what}: V6 leaves V7 slots zero"
-        );
         let seeing_v7 = encode(&e, &req, Version::V7);
         check(&seeing_v7, &req, &what);
         let critic_v7 = encode_critic(&e, &req, Version::V7);
         check(&critic_v7, &req, &what);
         let seeing_v8 = encode(&e, &req, Version::V8);
         check(&seeing_v8, &req, &what);
-        assert!(
-            seeing_v8
-                .opt_f
-                .iter()
-                .all(|f| f[28..].iter().all(|&x| x == 0.0)),
-            "{what}: V8 leaves V9 opt slots zero"
-        );
         let critic_v8 = encode_critic(&e, &req, Version::V8);
         check(&critic_v8, &req, &what);
-        let seeing_v9 = encode(&e, &req, Version::V9);
-        check(&seeing_v9, &req, &what);
+
         assert!(
-            seeing_v9.seat_ctx.iter().all(|sc| sc[73] == 0.0),
-            "{what}: V9 leaves V10 seat_ctx[73] zero"
+            seeing_v7
+                .opt_f
+                .iter()
+                .all(|f| f[26..].iter().all(|&x| x == 0.0)),
+            "{what}: V7 leaves V8 opt slots zero"
         );
-        let critic_v9 = encode_critic(&e, &req, Version::V9);
-        check(&critic_v9, &req, &what);
-        let seeing_v10 = encode(&e, &req, Version::V10);
-        check(&seeing_v10, &req, &what);
-        let critic_v10 = encode_critic(&e, &req, Version::V10);
-        check(&critic_v10, &req, &what);
         assert!(
-            seeing_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
-            "{what}: V6 pools T_ASH out of attention"
+            seeing_v7.seat_ctx.iter().all(|sc| sc[73] == 0.0)
+                && critic_v7.seat_ctx.iter().all(|sc| sc[73] == 0.0),
+            "{what}: V7 leaves V8 seat_ctx[73] zero"
         );
-        assert_eq!(
-            seeing_v6.seat_ctx.len(),
-            e.state.seats.len(),
-            "{what}: V6 seat_ctx"
-        );
-        assert_eq!(
-            seeing_v6.obs_mech.len(),
-            e.state.seats.len(),
-            "{what}: V6 obs_mech"
-        );
-        let ctx_tok = seeing_v6.tok_f.last().expect("context token");
-        assert_eq!(ctx_tok[34], 0.0, "{what}: V6 policy never sees turns_left");
-        assert_eq!(
-            ctx_tok[35], 0.0,
-            "{what}: V6 policy never sees near_timeout"
-        );
-        let critic_v6 = encode_critic(&e, &req, Version::V6);
-        check(&critic_v6, &req, &what);
         assert!(
-            critic_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
-            "{what}: V6 critic pools T_ASH out of attention"
+            seeing_v7
+                .obs_mech
+                .iter()
+                .all(|om| om[108..].iter().all(|&x| x == 0.0))
+                && critic_v7
+                    .obs_mech
+                    .iter()
+                    .all(|om| om[108..].iter().all(|&x| x == 0.0)),
+            "{what}: V7 leaves V8 obs_mech[108..] zero"
         );
-        assert_eq!(
-            critic_v6.seat_ctx, seeing_v6.seat_ctx,
-            "{what}: V6 seat_ctx public"
+        assert!(
+            seeing_v7.tok_ids.iter().all(|t| t[0] != 9)
+                && critic_v7.tok_ids.iter().all(|t| t[0] != 9),
+            "{what}: ash heaps are pooled out of attention"
         );
-        assert_eq!(
-            critic_v6.obs_mech, seeing_v6.obs_mech,
-            "{what}: V6 obs_mech public"
-        );
-        assert_eq!(
-            critic_v6.ash_ids, seeing_v6.ash_ids,
-            "{what}: V6 ash_ids public"
-        );
-        lightens_v2(
-            &encode_critic(&e, &req, Version::V2),
-            &encode_critic(&e, &req, Version::V3),
-            true,
-            &what,
-        );
-        stats.tokens_v3 = stats.tokens_v3.max(seeing_v3.tok_ids.len());
+        assert_eq!(seeing_v7.seat_ctx.len(), e.state.seats.len());
+        assert_eq!(seeing_v7.obs_mech.len(), e.state.seats.len());
+        let ctx_tok = seeing_v7.tok_f.last().expect("context token");
+        assert_eq!(ctx_tok[34], 0.0, "{what}: policy never sees turns_left");
+        assert_eq!(ctx_tok[35], 0.0, "{what}: policy never sees near_timeout");
+        assert_eq!(ctx_tok[70], 0.0, "{what}: V7 leaves C8_ALIVE_SEATS zero");
+        assert_eq!(ctx_tok[71], 0.0, "{what}: V7 leaves C8_OWN_TURN zero");
+        assert_eq!(critic_v7.seat_ctx, seeing_v7.seat_ctx);
+        assert_eq!(critic_v7.obs_mech, seeing_v7.obs_mech);
+        assert_eq!(critic_v7.ash_ids, seeing_v7.ash_ids);
+        assert_eq!(critic_v8.seat_ctx, seeing_v8.seat_ctx);
+        assert_eq!(critic_v8.obs_mech, seeing_v8.obs_mech);
+        assert_eq!(critic_v8.ash_ids, seeing_v8.ash_ids);
         let view_stride = if std::env::var_os("ZVTEST_QUICK").is_some() {
             4
         } else {
@@ -350,32 +164,12 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         if e.decisions.is_multiple_of(view_stride) {
             let mut view = e.clone();
             view.state = e.state.legal_view(req.seat);
-            assert!(
-                encode(&view, &req, Version::V1) == seeing,
-                "{what}: {:?}",
-                req.window
-            );
-            assert!(encode(&view, &req, Version::V3) == seeing_v3, "{what}: V3");
-            assert!(encode(&view, &req, Version::V4) == seeing_v4, "{what}: V4");
-            assert!(encode(&view, &req, Version::V5) == seeing_v5, "{what}: V5");
-            assert!(encode(&view, &req, Version::V6) == seeing_v6, "{what}: V6");
             assert!(encode(&view, &req, Version::V7) == seeing_v7, "{what}: V7");
             assert!(encode(&view, &req, Version::V8) == seeing_v8, "{what}: V8");
-            assert!(encode(&view, &req, Version::V9) == seeing_v9, "{what}: V9");
-            assert!(
-                encode(&view, &req, Version::V10) == seeing_v10,
-                "{what}: V10"
-            );
-            assert!(
-                encode(&view, &req, Version::V2) == seeing_v2,
-                "{what}: {:?}",
-                req.window
-            );
             stats.samples += 1;
         }
-        stats.tokens = stats.tokens.max(seeing.tok_ids.len());
-        stats.tokens_v2 = stats.tokens_v2.max(seeing_v2.tok_ids.len());
-        stats.options = stats.options.max(seeing.opt_ids.len());
+        stats.tokens = stats.tokens.max(seeing_v8.tok_ids.len());
+        stats.options = stats.options.max(seeing_v8.opt_ids.len());
         let i = agents[req.seat.index()].decide(&e, &req);
         // The history keeps the public choices only, a played card by
         // its identity.
@@ -510,8 +304,6 @@ fn observations_read_only_the_legal_view() {
     for p in parts {
         stats.samples += p.samples;
         stats.tokens = stats.tokens.max(p.tokens);
-        stats.tokens_v2 = stats.tokens_v2.max(p.tokens_v2);
-        stats.tokens_v3 = stats.tokens_v3.max(p.tokens_v3);
         stats.options = stats.options.max(p.options);
         stats.strikes += p.strikes;
         stats.rushes += p.rushes;
@@ -525,8 +317,8 @@ fn observations_read_only_the_legal_view() {
     );
     if std::env::var("OBS_STATS").is_ok() {
         eprintln!(
-            "{} samples; at most {} tokens ({} in V2, {} in V3), {} options",
-            stats.samples, stats.tokens, stats.tokens_v2, stats.tokens_v3, stats.options
+            "{} samples; at most {} tokens, {} options",
+            stats.samples, stats.tokens, stats.options
         );
     }
 }
@@ -569,7 +361,7 @@ fn a_banished_created_vampire_is_its_card() {
     let Step::Decision(req) = e.run() else {
         panic!("a decision")
     };
-    let o = encode(&e, &req, Version::V1);
+    let o = encode(&e, &req, Version::V7);
     let slot = o.tok_ids.iter().find(|t| t[0] == T_SLOT).expect("the slot");
     assert_eq!(slot[1], V_LIBRARY + childe as i32);
 }
@@ -584,8 +376,8 @@ fn the_critic_sees_every_hand_and_uncontrolled_vampire() {
         panic!("a decision")
     };
     let (seen, all) = (
-        encode(&e, &req, Version::V1),
-        encode_critic(&e, &req, Version::V1),
+        encode(&e, &req, Version::V7),
+        encode_critic(&e, &req, Version::V7),
     );
     let hands = |o: &Obs| o.tok_ids.iter().filter(|t| t[0] == T_HAND).count();
     let others: usize = e
@@ -597,14 +389,21 @@ fn the_critic_sees_every_hand_and_uncontrolled_vampire() {
         .map(|(_, s)| s.hand.len())
         .sum();
     assert_eq!(hands(&all), hands(&seen) + others);
-    let hidden_slots = |o: &Obs| {
-        o.tok_ids
-            .iter()
-            .filter(|t| t[0] == T_SLOT && t[1] == V_HIDDEN)
-            .count()
-    };
-    assert!(hidden_slots(&seen) > 0);
-    assert_eq!(hidden_slots(&all), 0);
+    let slots = |o: &Obs| o.tok_ids.iter().filter(|t| t[0] == T_SLOT).count();
+    let other_slots: usize = e
+        .state
+        .seats
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != req.seat.index())
+        .map(|(_, s)| s.uncontrolled.len())
+        .sum();
+    assert!(other_slots > 0);
+    assert_eq!(slots(&all), slots(&seen) + other_slots);
+    assert!(all
+        .tok_ids
+        .iter()
+        .all(|t| !(t[0] == T_SLOT && t[1] == V_HIDDEN)));
 }
 
 /// The viewer's own library and crypt are encoded by contents — a token
@@ -615,7 +414,7 @@ fn the_viewer_sees_what_remains_of_their_library_and_crypt() {
     let Step::Decision(req) = e.run() else {
         panic!("a decision")
     };
-    let seen = encode(&e, &req, Version::V1);
+    let seen = encode(&e, &req, Version::V7);
     let seat = &e.state.seats[req.seat.index()];
     let mut expected = std::collections::BTreeMap::new();
     for &c in &seat.library {
@@ -625,9 +424,9 @@ fn the_viewer_sees_what_remains_of_their_library_and_crypt() {
         *expected.entry(V_CRYPT + c as i32).or_insert(0u32) += 1;
     }
     let deck: std::collections::BTreeMap<i32, u32> = seen
-        .tok_ids
+        .deck_ids
         .iter()
-        .zip(&seen.tok_f)
+        .zip(&seen.deck_f)
         .filter(|(t, _)| t[0] == T_DECK)
         .map(|(t, f)| (t[1], (f[17] * 10.0).round() as u32))
         .collect();
@@ -637,7 +436,7 @@ fn the_viewer_sees_what_remains_of_their_library_and_crypt() {
     let seat = &mut e.state.seats[req.seat.index()];
     seat.library.reverse();
     seat.crypt.reverse();
-    assert!(encode(&e, &req, Version::V1) == seen);
+    assert!(encode(&e, &req, Version::V7) == seen);
 }
 
 /// A political referendum names its card, its terms (points on the seat
@@ -675,7 +474,7 @@ fn a_referendum_shows_its_card_terms_and_votes() {
         }
         e.choose(0);
     };
-    let o = encode(&e, &req, Version::V1);
+    let o = encode(&e, &req, Version::V7);
     let refs: Vec<_> = (0..o.tok_ids.len())
         .filter(|&i| o.tok_ids[i][0] == T_REFERENDUM)
         .collect();
@@ -727,7 +526,7 @@ fn every_seat_sees_a_card_revealed() {
         },
     );
     let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
-    let o = encode(&e, &req, Version::V4);
+    let o = encode(&e, &req, Version::V7);
     let seen: Vec<_> = (o.tok_ids.iter().zip(&o.tok_f))
         .filter(|(t, _)| t[0] == T_REVEAL)
         .collect();
@@ -739,7 +538,7 @@ fn every_seat_sees_a_card_revealed() {
 }
 
 #[test]
-fn v6_exposes_action_card_live_stats_ash_pooling_and_critic_clock() {
+fn v7_exposes_action_card_live_stats_ash_pooling_and_critic_clock() {
     use common::{hand, pick, play, until};
     use zvtes::decision::WindowLabel;
     use zvtes::ids::SeatId;
@@ -763,49 +562,49 @@ fn v6_exposes_action_card_live_stats_ash_pooling_and_critic_clock() {
     });
     hand(&mut e, 0, &["Govern the Unaligned"]);
     let req0 = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
-    let v6_pre = encode(&e, &req0, Version::V6);
-    assert!(v6_pre.tok_ids.iter().all(|t| t[0] != T_ASH));
+    let v7_pre = encode(&e, &req0, Version::V7);
+    assert!(v7_pre.tok_ids.iter().all(|t| t[0] != 9));
     assert!(
-        v6_pre.ash_ids.contains(&[0, V_LIBRARY + cond as i32, 2]),
+        v7_pre.ash_ids.contains(&[0, V_LIBRARY + cond as i32, 2]),
         "ash_ids packs [rel_seat, vocab_id, copies]"
     );
     // Own duplicate unique Stanislava in uncontrolled slot: self_dup=1.
-    let slot_i = v6_pre
+    let slot_i = v7_pre
         .tok_ids
         .iter()
         .position(|t| t[0] == T_SLOT)
         .expect("slot token");
-    assert_eq!(v6_pre.tok_f[slot_i][8], 1.0, "self_unique_dup");
+    assert_eq!(v7_pre.tok_f[slot_i][8], 1.0, "self_unique_dup");
     assert_eq!(
-        v6_pre.tok_f[slot_i][7], 0.0,
+        v7_pre.tok_f[slot_i][7], 0.0,
         "cannot influence duplicate unique"
     );
     // Stanislava T_MINION exposes live votes (4/4 = 1.0) and strength (2/6).
-    let stan_i = v6_pre
+    let stan_i = v7_pre
         .tok_ids
         .iter()
         .position(|t| t[0] == T_MINION && t[1] == V_CRYPT + find_card("Stanislava") as i32)
         .expect("stanislava minion");
-    assert_eq!(v6_pre.tok_f[stan_i][9], 1.0, "live_votes = 4 / 4");
+    assert_eq!(v7_pre.tok_f[stan_i][9], 1.0, "live_votes = 4 / 4");
     // Govern in hand is playable by ready Stanislava ([DOM]).
-    let hand_i = v6_pre
+    let hand_i = v7_pre
         .tok_ids
         .iter()
         .position(|t| t[0] == T_HAND && t[1] == V_LIBRARY + gov as i32)
         .expect("govern in hand");
-    assert_eq!(v6_pre.tok_f[hand_i][6], 1.0, "playable_by_ready");
+    assert_eq!(v7_pre.tok_f[hand_i][6], 1.0, "playable_by_ready");
     // Play Govern [dom] -> T_ACTION_CARD appears for seat 1's block window.
     pick(&mut e, play(0, 0, stan));
     let req_blk = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
-    let v6_blk = encode(&e, &req_blk, Version::V6);
-    let ac = v6_blk
+    let v7_blk = encode(&e, &req_blk, Version::V7);
+    let ac = v7_blk
         .tok_ids
         .iter()
         .find(|t| t[0] == T_ACTION_CARD)
         .expect("T_ACTION_CARD emitted while action card in flight");
     assert_eq!(ac[1], V_LIBRARY + gov as i32);
     // Critic sees turns_left = (60-52)/90, near_timeout = 1, seat 1 deck.
-    let crit = encode_critic(&e, &req_blk, Version::V6);
+    let crit = encode_critic(&e, &req_blk, Version::V7);
     let cf = crit.tok_f.last().expect("context");
     assert!((cf[34] - 8.0 / 90.0).abs() < 1e-6, "critic turns_left");
     assert_eq!(cf[35], 1.0, "critic near_timeout (rem=8 <= 10)");
@@ -1216,7 +1015,7 @@ fn v8_combat_sides_attachments_use_ability_and_playability() {
 }
 
 #[test]
-fn v9_encodes_target_ownership_and_polarity_alignment() {
+fn v8_encodes_target_ownership_and_polarity_alignment() {
     use common::{hand, pick, until};
     use zvtes::cards::Target;
     use zvtes::decision::{Choice, WindowLabel};
@@ -1233,9 +1032,9 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
         &["Fame", "Potence", "Vessel", "Golconda: Inner Peace"],
     );
     let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    let v7 = encode(&e, &req, Version::V7);
     let v8 = encode(&e, &req, Version::V8);
-    let v9 = encode(&e, &req, Version::V9);
-    assert!(v8.opt_f.iter().all(|f| f[28..32] == [0.0; 4]));
+    assert!(v7.opt_f.iter().all(|f| f[28..32] == [0.0; 4]));
 
     let find_opt = |e: &Engine,
                     req: &zvtes::decision::DecisionRequest,
@@ -1265,37 +1064,37 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
 
     // [target_self, target_opp, polarity_match, polarity_mismatch]
     assert_eq!(
-        find_opt(&e, &req, &v9, "Fame", Target::Minion(own)),
+        find_opt(&e, &req, &v8, "Fame", Target::Minion(own)),
         [1.0, 0.0, 0.0, 1.0]
     );
     assert_eq!(
-        find_opt(&e, &req, &v9, "Fame", Target::Minion(opp)),
+        find_opt(&e, &req, &v8, "Fame", Target::Minion(opp)),
         [0.0, 1.0, 1.0, 0.0]
     );
     assert_eq!(
-        find_opt(&e, &req, &v9, "Potence", Target::Minion(own)),
+        find_opt(&e, &req, &v8, "Potence", Target::Minion(own)),
         [1.0, 0.0, 1.0, 0.0]
     );
     assert_eq!(
-        find_opt(&e, &req, &v9, "Potence", Target::Minion(opp)),
+        find_opt(&e, &req, &v8, "Potence", Target::Minion(opp)),
         [0.0, 1.0, 0.0, 1.0]
     );
     assert_eq!(
-        find_opt(&e, &req, &v9, "Vessel", Target::Minion(own)),
+        find_opt(&e, &req, &v8, "Vessel", Target::Minion(own)),
         [1.0, 0.0, 1.0, 0.0]
     );
     assert_eq!(
-        find_opt(&e, &req, &v9, "Vessel", Target::Minion(opp)),
+        find_opt(&e, &req, &v8, "Vessel", Target::Minion(opp)),
         [0.0, 1.0, 0.0, 1.0]
     );
     // Dual-polarity Golconda keeps match/mismatch neutral while exposing
     // target ownership.
     assert_eq!(
-        find_opt(&e, &req, &v9, "Golconda: Inner Peace", Target::Minion(own)),
+        find_opt(&e, &req, &v8, "Golconda: Inner Peace", Target::Minion(own)),
         [1.0, 0.0, 0.0, 0.0]
     );
     assert_eq!(
-        find_opt(&e, &req, &v9, "Golconda: Inner Peace", Target::Minion(opp)),
+        find_opt(&e, &req, &v8, "Golconda: Inner Peace", Target::Minion(opp)),
         [0.0, 1.0, 0.0, 0.0]
     );
     let pass_idx = req
@@ -1303,7 +1102,7 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
         .iter()
         .position(|c| *c == Choice::Pass)
         .expect("pass");
-    assert_eq!(v9.opt_f[pass_idx][28..32], [0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(v8.opt_f[pass_idx][28..32], [0.0, 0.0, 0.0, 0.0]);
 
     // Targeted combat prevention (Martyr's Resilience): beneficial to own
     // combatant, mismatched on opposing combatant.
@@ -1350,12 +1149,12 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
             zvtes::game::Step::Over(_) => panic!("ended before damage prevention"),
         }
     };
-    let v9_c = encode(&ec, &req_prev, Version::V9);
+    let v8_c = encode(&ec, &req_prev, Version::V8);
     assert_eq!(
         find_opt(
             &ec,
             &req_prev,
-            &v9_c,
+            &v8_c,
             "Martyr's Resilience",
             Target::Minion(fighter)
         ),
@@ -1365,7 +1164,7 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
         find_opt(
             &ec,
             &req_prev,
-            &v9_c,
+            &v8_c,
             "Martyr's Resilience",
             Target::Minion(enemy)
         ),
@@ -1374,7 +1173,7 @@ fn v9_encodes_target_ownership_and_polarity_alignment() {
 }
 
 #[test]
-fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
+fn v8_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
     use common::{hand, pick, until};
     use zvtes::cards::{Layer, Modifier, Scope};
     use zvtes::copies::CopyId;
@@ -1382,9 +1181,6 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
     use zvtes::ids::SeatId;
     use zvtes::state::{find_card, find_library, CardId, CardInPlay};
 
-    // 1. T_CONTEXT (alive_seats, C_OWN_TURN), SEAT_CTX[73] unlock drain
-    // (Smiling Jack + Anarch Revolt + Dragonbound), T_MINION M_HUNTS_TO_TORPOR,
-    // and DrawCrypt pointer + empty_unc/stranded_crypt flags.
     let mut e = Engine::bare(4);
     e.state.seats[3].ousted = true;
     e.state.seats[0].uncontrolled.clear();
@@ -1404,7 +1200,6 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
         modifier: Modifier::HostHuntsToTorpor { lock: false },
         source: pf_id,
     });
-    // Smiling Jack on seat 0 (2 counters): seat 0 pays 1, others pay 2.
     let mut jack = CardInPlay::entering(
         find_library("Smiling Jack, The Anarch"),
         CopyId::NONE,
@@ -1414,7 +1209,6 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
     );
     jack.counters = 2;
     e.state.cards.push(jack);
-    // Dragonbound active: seat 0 has 1 vampire in torpor -> +1 drain (total 2).
     let db_id = CardId(e.state.cards.len() as u32);
     e.state.cards.push(CardInPlay::entering(
         find_library("Dragonbound"),
@@ -1434,27 +1228,27 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
         WindowLabel::InfluenceTransfers,
         vec![Choice::DrawCrypt, Choice::Pass],
     );
-    let v9 = encode(&e, &req_dc, Version::V9);
-    let v10 = encode(&e, &req_dc, Version::V10);
+    let v7 = encode(&e, &req_dc, Version::V7);
+    let v8 = encode(&e, &req_dc, Version::V8);
 
-    // T_CONTEXT slots 70 (alive_seats = 3/5) and 71 (own_turn = 1.0).
-    let ctx9 = v9.tok_f.last().unwrap();
-    let ctx10 = v10.tok_f.last().unwrap();
-    assert_eq!(ctx9[70], 0.0);
-    assert_eq!(ctx9[71], 0.0);
-    assert!((ctx10[70] - 0.6).abs() < 1e-6);
-    assert_eq!(ctx10[71], 1.0);
+    let ctx7 = v7.tok_f.last().unwrap();
+    let ctx8 = v8.tok_f.last().unwrap();
+    assert_eq!(ctx7[70], 0.0);
+    assert_eq!(ctx7[71], 0.0);
+    assert!((ctx8[70] - 0.6).abs() < 1e-6);
+    assert_eq!(ctx8[71], 1.0);
 
-    // T_MINION slot 14 (M10_HUNTS_TO_TORPOR = 1.0 on V10, 0.0 on V9).
-    let mi = v10.tok_ids.iter().position(|t| t[0] == T_MINION).unwrap();
-    assert_eq!(v9.tok_f[mi][14], 0.0);
-    assert_eq!(v10.tok_f[mi][14], 1.0);
+    let mi = v8.tok_ids.iter().position(|t| t[0] == T_MINION).unwrap();
+    assert_eq!(v7.tok_f[mi][14], 0.0);
+    assert_eq!(v8.tok_f[mi][14], 1.0);
 
-    // SEAT_CTX[73] unlock drain: seat 0 = 2/6, seat 1 = 2/6, ousted seat 3 = 0.
-    assert_eq!(v9.seat_ctx[0][73], 0.0);
-    assert!((v10.seat_ctx[0][73] - 2.0 / 6.0).abs() < 1e-6);
-    assert!((v10.seat_ctx[1][73] - 2.0 / 6.0).abs() < 1e-6);
-    assert_eq!(v10.seat_ctx[3][73], 0.0);
+    assert_eq!(v7.seat_ctx[0][73], 0.0);
+    assert!((v8.seat_ctx[0][73] - 2.0 / 6.0).abs() < 1e-6);
+    assert!((v8.seat_ctx[1][73] - 2.0 / 6.0).abs() < 1e-6);
+    assert_eq!(v8.seat_ctx[3][73], 0.0);
+    // V7 zeros obs_mech[108..], V8 keeps M_CTRL_UPKEEP on Smiling Jack.
+    assert!(v7.obs_mech[0][108..].iter().all(|&x| x == 0.0));
+    assert!(v8.obs_mech[0][mech::M_CTRL_UPKEEP] > 0.0);
 
     // Rider requirements honored: Fame on a ready vampire adds 0 (only torpor),
     // and Judgment: Camarilla Segregation drains only non-Camarilla seats.
@@ -1481,20 +1275,20 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
         0,
     ));
     let req_rq = DecisionRequest::new(SeatId(0), WindowLabel::MasterPhase, vec![Choice::Pass]);
-    let v10_rq = encode(&erq, &req_rq, Version::V10);
+    let v8_rq = encode(&erq, &req_rq, Version::V8);
     assert_eq!(
-        v10_rq.seat_ctx[0][73], 0.0,
+        v8_rq.seat_ctx[0][73], 0.0,
         "Camarilla + ready Fame = 0 drain"
     );
     assert!(
-        (v10_rq.seat_ctx[1][73] - 1.0 / 6.0).abs() < 1e-6,
+        (v8_rq.seat_ctx[1][73] - 1.0 / 6.0).abs() < 1e-6,
         "non-Camarilla seat drains 1 from Judgment: Camarilla Segregation"
     );
     erq.state.minions[cam.index()].in_torpor = true;
     let _ = sab;
-    let v10_rq2 = encode(&erq, &req_rq, Version::V10);
+    let v8_rq2 = encode(&erq, &req_rq, Version::V8);
     assert!(
-        (v10_rq2.seat_ctx[0][73] - 1.0 / 6.0).abs() < 1e-6,
+        (v8_rq2.seat_ctx[0][73] - 1.0 / 6.0).abs() < 1e-6,
         "Fame drains 1 once host enters torpor"
     );
 
@@ -1510,17 +1304,15 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
         ));
     }
     let req_ar = DecisionRequest::new(SeatId(0), WindowLabel::MasterPhase, vec![Choice::Pass]);
-    let v10_ar = encode(&ear, &req_ar, Version::V10);
-    assert!((v10_ar.seat_ctx[1][73] - 1.0 / 6.0).abs() < 1e-6);
-    assert!((v10_ar.seat_ctx[3][73] - 1.0 / 6.0).abs() < 1e-6);
+    let v8_ar = encode(&ear, &req_ar, Version::V8);
+    assert!((v8_ar.seat_ctx[1][73] - 1.0 / 6.0).abs() < 1e-6);
+    assert!((v8_ar.seat_ctx[3][73] - 1.0 / 6.0).abs() < 1e-6);
 
-    // DrawCrypt ptr_a -> T_SEAT[0] (1) and OPT_F[26..28] = [1.0, 1.0].
-    assert_eq!(v9.opt_ids[0][2], 0);
-    assert_eq!(v10.opt_ids[0][2], 1);
-    assert_eq!(v9.opt_f[0][26..28], [0.0, 0.0]);
-    assert_eq!(v10.opt_f[0][26..28], [1.0, 1.0]);
+    assert_eq!(v7.opt_ids[0][2], 0);
+    assert_eq!(v8.opt_ids[0][2], 1);
+    assert_eq!(v7.opt_f[0][26..28], [0.0, 0.0]);
+    assert_eq!(v8.opt_f[0][26..28], [1.0, 1.0]);
 
-    // 2. T_MINION M10_WOKEN and Wake O7_BLOCK_REACHES / O7_BLOCK_MARGIN.
     let mut ew = Engine::bare(2);
     let act_m = ew.add_minion(SeatId(0), find_card("Anson"), 6, false);
     let def_m = ew.add_minion(SeatId(1), find_card("Madison"), 6, false);
@@ -1549,31 +1341,29 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
         .iter()
         .position(|c| matches!(*c, Choice::Play { actor: Some(m), .. } if m == def_m))
         .expect("On the Qui Vive wake option");
-    let v9_w = encode(&ew, &req_blk, Version::V9);
-    let v10_w = encode(&ew, &req_blk, Version::V10);
-    assert_eq!(v9_w.opt_f[wake_idx][24], 0.0);
-    assert_eq!(v10_w.opt_f[wake_idx][24], 1.0, "0-stealth bleed reachable");
-    assert_eq!(v10_w.opt_f[wake_idx][25], 0.0, "margin 0.0");
+    let v7_w = encode(&ew, &req_blk, Version::V7);
+    let v8_w = encode(&ew, &req_blk, Version::V8);
+    assert_eq!(v7_w.opt_f[wake_idx][24], 0.0);
+    assert_eq!(v8_w.opt_f[wake_idx][24], 1.0, "0-stealth bleed reachable");
+    assert_eq!(v8_w.opt_f[wake_idx][25], 0.0, "margin 0.0");
 
-    // Play the wake, then verify M10_WOKEN = 1.0 on the woken blocker.
     ew.choose(wake_idx);
     let req_after = until(&mut ew, SeatId(1), WindowLabel::ActionBlock);
-    let v10_after = encode(&ew, &req_after, Version::V10);
-    let woken_flags: Vec<f32> = v10_after
+    let v8_after = encode(&ew, &req_after, Version::V8);
+    let woken_flags: Vec<f32> = v8_after
         .tok_ids
         .iter()
-        .zip(&v10_after.tok_f)
+        .zip(&v8_after.tok_f)
         .filter(|(id, _)| id[0] == T_MINION)
         .map(|(_, f)| f[13])
         .collect();
     assert_eq!(woken_flags.iter().filter(|&&x| x == 1.0).count(), 1);
     assert_eq!(
-        v10_after.tok_f.last().unwrap()[71],
+        v8_after.tok_f.last().unwrap()[71],
         0.0,
         "viewer seat 1 is not active"
     );
 
-    // 3. T_REFERENDUM R10_VIEWER_VOTED_FOR / R10_VIEWER_VOTED_AGAINST.
     let mut er = Engine::bare(2);
     let caller = er.add_minion(SeatId(0), find_card("Anson"), 8, false);
     er.add_minion(SeatId(1), find_card("Anneke"), 10, false);
@@ -1605,13 +1395,13 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
             zvtes::game::Step::Over(_) => panic!("ended before referendum polling"),
         }
     };
-    let v10_pre = encode(&er, &req_poll, Version::V10);
-    let ri_pre = v10_pre
+    let v8_pre = encode(&er, &req_poll, Version::V8);
+    let ri_pre = v8_pre
         .tok_ids
         .iter()
         .position(|t| t[0] == T_REFERENDUM)
         .expect("referendum token");
-    assert_eq!(v10_pre.tok_f[ri_pre][40..42], [0.0, 0.0]);
+    assert_eq!(v8_pre.tok_f[ri_pre][40..42], [0.0, 0.0]);
     let vote_for = req_poll
         .options
         .iter()
@@ -1619,13 +1409,13 @@ fn v10_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
         .expect("cast votes for");
     er.choose(vote_for);
     let req_poll2 = until(&mut er, SeatId(0), WindowLabel::ReferendumPolling);
-    let v9_post = encode(&er, &req_poll2, Version::V9);
-    let v10_post = encode(&er, &req_poll2, Version::V10);
-    let ri_post = v10_post
+    let v7_post = encode(&er, &req_poll2, Version::V7);
+    let v8_post = encode(&er, &req_poll2, Version::V8);
+    let ri_post = v8_post
         .tok_ids
         .iter()
         .position(|t| t[0] == T_REFERENDUM)
         .expect("referendum token");
-    assert_eq!(v9_post.tok_f[ri_post][40..42], [0.0, 0.0]);
-    assert_eq!(v10_post.tok_f[ri_post][40..42], [1.0, 0.0]);
+    assert_eq!(v7_post.tok_f[ri_post][40..42], [0.0, 0.0]);
+    assert_eq!(v8_post.tok_f[ri_post][40..42], [1.0, 0.0]);
 }

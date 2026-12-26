@@ -132,7 +132,6 @@ fn agreement(net: &Net, w: &Won) -> BTreeMap<(String, String), Agreement> {
     let mut e: Engine = replay.deal();
     let mut reader = replay.reader();
     let mut by = BTreeMap::<(String, String), Agreement>::new();
-    let mut h = vec![0.0f32; net.gru_dim()];
     while let Step::Decision(req) = e.run() {
         if let Some(i) = reader.elided(&e, &req) {
             e.choose(i);
@@ -142,10 +141,7 @@ fn agreement(net: &Net, w: &Won) -> BTreeMap<(String, String), Agreement> {
             break;
         };
         if req.seat.index() == w.seat && req.options.len() > 1 {
-            let (logits, _) = net.forward_with_state(
-                &obs::encode(&e, &req, net.version),
-                (!h.is_empty()).then_some(&mut h),
-            );
+            let (logits, _) = net.forward(&obs::encode(&e, &req, net.version));
             let max = logits.iter().copied().fold(f32::MIN, f32::max);
             let sum: f64 = logits.iter().map(|&l| ((l - max) as f64).exp()).sum();
             let top = (0..logits.len()).max_by(|&a, &b| logits[a].total_cmp(&logits[b]));

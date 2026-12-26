@@ -19,8 +19,8 @@ from train.model import (
     load_state_dict, remap_vocab, save_checkpoint, state_dict,
 )
 from train.ppo import (
-    BIAS, CTX, DECK_BUCKETS, FIELDS, HIDDEN, OPT_BUCKETS, TEST_CLIENTS, TOK_BUCKETS,
-    Config, Trainer, act, batch_of, collate, collate_bias, deck_index, device_of, end,
+    BIAS, DECK_BUCKETS, FIELDS, HIDDEN, OPT_BUCKETS, TEST_CLIENTS, TOK_BUCKETS,
+    Config, Trainer, act, batch_of, collate, deck_index, device_of, end,
     eval_tables, expand_held_games, forward, games_weight, imitation, load_replays, made,
     rewards, sampling, selection, shaped, start_won, step,
 )
@@ -56,11 +56,10 @@ def ckpts(tmp_path_factory):
     root = tmp_path_factory.mktemp("ckpts")
     out = {}
     for name, extra in (
-        ("v1", dict(obs=1)),
-        ("v2", dict(obs=2)),
-        ("v3", dict(obs=3)),
-        ("b1", dict(obs=5, mech=True, decks="3,7,8,9")),
-        ("b2", dict(obs=5, mech=True, cross_attn=True, decks="3,7,8,9")),
+        ("v7_plain", dict(obs=7, mech=False, cross_attn=False, decks="3,7,8,9")),
+        ("v7_mech", dict(obs=7, mech=True, cross_attn=False, decks="3,7,8,9")),
+        ("v7", dict(obs=7, mech=True, cross_attn=True, decks="3,7,8,9")),
+        ("v8", dict(obs=8, mech=True, cross_attn=True, decks="3,7,8,9")),
     ):
         d = root / name
         t = Trainer(Config(**FAST, out=str(d), critic_warmup=0, **extra))
@@ -72,18 +71,17 @@ def ckpts(tmp_path_factory):
 @pytest.fixture(scope="module")
 def won_whole_imitation():
     replays = load_replays(",".join(WON_WHOLE))
-    return replays, imitation(replays, 3, 0)
+    return replays, imitation(replays, 8, 0)
 
 
 @pytest.fixture(scope="module")
 def won_whole_replays():
-    return tuple(zvtes_py.replay_decisions(open(p).read(), 3)["decisions"] for p in WON_WHOLE)
+    return tuple(zvtes_py.replay_decisions(open(p).read(), 8)["decisions"] for p in WON_WHOLE)
 
 
 def test_one_iteration(tmp_path):
     cfg = Config(**FAST, out=str(tmp_path), critic_warmup=0)
     trainer = Trainer(cfg)
-    assert not mx.any(trainer.model.ctx.weight != 0).item() and not mx.any(trainer.critic.ctx.weight != 0).item()
     before = snapshot_params(trainer.model)
     trainer.run()
     assert (tmp_path / "model.safetensors").exists() and (tmp_path / "best.safetensors").exists()
@@ -91,7 +89,6 @@ def test_one_iteration(tmp_path):
     saved = load_checkpoint(tmp_path / "model.safetensors")
     assert "critic" in saved and "bots_mean" in open(tmp_path / "metrics.jsonl").read()
     assert params_changed(before, trainer.model)
-    assert mx.any(trainer.model.ctx.weight != 0).item() and mx.any(trainer.critic.ctx.weight != 0).item()
 
 
 def test_league_iterations(tmp_path):
@@ -191,7 +188,8 @@ def test_the_critic_reads_every_hand_and_trains(tmp_path):
     assert (obs["critic_tok_n"] > obs["tok_n"]).any(), "other hands"
     policy = state_dict(trainer.model)
     for k, v in state_dict(trainer.critic).items():
-        assert np.array_equal(np.asarray(v), np.asarray(policy[k])), k
+        if k in policy:
+            assert np.array_equal(np.asarray(v), np.asarray(policy[k])), k
     before = snapshot_params(trainer.critic)
     policy_before = snapshot_params(trainer.model)
     trainer.run()
@@ -211,10 +209,10 @@ def test_opponent_seats_are_mostly_bots(tmp_path):
 def test_frozen_opponents(tmp_path, ckpts):
     cfg = Config(
         **{**FAST, "iterations": 3, "eval_every": 2}, out=str(tmp_path / "new"), league=True, bots_every=2,
-        opponents=ckpts["v1"], resume=ckpts["v1"],
+        mech=True, cross_attn=True, opponents=ckpts["v7"], resume=ckpts["v7"],
     )
     trainer = Trainer(cfg)
-    assert trainer.legacy == [FROZEN] and trainer.warmup == cfg.critic_warmup, "a new input"
+    assert trainer.net_obs == [(FROZEN, 7)] and trainer.warmup == cfg.critic_warmup, "a new obs version"
     assert trainer.league.candidates() == [f"net:{FROZEN}"]
     for _ in range(20):
         seats = trainer.league.spec()["seats"]
@@ -226,17 +224,17 @@ def test_frozen_opponents(tmp_path, ckpts):
     row = rows[-1]
     assert "vs_frozen4" in row and "vs_frozen5" in row and "frozen_mean" in row
     assert "vs_random" not in row and not trainer.league.learner_snapshots()
-    assert set(row["pfsp"]) <= {"v1@1"}
-    assert trainer.league.frozen_labels == ["v1@1"]
+    assert set(row["pfsp"]) <= {"v7@1"}
+    assert trainer.league.frozen_labels == ["v7@1"]
 
 
-def test_a_v3_learner_from_a_v2_checkpoint(tmp_path, ckpts):
+def test_a_v8_learner_from_a_v7_checkpoint(tmp_path, ckpts):
     cfg = Config(
-        **{**FAST, "iterations": 2}, obs=3, out=str(tmp_path / "new"), league=True,
-        opponents=ckpts["v2"], resume=ckpts["v2"], learner_seats=2, critic_warmup=1,
+        **{**FAST, "iterations": 2}, obs=8, out=str(tmp_path / "new"), league=True,
+        mech=True, cross_attn=True, opponents=ckpts["v7"], resume=ckpts["v7"], learner_seats=2, critic_warmup=1,
     )
     trainer = Trainer(cfg)
-    assert trainer.net_obs == [(FROZEN, 2)] and trainer.warmup == 1
+    assert trainer.net_obs == [(FROZEN, 7)] and trainer.warmup == 1
     assert all(trainer.league.spec()["seats"].count("net:0") == 2 for _ in range(20))
     trainer.cfg.partner_rate = 1.0
     for n in (4, 5) * 10:
@@ -254,7 +252,7 @@ def test_habit_seats_and_starts(tmp_path, ckpts):
         Trainer(Config(**FAST, out=str(tmp_path / "bad"), habit_seats=0.5))
     cfg = Config(
         **FAST, out=str(tmp_path / "new"), league=True,
-        opponents=ckpts["v3"], habit_seats=0.5,
+        opponents=ckpts["v8"], habit_seats=0.5,
         starts="data/records/zero-vtes-replay-2026-10-04T12-09-51-567Z.json", start_tables=0.5,
     )
     trainer = Trainer(cfg)
@@ -268,7 +266,7 @@ def test_habit_seats_and_starts(tmp_path, ckpts):
     assert "vs_habits4" in row and "vs_habits5" in row
     assert set(row["habits"]) == {"rescue", "burn", "diablerie", "keep", "reaction"}
     assert "starts" in row
-    assert set(row["pfsp"]) <= {"v3@1", "v3@1+habits"}
+    assert set(row["pfsp"]) <= {"v8@1", "v8@1+habits"}
 
 
 def test_starts_from_the_human_wins_in_the_winners_seat(tmp_path, ckpts):
@@ -283,7 +281,7 @@ def test_starts_from_the_human_wins_in_the_winners_seat(tmp_path, ckpts):
     for name, game in (("won", a), ("lost", lost), ("held-a", c), ("held-b", d)):
         (harvest / f"{name}.json").write_text(json.dumps(game))
     small = dict(**{**FAST, "games": 4, "steps": 32, "budget": 60, "seed": 1})
-    run = dict(league=True, opponents=ckpts["v3"], starts=str(harvest),
+    run = dict(league=True, opponents=ckpts["v8"], starts=str(harvest),
                start_tables=1.0, bc_held_games="held")
     plain = Trainer(Config(**small, out=str(tmp_path / "plain"), **run))
     assert [p.name for p, _, _ in plain.starts] == ["lost.json", "won.json"], "a held-out game is no start"
@@ -333,7 +331,7 @@ def served_trainers(tmp_path, old, t, steps=8, budget=60, **extra):
 def test_the_served_temperature_in_rollouts(tmp_path, ckpts):
     def after(t, certain=True):
         out = []
-        for trainer in served_trainers(tmp_path, ckpts["v3"], t, steps=8):
+        for trainer in served_trainers(tmp_path, ckpts["v8"], t, steps=8):
             if certain:
                 sd = state_dict(trainer.model)
                 sd["score.2.weight"] = sd["score.2.weight"] * (1.0 / NEAR_ZERO)
@@ -349,7 +347,7 @@ def test_the_served_temperature_in_rollouts(tmp_path, ckpts):
 
 def test_the_served_temperature_in_evaluation(tmp_path, ckpts):
     def results(t):
-        trainer = served_trainers(tmp_path, ckpts["v3"], t, budget=1200, decks="3")[0]
+        trainer = served_trainers(tmp_path, ckpts["v8"], t, budget=1200, decks="3")[0]
         tables = [{"seats": seats} for seats in eval_tables([f"net:{FROZEN}"] * 3, 2)]
         return [json.dumps(trainer.played(trainer.eval_pool(tables, 0), 2, seed)) for seed in (1, 2, 3, 4)]
 
@@ -359,16 +357,17 @@ def test_the_served_temperature_in_evaluation(tmp_path, ckpts):
 
 def test_the_served_temperature(tmp_path, ckpts):
     trainer = Trainer(Config(**{**FAST, "games": 8}, out=str(tmp_path / "new"), league=True, served_temperature=0.5,
-                             opponents=ckpts["v3"]))
+                             opponents=ckpts["v8"]))
     assert trainer.temperatures(False) == {FROZEN: 0.5}
     assert trainer.temperatures(True) == {0: 0.5, FROZEN: 0.5}
     assert Trainer(Config(**FAST, out=str(tmp_path / "t1"))).temperatures(True) is None
     model, obs = trainer.model, trainer.pool.observe()
     obs["agent"] = np.zeros_like(obs["agent"])
-    batch = batch_of(shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")}, np.arange(len(obs["tok_n"]))))
+    keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "ash_n", "seat_ctx", "obs_mech")
+    batch = batch_of(shaped({k: obs[k] for k in keys}, np.arange(len(obs["tok_n"]))))
     logits = forward(model, batch, drop_ids=False)[0][: len(obs["tok_n"]), : obs["opt_ids"].shape[1]]
     mx.eval(logits)
-    logits_np = np.asarray(logits, dtype=np.float32) + obs["opt_bias"]
+    logits_np = np.asarray(logits, dtype=np.float32)
     best, lp_best, _ = act({0: model}, obs, np.random.default_rng(1), {0: 1e-4})
     top2 = np.sort(logits_np, axis=1)[:, -2:]
     clear = (top2[:, 1] - top2[:, 0]) > 0.01
@@ -378,28 +377,16 @@ def test_the_served_temperature(tmp_path, ckpts):
     assert (lp < -1e-3).any(), "at 1 the same options are sampled from their distribution"
 
 
-def test_nudges_fade(tmp_path):
-    from train.ppo import nudges
-
-    cfg = Config(rescue_bonus=2.0, pass_bonus=4.0, nudge_from=100, nudge_until=200)
-    assert [nudges(cfg, it)["rescue"] for it in (50, 100, 150, 200, 300)] == [2.0, 2.0, 1.0, 0.0, 0.0]
-    assert nudges(cfg, 150) == {"rescue": 1.0, "pass": 2.0, "reaction": 0.0, "bleed": 0.0, "idle": 0.0, "draw": 0.0, "stuck": 0.0, "nightmare": 0.0}
-    assert nudges(Config(reaction_bonus=1.5), 10_000)["reaction"] == 1.5
-    Trainer(Config(**FAST, out=str(tmp_path), critic_warmup=0, rescue_bonus=1.5, pass_bonus=3.0)).run()
-    row = json.loads(open(tmp_path / "metrics.jsonl").read().splitlines()[-1])
-    assert row["nudges"] == {"rescue": 1.5, "pass": 3.0, "reaction": 0.0, "bleed": 0.0, "idle": 0.0, "draw": 0.0, "stuck": 0.0, "nightmare": 0.0} and "habits" in row
-
-
 def test_imitation_holds_out_named_games(won_whole_imitation):
     replays, (all_rows, _, _, _, _, sources, _) = won_whole_imitation
-    train, held, names, _, _, _, _ = imitation(replays, 3, 8, ["2026-10-05T06-24"])
+    train, held, names, _, _, _, _ = imitation(replays, 8, 8, ["2026-10-05T06-24"])
     assert names == ["zero-vtes-replay-2026-10-05T06-24-53-391Z.json"]
     assert train and held
     a_name = pathlib.Path(WON_WHOLE[0]).name
     assert len(train) == sum(1 for s in sources if s == a_name)
     assert len(train) + len(held) == len(all_rows)
     with pytest.raises(ValueError, match="no replay"):
-        imitation(replays, 3, 8, ["1999-01-01"])
+        imitation(replays, 8, 8, ["1999-01-01"])
 
 
 def test_imitation_leaves_out_a_game_read_partway(tmp_path):
@@ -409,13 +396,13 @@ def test_imitation_leaves_out_a_game_read_partway(tmp_path):
     entries[len(entries) // 2]["seat"] = (entries[len(entries) // 2]["seat"] + 1) % 4
     cut = tmp_path / "cut.json"
     cut.write_text(json.dumps(game))
-    assert "stopped" in zvtes_py.replay_decisions(cut.read_text(), 3)
+    assert "stopped" in zvtes_py.replay_decisions(cut.read_text(), 8)
     replays = load_replays(path) + load_replays(str(cut))
-    whole, _, _, none, _, _, _ = imitation(replays[:1], 3, 0)
-    train, held, names, stopped, _, _, _ = imitation(replays, 3, 0, ["cut"])
+    whole, _, _, none, _, _, _ = imitation(replays[:1], 8, 0)
+    train, held, names, stopped, _, _, _ = imitation(replays, 8, 0, ["cut"])
     assert none == [] and stopped == ["cut.json"]
     assert len(train) == len(whole) and held == [] and names == []
-    train, _, _, stopped, _, _, _ = imitation(replays, 3, 0)
+    train, _, _, stopped, _, _, _ = imitation(replays, 8, 0)
     assert stopped == ["cut.json"] and len(train) == len(whole)
 
 
@@ -442,7 +429,7 @@ def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path
     )
     rec["entries"].pop(target)
     edited_text = json.dumps(rec)
-    ed = zvtes_py.replay_decisions(edited_text, 3)
+    ed = zvtes_py.replay_decisions(edited_text, 8)
     assert "stopped" not in ed and "over" in ed
     imputed = [d for d in ed["decisions"] if d["imputed"]]
     assert len(imputed) == 1 and imputed[0]["entry"] is None and imputed[0]["chosen"] is not None
@@ -454,7 +441,7 @@ def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path
     assert expected_bc > 0
     edited = tmp_path / "imputed.json"
     edited.write_text(edited_text)
-    rows, _, _, stopped, _, _, _ = imitation(load_replays(str(edited)), 3, 0)
+    rows, _, _, stopped, _, _, _ = imitation(load_replays(str(edited)), 8, 0)
     assert stopped == []
     assert len(rows) == expected_bc
 
@@ -472,8 +459,8 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     ):
         p = tmp_path / f"{name}.json"
         p.write_text(json.dumps({**game, "result": result}))
-        assert imitation(load_replays(str(p)), 3, 0)[0] == [], name
-    base_rows = imitation(load_replays(path), 3, 0)[0]
+        assert imitation(load_replays(str(p)), 8, 0)[0] == [], name
+    base_rows = imitation(load_replays(path), 8, 0)[0]
     base_biased = sum(1 for r, _ in base_rows if (r[BIAS] < 0).any())
     told = [d for d in won_whole_replays[0] if d["chosen"] is not None]
     entries = made(game)
@@ -488,7 +475,7 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     entry["shown"] = [i for i in range(n) if i != (chosen + 1) % n]
     hid = tmp_path / "hid.json"
     hid.write_text(json.dumps(game))
-    biased = [(r, c) for r, c in imitation(load_replays(str(hid)), 3, 0)[0] if (r[BIAS] < 0).any()]
+    biased = [(r, c) for r, c in imitation(load_replays(str(hid)), 8, 0)[0] if (r[BIAS] < 0).any()]
     assert len(biased) == base_biased + 1
     row, got_chosen = next(
         (r, c) for r, c in biased
@@ -507,7 +494,7 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     entry["shown"] = [(chosen + 1) % n]
     other_entry["shown"] = [od["chosen"], len(od["options"])]
     hid.write_text(json.dumps(game))
-    assert sum(1 for r, _ in imitation(load_replays(str(hid)), 3, 0)[0] if (r[BIAS] < 0).any()) == base_biased
+    assert sum(1 for r, _ in imitation(load_replays(str(hid)), 8, 0)[0] if (r[BIAS] < 0).any()) == base_biased
     other_entry.pop("shown")
     entry["shown"] = [i for i in range(n) if i != (chosen + 1) % n]
     at = game["entries"].index(entry)
@@ -515,9 +502,9 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
     game["entries"][at + 1 : at + 1] = [{"type": "undo", "seat": human, "at": entry["at"], "to": entry["decision"]}, redo]
     hid.write_text(json.dumps(game))
     assert [e["option"] for e in made(game)] == [e["option"] for e in entries]
-    assert sum(1 for r, _ in imitation(load_replays(str(hid)), 3, 0)[0] if (r[BIAS] < 0).any()) == base_biased
+    assert sum(1 for r, _ in imitation(load_replays(str(hid)), 8, 0)[0] if (r[BIAS] < 0).any()) == base_biased
     trainer = Trainer(Config(games=2, steps=4, d=16, layers=1, device="cpu", out=str(tmp_path / "t")))
-    alone = row[:BIAS] + (np.where(np.arange(n) == chosen, 0, HIDDEN).astype(np.float32), row[CTX])
+    alone = row[:BIAS] + (np.where(np.arange(n) == chosen, 0, HIDDEN).astype(np.float32),) + row[BIAS + 1 :]
     nll, acc = trainer.imitation_loss(trainer.learner.model, [(alone, chosen)])
     assert float(nll.item()) < 1e-4 and acc == 1.0
 
@@ -558,7 +545,7 @@ def test_imitation_and_weak_decks(tmp_path, ckpts):
     twice[1].write_text(json.dumps(game))
     assert [p.name for p, _, _ in load_replays(",".join(map(str, twice)))] == ["b.json"]
     cfg = Config(
-        **FAST, out=str(tmp_path / "new"), league=True, opponents=ckpts["v3"],
+        **FAST, out=str(tmp_path / "new"), league=True, opponents=ckpts["v8"],
         bc=",".join([start, WON_WHOLE[0]]),
         bc_coef=0.1, bc_holdout=2, bc_batch=32,
         weak_decks="28,0", weak_rate=0.5, starts=start, start_tables=0.3, bots_every=0, critic_warmup=0,
@@ -632,7 +619,7 @@ def test_imitation_sampling_weights(tmp_path, won_whole_imitation, won_whole_rep
 
 
 def test_frozen_seats_play_the_opponent_decks(tmp_path, ckpts):
-    cfg = Config(**FAST, out=str(tmp_path / "new"), league=True, opponents=ckpts["v3"],
+    cfg = Config(**FAST, out=str(tmp_path / "new"), league=True, opponents=ckpts["v8"],
                  habit_seats=0.5, opponent_decks="5,7", opponent_deck_rate=0.5,
                  starts="data/records/zero-vtes-replay-2026-10-04T12-09-51-567Z.json", start_tables=0.3)
     trainer = Trainer(cfg)
@@ -688,7 +675,7 @@ def test_shaping_trains(tmp_path, ckpts):
     trainer.run()
     assert (tmp_path / "run" / "model.safetensors").exists()
     resumed = Trainer(Config(**{**vars(cfg), "out": str(tmp_path / "on"), "critic_warmup": 3,
-                                "resume": ckpts["v3"]}))
+                                "resume": ckpts["v7_plain"]}))
     assert resumed.warmup == 3
     (tmp_path / "copy.json").write_text((tmp_path / "phi.json").read_text())
     same = Trainer(Config(**{**vars(cfg), "out": str(tmp_path / "same"), "critic_warmup": 3,
@@ -747,7 +734,7 @@ def test_shaping_in_the_rollout(tmp_path):
 
 
 def test_distillation_draws_the_learner_to_its_teacher(tmp_path, ckpts):
-    teacher = ckpts["v3"]
+    teacher = ckpts["v8"]
     trainer = Trainer(Config(**{**FAST, "epochs": 4, "d": 24, "layers": 2}, critic_warmup=5, teacher=teacher,
                              out=str(tmp_path / "student")))
     assert trainer.warmup == 0, "the policy term needs no values"
@@ -757,9 +744,8 @@ def test_distillation_draws_the_learner_to_its_teacher(tmp_path, ckpts):
     def kl():
         rows_s = [s[0] for s in samples]
         batch = collate(rows_s)
-        bias = collate_bias(rows_s, batch["opt_ids"].shape[1])
-        s = nn.log_softmax(forward(trainer.model, batch, drop_ids=False)[0] + bias, axis=-1)
-        t = nn.log_softmax(forward(trainer.teacher, batch, drop_ids=False)[0] + bias, axis=-1)
+        s = nn.log_softmax(forward(trainer.model, batch, drop_ids=False)[0], axis=-1)
+        t = nn.log_softmax(forward(trainer.teacher, batch, drop_ids=False)[0], axis=-1)
         val = (mx.exp(t) * (t - s)).sum(axis=-1).mean()
         mx.eval(val)
         return float(val.item())
@@ -769,8 +755,8 @@ def test_distillation_draws_the_learner_to_its_teacher(tmp_path, ckpts):
     assert "distill" in out and "pg" not in out
     assert kl() < 0.8 * before
     # Cross-obs distillation (`docs/bot-v2.md` §7.5) is supported cleanly.
-    cross = Trainer(Config(**FAST, obs=2, teacher=teacher, out=str(tmp_path / "other")))
-    assert cross.teacher_obs == 3
+    cross = Trainer(Config(**FAST, obs=8, teacher=ckpts["v7"], out=str(tmp_path / "other")))
+    assert cross.teacher_obs == 7
     csamples, _ = cross.rollout()
     cout = cross.update(cross.learner, csamples[0])
     assert "distill" in cout and cout["distill"] >= 0.0
@@ -797,8 +783,8 @@ def test_starts_and_imitation_read_only_players_games(tmp_path):
     trainer = Trainer(Config(games=4, steps=4, d=16, layers=1, device="cpu", out=str(tmp_path / "t"),
                              starts=str(starts), start_tables=0.5))
     assert [p.name for p, _, _ in trainer.starts] == ["whole.json"]
-    assert imitation(load_replays(str(starts / "demo.json")), 3, 0)[0] == []
-    assert imitation(load_replays("data/records/zero-vtes-replay-2026-10-10T09-00-31-909Z.json"), 3, 0)[0]
+    assert imitation(load_replays(str(starts / "demo.json")), 8, 0)[0] == []
+    assert imitation(load_replays("data/records/zero-vtes-replay-2026-10-10T09-00-31-909Z.json"), 8, 0)[0]
     spec = importlib.util.spec_from_file_location("games_report", "scripts/games_report.py")
     report = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(report)
@@ -807,7 +793,7 @@ def test_starts_and_imitation_read_only_players_games(tmp_path):
 
 def test_one_deck_for_the_learner(tmp_path, ckpts):
     cfg = Config(**FAST, out=str(tmp_path / "t"), critic_warmup=0,
-                 league=True, opponents=ckpts["v3"], deck=5)
+                 league=True, opponents=ckpts["v8"], deck=5)
     trainer = Trainer(cfg)
     for _ in range(20):
         spec = trainer.spec()
@@ -824,7 +810,7 @@ def test_one_deck_for_the_learner(tmp_path, ckpts):
 
 def test_deck_specialized_exploiters_against_frozen_opponents(tmp_path, ckpts):
     cfg = Config(**{**FAST, "iterations": 2, "eval_every": 2}, out=str(tmp_path / "t"),
-                 critic_warmup=0, league=True, opponents=ckpts["v3"], bots_every=0,
+                 critic_warmup=0, league=True, opponents=ckpts["v8"], bots_every=0,
                  exploiter=True, exploiter_reset=1, lr=1e-4, lr_final=1.0,
                  exploiter_lr=1e-3, exploiter_decks="5,7")
     trainer = Trainer(cfg)
@@ -881,11 +867,11 @@ def test_decks_by_family_or_index(tmp_path):
 def test_b1_mech_trains_and_resumes_from_pre_b1(tmp_path, ckpts):
     b1 = Trainer(Config(
         **{**FAST, "iterations": 2, "eval_every": 10},
-        obs=5,
+        obs=7,
         mech=True,
         id_dropout=0.25,
         critic_warmup=0,
-        resume=ckpts["v3"],
+        resume=ckpts["v7_plain"],
         out=str(tmp_path / "b1"),
     ))
     assert not mx.any(b1.model.mech_proj.weight != 0).item(), "resumed mech_proj starts at zero"
@@ -905,17 +891,17 @@ def test_b1_mech_trains_and_resumes_from_pre_b1(tmp_path, ckpts):
 
 def test_b2_cross_attn_resumes_identically_and_trains_combat_head(tmp_path, ckpts):
     pre = Trainer(Config(
-        **FAST, obs=5, mech=True, cross_attn=False, decks="3,7,8,9", critic_warmup=0,
-        resume=ckpts["b1"], out=str(tmp_path / "pre"),
+        **FAST, obs=7, mech=True, cross_attn=False, decks="3,7,8,9", critic_warmup=0,
+        resume=ckpts["v7_mech"], out=str(tmp_path / "pre"),
     ))
     b2 = Trainer(Config(
-        **{**FAST, "games": 8, "steps": 200, "iterations": 2, "eval_every": 10, "budget": 400},
-        obs=5,
+        **{**FAST, "games": 12, "steps": 256, "iterations": 2, "eval_every": 10, "budget": 500},
+        obs=7,
         mech=True,
         cross_attn=True,
         decks="3,7,8,9",
         critic_warmup=0,
-        resume=ckpts["b1"],
+        resume=ckpts["v7_mech"],
         out=str(tmp_path / "b2"),
     ))
     assert not mx.any(b2.model.opt_out.weight != 0).item(), "resumed opt_out starts at zero"
@@ -934,134 +920,6 @@ def test_b2_cross_attn_resumes_identically_and_trains_combat_head(tmp_path, ckpt
     assert metrics.get("combat_n", 0) > 0 and metrics.get("combat_loss", 0) > 0, f"no combat aux loss: {metrics}"
 
 
-def test_b3_gru_resumes_identically_and_trains_bptt(tmp_path, ckpts):
-    pre = Trainer(Config(
-        **FAST, obs=5, mech=True, cross_attn=True, gru=False, decks="3,7,8,9", critic_warmup=0,
-        resume=ckpts["b2"], out=str(tmp_path / "pre"),
-    ))
-    b3 = Trainer(Config(
-        **{**FAST, "games": 4, "steps": 64, "iterations": 2, "eval_every": 2},
-        obs=5,
-        mech=True,
-        cross_attn=True,
-        gru=True,
-        bptt=8,
-        coalition_politics=True,
-        decks="3,7,8,9",
-        critic_warmup=0,
-        resume=ckpts["b2"],
-        out=str(tmp_path / "b3"),
-    ))
-    assert not mx.any(b3.model.gru_out.weight != 0).item(), "resumed gru_out starts at zero"
-    obs = b3.pool.observe()
-    batch = batch_of(obs)
-    l_pre, v_pre = forward(pre.model, batch, drop_ids=False)
-    l_b3, v_b3 = forward(b3.model, batch, drop_ids=False)
-    mx.eval(l_pre, v_pre, l_b3, v_b3)
-    np.testing.assert_allclose(np.asarray(l_b3), np.asarray(l_pre), atol=1e-5, rtol=0.0)
-    np.testing.assert_allclose(np.asarray(v_b3), np.asarray(v_pre), atol=1e-5, rtol=0.0)
-    w_before = np.array(b3.model.gru.weight_ih, copy=True)
-    b3.run()
-    assert float(mx.abs(b3.model.gru_out.weight).sum().item()) > 0, "gru_out receives gradients"
-    assert not np.array_equal(np.asarray(b3.model.gru.weight_ih), w_before), "GRUCell trains via BPTT"
-    row = json.loads((tmp_path / "b3" / "metrics.jsonl").read_text().splitlines()[-1])
-    assert row.get("board_loss", 0) > 0, f"expected board_aux loss in metrics: {row}"
-
-
-def test_b3_batched_bptt_matches_sequential_forward_and_gradients():
-    from train.ppo import rows as obs_rows
-
-    mx.set_default_device(mx.cpu)
-    mx.random.seed(7)
-    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=11, decks=[3, 7, 8, 9], obs=5)
-    schema = json.loads(zvtes_py.schema())
-    mech = zvtes_py.vocab_mech(5)
-    model = Policy(
-        schema, d=32, layers=1, heads=4, vocab_mech=mech, id_dropout=0.25,
-        cross_attn=True, use_gru=True,
-    )
-    sd = state_dict(model)
-    sd["gru_out.weight"] = mx.random.normal(sd["gru_out.weight"].shape) * 0.2
-    load_state_dict(model, sd)
-    rows = []
-    while len(rows) < 11:
-        obs = pool.observe()
-        rows.extend(obs_rows(obs)[: 11 - len(rows)])
-        pool.act([0] * len(obs["tok_n"]))
-    segs = [rows[0:5], rows[5:8], rows[8:10], rows[10:11]]
-    h0 = mx.random.normal((len(segs), 32))
-    step_counts, flat_rows = [], []
-    for t in range(len(segs[0])):
-        n_t = 0
-        for seg in segs:
-            if t < len(seg):
-                flat_rows.append(seg[t])
-                n_t += 1
-        step_counts.append(n_t)
-
-    batch_all = collate(flat_rows)
-    opt_mask = mx.arange(batch_all["opt_ids"].shape[1])[None, :] < batch_all["opt_n"][:, None]
-    opt_mask_f = opt_mask.astype(mx.float32)
-
-    def bat_loss():
-        l_bat, v_bat, c_bat, b_bat = forward(
-            model, batch_all, return_combat=True, h=h0, return_board=True,
-            drop_ids=False, step_counts=step_counts,
-        )
-        loss = (
-            (l_bat * opt_mask_f).sum()
-            + v_bat.sum()
-            + (c_bat * opt_mask_f[..., None]).sum()
-            + b_bat.sum()
-        )
-        return loss, (l_bat, v_bat, c_bat, b_bat)
-
-    (_, (l_bat, v_bat, c_bat, b_bat)), g_bat_tree = nn.value_and_grad(model, bat_loss)()
-    mx.eval(l_bat, v_bat, c_bat, b_bat, g_bat_tree)
-    grads_bat = {k: np.asarray(v, dtype=np.float32) for k, v in tree_flatten(g_bat_tree)}
-
-    seq_batches = [collate([segs[j][t] for j in range(step_counts[t])]) for t in range(len(segs[0]))]
-
-    def seq_loss():
-        h_cur = h0
-        l_list, v_list, c_list, b_list = [], [], [], []
-        total = mx.array(0.0, dtype=mx.float32)
-        for t, bt in enumerate(seq_batches):
-            n_t = step_counts[t]
-            lt, vt, ct, h_cur, bt_pred = forward(
-                model, bt, return_combat=True, h=h_cur[:n_t], return_h=True,
-                return_board=True, drop_ids=False,
-            )
-            mt = (mx.arange(lt.shape[1])[None, :] < bt["opt_n"][:, None]).astype(mx.float32)
-            total = total + (lt * mt).sum() + vt.sum() + (ct * mt[..., None]).sum() + bt_pred.sum()
-            l_list.append(lt)
-            v_list.append(vt)
-            c_list.append(ct)
-            b_list.append(bt_pred)
-        return total, (l_list, v_list, c_list, b_list)
-
-    (_, (l_seq_list, v_seq_list, c_seq_list, b_seq_list)), g_seq_tree = nn.value_and_grad(model, seq_loss)()
-    mx.eval(l_seq_list, v_seq_list, c_seq_list, b_seq_list, g_seq_tree)
-    grads_seq = {k: np.asarray(v, dtype=np.float32) for k, v in tree_flatten(g_seq_tree)}
-
-    om_np = np.asarray(opt_mask, dtype=bool)
-    l_seq_flat = np.concatenate([
-        np.asarray(lt)[np.arange(lt.shape[1])[None, :] < np.asarray(bt["opt_n"])[:, None]]
-        for lt, bt in zip(l_seq_list, seq_batches)
-    ])
-    c_seq_flat = np.concatenate([
-        np.asarray(ct)[np.arange(ct.shape[1])[None, :] < np.asarray(bt["opt_n"])[:, None]]
-        for ct, bt in zip(c_seq_list, seq_batches)
-    ])
-    np.testing.assert_allclose(np.asarray(l_bat)[om_np], l_seq_flat, atol=1e-4, rtol=1e-4)
-    np.testing.assert_allclose(np.asarray(v_bat), np.concatenate([np.asarray(v) for v in v_seq_list]), atol=1e-4, rtol=1e-4)
-    np.testing.assert_allclose(np.asarray(c_bat)[om_np], c_seq_flat, atol=1e-4, rtol=1e-4)
-    np.testing.assert_allclose(np.asarray(b_bat), np.concatenate([np.asarray(b) for b in b_seq_list]), atol=1e-4, rtol=1e-4)
-    assert set(grads_bat) == set(grads_seq)
-    for k in grads_bat:
-        np.testing.assert_allclose(grads_bat[k], grads_seq[k], atol=1e-4, rtol=1e-4, err_msg=f"grad mismatch on {k}")
-
-
 def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
     """MLX migration (`docs/bot-v2.md` §3): `device_of` resolves GPU/CPU;
     `(T, O, K)` pad to fixed bucket ladders; `Policy` and `Critic` keep
@@ -1070,13 +928,14 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
     assert device_of("gpu") == mx.gpu and device_of("cuda") == mx.gpu and device_of("cpu") == mx.cpu
 
     mx.set_default_device(mx.cpu)
-    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=5, decks=[3, 7, 8, 9], obs=5, critic=True)
+    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=5, decks=[3, 7, 8, 9], obs=8, critic=True)
     schema = json.loads(zvtes_py.schema())
-    mech = zvtes_py.vocab_mech(5)
-    pol = Policy(schema, d=32, layers=2, heads=4, vocab_mech=mech, id_dropout=0.25, cross_attn=True)
-    crit = Critic(schema, d=32, layers=2, heads=4, vocab_mech=mech, id_dropout=0.0)
+    mech = zvtes_py.vocab_mech()
+    pol = Policy(schema, d=32, layers=2, heads=4, vocab_mech=mech, id_dropout=0.25, cross_attn=True, obs=8)
+    crit = Critic(schema, d=32, layers=2, heads=4, vocab_mech=mech, id_dropout=0.0, obs=8)
     obs = pool.observe()
-    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")}, np.arange(len(obs["tok_n"])))
+    keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "ash_n", "seat_ctx", "obs_mech")
+    part = shaped({k: obs[k] for k in keys}, np.arange(len(obs["tok_n"])))
     assert part["tok_ids"].shape[1] in TOK_BUCKETS
     assert part["opt_ids"].shape[1] in OPT_BUCKETS
     assert part["deck_ids"].shape[1] in DECK_BUCKETS
@@ -1089,7 +948,11 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
         mx.array(obs["critic_deck_ids"].astype(np.int32)),
         mx.array(obs["critic_deck_f"].astype(np.float32)),
         mx.array(obs["critic_deck_n"].astype(np.int32)),
-        mx.array(obs["ctx"].astype(np.float32)),
+    )
+    c_kw = dict(
+        ash_ids=mx.array(obs["critic_ash_ids"].astype(np.int32)),
+        seat_ctx=mx.array(obs["critic_seat_ctx"].astype(np.float32)),
+        obs_mech=mx.array(obs["critic_obs_mech"].astype(np.float32)),
     )
 
     def pol_loss():
@@ -1098,7 +961,7 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
         return loss, (logits, val, combat)
 
     def crit_loss():
-        cval = crit(*c_args, dtype=mx.bfloat16)
+        cval = crit(*c_args, dtype=mx.bfloat16, **c_kw)
         return cval.sum(), cval
 
     (_, (logits, val, combat)), g_pol = nn.value_and_grad(pol, pol_loss)()
@@ -1110,13 +973,13 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
     assert all(mx.all(mx.isfinite(g)).item() for _, g in tree_flatten(g_crit))
 
     base = dict(
-        **{**FAST, "d": 32, "layers": 2}, decks="3,7,8,9", obs=5, mech=True,
+        **{**FAST, "d": 32, "layers": 2}, decks="3,7,8,9", obs=8, mech=True,
         id_dropout=0.25, cross_attn=True, combat_aux_coef=0.25,
         coalition_politics=True, critic=True, critic_warmup=0,
     )
     d21 = Trainer(Config(
         **base,
-        teacher=ckpts["b2"],
+        teacher=ckpts["v7"],
         out=str(tmp_path / "d21"),
     ))
     assert d21.warmup == 0 and d21.teacher is not None
@@ -1133,15 +996,14 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
 
 
 def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts):
-    """Stage 2 (`docs/bot-v2.md` §7.1–7.6): `d22` cross-obs distillation
-    (`obs=5` teacher + nudges → `obs=6` nudge-free student + distributional
-    Critic + `T_SEAT` sidecar aux), `.zvp` export parity, and `p22` PPO
-    resume with turn-clocked GAE, normalized entropy, `AdamW`, `NashPG`
+    """Cross-obs distillation (`obs=7` teacher -> `obs=8` student +
+    distributional Critic + `T_SEAT` sidecar aux), `.zvp` export parity, and
+    PPO resume with turn-clocked GAE, normalized entropy, `AdamW`, `NashPG`
     EMA-KL, hybrid snapshot league, and `vs_2v2` eval."""
     from train.export import export
 
     mx.set_default_device(mx.cpu)
-    # 1. Phase 2A (`d22`): obs=5 teacher -> obs=6 nudge-free student + sidecar.
+    # 1. Cross-obs distillation: obs=7 teacher -> obs=8 student + sidecar.
     d22_base = dict(
         **{
             **FAST,
@@ -1155,7 +1017,7 @@ def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts
             "budget": 4000,
         },
         decks="3,7,8,9",
-        obs=6,
+        obs=8,
         mech=True,
         id_dropout=0.25,
         cross_attn=True,
@@ -1168,49 +1030,47 @@ def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts
         sidecar_iters=2,
         sidecar_batch=32,
     )
-    d22 = Trainer(Config(**d22_base, teacher=ckpts["b2"], out=str(tmp_path / "d22")))
-    assert d22.teacher_obs == 5 and d22.model.obs == 6 and d22.critic.obs == 6
+    d22 = Trainer(Config(**d22_base, teacher=ckpts["v7"], out=str(tmp_path / "d22")))
+    assert d22.teacher_obs == 7 and d22.model.obs == 8 and d22.critic.obs == 8
     assert d22.sidecar_enabled and d22.warmup == 0
     d22.run()
     d22_rows = [json.loads(line) for line in (tmp_path / "d22" / "metrics.jsonl").read_text().splitlines()]
     assert "distill" in d22_rows[-1] and d22_rows[-1]["panics"] == 0
-    assert "nudges" not in d22_rows[-1], "obs=6 student trains nudge-free"
     assert any(r.get("sidecar_n", 0) > 0 for r in d22_rows), "completed games populate episode sidecar"
     sc_row = next(r for r in d22_rows if r.get("sidecar_n", 0) > 0)
     for k in ("dist_critic", "aux_deck", "aux_oust", "aux_return", "aux_hand"):
         assert k in sc_row and np.isfinite(sc_row[k]), f"missing/non-finite sidecar metric {k}: {sc_row}"
 
-    # Export `.zvp` and verify `obs 6`, `nudges 0`, aux strip, Rust parity.
+    # Export `.zvp` and verify `obs 8`, aux strip, Rust parity.
     zvp_path = tmp_path / "d22" / "policy.zvp"
     export(tmp_path / "d22" / "model.safetensors", zvp_path)
     zvp_bytes = zvp_path.read_bytes()
-    assert b"\nobs 6\n" in zvp_bytes and b"\nnudges 0\n" in zvp_bytes
+    assert b"\nobs 8\n" in zvp_bytes and b"\nnudges " not in zvp_bytes
     for prefix in (b"opp_deck_head.", b"next_oust_head.", b"opp_hand_head."):
         assert prefix not in zvp_bytes
     for prefix in (b"tensor seat_return_head.weight ", b"tensor seat_draw_head.weight "):
         assert prefix in zvp_bytes
-    obs6 = d22.pool.observe()
-    logits_py, val_py = forward(d22.model.eval(), batch_of(obs6), drop_ids=False)
+    obs8 = d22.pool.observe()
+    logits_py, val_py = forward(d22.model.eval(), batch_of(obs8), drop_ids=False)
     mx.eval(logits_py, val_py)
-    t, o, k, a = int(obs6["tok_n"][0]), int(obs6["opt_n"][0]), int(obs6["deck_n"][0]), int(obs6["ash_n"][0])
+    t, o, k, a = int(obs8["tok_n"][0]), int(obs8["opt_n"][0]), int(obs8["deck_n"][0]), int(obs8["ash_n"][0])
     got, v_rs = zvtes_py.policy_forward(
         zvp_bytes,
-        obs6["tok_ids"][0, :t].tolist(),
-        obs6["tok_f"][0, :t].tolist(),
-        obs6["opt_ids"][0, :o].tolist(),
-        obs6["opt_f"][0, :o].tolist(),
-        obs6["deck_ids"][0, :k].tolist(),
-        obs6["deck_f"][0, :k].tolist(),
-        obs6["ctx"][0].tolist(),
-        ash_ids=obs6["ash_ids"][0, :a].tolist(),
-        seat_ctx=obs6["seat_ctx"][0].tolist(),
-        obs_mech=obs6["obs_mech"][0].tolist(),
+        obs8["tok_ids"][0, :t].tolist(),
+        obs8["tok_f"][0, :t].tolist(),
+        obs8["opt_ids"][0, :o].tolist(),
+        obs8["opt_f"][0, :o].tolist(),
+        obs8["deck_ids"][0, :k].tolist(),
+        obs8["deck_f"][0, :k].tolist(),
+        ash_ids=obs8["ash_ids"][0, :a].tolist(),
+        seat_ctx=obs8["seat_ctx"][0].tolist(),
+        obs_mech=obs8["obs_mech"][0].tolist(),
     )
     np.testing.assert_allclose(got, np.asarray(logits_py[0, :o], dtype=np.float32), atol=2e-4)
     assert abs(v_rs - float(val_py[0].item())) < 2e-4
 
-    # 2. Phase 2B (`p22`): resume d22 with turn-clocked GAE, norm entropy,
-    #    NashPG EMA-KL, hybrid snapshot league vs frozen obs=5 opponent.
+    # 2. PPO resume with turn-clocked GAE, norm entropy, NashPG EMA-KL,
+    #    hybrid snapshot league vs frozen obs=7 opponent.
     p22 = Trainer(
         Config(
             **{**d22_base, "iterations": 3, "eval_every": 3, "steps": 64},
@@ -1222,14 +1082,14 @@ def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts
             ema_kl_coef=0.02,
             ema_decay=0.99,
             league=True,
-            opponents=ckpts["b2"],
+            opponents=ckpts["v7"],
             hybrid_snapshots=True,
             snapshot_every=1,
             out=str(tmp_path / "p22"),
         )
     )
     assert p22.ema_model is not None
-    assert p22.league.frozen_versions == {20_000: 5}
+    assert p22.league.frozen_versions == {20_000: 7}
     p22.run()
     p22_rows = [json.loads(line) for line in (tmp_path / "p22" / "metrics.jsonl").read_text().splitlines()]
     last = p22_rows[-1]
@@ -1248,7 +1108,7 @@ def test_turn_clocked_gae_and_bc_guardrails(tmp_path):
     trainer = Trainer(
         Config(
             **{**FAST, "iterations": 10},
-            obs=6,
+            obs=8,
             mech=True,
             lam_intra=0.995,
             lam_turn=0.94,
@@ -1260,7 +1120,7 @@ def test_turn_clocked_gae_and_bc_guardrails(tmp_path):
             out=str(tmp_path / "gae"),
         )
     )
-    assert trainer.bc, "obs=6 replay yields BC choices"
+    assert trainer.bc, "obs=8 replay yields BC choices"
     trainer.model.train()
     nll, g_bc = trainer._bc_step_grads(trainer.learner, trainer.bc[:8], 0.015)
     mx.eval(nll, g_bc, mx.random.state)
@@ -1268,11 +1128,11 @@ def test_turn_clocked_gae_and_bc_guardrails(tmp_path):
     # 3-step chain: t0(turn=1) -> t1(turn=1, dt=0) -> t2(turn=3, dt=2, done).
     dummy_row = None
     chain = [
-        [dummy_row, 0, -0.5, 0.0, 0.0, False, 0.0, (0, 0, 0), None, 1, None],
-        [dummy_row, 0, -0.5, 0.0, 0.0, False, 0.0, (0, 0, 1), None, 1, None],
-        [dummy_row, 0, -0.5, 0.0, 1.0, True, 0.0, (0, 0, 2), None, 3, None],
+        [dummy_row, 0, -0.5, 0.0, 0.0, False, 0.0, (0, 0, 0), 1, None],
+        [dummy_row, 0, -0.5, 0.0, 0.0, False, 0.0, (0, 0, 1), 1, None],
+        [dummy_row, 0, -0.5, 0.0, 1.0, True, 0.0, (0, 0, 2), 3, None],
     ]
-    out = trainer.advantages(chain, bootstrap=None, complete=True)
+    out = trainer.advantages(chain, bootstrap=None)
     assert abs(out[2][3] - 1.0) < 1e-6
     assert abs(out[1][3] - (0.94 ** 2)) < 1e-6, "cross-turn dt=2 decays by lam_turn**2"
     assert abs(out[0][3] - (0.995 * (0.94 ** 2))) < 1e-6, "intra-turn dt=0 decays by lam_intra"
@@ -1309,7 +1169,7 @@ def test_league_trim_and_ensure_reloads_evicted_snapshot(tmp_path):
     from train.model import Policy
 
     schema = json.loads(zvtes_py.schema())
-    model = Policy(schema, d=16, layers=1, obs=3)
+    model = Policy(schema, d=16, layers=1, obs=8)
     cfg = Config(
         bots="aggro",
         opponents_kept=1,
@@ -1349,7 +1209,7 @@ def test_replay_decisions_winner_only_matches_full(tmp_path):
         assert "critic_tok_ids" not in got and "options" not in got and "before" not in got and "position" not in got
         for key in ("decision", "seat", "turn", "window", "chosen", "entry", "combat"):
             assert got[key] == want[key]
-        for arr_key in ("tok_ids", "tok_f", "opt_ids", "opt_f", "deck_ids", "deck_f", "ctx", "ash_ids", "seat_ctx", "obs_mech"):
+        for arr_key in ("tok_ids", "tok_f", "opt_ids", "opt_f", "deck_ids", "deck_f", "ash_ids", "seat_ctx", "obs_mech"):
             np.testing.assert_array_equal(got[arr_key], want[arr_key])
 
     # A cut record still reports `stopped` under `winner_only=True`.
@@ -1400,7 +1260,7 @@ def test_zero_residual_depth_warmstart():
     mx.set_default_device(mx.cpu)
     mx.random.seed(61)
     schema = json.loads(zvtes_py.schema())
-    vm = zvtes_py.vocab_mech(7)
+    vm = zvtes_py.vocab_mech()
     mm = zvtes_py.mode_mech()
     keys = zvtes_py.vocab_keys()
     pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=9, decks=[3, 7, 8, 9], obs=7)
@@ -1413,7 +1273,7 @@ def test_zero_residual_depth_warmstart():
     assert int(obs["opt_n"].max()) >= 3
     row_i = int(np.argmax(obs["opt_n"]))
     o_n = int(obs["opt_n"][row_i])
-    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx", "ash_ids", "ash_n", "seat_ctx", "obs_mech")}, np.array([row_i]))
+    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "ash_n", "seat_ctx", "obs_mech")}, np.array([row_i]))
     batch = batch_of(part)
 
     base = Policy(schema, d=32, layers=2, heads=4, vocab_mech=vm, cross_attn=True, obs=7, mode_mech=mm).eval()
@@ -1466,7 +1326,7 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
     )
     assert abs(p_rare[0] - 0.75) < 1e-6 and abs(p_rare[1] - 0.25) < 1e-6
 
-    # 3. `norm_entropy` divides by unmasked count when bias hides options.
+    # 3. `norm_entropy` divides by `log(opt_n)` so uniform logits give 1.0.
     t_ent = Trainer(Config(**{**FAST, "d": 16, "layers": 1}, obs=7, mech=True, norm_entropy=True, out=str(tmp_path / "ent")))
     sd_z = state_dict(t_ent.model)
     sd_z["score.2.weight"] = mx.zeros_like(sd_z["score.2.weight"])
@@ -1480,32 +1340,29 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
         pool.act([0] * len(obs["opt_n"]))
         obs = pool.observe()
     ri = int(np.argmax(obs["opt_n"]))
-    on = int(obs["opt_n"][ri])
-    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx", "ash_ids", "ash_n", "seat_ctx", "obs_mech")}, np.array([ri]))
+    part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "ash_n", "seat_ctx", "obs_mech")}, np.array([ri]))
     b_unmasked = batch_of(part)
     o_w = int(b_unmasked["opt_ids"].shape[1])
-    bias_arr = np.zeros((1, o_w), dtype=np.float32)
-    bias_arr[0, 2:on] = HIDDEN
     z_ref = mx.zeros((1, o_w), dtype=mx.float32)
     stats_vec, _ = t_ent._policy_chunk_fn(t_ent.learner, False, False)(
         b_unmasked["tok_ids"], b_unmasked["tok_f"], b_unmasked["tok_n"],
         b_unmasked["opt_ids"], b_unmasked["opt_f"], b_unmasked["opt_n"],
         b_unmasked["deck_ids"], b_unmasked["deck_f"], b_unmasked["deck_n"],
-        b_unmasked["ctx"], b_unmasked["ash_ids"], b_unmasked["seat_ctx"], b_unmasked["obs_mech"],
-        mx.array(bias_arr), z_ref,
+        b_unmasked["ash_ids"], b_unmasked["seat_ctx"], b_unmasked["obs_mech"],
+        z_ref,
         mx.array([0], dtype=mx.int32), mx.array([0.0], dtype=mx.float32),
         mx.array([0.0], dtype=mx.float32), mx.array([0.0], dtype=mx.float32),
         mx.zeros((1, 4), dtype=mx.float32), mx.zeros((1,), dtype=mx.float32),
         mx.array(0.01, dtype=mx.float32),
     )
     mx.eval(stats_vec)
-    assert abs(float(stats_vec[2].item()) - 1.0) < 1e-5, "uniform over 2 unmasked options has norm_entropy == 1.0"
+    assert abs(float(stats_vec[2].item()) - 1.0) < 1e-5, "uniform over valid options has norm_entropy == 1.0"
 
     # 4. Soft-capped distill (`d23`), `logit_cap`, z-loss, `critic_dist_align`.
     base = dict(
         **{**FAST, "games": 4, "steps": 48, "iterations": 1, "eval_every": 1, "eval_games": 1, "d": 16, "layers": 1, "budget": 80},
         decks="3,7,8,9",
-        obs=7,
+        obs=8,
         mech=True,
         cross_attn=True,
         coalition_politics=True,
@@ -1519,7 +1376,7 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
         sidecar_iters=2,
         sidecar_batch=16,
     )
-    d23 = Trainer(Config(**base, teacher=ckpts["b2"], teacher_logit_cap=10.0, out=str(tmp_path / "d23")))
+    d23 = Trainer(Config(**base, teacher=ckpts["v7"], teacher_logit_cap=10.0, out=str(tmp_path / "d23")))
     d23.run()
     d23_row = json.loads((tmp_path / "d23" / "metrics.jsonl").read_text().splitlines()[-1])
     assert "distill" in d23_row and np.isfinite(d23_row["distill"]) and d23_row["panics"] == 0
@@ -1531,7 +1388,7 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
             **{**base, "iterations": 2, "eval_every": 2},
             resume=str(tmp_path / "d23" / "model.safetensors"),
             league=True,
-            opponents=ckpts["b2"],
+            opponents=ckpts["v7"],
             ema_kl_coef=0.02,
             ema_decay=0.99,
             ema_sync_every=1,
@@ -1605,7 +1462,6 @@ def test_eval_chunks_and_shaped_trim_wide_options():
         "opt_f": np.zeros((6, 2048, 4), dtype=np.float32),
         "deck_ids": np.zeros((6, 0, 2), dtype=np.int32),
         "deck_f": np.zeros((6, 0, 2), dtype=np.float32),
-        "ctx": np.zeros((6, 8), dtype=np.float32),
     }
     chunks = _eval_chunks(obs, np.arange(6), budget=1_200_000)
     # The single 2000-option outlier isolates into its own tail chunk while
@@ -1654,12 +1510,12 @@ def test_act_on_device_sampling_logp_exact():
     net = Policy(schema, d=32, layers=1, obs=7, cross_attn=True).eval()
     mx.eval(net.parameters())
 
-    keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx", "ash_ids", "ash_n", "seat_ctx", "obs_mech")
+    keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "ash_n", "seat_ctx", "obs_mech")
     b_len = len(obs["tok_n"])
     o_max = max(1, int(obs["opt_n"].max()))
     part = shaped({k: obs[k] for k in keys}, np.arange(b_len))
     raw_logits, _ = forward(net, batch_of(part), drop_ids=False)
-    raw_logits = raw_logits[:b_len, :o_max] + mx.array(obs["opt_bias"][:, :o_max].astype(np.float32))
+    raw_logits = raw_logits[:b_len, :o_max]
     mx.eval(raw_logits)
 
     for temp in (None, {0: 0.5}):
@@ -1670,7 +1526,6 @@ def test_act_on_device_sampling_logp_exact():
         want_lp = np.asarray(nn.log_softmax(scaled, axis=-1), dtype=np.float64)
         for i in range(b_len):
             assert 0 <= int(a1[i]) < int(obs["opt_n"][i])
-            assert obs["opt_bias"][i, int(a1[i])] > -1e8
             assert lp1[i] == pytest.approx(want_lp[i, int(a1[i])], abs=1e-5)
 
 
@@ -1822,8 +1677,8 @@ def test_league_pfsp_habits_margin_and_labels(tmp_path, ckpts):
     runs_dir.mkdir()
     p_a = runs_dir / "served-a.safetensors"
     p_b = runs_dir / "served-b.safetensors"
-    shutil.copy(ckpts["v3"], p_a)
-    shutil.copy(ckpts["v3"], p_b)
+    shutil.copy(ckpts["v8"], p_a)
+    shutil.copy(ckpts["v8"], p_b)
     tr = Trainer(Config(
         **FAST, out=str(tmp_path / "run"), league=True,
         opponents=f"{p_a},{p_b}", habit_seats=0.2,
@@ -1833,8 +1688,8 @@ def test_league_pfsp_habits_margin_and_labels(tmp_path, ckpts):
     d1, d2 = tmp_path / "x" / "dup", tmp_path / "y" / "dup"
     d1.mkdir(parents=True)
     d2.mkdir(parents=True)
-    shutil.copy(ckpts["v3"], d1 / "best.safetensors")
-    shutil.copy(ckpts["v3"], d2 / "best.safetensors")
+    shutil.copy(ckpts["v8"], d1 / "best.safetensors")
+    shutil.copy(ckpts["v8"], d2 / "best.safetensors")
     tr2 = Trainer(Config(
         **FAST, out=str(tmp_path / "run2"), league=True,
         opponents=f"{d1 / 'best.safetensors'},{d2 / 'best.safetensors'}",

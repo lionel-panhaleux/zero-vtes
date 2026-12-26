@@ -39,7 +39,7 @@ def test_replay_decisions():
     rng = np.random.default_rng(7)
     log = []
     for _ in range(40):
-        game = zvtes_py.replay_decisions(json.dumps(record(spec(11), log)), 1)
+        game = zvtes_py.replay_decisions(json.dumps(record(spec(11), log)), 8)
         decisions = game["decisions"]
         assert [d["decision"] for d in decisions] == list(range(len(log) + 1))
         assert game["humans"] == [1]
@@ -52,20 +52,15 @@ def test_replay_decisions():
         assert pending["chosen"] is None
         log.append(int(rng.integers(len(pending["options"]))))
     schema = json.loads(zvtes_py.schema())
-    policy, critic = Policy(schema, d=32, layers=1).eval(), Critic(schema, d=32, layers=1).eval()
+    policy, critic = Policy(schema, d=32, layers=1, obs=8).eval(), Critic(schema, d=32, layers=1, obs=8).eval()
     probs, values = evaluate(policy, critic, decisions[:-1])
     assert [len(p) for p in probs] == [len(d["options"]) for d in decisions[:-1]]
     assert all(abs(p.sum() - 1) < 1e-4 for p in probs) and len(values) == len(probs)
-    # `B3` GRU policy threads per-seat hidden state sequentially in `evaluate`.
-    gru_policy = Policy(schema, d=32, layers=1, use_gru=True).eval()
-    g_probs, g_values = evaluate(gru_policy, critic, decisions[:-1])
-    assert [len(p) for p in g_probs] == [len(d["options"]) for d in decisions[:-1]]
-    assert all(abs(p.sum() - 1) < 1e-4 for p in g_probs) and len(g_values) == len(g_probs)
 
 
 def test_log_refused():
     bad = record(spec(11), [999])
-    game = zvtes_py.replay_decisions(json.dumps(bad), 1)
+    game = zvtes_py.replay_decisions(json.dumps(bad), 8)
     assert "refused" in game["stopped"], "an impossible option index stops the game"
     assert [d["chosen"] for d in game["decisions"]] == [None] and "over" not in game
 
@@ -137,7 +132,7 @@ def test_checkpoint_resync_recovers_at_turn_t_plus_1():
             },
         ],
     }
-    game = zvtes_py.replay_decisions(json.dumps(rec), 1)
+    game = zvtes_py.replay_decisions(json.dumps(rec), 8)
     assert "stopped" not in game
     assert len(game["resyncs"]) == 1
     assert game["resyncs"][0]["turn"] == 2 and game["resyncs"][0]["decision"] == 1

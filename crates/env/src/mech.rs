@@ -1,7 +1,6 @@
-//! Compositional mechanical feature tables (`B1` / `obs >= 6`, docs/bot-v2.md
-//! §7.2): `vocab_mech()` (`MECH_DIM` card/vampire AST vectors) and
-//! `mode_mech()` (`5,700 × MECH_DIM` per-mode / per-ability vectors indexed by
-//! `opt_ids[5]`), re-exporting frozen `vocab_mech_v5()` (`96d`) for `obs <= 5`.
+//! Compositional mechanical feature tables (`B1`, docs/bot-v2.md §7.2):
+//! `vocab_mech()` (`MECH_DIM` card/vampire AST vectors) and `mode_mech()`
+//! (`5,700 × MECH_DIM` per-mode / per-ability vectors indexed by `opt_ids[5]`).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -20,12 +19,8 @@ use zvtes::state::{title_votes, GameState, SABBAT_PATHS};
 use crate::context::{DISCIPLINES, LATE_DISCIPLINES};
 use crate::obs::{self, V_CLAN, V_CRYPT, V_HIDDEN, V_LIBRARY};
 
-pub use crate::mech_v5::{
-    vocab_mech_v5, MECH_DIM_V5, M_RUSH_COMBAT as M_RUSH_COMBAT_V5,
-    M_W_ACTION_DECLARE as M_W_ACTION_DECLARE_V5,
-};
-
-/// Width of each `obs >= 6` vocabulary/mode mechanical feature vector.
+/// Width of each vocabulary/mode mechanical feature vector (`0..108` for `V7`,
+/// `108..117` appended for `V8`).
 pub const MECH_DIM: usize = 117;
 
 /// Index of the `is_crypt` indicator (1.0 for crypt cards).
@@ -110,11 +105,11 @@ pub const M_CANCEL: usize = 104;
 pub const M_REMOVAL: usize = 105;
 pub const M_PERMANENT: usize = 106;
 pub const M_COMPLEXITY: usize = 107;
-/// Target-polarity columns (`108..110`, appended past `obs <= 8` width `108`).
+/// Target-polarity columns (`108..110`, appended past `V7` width `108`).
 pub const M_TARGET_BENEFICIAL: usize = 108;
 pub const M_TARGET_HOSTILE: usize = 109;
 /// Normalized scalar magnitudes and mandatory controller upkeep (`110..117`,
-/// appended past `obs <= 9` width `110`).
+/// appended for `V8` past `108`).
 pub const M_STEALTH_MAG: usize = 110;
 pub const M_INTERCEPT_MAG: usize = 111;
 pub const M_BLEED_REDUCE_MAG: usize = 112;
@@ -146,7 +141,7 @@ pub const OPP_HAND_COLS: [usize; OPP_HAND_DIM] = [
     M_BLEED,
 ];
 
-/// Cached `obs >= 6` `MECH_DIM` mechanical table indexed by `obs` vocab id.
+/// Cached `MECH_DIM` mechanical table indexed by `obs` vocab id.
 pub fn vocab_mech() -> &'static [[f32; MECH_DIM]] {
     static TABLE: OnceLock<Vec<[f32; MECH_DIM]>> = OnceLock::new();
     TABLE.get_or_init(build_vocab_table)
@@ -1300,7 +1295,9 @@ fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
     if head.contains("EnterCombat") || head.contains("Rush") || head.contains("NewCombat") {
         v[M_RUSH_COMBAT] = 1.0;
     }
-    let no_ce = head.contains("NoCombatEnds") || head.contains("OnlyHandStrikes");
+    let no_ce = head.contains("NoCombatEnds")
+        || head.contains("OnlyHandStrikes")
+        || head.contains("NoDodge");
     if no_ce || head.contains("Grapple") {
         v[M_NO_SCE_GRAPPLE] = 1.0;
     }
@@ -1316,7 +1313,7 @@ fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
     if (!no_ce && head.contains("CombatEnds"))
         || head.contains("EndCombat")
         || head.contains("CancelCombat")
-        || head.to_ascii_lowercase().contains("dodge")
+        || (!no_ce && head.to_ascii_lowercase().contains("dodge"))
     {
         v[M_SCE_DODGE] = 1.0;
     }

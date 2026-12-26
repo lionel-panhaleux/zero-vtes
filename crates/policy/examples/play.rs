@@ -48,7 +48,7 @@ use zvtes_host::deck::{self, Crypt};
 use zvtes_host::replay::{Read, Replayer, Step as ReplayStep};
 use zvtes_host::{Bots, Clock, Game};
 use zvtes_policy::profiles::{Profiles, Served, NETWORK};
-use zvtes_policy::{mask, Net, Nudges};
+use zvtes_policy::{mask, Net};
 
 struct FixedClock;
 
@@ -105,7 +105,6 @@ struct BotLog {
 
 struct ReplayAgent {
     inner: Box<dyn Agent>,
-    has_gru: bool,
     log: Arc<Mutex<BotLog>>,
 }
 
@@ -116,13 +115,7 @@ impl Agent for ReplayAgent {
             if log.cursor < log.choices.len() {
                 let picked = log.choices[log.cursor];
                 log.cursor += 1;
-                if !self.has_gru && picked < req.options.len() {
-                    return picked;
-                }
-                // GRU weights must still step hidden state; keep recorded choice.
                 if picked < req.options.len() {
-                    drop(log);
-                    let _ = self.inner.decide(engine, req);
                     return picked;
                 }
             }
@@ -137,7 +130,6 @@ impl Agent for ReplayAgent {
     fn fork(&self) -> Box<dyn Agent> {
         Box::new(ReplayAgent {
             inner: self.inner.fork(),
-            has_gru: self.has_gru,
             log: Arc::clone(&self.log),
         })
     }
@@ -145,7 +137,6 @@ impl Agent for ReplayAgent {
 
 struct ReplayBots {
     inner: Profiles,
-    has_gru: bool,
     log: Arc<Mutex<BotLog>>,
 }
 
@@ -159,7 +150,6 @@ impl Bots for ReplayBots {
         Some((
             Box::new(ReplayAgent {
                 inner: agent,
-                has_gru: self.has_gru,
                 log: Arc::clone(&self.log),
             }),
             rec,
@@ -720,14 +710,12 @@ fn replay_session(session: &SessionFile) -> Result<LiveState, String> {
         Some(p) => Some(load_served(Path::new(p))?),
         None => None,
     };
-    let has_gru = served.as_ref().is_some_and(|s| s.net.gru_dim() > 0);
     let log = Arc::new(Mutex::new(BotLog {
         choices: session.bot_choices.clone(),
         cursor: 0,
     }));
     let bots = ReplayBots {
         inner: Profiles(served),
-        has_gru,
         log: Arc::clone(&log),
     };
     let mut game = Game::new(
@@ -1417,7 +1405,7 @@ fn opt_label(d: &Read, req: &DecisionRequest, idx: usize) -> String {
     }
 }
 
-/// Target-polarity anomaly aligned with `obs=9` AST polarity.
+/// Target-polarity anomaly aligned with `V8` AST polarity.
 fn target_polarity_anomaly(
     e: &Engine,
     req: &DecisionRequest,
@@ -1716,9 +1704,6 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
     let bot_seats: HashSet<Seat> = record.bots.iter().map(|b| b.seat).collect();
     let inspect_mode = opts.turns.is_some() || opts.decision.is_some() || opts.all;
     let n_seats = names.len();
-    let mut gru_h: Vec<Vec<f32>> = (0..n_seats)
-        .map(|_| vec![0.0; net.as_ref().map_or(0, |n| n.gru_dim())])
-        .collect();
 
     let mut out = String::new();
     let mut anomalies: Vec<String> = Vec::new();
@@ -1835,7 +1820,6 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
 
                 let is_bot = bot_seats.contains(&d.seat);
                 let seat_ok = opts.seat.is_none_or(|s| s == d.seat);
-                let has_gru = !gru_h[d.seat as usize].is_empty();
                 let need_turn_v = !inspect_mode
                     && turn_v
                         .get(&d.turn)
@@ -1877,20 +1861,17 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
 
                 if let Some(net) = &net {
                     // Mirror `NetAgent::decide`: politics terms shortcut and forced
-                    // single-option windows skip `forward_with_state` (and GRU step).
+                    // single-option windows skip `forward`.
                     politics_rule = if net.coalition_politics {
                         politics::coalition_terms_choice(e, &req)
                     } else {
                         politics::terms_choice(e, &req)
                     };
-                    let m = mask(e, &req, true, net.version, net.coalition_politics);
+                    let m = mask(e, &req, true, net.coalition_politics);
                     let unmasked = m
                         .as_ref()
                         .map_or(req.options.len(), |v| v.iter().filter(|&&b| b).count());
-                    let net_runs_for_bot = is_bot && politics_rule.is_none() && unmasked > 1;
-                    let step_gru = has_gru && net_runs_for_bot;
-                    let need_logits = step_gru
-                        || (matches_filter && politics_rule.is_none())
+                    let need_logits = (matches_filter && politics_rule.is_none())
                         || (!inspect_mode
                             && is_bot
                             && seat_ok
@@ -1899,10 +1880,8 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
                     let need_pv = matches_filter || need_turn_v;
                     if need_logits || need_pv {
                         let o = obs::encode(e, &req, net.version);
-                        // Evaluate public value on pre-step `h_{t-1}` before mutating GRU state.
                         if need_pv {
-                            let h_ref = has_gru.then_some(gru_h[d.seat as usize].as_slice());
-                            pv_detail = net.public_value_detail(&o, h_ref);
+                            pv_detail = net.public_value_detail(&o);
                             if let Some((v0, pgw0, _)) = pv_detail {
                                 let row =
                                     turn_v.entry(d.turn).or_insert_with(|| vec![None; n_seats]);
@@ -1930,14 +1909,7 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
                             }
                         }
                         if need_logits {
-                            let h = step_gru.then_some(&mut gru_h[d.seat as usize]);
-                            let (mut logits, _) = net.forward_with_state(&o, h);
-                            if net.nudges {
-                                let nudges: Nudges = NETWORK.nudges;
-                                for (l, opt) in logits.iter_mut().zip(&req.options) {
-                                    *l += nudges.bias(e, &req, opt);
-                                }
-                            }
+                            let (logits, _) = net.forward(&o);
                             probs_half = Some(softmax(&logits, m.as_deref(), NETWORK.temperature));
                             probs_one = Some(softmax(&logits, m.as_deref(), 1.0));
                             logits_opt = Some(logits);
@@ -2205,7 +2177,6 @@ mod tests {
         }));
         let mut agent = ReplayAgent {
             inner: Box::new(CountingAgent(Arc::clone(&calls))),
-            has_gru: false,
             log: Arc::clone(&log),
         };
         for _ in 0..5 {
@@ -2254,7 +2225,7 @@ mod tests {
     }
 
     #[test]
-    fn target_polarity_flags_hostile_contract_and_aligns_with_obs9() {
+    fn target_polarity_flags_hostile_contract_and_aligns_with_v8() {
         let lib_id = |name: &str| {
             LIBRARY
                 .iter()

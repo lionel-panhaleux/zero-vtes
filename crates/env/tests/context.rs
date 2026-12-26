@@ -1,7 +1,6 @@
-//! The seats' context (`zvtes_env::context`, DESIGN §5 "The seats'
-//! context"): the outcomes a seat's profile counts (a bleed's pool, a
-//! block that lands), and the Disciplines' fixed order. The public-only
-//! reading and the choices counted are checked in `tests/obs.rs`.
+//! Per-seat context (`zvtes_env::context`, DESIGN §5): discipline list
+//! completeness, profile outcome counts, vote ledger, and star features in
+//! `seat_features`.
 
 #[path = "../../engine/tests/common/mod.rs"]
 mod common;
@@ -11,108 +10,26 @@ use zvtes::game::Engine;
 use zvtes::ids::SeatId;
 use zvtes::profile::Count;
 use zvtes::state::find_card;
-use zvtes_env::context::{self, DISCIPLINES, LEN, PER_SEAT, POSITION, SLOTS};
-
-/// The profile's `k` for the seat `rel` seats after the viewer.
-fn slot(ctx: &[f32], rel: usize, k: Count) -> f32 {
-    ctx[(1 + POSITION.len() + DISCIPLINES.len() + k as usize) * SLOTS + rel]
-}
-
-/// The features of the seat `rel` seats after the viewer.
-fn seat(ctx: &[f32], rel: usize) -> Vec<f32> {
-    (0..PER_SEAT).map(|f| ctx[f * SLOTS + rel]).collect()
-}
-
-/// The context's names as p16 first trained on them: a trained network
-/// reads its columns by position, so these keep their order and a new
-/// feature comes after them.
-const NAMES: [&str; 62] = [
-    "present",
-    "pool",
-    "ousted",
-    "vps",
-    "ready",
-    "unlocked",
-    "ready_blood",
-    "torpor",
-    "hand",
-    "library",
-    "edge",
-    "lunge",
-    "lunged",
-    "prey_margin",
-    "ready_capacity",
-    "ready_equipment",
-    "discipline:obf",
-    "discipline:pre",
-    "discipline:dom",
-    "discipline:pot",
-    "discipline:cel",
-    "discipline:for",
-    "discipline:tha",
-    "discipline:qui",
-    "discipline:aus",
-    "discipline:pro",
-    "discipline:obl",
-    "discipline:ani",
-    "discipline:chi",
-    "discipline:dem",
-    "discipline:abo",
-    "discipline:nec",
-    "discipline:obe",
-    "discipline:vic",
-    "discipline:obt",
-    "discipline:san",
-    "discipline:spi",
-    "discipline:dai",
-    "discipline:ser",
-    "discipline:vis",
-    "discipline:myt",
-    "plays_action",
-    "plays_modifier",
-    "plays_reaction",
-    "plays_combat",
-    "plays_political",
-    "plays_master",
-    "plays_other",
-    "bleeds",
-    "hunts",
-    "political_actions",
-    "rushes",
-    "builds",
-    "other_actions",
-    "blocks",
-    "strikes",
-    "blocks_landed",
-    "pool_bled",
-    "stealth_shown",
-    "intercept_shown",
-    "actions",
-    "hindrances",
-];
+use zvtes_env::context::{self, DISCIPLINES, LATE_DISCIPLINES, SEAT_CTX_LEN};
 
 #[test]
-fn the_names_keep_their_order() {
-    let names = context::names();
-    assert_eq!(names.len() * SLOTS, LEN);
-    assert_eq!(
-        names[..NAMES.len()],
-        NAMES.map(String::from),
-        "append, never insert"
-    );
-    // A Discipline the pool gains is a new feature at the end, not an
-    // insertion into the Disciplines.
+fn all_pool_disciplines_are_in_seat_context() {
+    let all: Vec<&str> = DISCIPLINES
+        .iter()
+        .chain(LATE_DISCIPLINES.iter())
+        .copied()
+        .collect();
+    assert_eq!(all.len(), 29);
     for d in zvtes::state::disciplines() {
         assert!(
-            names.contains(&format!("discipline:{d}")),
-            "{d}: a feature for it at the end of context::names"
+            all.contains(&d),
+            "{d}: missing from context::DISCIPLINES / LATE_DISCIPLINES"
         );
     }
 }
 
 #[test]
 fn a_bleed_counts_its_pool_and_a_block_that_lands() {
-    // Seat 0 bleeds seat 1, which has no minion to block: 1 pool bled.
     let mut e = Engine::bare(3);
     let a = e.add_minion(SeatId(0), find_card("Madison"), 6, false);
     e.add_minion(SeatId(0), find_card("Crystal Lynn"), 6, false);
@@ -125,12 +42,16 @@ fn a_bleed_counts_its_pool_and_a_block_that_lands() {
     let p = &e.profiles[0];
     assert!(p.get(Count::Bleeds) == 1 && p.get(Count::PoolBled) == 1);
     assert_eq!(e.profiles[1].get(Count::BlocksLanded), 0);
-    let seen = context::features(&e, SeatId(0));
-    assert!(slot(&seen, 0, Count::PoolBled) > 0.0 && slot(&seen, 1, Count::PoolBled) == 0.0);
-    // From seat 1's seat, seat 0 sits two seats on (3 seats).
-    assert_eq!(seat(&context::features(&e, SeatId(1)), 2), seat(&seen, 0));
 
-    // Seat 1's minion blocks the next bleed: the block lands, no pool.
+    let seen = context::seat_features(&e, SeatId(0));
+    assert_eq!(seen.len(), 3);
+    assert_eq!(seen[0].len(), SEAT_CTX_LEN);
+    // PoolBled is Count::PoolBled (index 16) -> 53 + (16 - 7) = 62.
+    let pool_bled_col = 53 + (Count::PoolBled as usize - 7);
+    assert!(seen[0][pool_bled_col] > 0.0 && seen[1][pool_bled_col] == 0.0);
+    // From seat 1's view, seat 0 sits two seats on (3 seats).
+    assert_eq!(context::seat_features(&e, SeatId(1))[2], seen[0]);
+
     let mut e = Engine::bare(3);
     let a = e.add_minion(SeatId(0), find_card("Madison"), 6, false);
     e.add_minion(SeatId(0), find_card("Crystal Lynn"), 6, false);
@@ -149,9 +70,6 @@ fn a_bleed_counts_its_pool_and_a_block_that_lands() {
 
 #[test]
 fn an_action_counts_and_a_bounce_hinders() {
-    // Seat 0 bleeds seat 1; seat 1 declines to block and bounces the bleed
-    // to seat 2 with Deflection: one action for seat 0, one hindrance for
-    // seat 1, the pool bled from seat 2.
     use zvtes::cards::Target;
     use zvtes::decision::{Choice, WindowLabel};
     use zvtes::state::find_library;
@@ -187,26 +105,21 @@ fn an_action_counts_and_a_bounce_hinders() {
 #[test]
 fn vote_ledger_reports_unlocked_locked_edge_and_margin() {
     let mut e = Engine::bare(3);
-    // Stanislava (4 votes, unlocked) + unlocked/locked split + Edge on seat 1.
     let s0_a = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
-    let _ = s0_a;
-    let s1_a = e.add_minion(SeatId(1), find_card("Anneke"), 10, false); // Justicar, 3 votes
+    let s1_a = e.add_minion(SeatId(1), find_card("Anneke"), 10, false);
     e.state.minions[s1_a.index()].locked = true;
     e.state.seats[1].has_edge = true;
-    let f = context::features(&e, SeatId(0));
-    let names = context::names();
-    let idx = |name: &str, rel: usize| {
-        let pos = names.iter().position(|n| n == name).unwrap();
-        f[pos * SLOTS + rel]
-    };
-    assert_eq!(idx("ready_unlocked_votes", 0), 4.0 / 8.0);
-    assert_eq!(idx("ready_locked_votes", 0), 0.0);
-    assert_eq!(idx("edge_vote", 0), 0.0);
-    assert_eq!(idx("caller_vote_margin", 0), 0.0); // 4 vs (3 + 1)
-    assert_eq!(idx("ready_unlocked_votes", 1), 0.0);
-    assert_eq!(idx("ready_locked_votes", 1), 3.0 / 8.0);
-    assert_eq!(idx("edge_vote", 1), 1.0);
-    assert_eq!(idx("caller_vote_margin", 1), 0.0);
+    let sf = context::seat_features(&e, SeatId(0));
+    // Vote ledger slots in SEAT_CTX: 16=unlocked, 17=locked, 18=edge,
+    // 19=margin.
+    assert_eq!(sf[0][16], 4.0 / 8.0);
+    assert_eq!(sf[0][17], 0.0);
+    assert_eq!(sf[0][18], 0.0);
+    assert_eq!(sf[0][19], 0.0);
+    assert_eq!(sf[1][16], 0.0);
+    assert_eq!(sf[1][17], 3.0 / 8.0);
+    assert_eq!(sf[1][18], 1.0);
+    assert_eq!(sf[1][19], 0.0);
 
     // During ReferendumPolling, cast votes and burned Edge must leave uncast
     // counts so caller_vote_margin stays invariant (no double-counting).
@@ -228,16 +141,10 @@ fn vote_ledger_reports_unlocked_locked_edge_and_margin() {
             continue;
         }
         if req.window == WindowLabel::ReferendumPolling {
-            let f_now = context::features(&e, SeatId(0));
-            let at = |name: &str, rel: usize| {
-                let pos = names.iter().position(|n| n == name).unwrap();
-                f_now[pos * SLOTS + rel]
-            };
+            let sf_now = context::seat_features(&e, SeatId(0));
             if req.seat == SeatId(0) && !cast_done {
-                // Before any cast: Stanislava (4) locked by calling, +1 card
-                // vote not yet cast; Anneke (3) + Edge (1) uncast -> margin 0.
-                assert_eq!(at("ready_locked_votes", 0), 4.0 / 8.0);
-                assert_eq!(at("caller_vote_margin", 0), 0.0);
+                assert_eq!(sf_now[0][17], 4.0 / 8.0);
+                assert_eq!(sf_now[0][19], 0.0);
                 let cast = req
                     .options
                     .iter()
@@ -248,10 +155,8 @@ fn vote_ledger_reports_unlocked_locked_edge_and_margin() {
                 continue;
             }
             if cast_done {
-                // Stanislava's 4 votes are now in tally_diff (+4), so uncast
-                // ready_locked_votes for seat 0 is 0 and margin is still 0.
-                assert_eq!(at("ready_locked_votes", 0), 0.0);
-                assert_eq!(at("caller_vote_margin", 0), 0.0);
+                assert_eq!(sf_now[0][17], 0.0);
+                assert_eq!(sf_now[0][19], 0.0);
                 if req.seat == SeatId(1) {
                     if let Some(edge_cast) = req
                         .options
@@ -260,14 +165,9 @@ fn vote_ledger_reports_unlocked_locked_edge_and_margin() {
                     {
                         e.choose(edge_cast);
                         let Step::Decision(_) = e.run() else { break };
-                        let f_edge = context::features(&e, SeatId(0));
-                        let at_e = |name: &str, rel: usize| {
-                            let pos = names.iter().position(|n| n == name).unwrap();
-                            f_edge[pos * SLOTS + rel]
-                        };
-                        // Edge moved from uncast into tally_diff (+3): still 0.
-                        assert_eq!(at_e("edge_vote", 1), 0.0);
-                        assert_eq!(at_e("caller_vote_margin", 0), 0.0);
+                        let sf_edge = context::seat_features(&e, SeatId(0));
+                        assert_eq!(sf_edge[1][18], 0.0);
+                        assert_eq!(sf_edge[0][19], 0.0);
                         break;
                     }
                 }
@@ -299,15 +199,12 @@ fn star_features_report_max_vampire_and_public_uncontrolled_counters() {
         banished: None,
     });
     // Viewing from seat 0 must still see seat 1's public uncontrolled counters.
-    let f = context::features(&e, SeatId(0));
-    let names = context::names();
-    let idx = |name: &str, rel: usize| {
-        let pos = names.iter().position(|n| n == name).unwrap();
-        f[pos * SLOTS + rel]
-    };
-    assert_eq!(idx("max_ready_cap", 0), 11.0 / 11.0);
-    assert_eq!(idx("max_ready_blood", 0), 9.0 / 11.0);
-    assert_eq!(idx("max_ready_gear", 0), 1.0 / 4.0);
-    assert_eq!(idx("uncontrolled_invested", 0), 0.0);
-    assert_eq!(idx("uncontrolled_invested", 1), 7.0 / 11.0);
+    // Star slots in SEAT_CTX: 12=cap, 13=blood, 14=gear,
+    // 15=uncontrolled_invested.
+    let sf = context::seat_features(&e, SeatId(0));
+    assert_eq!(sf[0][12], 11.0 / 11.0);
+    assert_eq!(sf[0][13], 9.0 / 11.0);
+    assert_eq!(sf[0][14], 1.0 / 4.0);
+    assert_eq!(sf[0][15], 0.0);
+    assert_eq!(sf[1][15], 7.0 / 11.0);
 }

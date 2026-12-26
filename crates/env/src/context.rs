@@ -1,12 +1,7 @@
-//! The seats' context (DESIGN §5 "The seats' context"): for each seat, in
-//! relative order from the viewer, where it stands (pool, VPs, its minions
-//! ready to act or block and what they can do, the lunge) and what it has
-//! shown over the whole game (`zvtes::profile`). Public information only.
-//! Laid out feature by feature, each across the seats (`names`): a trained
-//! network reads it by position, so a feature is appended at the end of
-//! `names` and adds `SLOTS` columns there, never inserted (`Net::load` and
-//! `remap_vocab` widen an older layer with zero columns at the end;
-//! `tests/context.rs` holds the names to their order).
+//! Per-seat context (`SEAT_CTX`, DESIGN §5): for each seat, in relative
+//! order from the viewer, where it stands (live board, lunge, star, votes,
+//! discipline ceiling) and what it has shown over the whole game
+//! (`zvtes::profile`). Public information only.
 
 use zvtes::cards::{self, Effect, Hook, Modifier, Requirement, RiderScope, Stat};
 use zvtes::crypt::Title;
@@ -14,7 +9,6 @@ use zvtes::decision::ActionKind;
 use zvtes::game::Engine;
 use zvtes::ids::{MinionId, SeatId};
 use zvtes::library::{Label, LIBRARY};
-use zvtes::profile::PROFILE;
 use zvtes::state::{CardId, GameState, PrintedCtx};
 
 /// The relative seats encoded (tables have 4 or 5).
@@ -39,63 +33,15 @@ pub const POSITION: [&str; 15] = [
     "ready_equipment",
 ];
 
-/// The Disciplines whose levels a seat's ready vampires sum
-/// (`zvtes::state::disciplines` at the context's making; one the pool
-/// gains later is a feature appended at the end of `names`).
+/// Ready-vampire Disciplines tracked in `seat_features` (`SEAT_CTX` ceiling
+/// slots; newer pool Disciplines follow in `LATE_DISCIPLINES`).
 pub const DISCIPLINES: [&str; 25] = [
     "obf", "pre", "dom", "pot", "cel", "for", "tha", "qui", "aus", "pro", "obl", "ani", "chi",
     "dem", "abo", "nec", "obe", "vic", "obt", "san", "spi", "dai", "ser", "vis", "myt",
 ];
 
-/// Disciplines the pool gained after the context was made, appended after
-/// the profile in this order (Thanatosis: round 26; Melpominee, Valeren:
-/// round 28; Temporis: round 29).
+/// Disciplines added after `DISCIPLINES` (`thn`, `mel`, `val`, `tem`).
 pub const LATE_DISCIPLINES: [&str; 4] = ["thn", "mel", "val", "tem"];
-
-/// Table vote ledger (`B4`, docs/bot-v2.md §2), appended at the end of
-/// `names` so older checkpoints zero-pad cleanly.
-pub const VOTE_LEDGER: [&str; 4] = [
-    "ready_unlocked_votes",
-    "ready_locked_votes",
-    "edge_vote",
-    "caller_vote_margin",
-];
-
-/// Star-vampire investment features (`B3`, docs/bot-v2.md §2), appended after
-/// `VOTE_LEDGER` so older checkpoints zero-pad cleanly.
-pub const STAR_FEATURES: [&str; 4] = [
-    "max_ready_cap",
-    "max_ready_blood",
-    "max_ready_gear",
-    "uncontrolled_invested",
-];
-
-/// A seat's features: present, its position, its Disciplines, its
-/// profile per round, late Disciplines, table vote ledger, and star setup.
-pub const PER_SEAT: usize = 1
-    + POSITION.len()
-    + DISCIPLINES.len()
-    + PROFILE.len()
-    + LATE_DISCIPLINES.len()
-    + VOTE_LEDGER.len()
-    + STAR_FEATURES.len();
-
-/// The context's length: each feature for `SLOTS` seats, zeros past the
-/// table.
-pub const LEN: usize = SLOTS * PER_SEAT;
-
-/// The features' names, in the context's order: feature `f` of the seat
-/// `k` seats after the viewer is column `f * SLOTS + k`.
-pub fn names() -> Vec<String> {
-    let mut out = vec!["present".to_string()];
-    out.extend(POSITION.iter().map(|n| n.to_string()));
-    out.extend(DISCIPLINES.iter().map(|d| format!("discipline:{d}")));
-    out.extend(PROFILE.iter().map(|n| n.to_string()));
-    out.extend(LATE_DISCIPLINES.iter().map(|d| format!("discipline:{d}")));
-    out.extend(VOTE_LEDGER.iter().map(|n| n.to_string()));
-    out.extend(STAR_FEATURES.iter().map(|n| n.to_string()));
-    out
-}
 
 /// A seat's minions: ready (in play, uncontested, out of torpor), unlocked
 /// among them, the blood on the ready ones, those in torpor (an
@@ -156,18 +102,6 @@ pub fn position(st: &GameState, s: SeatId) -> [f32; POSITION.len()] {
     ]
 }
 
-/// The levels seat `s`'s ready vampires have in each of `of`, summed,
-/// over 6.
-pub fn disciplines(st: &GameState, s: SeatId, of: &[&str]) -> Vec<f32> {
-    let mut out = vec![0.0; of.len()];
-    for m in ready(st, s) {
-        for (x, d) in out.iter_mut().zip(of) {
-            *x += st.discipline_level(m, d) as f32 / 6.0;
-        }
-    }
-    out
-}
-
 /// Public uncast vote counts `(ready_unlocked, ready_locked, edge)` for seat
 /// `s`. During a referendum, excludes vampires that have cast or are
 /// abstaining and an Edge already burned so `caller_vote_margin` never
@@ -211,13 +145,13 @@ pub(crate) fn seat_votes(e: &Engine, s: SeatId) -> (u32, u32, u32) {
     (unlocked, locked, edge)
 }
 
-/// Public star-vampire investment features (`STAR_FEATURES`): highest-capacity
-/// ready vampire's capacity, blood, and attached cards, plus total public
-/// counters on uncontrolled vampires.
-fn star_features(st: &GameState, s: SeatId) -> [f32; STAR_FEATURES.len()] {
+/// Public star-vampire investment features: highest-capacity ready vampire's
+/// capacity, blood, and attached cards, plus total public counters on
+/// uncontrolled vampires.
+fn star_features(st: &GameState, s: SeatId) -> [f32; 4] {
     let seat = &st.seats[s.index()];
     if seat.ousted {
-        return [0.0; STAR_FEATURES.len()];
+        return [0.0; 4];
     }
     let mut best: Option<(u8, u8, zvtes::ids::MinionId)> = None;
     for m in ready(st, s) {
@@ -250,61 +184,6 @@ fn star_features(st: &GameState, s: SeatId) -> [f32; STAR_FEATURES.len()] {
     [cap, blood, gear, unc as f32 / 11.0]
 }
 
-/// The context `viewer` reads (`LEN`, `names`' order): for each seat from
-/// the viewer's, clockwise, present, its position, its Disciplines, its
-/// profile per round, late Disciplines, table vote ledger, and star setup.
-pub fn features(e: &Engine, viewer: SeatId) -> Vec<f32> {
-    let st = &e.state;
-    let n = st.seats.len();
-    let rounds = (st.turn as f32 / n as f32).max(1.0);
-    let votes: Vec<(u32, u32, u32)> = (0..n).map(|i| seat_votes(e, SeatId(i as u8))).collect();
-    let totals: Vec<i32> = votes
-        .iter()
-        .map(|&(u, l, eg)| (u + l + eg) as i32)
-        .collect();
-    let table_total: i32 = totals.iter().sum();
-    let ref_info = e.referendum().map(|r| {
-        let (yes, no) = r.tally(st);
-        (r.caller, yes as i32 - no as i32)
-    });
-    let mut out = vec![0.0; LEN];
-    for k in 0..n.min(SLOTS) {
-        let s = SeatId(((viewer.index() + k) % n) as u8);
-        let profile = e.profiles[s.index()]
-            .counts
-            .map(|c| c as f32 / rounds / 3.0);
-        let (unlocked, locked, edge) = votes[s.index()];
-        let my_total = totals[s.index()];
-        let margin = match ref_info {
-            Some((caller, tally_diff)) if s == caller => {
-                let others = table_total - my_total;
-                (tally_diff + my_total - others) as f32 / 12.0
-            }
-            Some((caller, tally_diff)) => {
-                (-tally_diff + my_total - totals[caller.index()]) as f32 / 12.0
-            }
-            None => (my_total - (table_total - my_total)) as f32 / 12.0,
-        };
-        let ledger = [
-            unlocked as f32 / 8.0,
-            locked as f32 / 8.0,
-            edge as f32,
-            margin,
-        ];
-        let seat = std::iter::once(1.0)
-            .chain(position(st, s))
-            .chain(disciplines(st, s, &DISCIPLINES))
-            .chain(profile)
-            .chain(disciplines(st, s, &LATE_DISCIPLINES))
-            .chain(ledger)
-            .chain(star_features(st, s));
-        for (f, x) in seat.enumerate() {
-            out[f * SLOTS + k] = x;
-        }
-    }
-    out
-}
-
 /// Live minion strength outside combat (base + bearer + lasting + printed).
 pub(crate) fn live_strength(st: &GameState, m: MinionId) -> i32 {
     (st.base_strength(m) as i32
@@ -330,10 +209,10 @@ pub(crate) fn live_intercept(st: &GameState, m: MinionId) -> i32 {
     .max(0)
 }
 
-/// Width of each seat's deduplicated `obs >= 6` `SEAT_CTX` vector (`74d`,
+/// Width of each seat's deduplicated `SEAT_CTX` vector (`74d`,
 /// docs/bot-v2.md §7.3): live board/lunge/star (`16`), live votes & title
 /// classes (`8`), discipline ceiling (`29`), non-ash gameplay profile (`14`),
-/// non-ash peaks/counters (`6`), and `obs=10` mandatory unlock drain (`1`).
+/// non-ash peaks/counters (`6`), and `V8` mandatory unlock drain (`1`).
 pub const SEAT_CTX_LEN: usize = 74;
 
 /// Mandatory public unlock/discard pool drain seat `s` faces per turn cycle
@@ -516,8 +395,8 @@ pub(crate) fn seat_unlock_drain(st: &GameState, s: SeatId) -> u32 {
     drain
 }
 
-/// Per-seat `obs >= 6` context vectors (`[N, SEAT_CTX_LEN]`), in relative
-/// order clockwise from `viewer`. Public information only.
+/// Per-seat context vectors (`[N, SEAT_CTX_LEN]`), in relative order
+/// clockwise from `viewer`. Public information only.
 pub fn seat_features(e: &Engine, viewer: SeatId) -> Vec<[f32; SEAT_CTX_LEN]> {
     let st = &e.state;
     let n = st.seats.len();

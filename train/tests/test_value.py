@@ -14,7 +14,7 @@ from train.model import Critic, Policy, state_dict
 from train.value import fit, gen, measure, predict, stage_of
 
 CPU = mx.cpu
-CFG = {"obs": 3, "decks": "precons", "gw_weight": 5.0}
+CFG = {"obs": 8, "decks": "precons", "gw_weight": 5.0}
 
 
 def nets():
@@ -22,8 +22,8 @@ def nets():
     mx.set_default_device(CPU)
     mx.random.seed(0)
     return (
-        Policy(schema, d=4, layers=1, heads=1).eval(),
-        Critic(schema, d=4, layers=1, heads=1).eval(),
+        Policy(schema, d=4, layers=1, heads=1, obs=8).eval(),
+        Critic(schema, d=4, layers=1, heads=1, obs=8).eval(),
     )
 
 
@@ -63,7 +63,7 @@ def test_the_fit_never_ends_worse_than_it_began(sample_games):
     _, critic = nets()
     rows = [x for g in games for x in g]
     preds = predict(critic, rows, CPU)
-    train = [x | {"target": 2.0} for x in rows]
+    train = [x | {"target": 2.0, "vps_rel": np.full(5, 5.0, np.float32), "winner_rel": 0} for x in rows]
     held = [x | {"target": float(p)} for x, p in zip(rows, preds)]
     start = held_mse(critic, held)
     state = {k: np.array(v, copy=True) for k, v in state_dict(critic).items()}
@@ -72,33 +72,32 @@ def test_the_fit_never_ends_worse_than_it_began(sample_games):
     assert all(np.array_equal(np.asarray(v), state[k]) for k, v in state_dict(net).items())
 
 
-def test_v6_distributional_critic_offline_probe(tmp_path):
-    """Pre-`p22` `€0` M6 offline probe (`docs/bot-v2.md` §7.4): an `obs=5`
-    policy generates `critic_obs=6` shards with per-seat `(vps_rel, winner_rel)`,
-    fits an `obs=6` distributional `Critic`, and round-trips via `load_value`."""
+def test_distributional_critic_offline_probe(tmp_path):
+    """Offline distributional Critic probe: a `V7` policy generates `V8`
+    shards with per-seat `(vps_rel, winner_rel)`, fits a `V8` distributional
+    `Critic`, and round-trips via `load_value`."""
     from train.model import load_value, save_checkpoint
 
     mx.set_default_device(CPU)
     mx.random.seed(5)
     schema = json.loads(zvtes_py.schema())
-    vm5 = zvtes_py.vocab_mech(5)
-    vm6 = zvtes_py.vocab_mech(6)
-    pol5 = Policy(schema, d=16, layers=1, heads=2, vocab_mech=vm5, obs=5).eval()
-    crit5 = Critic(schema, d=16, layers=1, heads=2, vocab_mech=vm5, obs=5).eval()
-    cfg5 = {"obs": 5, "decks": "3,7,8,9", "gw_weight": 5.0, "mech": True}
-    games = list(gen(pol5, crit5, cfg5, 2, 7, 0.4, CPU, parallel=2, critic_obs=6))
+    vm = zvtes_py.vocab_mech()
+    pol7 = Policy(schema, d=16, layers=1, heads=2, vocab_mech=vm, obs=7).eval()
+    crit7 = Critic(schema, d=16, layers=1, heads=2, vocab_mech=vm, obs=7).eval()
+    cfg7 = {"obs": 7, "decks": "3,7,8,9", "gw_weight": 5.0, "mech": True}
+    games = list(gen(pol7, crit7, cfg7, 2, 7, 0.4, CPU, parallel=2, critic_obs=8))
     rows = [x for g in games for x in g]
     assert rows and "vps_rel" in rows[0] and "winner_rel" in rows[0]
-    crit6 = Critic(schema, d=16, layers=1, heads=2, vocab_mech=vm6, obs=6, gw_weight=5.0)
-    fitted = fit(crit6, [lambda: rows], rows, CPU, epochs=2, lr=1e-3, log=lambda s: None)
+    crit8 = Critic(schema, d=16, layers=1, heads=2, vocab_mech=vm, obs=8, gw_weight=5.0)
+    fitted = fit(crit8, [lambda: rows], rows, CPU, epochs=2, lr=1e-3, log=lambda s: None)
     preds_before = predict(fitted, rows, CPU)
     assert np.all(np.isfinite(preds_before))
-    ckpt = tmp_path / "v6_value.safetensors"
+    ckpt = tmp_path / "v8_value.safetensors"
     save_checkpoint(
         ckpt,
         {"value": state_dict(fitted)},
-        {"size": {"d": 16, "layers": 1, "heads": 2}, "vocab": zvtes_py.vocab_keys(), "gw_weight": 5.0, "obs": 6},
+        {"size": {"d": 16, "layers": 1, "heads": 2}, "vocab": zvtes_py.vocab_keys(), "gw_weight": 5.0, "obs": 8},
     )
-    loaded, meta = load_value(ckpt, schema, zvtes_py.vocab_keys(), vocab_mech=vm6)
-    assert loaded.obs == 6 and meta["obs"] == 6
+    loaded, meta = load_value(ckpt, schema, zvtes_py.vocab_keys(), vocab_mech=vm)
+    assert loaded.obs == 8 and meta["obs"] == 8
     np.testing.assert_allclose(predict(loaded, rows, CPU), preds_before, atol=1e-5)
