@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 import zvtes_py
 
-from train.model import load_checkpoint, load_state_dict, remap_vocab, save_checkpoint, state_dict
+from train.model import load_checkpoint, load_policy, load_state_dict, remap_vocab, save_checkpoint, state_dict
 
 BOTS = ["aggro", "wall", "random"]
 TABLES = (4, 5)
@@ -115,17 +115,14 @@ class League:
         self.frozen_configs = {}  # net id -> saved config dict
         self._rollout_nets = None
 
-    def load_opponents(self, make, vocab):
-        """The `opponents` checkpoints, each into a network `make(config)`
-        builds (their sizes may differ), its embeddings remapped to `vocab`."""
+    def load_opponents(self, schema, vocab, vocab_mech=None, mode_mech=None):
+        """The `opponents` checkpoints, each loaded via `load_policy`
+        (their sizes may differ), its embeddings remapped to `vocab`."""
         paths = [p.strip() for p in self.cfg.opponents.split(",") if p.strip()]
         for k, path in enumerate(paths):
-            saved = load_checkpoint(path)
+            net, saved = load_policy(path, schema, vocab, vocab_mech=vocab_mech, mode_mech=mode_mech)
             ocfg = saved.get("config", {})
-            net = make(ocfg)
-            old = saved.get("vocab", vocab)
-            load_state_dict(net, remap_vocab(saved["model"], old, vocab, state_dict(net)))
-            self.frozen[FROZEN + k] = net.eval()
+            self.frozen[FROZEN + k] = net
             self.frozen_versions[FROZEN + k] = ocfg.get("obs", 7)
             self.frozen_configs[FROZEN + k] = ocfg
             p = Path(path)

@@ -22,42 +22,22 @@ import mlx.core as mx
 import numpy as np
 import zvtes_py
 
+from train.batch import C_SEAT_CTX, collate, collate_critic, decision_row, forward
 from train.league import deck_list
-from train.model import Critic, Policy, load_checkpoint, load_state_dict, remap_vocab, state_dict
-from train.ppo import C_SEAT_CTX, collate, collate_critic, decision_row, forward
+from train.model import load_policy
 
 
 def load(path):
     """The checkpoint's policy and critic (None without one), its config,
     and the KRCG ids of its training decks' cards."""
-    saved = load_checkpoint(path)
-    cfg = saved.get("config", {})
     schema, vocab = json.loads(zvtes_py.schema()), zvtes_py.vocab_keys()
-    old = saved.get("vocab", vocab)
-    obs = cfg.get("obs", 7)
-    c_obs = cfg.get("critic_obs") or obs
-    size = dict(d=cfg.get("d", 96), layers=cfg.get("layers", 2))
-    use_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["model"])
-    vm = zvtes_py.vocab_mech() if use_mech else None
-    mm = zvtes_py.mode_mech() if use_mech else None
-    ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
-    lcap = float(cfg.get("logit_cap", 0.0))
-    cgate = bool(cfg.get("combat_gate", False))
-    policy = Policy(
-        schema, **size, vocab_mech=vm, cross_attn=ca, obs=obs, mode_mech=mm,
-        logit_cap=lcap, combat_gate=cgate,
+    policy, critic, saved = load_policy(
+        path, schema, vocab, zvtes_py.vocab_mech(), zvtes_py.mode_mech(), with_critic=True
     )
-    load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
-    critic = None
-    if "critic" in saved:
-        c_use_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["critic"])
-        cvm = zvtes_py.vocab_mech() if c_use_mech else None
-        critic = Critic(schema, **size, vocab_mech=cvm, obs=c_obs, gw_weight=cfg.get("gw_weight", 5.0))
-        load_state_dict(critic, remap_vocab(saved["critic"], old, vocab, state_dict(critic)))
-        critic.eval()
+    cfg = saved.get("config", {})
     decks = deck_list(cfg.get("decks", "precons"))
     trained = {c for d in decks for c, _ in zvtes_py.deck_cards(d)}
-    return policy.eval(), critic, cfg | {"iteration": saved.get("iteration", "?")}, trained
+    return policy, critic, cfg | {"iteration": saved.get("iteration", "?")}, trained
 
 
 def evaluate(policy, critic, decisions, batch=64):

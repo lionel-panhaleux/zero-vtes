@@ -15,7 +15,6 @@ random seats and the scripted bots, or the `--opponents`.
 import argparse
 import dataclasses
 import hashlib
-import itertools
 import json
 import math
 import sys
@@ -30,23 +29,59 @@ import numpy as np
 import zvtes_py
 from mlx.utils import tree_map
 
+from train.batch import (
+    C_TOK,
+    OPT,
+    OPT_BUCKETS,
+    TOK,
+    TOK_BUCKETS,
+    act,
+    bucket_of,
+    collate,
+    collate_bias,
+    collate_critic,
+    collate_ref_logp,
+    critic_sidecar_row,
+    device_of,
+    eval_args,
+    eval_critic_chunks,
+    eval_policy_chunks,
+    forward,
+    rows,
+    sidecar_bucket,
+)
+from train.data import (
+    _record_bot_hashes,
+    deck_index,
+    eval_tables,
+    expand_held_games,
+    games_weight,
+    human_winner,
+    imitation,
+    load_human_critic,
+    load_replays,
+    players_game,
+    rewards,
+    sampling,
+    scores,
+    selection,
+    start_won,
+)
 from train.league import EXP, EXPLOITER, HABITS, TABLES, League, deck_list, label, net_id
 from train.model import (
     Critic,
-    Policy,
+    build_policy,
     distributional_loss,
     flatten_opt_state,
     load_checkpoint,
     load_opt_state,
+    load_policy,
     load_state_dict,
     load_value,
     remap_vocab,
     save_checkpoint,
     state_dict,
 )
-
-# Capture hardware default before any test sets CPU mode.
-_AUTO_DEVICE = mx.default_device()
 
 
 def make_opt(lr, weight_decay=0.0):
@@ -224,413 +259,6 @@ class Config:
     bc_games_weight: str = ""
 
 
-def device_of(name):
-    """Map device name (`auto`, `gpu`, `metal`, `mps`, `cuda`, `cpu`) to an
-    MLX device."""
-    if name == "auto":
-        return _AUTO_DEVICE
-    if name in ("gpu", "metal", "mps", "cuda"):
-        return mx.gpu
-    if name == "cpu":
-        return mx.cpu
-    raise ValueError(f"unknown device {name!r}")
-
-
-FIELDS = ("tok_ids", "tok_f", "opt_ids", "opt_f", "deck_ids", "deck_f")
-(
-    TOK,
-    TOK_F,
-    OPT,
-    OPT_F,
-    DECK,
-    DECK_F,
-    C_TOK,
-    C_TOK_F,
-    C_DECK,
-    C_DECK_F,
-    BIAS,
-    ASH,
-    SEAT_CTX,
-    OBS_MECH,
-    C_ASH,
-    C_SEAT_CTX,
-    C_OBS_MECH,
-) = range(17)
-
-ROW_KEYS = [
-    f"{c}{k}"
-    for c, ks in (("", FIELDS), ("critic_", ("tok_ids", "tok_f", "deck_ids", "deck_f")))
-    for k in ks
-]
-
-# Fixed bucket ladders for `(B, T, O, K, A)` so `mx.compile` caches a tiny set
-# of shapes instead of recompiling on ragged batch dimensions.
-ROW_BUCKETS = (4, 8, 16, 32, 64, 128, 256, 384, 512, 768, 1024, 1536, 2048)
-TOK_BUCKETS = (64, 96, 128, 192, 256, 384, 512)
-OPT_BUCKETS = (16, 32, 64, 128, 256)
-DECK_BUCKETS = (0, 32, 64, 96, 128)
-ASH_BUCKETS = (0, 64, 128, 256)
-
-
-def bucket_of(n, ladder, step=128):
-    for b in ladder:
-        if n <= b:
-            return b
-    return -(-n // step) * step
-
-
-def shaped(obs, idx):
-    """Rows `idx` of a pool observation trimmed to their live max lengths and
-    padded to fixed `(B, T, O, K, A)` buckets (rows repeat the first;
-    tokens/options/deck/ash zero-pad past counts)."""
-    b = bucket_of(len(idx), ROW_BUCKETS, step=512)
-    idx_p = np.concatenate([idx, np.full(b - len(idx), idx[0])]) if b > len(idx) else idx
-    out = {}
-    for k, v in obs.items():
-        if v.ndim == 3:
-            if "seat_ctx" in k or "obs_mech" in k:
-                out[k] = v[idx_p]
-                continue
-            prefix = "critic_" if k.startswith("critic_") else ""
-            if k.startswith("opt"):
-                ladder, cnt_key, floor = OPT_BUCKETS, "opt_n", 1
-            elif "deck" in k:
-                ladder, cnt_key, floor = DECK_BUCKETS, f"{prefix}deck_n", 0
-            elif "ash" in k:
-                ladder, cnt_key, floor = ASH_BUCKETS, f"{prefix}ash_n", 0
-            else:
-                ladder, cnt_key, floor = TOK_BUCKETS, f"{prefix}tok_n", 1
-            live = min(v.shape[1], max(floor, int(obs[cnt_key][idx].max()))) if cnt_key in obs else v.shape[1]
-            target = bucket_of(live, ladder)
-            if target > live:
-                buf = np.zeros((b, target, v.shape[2]), v.dtype)
-                if live > 0:
-                    buf[:, :live] = v[idx_p, :live]
-                out[k] = buf
-            else:
-                out[k] = v[idx_p, :live]
-        else:
-            out[k] = v[idx_p]
-    return out
-
-
-def decision_row(d, bias=None):
-    """Build a trimmed row tuple (`TOK` … `C_OBS_MECH`) from a replay decision dict."""
-    base = tuple(d.get(k) for k in ROW_KEYS) + (bias,)
-    v_seat = (d["ash_ids"], d["seat_ctx"].astype(np.float16), d["obs_mech"].astype(np.float16))
-    has_c = "critic_seat_ctx" in d and d["critic_seat_ctx"].shape[0] > 0
-    c_seat = (
-        (d["critic_ash_ids"], d["critic_seat_ctx"].astype(np.float16), d["critic_obs_mech"].astype(np.float16))
-        if has_c
-        else (None, None, None)
-    )
-    return base + v_seat + c_seat
-
-
-def sidecar_bucket(turn):
-    """Quarter-stratified turn bucket (`0..3`) for the episode sidecar reservoir."""
-    if turn <= 12:
-        return 0
-    if turn <= 24:
-        return 1
-    if turn <= 40:
-        return 2
-    return 3
-
-
-def critic_sidecar_row(tgts, j):
-    """Pack row `j` of randomized-viewer `sidecar_targets` into a `collate_critic` tuple."""
-    c, ck = int(tgts["critic_tok_n"][j]), int(tgts["critic_deck_n"][j])
-    ca = int(tgts["critic_ash_n"][j]) if "critic_ash_n" in tgts else 0
-    return (None,) * C_TOK + (
-        tgts["critic_tok_ids"][j, :c].copy(),
-        tgts["critic_tok_f"][j, :c].astype(np.float16),
-        tgts["critic_deck_ids"][j, :ck].copy(),
-        tgts["critic_deck_f"][j, :ck].astype(np.float16),
-        None,
-        None,
-        None,
-        None,
-        tgts["critic_ash_ids"][j, :ca].copy(),
-        tgts["critic_seat_ctx"][j].astype(np.float16),
-        tgts["critic_obs_mech"][j].astype(np.float16),
-    )
-
-
-def load_human_critic(replays, obs, holdout, games=(), per_game=24, seed=0):
-    """Quarter-stratified, perspective-randomized Critic sidecar items from
-    completed non-holdout human games."""
-    q_cap = max(1, per_game // 4)
-    rng = np.random.default_rng(seed)
-    items = []
-    for g, (path, text, _) in enumerate(replays):
-        if games:
-            is_held = any(part in path.name for part in games)
-        else:
-            is_held = bool(holdout and g % holdout == holdout - 1)
-        if is_held:
-            continue
-        record = json.loads(text)
-        if not players_game(record):
-            continue
-        try:
-            game = zvtes_py.replay_decisions(text, obs, winner_only=False, critic_viewer_seed=seed + g + 1)
-        except ValueError:
-            continue
-        if "over" not in game or "stopped" in game:
-            continue
-        vps = np.array(game["over"]["vps"], np.float32)
-        ep = {"half_vps": (vps * 2).astype(int).tolist()}
-        vps_f, wins = scores(ep)
-        winner_abs = int(np.nonzero(wins)[0][0]) if wins.any() else -1
-        n_s = len(vps_f)
-        seen = [0, 0, 0, 0]
-        buckets = [[], [], [], []]
-        for d in game["decisions"]:
-            if d["chosen"] is None or "critic_tok_ids" not in d:
-                continue
-            q = sidecar_bucket(int(d["turn"]))
-            seen[q] += 1
-            if len(buckets[q]) < q_cap:
-                pos = len(buckets[q])
-                buckets[q].append(None)
-            else:
-                j_pick = int(rng.integers(seen[q]))
-                if j_pick >= q_cap:
-                    continue
-                pos = j_pick
-            c_seat = int(d.get("critic_seat", d["seat"]))
-            vps_rel = np.zeros(5, np.float32)
-            for k_abs in range(min(n_s, 5)):
-                vps_rel[(k_abs - c_seat) % n_s] = float(vps_f[k_abs])
-            winner_rel = (winner_abs - c_seat) % n_s if winner_abs >= 0 else 5
-            c_row = (None,) * C_TOK + (
-                d["critic_tok_ids"].astype(np.int32),
-                d["critic_tok_f"].astype(np.float16),
-                d["critic_deck_ids"].astype(np.int32),
-                d["critic_deck_f"].astype(np.float16),
-                None,
-                None,
-                None,
-                None,
-                d["critic_ash_ids"].astype(np.int32),
-                d["critic_seat_ctx"].astype(np.float16),
-                d["critic_obs_mech"].astype(np.float16),
-            )
-            buckets[q][pos] = {
-                "critic_row": c_row,
-                "critic_vps_rel": vps_rel,
-                "critic_winner_rel": int(winner_rel),
-            }
-        for bkt in buckets:
-            items.extend(x for x in bkt if x is not None)
-    return items
-
-
-def rows(obs, indices=None):
-    """Per-game observations for `indices` (all rows when `None`), trimmed to
-    their token and option counts: tuples of the items `TOK` … `C_OBS_MECH`."""
-    out = []
-    critic = "critic_tok_n" in obs
-    for i in range(len(obs["tok_n"])) if indices is None else indices:
-        t, o, k, a = obs["tok_n"][i], obs["opt_n"][i], obs["deck_n"][i], obs["ash_n"][i]
-        row = (
-            obs["tok_ids"][i, :t],
-            obs["tok_f"][i, :t].astype(np.float16),
-            obs["opt_ids"][i, :o],
-            obs["opt_f"][i, :o].astype(np.float16),
-            obs["deck_ids"][i, :k],
-            obs["deck_f"][i, :k].astype(np.float16),
-        )
-        if critic:
-            c, ck = obs["critic_tok_n"][i], obs["critic_deck_n"][i]
-            row += (
-                obs["critic_tok_ids"][i, :c],
-                obs["critic_tok_f"][i, :c].astype(np.float16),
-                obs["critic_deck_ids"][i, :ck],
-                obs["critic_deck_f"][i, :ck].astype(np.float16),
-            )
-        else:
-            row += (None, None, None, None)
-        row += (
-            None,
-            obs["ash_ids"][i, :a],
-            obs["seat_ctx"][i].astype(np.float16),
-            obs["obs_mech"][i].astype(np.float16),
-        )
-        if critic:
-            ca = obs["critic_ash_n"][i]
-            row += (
-                obs["critic_ash_ids"][i, :ca],
-                obs["critic_seat_ctx"][i].astype(np.float16),
-                obs["critic_obs_mech"][i].astype(np.float16),
-            )
-        else:
-            row += (None, None, None)
-        out.append(row)
-    return out
-
-
-def pad_rows(samples, ids, f, prefix, ladder=TOK_BUCKETS):
-    """Items `ids` and `f` of the rows padded into `{prefix}_ids`,
-    `{prefix}_f`, `{prefix}_n` MLX arrays using fixed `ladder` buckets."""
-    b = len(samples)
-    t = bucket_of(max(s[ids].shape[0] for s in samples), ladder)
-    out_ids = np.zeros((b, t, samples[0][ids].shape[1]), np.int32)
-    out_f = np.zeros((b, t, samples[0][f].shape[1]), np.float32)
-    n = np.zeros(b, np.int32)
-    for i, s in enumerate(samples):
-        ni = s[ids].shape[0]
-        n[i] = ni
-        out_ids[i, :ni] = s[ids]
-        out_f[i, :ni] = s[f]
-    return {
-        f"{prefix}_ids": mx.array(out_ids),
-        f"{prefix}_f": mx.array(out_f),
-        f"{prefix}_n": mx.array(n),
-    }
-
-
-def pad_ash(samples, idx):
-    """Pad `ash_ids` (`[A, 3]`) rows into a fixed-bucket `[B, A_bucket, 3]` MLX array."""
-    b = len(samples)
-    max_a = max((s[idx].shape[0] for s in samples if s[idx] is not None), default=0)
-    a = bucket_of(max_a, ASH_BUCKETS)
-    out = np.zeros((b, a, 3), np.int32)
-    if a > 0:
-        for i, s in enumerate(samples):
-            arr = s[idx]
-            if arr is not None and arr.shape[0] > 0:
-                out[i, : arr.shape[0]] = arr
-    return mx.array(out)
-
-
-def collate_seat_arr(samples, idx, width, slots=5):
-    """Pad per-seat `[S, width]` arrays (`seat_ctx` or `obs_mech`) to `[B, slots, width]`."""
-    out = np.zeros((len(samples), slots, width), np.float32)
-    for i, s in enumerate(samples):
-        arr = s[idx]
-        if arr is not None and arr.shape[0] > 0:
-            n = min(arr.shape[0], slots)
-            out[i, :n] = arr[:n]
-    return mx.array(out)
-
-
-def collate_bias(samples, width):
-    """The rows' option biases, padded to `width`."""
-    out = np.zeros((len(samples), width), np.float32)
-    for i, s in enumerate(samples):
-        out[i, : len(s[BIAS])] = s[BIAS]
-    return mx.array(out)
-
-
-def collate_ref_logp(logps, width):
-    """Pad per-row reference log-probabilities (`teacher` or `ema`) to `[B, width]`."""
-    out = np.full((len(logps), width), -1e9, np.float32)
-    for i, lp in enumerate(logps):
-        if lp is not None:
-            n = min(len(lp), width)
-            out[i, :n] = lp[:n]
-    return mx.array(out)
-
-
-def collate_critic(samples):
-    """The critic's inputs padded into fixed-bucket MLX arrays."""
-    tok = pad_rows(samples, C_TOK, C_TOK_F, "tok", TOK_BUCKETS)
-    deck = pad_rows(samples, C_DECK, C_DECK_F, "deck", DECK_BUCKETS)
-    sc_w = samples[0][C_SEAT_CTX].shape[1]
-    om_w = samples[0][C_OBS_MECH].shape[1]
-    return (
-        tok["tok_ids"],
-        tok["tok_f"],
-        tok["tok_n"],
-        deck["deck_ids"],
-        deck["deck_f"],
-        deck["deck_n"],
-        pad_ash(samples, C_ASH),
-        collate_seat_arr(samples, C_SEAT_CTX, sc_w),
-        collate_seat_arr(samples, C_OBS_MECH, om_w),
-    )
-
-
-def collate(samples):
-    """Pad trimmed observations into fixed-bucket MLX arrays."""
-    b = len(samples)
-    o = bucket_of(max(s[OPT].shape[0] for s in samples), OPT_BUCKETS)
-    opt_ids = np.zeros((b, o, samples[0][OPT].shape[1]), np.int32)
-    opt_f = np.zeros((b, o, samples[0][OPT_F].shape[1]), np.float32)
-    opt_n = np.zeros(b, np.int32)
-    for i, s in enumerate(samples):
-        ni = s[OPT].shape[0]
-        opt_n[i] = ni
-        opt_ids[i, :ni] = s[OPT]
-        opt_f[i, :ni] = s[OPT_F]
-    batch = pad_rows(samples, TOK, TOK_F, "tok", TOK_BUCKETS)
-    batch |= pad_rows(samples, DECK, DECK_F, "deck", DECK_BUCKETS)
-    batch["opt_ids"] = mx.array(opt_ids)
-    batch["opt_f"] = mx.array(opt_f)
-    batch["opt_n"] = mx.array(opt_n)
-    batch["ash_ids"] = pad_ash(samples, ASH)
-    batch["seat_ctx"] = collate_seat_arr(samples, SEAT_CTX, samples[0][SEAT_CTX].shape[1])
-    batch["obs_mech"] = collate_seat_arr(samples, OBS_MECH, samples[0][OBS_MECH].shape[1])
-    return batch
-
-
-def batch_of(obs):
-    return {
-        "tok_ids": mx.array(obs["tok_ids"].astype(np.int32, copy=False)),
-        "tok_f": mx.array(obs["tok_f"].astype(np.float32, copy=False)),
-        "tok_n": mx.array(obs["tok_n"].astype(np.int32, copy=False)),
-        "opt_ids": mx.array(obs["opt_ids"].astype(np.int32, copy=False)),
-        "opt_f": mx.array(obs["opt_f"].astype(np.float32, copy=False)),
-        "opt_n": mx.array(obs["opt_n"].astype(np.int32, copy=False)),
-        "deck_ids": mx.array(obs["deck_ids"].astype(np.int32, copy=False)),
-        "deck_f": mx.array(obs["deck_f"].astype(np.float32, copy=False)),
-        "deck_n": mx.array(obs["deck_n"].astype(np.int32, copy=False)),
-        "ash_ids": mx.array(obs["ash_ids"].astype(np.int32, copy=False)),
-        "seat_ctx": mx.array(obs["seat_ctx"].astype(np.float32, copy=False)),
-        "obs_mech": mx.array(obs["obs_mech"].astype(np.float32, copy=False)),
-    }
-
-
-def forward(
-    model,
-    batch,
-    return_combat=False,
-    return_aux=False,
-    drop_ids=True,
-    dtype=mx.float32,
-):
-    return model(
-        batch["tok_ids"],
-        batch["tok_f"],
-        batch["tok_n"],
-        batch["opt_ids"],
-        batch["opt_f"],
-        batch["opt_n"],
-        batch["deck_ids"],
-        batch["deck_f"],
-        batch["deck_n"],
-        return_combat=return_combat,
-        drop_ids=drop_ids,
-        dtype=dtype,
-        ash_ids=batch["ash_ids"],
-        seat_ctx=batch["seat_ctx"],
-        obs_mech=batch["obs_mech"],
-        return_aux=return_aux,
-    )
-
-
-def eval_args(batch):
-    """Positional tuple matching `Policy.compiled_eval`."""
-    return (
-        batch["tok_ids"], batch["tok_f"], batch["tok_n"],
-        batch["opt_ids"], batch["opt_f"], batch["opt_n"],
-        batch["deck_ids"], batch["deck_f"], batch["deck_n"],
-        batch["ash_ids"], batch["seat_ctx"], batch["obs_mech"],
-    )
-
-
 def step(chain, t, cfg):
     """Append transition `t` ([obs, action, logp, value, reward, done, Φ, ...])
     to a seat's chain, the previous one's reward gaining the shaping
@@ -645,358 +273,6 @@ def end(chain, r, cfg):
     less its Φ (the end's potential is 0)."""
     chain[-1][4] = r - cfg.shaping_coef * chain[-1][6]
     chain[-1][5] = True
-
-
-def scores(ep):
-    """VPs and game wins per seat (tournament rules 3.7: at least 2 VPs and
-    strictly more than every other seat)."""
-    vps = np.array(ep["half_vps"], np.float32) / 2
-    best = vps.max()
-    return vps, (vps == best) & (best >= 2) & ((vps == best).sum() == 1)
-
-
-def rewards(ep, gw_weight):
-    """Per seat: (VPs + `gw_weight` for the game win) / 5."""
-    vps, win = scores(ep)
-    return (vps + gw_weight * win) / 5
-
-
-def selection(e4, e5, gw_weight, e2=None, w2=0.0):
-    """An evaluation's score at 4 and 5 seats (`Trainer.evaluate`'s results):
-    VPs + `gw_weight` × game wins, averaged; when `e2` (`vs_2v2`) and `w2 > 0`
-    are given, mixes in the per-seat `2v2` score (`vps + gw_weight * gw / 2`)."""
-    base = sum(e["vps"] + gw_weight * e["gw"] for e in (e4, e5)) / 2
-    if e2 is not None and w2 > 0.0:
-        s2 = e2["vps"] + gw_weight * (e2["gw"] / 2.0)
-        return (1.0 - w2) * base + w2 * s2
-    return base
-
-
-def eval_tables(opponents, games):
-    """`games` seatings: the learner (`net:0`) at every seat in turn, then
-    the next distinct order of `opponents` around it."""
-    orders = sorted(set(itertools.permutations(opponents)))
-    n = len(opponents) + 1
-    out = []
-    for g in range(games):
-        seats = list(orders[(g // n) % len(orders)])
-        seats.insert(g % n, "net:0")
-        out.append(seats)
-    return out
-
-
-def _eval_chunks(obs, idx, budget, tok_key="tok_n", opt_key="opt_n"):
-    """Partition `idx` into chunks within `budget` (sorting by option/token
-    count so rare wide windows isolate into small tail chunks)."""
-    if len(idx) == 0:
-        return []
-    if not budget or budget <= 0:
-        return [idx]
-    tn = obs[tok_key][idx]
-    on = obs[opt_key][idx] if opt_key and opt_key in obs else None
-    order = np.lexsort((tn, on)) if on is not None else np.argsort(tn, kind="stable")
-    ordered = idx[order]
-    tn_s = tn[order]
-    on_s = on[order] if on is not None else None
-    out = []
-    start = 0
-    n = len(ordered)
-    while start < n:
-        end = start + 1
-        t_max = int(tn_s[start])
-        o_max = int(on_s[start]) if on_s is not None else 0
-        while end < n:
-            nt = max(t_max, int(tn_s[end]))
-            no = max(o_max, int(on_s[end])) if on_s is not None else 0
-            t_b = bucket_of(max(1, nt), TOK_BUCKETS)
-            o_b = bucket_of(max(1, no), OPT_BUCKETS) if on_s is not None else 0
-            b_b = bucket_of(end - start + 1, ROW_BUCKETS, step=512)
-            if b_b * max(t_b * t_b, o_b * t_b, o_b * 128) > budget:
-                break
-            t_max, o_max = nt, no
-            end += 1
-        out.append(ordered[start:end])
-        start = end
-    return out
-
-
-def act(nets, obs, rng, temperature=None, dtype=mx.float32, budget=None):
-    """Sample every row's option from its network (`obs["agent"]` → `nets`),
-    at its `temperature` ({agent: t}, 1 for one not named, as `NetAgent`):
-    actions, their log-probabilities and the values."""
-    b = len(obs["tok_n"])
-    actions, logp, values = np.zeros(b, np.int64), np.zeros(b), np.zeros(b, np.float32)
-    keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "seat_ctx", "obs_mech")
-    if "ash_n" in obs:
-        keys += ("ash_n",)
-    for agent in np.unique(obs["agent"]):
-        idx = np.nonzero(obs["agent"] == agent)[0]
-        net = nets[int(agent)]
-        for sub in _eval_chunks(obs, idx, budget):
-            o_sub = max(1, int(obs["opt_n"][sub].max()))
-            part = shaped({k: obs[k] for k in keys}, sub)
-            logits, v = net.compiled_eval(dtype=dtype)(*eval_args(batch_of(part)))
-            logits = logits[: len(sub), :o_sub]
-            v = v[: len(sub)]
-            if temperature:
-                logits = logits / float(temperature.get(int(agent), 1.0))
-            log_probs = nn.log_softmax(logits, axis=-1)
-            a_mx = mx.random.categorical(
-                log_probs, axis=-1, key=mx.random.key(int(rng.integers(0, 2**32)))
-            ).astype(mx.int32)
-            lp_mx = mx.take_along_axis(log_probs, a_mx[:, None], axis=-1).squeeze(-1)
-            mx.eval(a_mx, lp_mx, v)
-            actions[sub] = np.asarray(a_mx, dtype=np.int64)
-            logp[sub] = np.asarray(lp_mx, dtype=np.float64)
-            values[sub] = np.asarray(v, dtype=np.float32)
-    return actions, logp, values
-
-
-def made(record):
-    """A record's decision entries the game went on with: an undo takes
-    back those from its `to` on (`zvtes_host`'s reader, `Replay::new`)."""
-    out = []
-    for e in record["entries"]:
-        if e.get("type") == "undo":
-            out = [d for d in out if d["decision"] < e["to"]]
-        elif e.get("type") == "decision":
-            out.append(e)
-    return out
-
-
-def load_replays(spec):
-    """Game records (`--starts`, `--bc`: a directory of `.json` files or
-    comma-separated paths; `data/records`): (path, text, seats) each. A
-    game kept twice (the same spec, one's decisions the other's start) is
-    kept once, its longest record."""
-    if not spec:
-        return []
-    paths = []
-    for part in spec.split(","):
-        p = Path(part.strip())
-        paths += sorted(p.glob("*.json")) if p.is_dir() else [p]
-    games = [(p, p.read_text()) for p in paths]
-    parsed = [json.loads(t) for _, t in games]
-    for g in parsed:
-        g["log"] = [e["option"] for e in made(g)]
-    out = []
-    for i, ((p, text), g) in enumerate(zip(games, parsed)):
-        n = len(g["log"])
-        longer = any(
-            j != i
-            and h["spec"] == g["spec"]
-            and h["log"][:n] == g["log"]
-            and (len(h["log"]) > n or j < i)
-            for j, h in enumerate(parsed)
-        )
-        if not longer:
-            out.append((p, text, len(g["spec"]["seats"])))
-    return out
-
-
-def deck_index(seat):
-    """A replay seat's deck (KRCG id -> count) as a pool deck index, None
-    when it is none of them (a human's own list)."""
-    global DECK_INDEX
-    if DECK_INDEX is None:
-        n = len(zvtes_py.deck_names())
-        DECK_INDEX = {frozenset(zvtes_py.deck_cards(d)): d for d in range(n)}
-    return DECK_INDEX.get(frozenset((int(k), v) for k, v in seat["deck"].items()))
-
-
-DECK_INDEX = None
-
-PLAYED_OUT = {"last_standing", "time_limit"}
-TEST_CLIENTS = ("client.mjs", "load.mjs", "succubus-club-demo")
-
-
-def players_game(record):
-    """Whether a record (parsed) is a players' game played out: last
-    standing or the time limit (`PLAYED_OUT`), a human seat, not a test
-    client's."""
-    reason = ((record.get("result") or {}).get("reason") or {}).get("type")
-    spec = record["spec"]
-    human = any(s["player"]["type"] == "human" for s in spec["seats"])
-    return reason in PLAYED_OUT and human and spec.get("client") not in TEST_CLIENTS
-
-
-def start_won(ep):
-    """Whether the learner won a finished game begun from a start."""
-    return "start" in ep and bool(scores(ep)[1][ep["seats"].index("net:0")])
-
-
-def human_winner(record):
-    """The seat of the human who won a players' game, else None."""
-    winner = (record.get("result") or {}).get("winner")
-    if winner is None or not players_game(record):
-        return None
-    return winner if record["spec"]["seats"][winner]["player"]["type"] == "human" else None
-
-
-HIDDEN = -1e9
-
-
-def _record_bot_hashes(record):
-    """Collect bot weights SHA-256 strings from a game record."""
-    hashes = []
-    for b in record.get("bots") or ():
-        if isinstance(b, dict) and b.get("weights"):
-            hashes.append(str(b["weights"]))
-    for s in (record.get("spec") or {}).get("seats") or ():
-        p = s.get("player") or {}
-        if isinstance(p, dict) and p.get("weights"):
-            hashes.append(str(p["weights"]))
-    return tuple(hashes)
-
-
-def expand_held_games(spec):
-    """Parse `--bc-held-games` (comma-separated substrings or `@path` files)."""
-    out = []
-    for part in (x.strip() for x in spec.split(",")):
-        if not part:
-            continue
-        if part.startswith("@"):
-            for line in Path(part[1:]).read_text().splitlines():
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    out.append(line)
-        else:
-            out.append(part)
-    return out
-
-
-def imitation(replays, obs, holdout, games=(), return_meta=False, coalition_politics=False, chores=True):
-    """The choices of the human who won, in `replays`, with an alternative
-    among the options both shown (`shown`) and allowed by
-    `zvtes_policy::filter_decision`."""
-    for part in games:
-        if not any(part in path.name for path, _, _ in replays):
-            raise ValueError(f"no replay named like {part!r} to hold out")
-    train, held, names, stopped, decks, sources, combat, rare = [], [], [], [], [], [], [], []
-    deck_keys, bot_hashes = [], []
-    for g, (path, text, _) in enumerate(replays):
-        game = zvtes_py.replay_decisions(
-            text, obs, winner_only=True, coalition_politics=coalition_politics, chores=chores
-        )
-        if "stopped" in game:
-            stopped.append(path.name)
-            continue
-        if games:
-            out = held if any(part in path.name for part in games) else train
-        else:
-            out = held if holdout and g % holdout == holdout - 1 else train
-        if out is held:
-            names.append(path.name)
-        record = json.loads(text)
-        result = record.get("result") or {}
-        winner = result.get("winner") if players_game(record) else None
-        deck = deck_index(record["spec"]["seats"][winner]) if winner is not None else None
-        dkey = (
-            frozenset((int(k), v) for k, v in record["spec"]["seats"][winner]["deck"].items())
-            if winner is not None
-            else None
-        )
-        bhash = _record_bot_hashes(record)
-        for d in game["decisions"]:
-            if (
-                d["chosen"] is None
-                or d.get("imputed")
-                or d["seat"] != winner
-                or d["seat"] not in game["humans"]
-            ):
-                continue
-            entry = record["entries"][d["entry"]]
-            n_opts = int(d["opt_ids"].shape[0])
-            bias = np.zeros(n_opts, np.float32)
-            shown = entry.get("shown") or []
-            if (
-                shown
-                and entry["option"] == d["chosen"]
-                and d["chosen"] in shown
-                and max(shown) < n_opts
-            ):
-                bias[:] = HIDDEN
-                bias[shown] = 0
-            bot_mask = d.get("bot_mask")
-            if bot_mask is not None and len(bot_mask) == n_opts:
-                if not bool(bot_mask[d["chosen"]]):
-                    continue
-                bias[~np.asarray(bot_mask, dtype=bool)] = HIDDEN
-            if (bias == 0).sum() > 1:
-                out.append((decision_row(d, bias), d["chosen"]))
-                if out is train:
-                    decks.append(deck)
-                    sources.append(path.name)
-                    combat.append(d["combat"])
-                    rare.append(bool(d.get("rare", False)))
-                    deck_keys.append(dkey)
-                    bot_hashes.append(bhash)
-    if return_meta:
-        return train, held, names, stopped, decks, sources, combat, deck_keys, bot_hashes, rare
-    return train, held, names, stopped, decks, sources, combat
-
-
-def sampling(
-    decks,
-    weak,
-    weight,
-    sources,
-    games,
-    combat,
-    combat_weight,
-    deck_keys=None,
-    deck_cap=0,
-    opp_hashes=None,
-    opp_weights=None,
-    rare=None,
-    rare_weight=1.0,
-):
-    """The imitation minibatches' draw over choices of `decks` from games
-    `sources` entering a combat (`combat`) or rare high-leverage human action
-    (`rare`), with optional opponent strength weights (`opp_weights` keyed on
-    bot SHA-256 prefixes) and per-deck sample cap (`deck_cap`)."""
-    w = np.array([weight if d in weak else 1.0 for d in decks], dtype=np.float64)
-    if games:
-        w = w * np.array([next((g for part, g in games.items() if part in s), 1.0) for s in sources])
-    w = w * np.where(combat, combat_weight, 1.0)
-    if rare is not None and rare_weight != 1.0:
-        w = w * np.where(rare, rare_weight, 1.0)
-    if opp_weights and opp_hashes is not None:
-        ow = np.array(
-            [
-                max(
-                    (wt for pref, wt in opp_weights.items() if any(h.startswith(pref) or pref in h for h in hs)),
-                    default=1.0,
-                )
-                for hs in opp_hashes
-            ],
-            dtype=np.float64,
-        )
-        w = w * ow
-    if deck_cap > 0 and deck_keys is not None:
-        counts = {}
-        for dk in deck_keys:
-            counts[dk] = counts.get(dk, 0) + 1
-        cap_scale = np.array([min(1.0, deck_cap / counts[dk]) for dk in deck_keys], dtype=np.float64)
-        w = w * cap_scale
-    if (w == 1).all():
-        return None
-    return w / w.sum()
-
-
-def games_weight(spec):
-    """`Config.bc_games_weight` read: {part of a file name: weight}."""
-    out = {}
-    for item in filter(None, (x.strip() for x in spec.split(","))):
-        part, _, w = item.rpartition("=")
-        try:
-            x = float(w)
-        except ValueError:
-            x = float("nan")
-        if not part or not math.isfinite(x) or x <= 0:
-            raise ValueError(f"--bc-games-weight: {item!r} is not part=weight (a positive weight)")
-        out[part] = x
-    return out
 
 
 class Learner:
@@ -1049,18 +325,12 @@ class Trainer:
         self.vocab_mech = zvtes_py.vocab_mech()
         self.mode_mech = zvtes_py.mode_mech()
         self.critic_obs = cfg.critic_obs or cfg.obs
-        vm = self.vocab_mech if cfg.mech else None
-        model = Policy(
+        model = build_policy(
             self.schema,
-            d=cfg.d,
-            layers=cfg.layers,
-            vocab_mech=vm,
+            dataclasses.asdict(cfg),
+            vocab_mech=self.vocab_mech,
+            mode_mech=self.mode_mech,
             id_dropout=cfg.id_dropout,
-            cross_attn=cfg.cross_attn,
-            obs=cfg.obs,
-            mode_mech=self.mode_mech if cfg.mech else None,
-            logit_cap=cfg.logit_cap,
-            combat_gate=cfg.combat_gate,
         ).eval()
         mx.eval(model.parameters())
         self.combat_targets = {}
@@ -1083,29 +353,10 @@ class Trainer:
         self.teacher = None
         self.teacher_obs = None
         if cfg.teacher:
-            taught = load_checkpoint(cfg.teacher)
-            tc = taught.get("config", {})
-            self.teacher_obs = tc.get("obs", 7)
-            t_use_mech = bool(tc.get("mech") or "mech_proj.weight" in taught["model"])
-            tvm = zvtes_py.vocab_mech() if t_use_mech else None
-            tmm = zvtes_py.mode_mech() if t_use_mech else None
-            tca = bool(tc.get("cross_attn") or "opt_q.weight" in taught["model"])
-            self.teacher = Policy(
-                self.schema,
-                d=tc.get("d", 96),
-                layers=tc.get("layers", 2),
-                vocab_mech=tvm,
-                cross_attn=tca,
-                obs=self.teacher_obs,
-                mode_mech=tmm,
-                logit_cap=float(tc.get("logit_cap", 0.0)),
-                combat_gate=bool(tc.get("combat_gate", False)),
+            self.teacher, taught = load_policy(
+                cfg.teacher, self.schema, self.vocab, self.vocab_mech, self.mode_mech
             )
-            load_state_dict(
-                self.teacher,
-                remap_vocab(taught["model"], taught.get("vocab", self.vocab), self.vocab, state_dict(self.teacher)),
-            )
-            self.teacher.eval()
+            self.teacher_obs = taught.get("config", {}).get("obs", 7)
         self.ema_model = None
         if cfg.ema_kl_coef > 0.0 and self.teacher is None:
             self.ema_model = model.clone().eval()
@@ -1117,7 +368,7 @@ class Trainer:
             if not cfg.critic:
                 raise ValueError("--shaping with a value network needs --critic (its tokens)")
             peek = load_checkpoint(cfg.shaping)
-            p_vm = zvtes_py.vocab_mech() if "mech_proj.weight" in peek["value"] else None
+            p_vm = self.vocab_mech if "mech_proj.weight" in peek["value"] else None
             net, fitted = load_value(cfg.shaping, self.schema, self.vocab, vocab_mech=p_vm)
             if fitted.get("gw_weight") != cfg.gw_weight:
                 raise ValueError(f"{cfg.shaping}: fitted at --gw-weight {fitted.get('gw_weight')}")
@@ -1140,7 +391,7 @@ class Trainer:
         if cfg.critic:
             # Bootstrapped GAE targets come from `critic.eval()`; stochastic
             # `id_dropout` in `critic.train()` diverges `eval` vs `train` TD.
-            cvm = zvtes_py.vocab_mech() if cfg.mech else None
+            cvm = self.vocab_mech if cfg.mech else None
             self.critic = Critic(
                 self.schema,
                 d=cfg.d,
@@ -1199,22 +450,9 @@ class Trainer:
         if cfg.league:
             self.league = League(cfg, self.rng, self.out)
             if cfg.opponents:
-                def _make_opp(c):
-                    o_obs = c.get("obs", 7)
-                    o_mech = bool(c.get("mech"))
-                    return Policy(
-                        self.schema,
-                        d=c.get("d", 96),
-                        layers=c.get("layers", 2),
-                        vocab_mech=zvtes_py.vocab_mech() if o_mech else None,
-                        cross_attn=bool(c.get("cross_attn", False)),
-                        obs=o_obs,
-                        mode_mech=zvtes_py.mode_mech() if o_mech else None,
-                        logit_cap=float(c.get("logit_cap", 0.0)),
-                        combat_gate=bool(c.get("combat_gate", False)),
-                    )
-
-                self.league.load_opponents(_make_opp, self.vocab)
+                self.league.load_opponents(
+                    self.schema, self.vocab, vocab_mech=self.vocab_mech, mode_mech=self.mode_mech
+                )
                 self.net_obs = list(self.league.frozen_versions.items())
             self.league.load(model, self.vocab)
             if not self.league.learner_snapshots() and self.start > 1 and (not cfg.opponents or cfg.hybrid_snapshots):
@@ -1451,46 +689,32 @@ class Trainer:
         distillation) or `ema_model` (`NashPG` slow anchor), once per step."""
         out = {}
         if self.teacher is not None:
-            t_obs = self.pool.observe_teacher(0)
-            slots = t_obs["idx"]
-            n_t = len(slots)
-            if n_t > 0:
-                t_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "seat_ctx", "obs_mech")
-                if "ash_n" in t_obs:
-                    t_keys += ("ash_n",)
-                t_cap = float(self.cfg.teacher_logit_cap)
-                for sub in _eval_chunks(t_obs, np.arange(n_t), self.cfg.attention_budget):
-                    o_sub = max(1, int(t_obs["opt_n"][sub].max()))
-                    part = shaped({k: t_obs[k] for k in t_keys}, sub)
-                    t_logits, _ = self.teacher.compiled_eval(dtype=self.compute_dtype)(*eval_args(batch_of(part)))
-                    t_raw = t_logits[: len(sub), :o_sub]
-                    if t_cap > 0.0:
-                        valid_t = mx.arange(o_sub)[None, :] < mx.array(t_obs["opt_n"][sub], dtype=mx.int32)[:, None]
-                        t_raw = mx.where(valid_t, t_cap * mx.tanh(t_raw / t_cap), mx.array(-1e9, dtype=mx.float32))
-                    t_lp = nn.log_softmax(t_raw, axis=-1)
-                    mx.eval(t_lp)
-                    t_f32 = np.asarray(t_lp, dtype=np.float32)
-                    for k_row, j in enumerate(sub):
-                        n_o = int(t_obs["opt_n"][j])
-                        out[int(slots[j])] = np.clip(t_f32[k_row, :n_o], -60000.0, 0.0).astype(np.float16)
+            ref_obs = self.pool.observe_teacher(0)
+            slots = ref_obs["idx"]
+            idx = np.arange(len(slots))
+            net = self.teacher
+            cap = float(self.cfg.teacher_logit_cap)
         elif self.ema_model is not None:
-            idx0 = np.nonzero(obs["agent"] == 0)[0]
-            if len(idx0) > 0:
-                e_keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "seat_ctx", "obs_mech")
-                if "ash_n" in obs:
-                    e_keys += ("ash_n",)
-                for sub in _eval_chunks(obs, idx0, self.cfg.attention_budget):
-                    o_sub = max(1, int(obs["opt_n"][sub].max()))
-                    part = shaped({k: obs[k] for k in e_keys}, sub)
-                    e_logits, _ = self.ema_model.compiled_eval(dtype=self.compute_dtype)(
-                        *eval_args(batch_of(part))
-                    )
-                    e_lp = nn.log_softmax(e_logits[: len(sub), :o_sub], axis=-1)
-                    mx.eval(e_lp)
-                    e_f32 = np.asarray(e_lp, dtype=np.float32)
-                    for k_row, slot in enumerate(sub):
-                        n_o = int(obs["opt_n"][slot])
-                        out[int(slot)] = np.clip(e_f32[k_row, :n_o], -60000.0, 0.0).astype(np.float16)
+            ref_obs = obs
+            idx = np.nonzero(obs["agent"] == 0)[0]
+            slots = None
+            net = self.ema_model
+            cap = 0.0
+        else:
+            return out
+        if len(idx) == 0:
+            return out
+        for sub, raw, _ in eval_policy_chunks(net, ref_obs, idx, budget=self.cfg.attention_budget, dtype=self.compute_dtype):
+            if cap > 0.0:
+                valid = mx.arange(raw.shape[1])[None, :] < mx.array(ref_obs["opt_n"][sub], dtype=mx.int32)[:, None]
+                raw = mx.where(valid, cap * mx.tanh(raw / cap), mx.array(-1e9, dtype=mx.float32))
+            lp = nn.log_softmax(raw, axis=-1)
+            mx.eval(lp)
+            lp_f32 = np.asarray(lp, dtype=np.float32)
+            for k_row, j in enumerate(sub):
+                n_o = int(ref_obs["opt_n"][j])
+                slot = int(slots[j]) if slots is not None else int(j)
+                out[slot] = np.clip(lp_f32[k_row, :n_o], -60000.0, 0.0).astype(np.float16)
         return out
 
     def rollout(self):
@@ -1692,28 +916,10 @@ class Trainer:
         (or `net`, a network reading the same tokens)."""
         idx = np.nonzero(np.isin(obs["agent"], agents))[0]
         if len(idx):
-            target = net or self.critic
-            keys = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + [
-                "critic_ash_ids",
-                "critic_seat_ctx",
-                "critic_obs_mech",
-            ]
-            shape_keys = keys + (["critic_ash_n"] if "critic_ash_n" in obs else [])
             values = values.copy()
-            for sub in _eval_chunks(obs, idx, self.cfg.attention_budget, tok_key="critic_tok_n", opt_key=None):
-                part = shaped({k: obs[k] for k in shape_keys}, sub)
-                args = [
-                    mx.array(
-                        part[k].astype(
-                            np.float32 if k.endswith(("_f", "ctx", "obs_mech")) else np.int32,
-                            copy=False,
-                        )
-                    )
-                    for k in keys
-                ]
-                v = target.compiled_eval(dtype=self.compute_dtype)(*args)[: len(sub)]
-                mx.eval(v)
-                values[sub] = np.asarray(v, dtype=np.float32)
+            values[idx] = eval_critic_chunks(
+                net or self.critic, obs, idx, budget=self.cfg.attention_budget, dtype=self.compute_dtype
+            )
         return values
 
     def advantages(self, chain, bootstrap, bootstrap_turn=None, outcome=None):

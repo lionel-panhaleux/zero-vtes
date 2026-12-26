@@ -9,9 +9,9 @@ import mlx.core as mx
 import numpy as np
 import zvtes_py
 
+from train.batch import batch_of, forward
 from train.export import dump
 from train.model import Critic, Policy, embed_vocab, load_state_dict, remap_vocab, state_dict
-from train.ppo import batch_of, forward
 
 
 def observations(n, seed, obs=8):
@@ -37,10 +37,10 @@ def compare(model, data, obs):
     mx.eval(logits, values)
     logits_np = np.asarray(logits, dtype=np.float32)
     values_np = np.asarray(values, dtype=np.float32)
+    net = data if isinstance(data, zvtes_py.PyNet) else zvtes_py.PyNet(data)
     for i in range(len(obs["tok_n"])):
         t, o, k, a = int(obs["tok_n"][i]), int(obs["opt_n"][i]), int(obs["deck_n"][i]), int(obs["ash_n"][i])
-        got, value = zvtes_py.policy_forward(
-            data,
+        got, value = net.forward(
             obs["tok_ids"][i, :t].tolist(),
             obs["tok_f"][i, :t].tolist(),
             obs["opt_ids"][i, :o].tolist(),
@@ -68,10 +68,10 @@ def compare_public_value(model, data, obs):
     v0_np = np.asarray(v0, dtype=np.float32)
     pgw_np = np.asarray(p_gw0, dtype=np.float32)
     evp_np = np.asarray(evp0, dtype=np.float32)
+    net = data if isinstance(data, zvtes_py.PyNet) else zvtes_py.PyNet(data)
     for i in range(len(obs["tok_n"])):
         t, o, k, a = int(obs["tok_n"][i]), int(obs["opt_n"][i]), int(obs["deck_n"][i]), int(obs["ash_n"][i])
-        got = zvtes_py.policy_public_value(
-            data,
+        got = net.public_value(
             obs["tok_ids"][i, :t].tolist(),
             obs["tok_f"][i, :t].tolist(),
             obs["opt_ids"][i, :o].tolist(),
@@ -407,3 +407,74 @@ def test_schema_exports_choice_kind_combat_gate_and_feature_dim_constants():
     assert pol._o_red_list == schema["o_red_list"]
     assert pol.seat_ctx.weight.shape[1] == schema["seat_ctx"]
     assert pol.obs_mech.weight.shape[1] == schema["mech_dim"]
+
+
+def test_pynet_reuse_flat_keys_and_load_policy(tmp_path):
+    """`PyNet` matches one-shot `policy_forward`/`policy_public_value`
+    bit-for-bit across reused calls, `TokenBackbone` keeps flat `.safetensors`/
+    `.zvp` keys bit-identical, and `load_policy` round-trips `Policy`+`Critic`."""
+    from train.model import load_policy, save_checkpoint
+
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(19)
+    schema = json.loads(zvtes_py.schema())
+    keys = zvtes_py.vocab_keys()
+    vm = zvtes_py.vocab_mech()
+    mm = zvtes_py.mode_mech()
+    pol = Policy(
+        schema, d=24, layers=2, vocab_mech=vm, cross_attn=True, obs=8, mode_mech=mm, combat_gate=True
+    ).eval()
+    crit = Critic(schema, d=24, layers=2, vocab_mech=vm, obs=8).eval()
+    randomize_params(pol, 0.1)
+    randomize_params(crit, 0.1)
+
+    # Parameter keys stay flat (no nested backbone prefix).
+    p_keys = set(state_dict(pol))
+    c_keys = set(state_dict(crit))
+    shared_expected = {
+        "vocab.weight", "token_type.weight", "tok_f.weight", "tok_f.bias",
+        "tok_ptr_a.weight", "tok_ptr_b.weight", "host_agg.weight",
+        "trunk.layers.0.self_attn.in_proj_weight", "norm.weight", "norm.bias",
+        "seat_ctx.weight", "obs_mech.weight", "mech_proj.weight", "deck_mech.weight",
+    }
+    assert shared_expected <= p_keys
+    assert shared_expected <= c_keys
+    assert not any(k.startswith(("backbone.", "encoder.")) for k in p_keys | c_keys)
+
+    # `PyNet` matches one-shot wrappers bit-for-bit across observations.
+    data = dump(state_dict(pol), keys, 24, 2, obs=8, coalition_politics=True, combat_gate=True)
+    pynet = zvtes_py.PyNet(data)
+    assert pynet.version == 8
+    assert pynet.coalition_politics is True
+    assert pynet.has_public_value is True
+    for obs in observations(6, seed=31, obs=8):
+        compare(pol, pynet, obs)
+        compare_public_value(pol, pynet, obs)
+        t, o, k, a = int(obs["tok_n"][0]), int(obs["opt_n"][0]), int(obs["deck_n"][0]), int(obs["ash_n"][0])
+        args = (
+            obs["tok_ids"][0, :t].tolist(),
+            obs["tok_f"][0, :t].tolist(),
+            obs["opt_ids"][0, :o].tolist(),
+            obs["opt_f"][0, :o].tolist(),
+            obs["deck_ids"][0, :k].tolist(),
+            obs["deck_f"][0, :k].tolist(),
+        )
+        kw = dict(
+            ash_ids=obs["ash_ids"][0, :a].tolist(),
+            seat_ctx=obs["seat_ctx"][0].tolist(),
+            obs_mech=obs["obs_mech"][0].tolist(),
+        )
+        assert pynet.forward(*args, **kw) == zvtes_py.policy_forward(data, *args, **kw)
+        assert pynet.public_value(*args, **kw) == zvtes_py.policy_public_value(data, *args, **kw)
+
+    # Unified `load_policy` round-trips both Policy and Critic cleanly.
+    ckpt = tmp_path / "ckpt.safetensors"
+    cfg = dict(d=24, layers=2, obs=8, mech=True, cross_attn=True, combat_gate=True, gw_weight=5.0)
+    save_checkpoint(ckpt, {"model": state_dict(pol), "critic": state_dict(crit)}, {"config": cfg, "vocab": keys})
+    pol2, crit2, _ = load_policy(ckpt, schema, keys, vocab_mech=vm, mode_mech=mm, with_critic=True)
+    assert set(state_dict(pol2)) == p_keys
+    assert set(state_dict(crit2)) == c_keys
+    for k in p_keys:
+        np.testing.assert_array_equal(np.asarray(state_dict(pol2)[k]), np.asarray(state_dict(pol)[k]))
+    for k in c_keys:
+        np.testing.assert_array_equal(np.asarray(state_dict(crit2)[k]), np.asarray(state_dict(crit)[k]))

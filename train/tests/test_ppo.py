@@ -13,17 +13,20 @@ import pytest
 import zvtes_py
 from mlx.utils import tree_flatten
 
+from train.batch import (
+    BIAS, DECK_BUCKETS, FIELDS, OPT_BUCKETS, TOK_BUCKETS,
+    _eval_chunks, act, batch_of, collate, device_of, forward, rows, shaped, sidecar_bucket,
+)
+from train.data import (
+    HIDDEN, TEST_CLIENTS, deck_index, eval_tables, expand_held_games, games_weight,
+    imitation, load_human_critic, load_replays, made, rewards, sampling, selection, start_won,
+)
 from train.league import EXP, EXPLOITER, FROZEN, League, deck_list
 from train.model import (
     Critic, Policy, distributional_loss, hl_gauss_targets, load_checkpoint,
     load_state_dict, remap_vocab, save_checkpoint, state_dict,
 )
-from train.ppo import (
-    BIAS, DECK_BUCKETS, FIELDS, HIDDEN, OPT_BUCKETS, TEST_CLIENTS, TOK_BUCKETS,
-    Config, Trainer, act, batch_of, collate, deck_index, device_of, end,
-    eval_tables, expand_held_games, forward, games_weight, imitation, load_replays, made,
-    rewards, sampling, selection, shaped, start_won, step,
-)
+from train.ppo import Config, Learner, Trainer, end, step
 
 
 WON_WHOLE = (
@@ -1450,8 +1453,6 @@ def test_p23_pipeline_bounds_starts_and_2v2_selection(tmp_path, ckpts):
 
 
 def test_eval_chunks_and_shaped_trim_wide_options():
-    from train.ppo import _eval_chunks, act, shaped
-
     obs = {
         "tok_n": np.array([12, 16, 20, 18, 24, 14], dtype=np.int32),
         "opt_n": np.array([4, 8, 2000, 6, 5, 10], dtype=np.int32),
@@ -1485,8 +1486,6 @@ def test_eval_chunks_and_shaped_trim_wide_options():
 
 
 def test_rows_filtered_matches_full():
-    from train.ppo import rows
-
     pool = zvtes_py.GamePool(8, ["net:0"] * 4, decks=[0, 1, 2, 3], obs=7, critic=True)
     obs = pool.observe()
     full = rows(obs)
@@ -1592,9 +1591,7 @@ def test_independent_ppo_bc_aux_grad_clipping(tmp_path):
 
     samples, _ = tr.rollout()
     obs = tr.pool.observe()
-    from train.ppo import rows as obs_rows
-
-    r0 = obs_rows(obs, np.array([0], dtype=np.int64))[0]
+    r0 = rows(obs, np.array([0], dtype=np.int64))[0]
     tgts = tr.pool.sidecar_targets([0])
     sc_item = {
         "row": r0,
@@ -1612,7 +1609,6 @@ def test_independent_ppo_bc_aux_grad_clipping(tmp_path):
     # 2. `Learner.apply_grads` must not re-clip already-clipped component sums:
     # adding an orthogonal norm-1.0 `g_ppo` must not shrink `g_bc`'s step.
     from mlx.utils import tree_unflatten
-    from train.ppo import Learner
 
     base_sd = state_dict(tr.model)
     first_k = next(k for k in base_sd if base_sd[k].ndim == 2 and "score" in k)
@@ -1703,8 +1699,6 @@ def test_league_pfsp_habits_margin_and_labels(tmp_path, ckpts):
 
 
 def test_sidecar_quarter_stratified_in_loop_critic_and_human_mix(tmp_path):
-    from train.ppo import load_human_critic, sidecar_bucket
-
     assert [sidecar_bucket(t) for t in (1, 12, 13, 24, 25, 40, 41, 90)] == [0, 0, 1, 1, 2, 2, 3, 3]
     cfg = Config(
         **{**FAST, "games": 8, "steps": 32}, obs=7, mech=True, cross_attn=True,

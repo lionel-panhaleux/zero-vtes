@@ -35,8 +35,10 @@ from train.model import (
     save_checkpoint,
     state_dict,
 )
+from train.batch import C_TOK, collate_critic, device_of
+from train.data import rewards, scores
 from train.position import STAGES, from_records, play, played_out, r2, record_paths, stage, table
-from train.ppo import C_TOK, Config, collate_critic, device_of, rewards, scores
+from train.ppo import Config
 
 
 def gen(policy, critic, cfg, games, seed, keep, device, parallel=256, budget=20_000, critic_obs=None):

@@ -21,21 +21,18 @@ import numpy as np
 import zvtes_py
 
 from train.assess import load
+from train.batch import (
+    C_TOK, act, collate_critic, critic_sidecar_row, device_of, eval_critic_chunks,
+)
+from train.data import rewards
 from train.league import deck_list
 from train.model import load_checkpoint
-from train.ppo import (
-    C_TOK, Config, act, collate_critic, critic_sidecar_row, device_of, rewards, shaped,
-)
+from train.ppo import Config
 
 _SCHEMA = json.loads(zvtes_py.schema())
 STAGES = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
 T_SEAT = _SCHEMA["t_seat"]
 F_OUSTED = _SCHEMA["f_ousted"]
-CRITIC_KEYS = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + [
-    "critic_ash_ids",
-    "critic_seat_ctx",
-    "critic_obs_mech",
-]
 
 
 def trained_pool(cfg, games, seats, seed, budget, critic_obs=None):
@@ -107,20 +104,7 @@ def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, paralle
             idx = idx[sample.random(len(idx)) < keep]
         if len(idx):
             if critic is not None:
-                shape_keys = CRITIC_KEYS + (["critic_ash_n"] if "critic_ash_n" in obs else [])
-                part = shaped({k: obs[k] for k in shape_keys}, idx)
-                args = [
-                    mx.array(
-                        part[k].astype(
-                            np.float32 if k.endswith(("_f", "ctx", "obs_mech")) else np.int32,
-                            copy=False,
-                        )
-                    )
-                    for k in CRITIC_KEYS
-                ]
-                v_mx = critic.compiled_eval(dtype=dt)(*args)[: len(idx)]
-                mx.eval(v_mx)
-                values = np.asarray(v_mx, dtype=np.float32)
+                values = eval_critic_chunks(critic, obs, idx, dtype=dt)
             else:
                 values = np.zeros(len(idx), dtype=np.float32)
             for j, i in enumerate(idx):

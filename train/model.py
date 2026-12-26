@@ -316,30 +316,15 @@ AUX_HEAD_PREFIXES = (
 )
 
 
-class Policy(nn.Module):
-    def __init__(
-        self,
-        schema,
-        d=128,
-        layers=3,
-        heads=4,
-        vocab_mech=None,
-        id_dropout=0.0,
-        cross_attn=False,
-        obs=8,
-        mode_mech=None,
-        logit_cap=0.0,
-        combat_gate=False,
-    ):
+class TokenBackbone(nn.Module):
+    """Shared entity-token encoder and transformer trunk for `Policy` and
+    `Critic`; attributes live directly on `self` so `.safetensors`/`.zvp`
+    parameter keys stay flat and bit-identical."""
+
+    def __init__(self, schema, d, layers, heads, obs):
         super().__init__()
-        self._init_args = (
-            schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, obs, mode_mech,
-            logit_cap, combat_gate,
-        )
         self._eval_cache = {}
         self.obs = int(obs)
-        self.logit_cap = float(logit_cap)
-        self.combat_gate = bool(combat_gate)
         self.t_seat = schema["t_seat"]
         self.t_card = schema["t_card"]
         self.max_seats = schema["ctx_slots"]
@@ -362,6 +347,80 @@ class Policy(nn.Module):
             self.host_agg = None
         self.trunk = Trunk(d, layers, heads)
         self.norm = nn.LayerNorm(d)
+
+    def _init_seat_layers(self, schema, d):
+        self.seat_ctx = nn.Linear(schema["seat_ctx"], d, bias=False)
+        self.obs_mech = nn.Linear(schema["mech_dim"], d, bias=False)
+
+    @property
+    def vocab_mech(self):
+        return self._vocab_mech
+
+    def clone(self):
+        copy = type(self)(*self._init_args)
+        load_state_dict(copy, {k: mx.array(v) for k, v in state_dict(self).items()})
+        return copy
+
+    def encode_tokens(
+        self,
+        tok_ids,
+        tok_f,
+        tok_n,
+        deck_ids=None,
+        deck_f=None,
+        deck_n=None,
+        ash_ids=None,
+        seat_ctx=None,
+        obs_mech=None,
+        drop_ids=True,
+        dtype=mx.float32,
+    ):
+        """Encode entity tokens through seat pooling, pointers, and trunk,
+        returning `(x, ctx, glob, tok_keep, attn_mask)`."""
+        b, t, _ = tok_ids.shape
+        tok_keep = mx.arange(t)[None, :] < tok_n[:, None]
+        attn_mask = tok_keep[:, None, None, :]
+        base = (
+            embed_vocab(self, tok_ids[..., 1], drop_ids=drop_ids, dt=dtype)
+            + self.token_type(tok_ids[..., 0]).astype(dtype)
+            + _linear(self.tok_f, tok_f.astype(dtype), dtype)
+        )
+        base = with_seat_deck(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_ids=drop_ids, dt=dtype)
+        base = with_seat_ash(self, base, tok_ids, tok_keep, ash_ids, drop_ids=drop_ids, dt=dtype)
+        base = with_seat_ctx(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
+        base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
+        x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
+
+        last = mx.maximum(tok_n - 1, 0)
+        ctx = x[mx.arange(b), last]
+        pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
+        mean = (x.astype(mx.float32) * pool_mask).sum(axis=1) / mx.maximum(pool_mask.sum(axis=1), 1.0)
+        glob = mx.concatenate([ctx.astype(mx.float32), mean], axis=-1)
+        return x, ctx, glob, tok_keep, attn_mask
+
+
+class Policy(TokenBackbone):
+    def __init__(
+        self,
+        schema,
+        d=128,
+        layers=3,
+        heads=4,
+        vocab_mech=None,
+        id_dropout=0.0,
+        cross_attn=False,
+        obs=8,
+        mode_mech=None,
+        logit_cap=0.0,
+        combat_gate=False,
+    ):
+        super().__init__(schema, d, layers, heads, obs)
+        self._init_args = (
+            schema, d, layers, heads, vocab_mech, id_dropout, cross_attn, obs, mode_mech,
+            logit_cap, combat_gate,
+        )
+        self.logit_cap = float(logit_cap)
+        self.combat_gate = bool(combat_gate)
         self.opt_kind = PadEmbedding(schema["choice_kinds"], d)
         self.opt_f = nn.Linear(schema["opt_f"], d)
         self.opt_ptr = [nn.Linear(d, d, bias=False) for _ in range(3)]
@@ -378,8 +437,7 @@ class Policy(nn.Module):
             self.opt_q = None
         self.score = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
         self.value = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
-        self.seat_ctx = nn.Linear(schema["seat_ctx"], d, bias=False)
-        self.obs_mech = nn.Linear(schema["mech_dim"], d, bias=False)
+        self._init_seat_layers(schema, d)
         # `seat_return_head` and `seat_draw_head` export to `.zvp` as the
         # public value head; the rest stay training-only.
         self.opp_deck_head = nn.Linear(d, schema["opp_deck_dim"])
@@ -423,17 +481,8 @@ class Policy(nn.Module):
         return is_block | is_red_list | is_rush
 
     @property
-    def vocab_mech(self):
-        return self._vocab_mech
-
-    @property
     def mode_mech(self):
         return self._mode_mech
-
-    def clone(self):
-        copy = Policy(*self._init_args)
-        load_state_dict(copy, {k: mx.array(v) for k, v in state_dict(self).items()})
-        return copy
 
     def compiled_eval(self, dtype=mx.float32):
         fn = self._eval_cache.get(dtype)
@@ -473,28 +522,14 @@ class Policy(nn.Module):
         scoring avoids data-dependent shapes for `mx.compile`."""
         b, t, _ = tok_ids.shape
         o = opt_ids.shape[1]
-        ar_t = mx.arange(t)
         ar_o = mx.arange(o)
-        tok_keep = ar_t[None, :] < tok_n[:, None]
         opt_pad = ar_o[None, :] >= opt_n[:, None]
-        attn_mask = tok_keep[:, None, None, :]
-
-        base = (
-            embed_vocab(self, tok_ids[..., 1], drop_ids=drop_ids, dt=dtype)
-            + self.token_type(tok_ids[..., 0]).astype(dtype)
-            + _linear(self.tok_f, tok_f.astype(dtype), dtype)
+        x, ctx, glob, tok_keep, attn_mask = self.encode_tokens(
+            tok_ids, tok_f, tok_n,
+            deck_ids=deck_ids, deck_f=deck_f, deck_n=deck_n,
+            ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
+            drop_ids=drop_ids, dtype=dtype,
         )
-        base = with_seat_deck(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_ids=drop_ids, dt=dtype)
-        base = with_seat_ash(self, base, tok_ids, tok_keep, ash_ids, drop_ids=drop_ids, dt=dtype)
-        base = with_seat_ctx(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
-        base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
-        x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
-
-        last = mx.maximum(tok_n - 1, 0)
-        ctx = x[mx.arange(b), last]
-        pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
-        mean = (x.astype(mx.float32) * pool_mask).sum(axis=1) / mx.maximum(pool_mask.sum(axis=1), 1.0)
-        glob = mx.concatenate([ctx.astype(mx.float32), mean], axis=-1)
 
         opt = (
             self.opt_kind(opt_ids[..., 0]).astype(dtype)
@@ -550,54 +585,20 @@ class Policy(nn.Module):
         return tuple(extras)
 
 
-class Critic(nn.Module):
+class Critic(TokenBackbone):
     """The omniscient distributional value network (DESIGN §5 "asymmetric
     critic"): the policy's token encoder reading `encode_critic`'s tokens
     (every hand, every uncontrolled vampire) and predicting per-seat
     distributional `(GW, VP)` over `T_SEAT[0..N]`."""
 
     def __init__(self, schema, d=128, layers=3, heads=4, vocab_mech=None, id_dropout=0.0, obs=8, gw_weight=5.0):
-        super().__init__()
+        super().__init__(schema, d, layers, heads, obs)
         self._init_args = (schema, d, layers, heads, vocab_mech, id_dropout, obs, gw_weight)
-        self._eval_cache = {}
-        self.obs = int(obs)
         self.gw_weight = float(gw_weight)
-        self.t_seat = schema["t_seat"]
-        self.t_card = schema["t_card"]
-        self.max_seats = schema["ctx_slots"]
-        self.d = d
-        self.layers = layers
-        self.heads = heads
-        self.vocab = PadEmbedding(schema["vocab"], d)
-        self.token_type = PadEmbedding(schema["token_types"], d)
-        self.tok_f = nn.Linear(schema["tok_f"], d)
-        if self.obs >= 8:
-            self.tok_ptr = None
-            self.tok_ptr_a = nn.Linear(d, d, bias=False)
-            self.tok_ptr_b = nn.Linear(d, d, bias=False)
-            self.host_agg = nn.Linear(d, d, bias=False)
-            self.host_agg.weight = mx.zeros_like(self.host_agg.weight)
-        else:
-            self.tok_ptr = nn.Linear(d, d, bias=False)
-            self.tok_ptr_a = None
-            self.tok_ptr_b = None
-            self.host_agg = None
-        self.trunk = Trunk(d, layers, heads)
-        self.norm = nn.LayerNorm(d)
-        self.seat_ctx = nn.Linear(schema["seat_ctx"], d, bias=False)
-        self.obs_mech = nn.Linear(schema["mech_dim"], d, bias=False)
+        self._init_seat_layers(schema, d)
         self.dist_head = [nn.Linear(d, d), nn.GELU(), nn.Linear(d, 12)]
         self.draw_head = nn.Linear(2 * d, 1)
         init_mech(self, schema, d, vocab_mech, id_dropout)
-
-    @property
-    def vocab_mech(self):
-        return self._vocab_mech
-
-    def clone(self):
-        copy = Critic(*self._init_args)
-        load_state_dict(copy, {k: mx.array(v) for k, v in state_dict(self).items()})
-        return copy
 
     def compiled_eval(self, dtype=mx.float32):
         fn = self._eval_cache.get(dtype)
@@ -628,24 +629,12 @@ class Critic(nn.Module):
     ):
         """Expected return `v0` [B], or `(v0, gw_logits, vp_logits, seat_mask)`
         when `return_dist=True`."""
-        b, t, _ = tok_ids.shape
-        tok_keep = mx.arange(t)[None, :] < tok_n[:, None]
-        attn_mask = tok_keep[:, None, None, :]
-        base = (
-            embed_vocab(self, tok_ids[..., 1], dt=dtype)
-            + self.token_type(tok_ids[..., 0]).astype(dtype)
-            + _linear(self.tok_f, tok_f.astype(dtype), dtype)
+        x, _, glob, tok_keep, _ = self.encode_tokens(
+            tok_ids, tok_f, tok_n,
+            deck_ids=deck_ids, deck_f=deck_f, deck_n=deck_n,
+            ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
+            drop_ids=True, dtype=dtype,
         )
-        base = with_seat_deck(self, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, dt=dtype)
-        base = with_seat_ash(self, base, tok_ids, tok_keep, ash_ids, dt=dtype)
-        base = with_seat_ctx(self, base, tok_ids, tok_keep, seat_ctx, obs_mech, dt=dtype)
-        base = apply_tok_ptrs(self, base, tok_ids, tok_keep, dtype)
-        x = _layernorm(self.norm, self.trunk(base, attn_mask, dtype), dtype)
-        last = mx.maximum(tok_n - 1, 0)
-        ctx = x[mx.arange(b), last]
-        pool_mask = (tok_keep & (tok_ids[..., 0] == self.t_seat))[..., None].astype(mx.float32)
-        mean = (x.astype(mx.float32) * pool_mask).sum(axis=1) / mx.maximum(pool_mask.sum(axis=1), 1.0)
-        glob = mx.concatenate([ctx.astype(mx.float32), mean], axis=-1)
         seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
         dist = _mlp(self.dist_head, seat_x, mx.float32)
         draw_logit = _linear(self.draw_head, glob, mx.float32)
@@ -722,80 +711,59 @@ def load_checkpoint(path):
     return out
 
 
+# Residual/gate weights that must zero-init when newly added to preserve exact
+# step-0 identity on checkpoint upgrades.
+_ZERO_INIT_KEYS = frozenset({
+    "seat_ctx.weight",
+    "obs_mech.weight",
+    "mech_proj.weight",
+    "deck_mech.weight",
+    "opt_out.weight",
+    "opt_ctx.weight",
+    "combat_in.weight",
+    "host_agg.weight",
+})
+_ZERO_TRUNK_SUFFIXES = (
+    ".out_proj.weight",
+    ".out_proj.bias",
+    ".linear2.weight",
+    ".linear2.bias",
+)
+
+
 def remap_vocab(state, old_keys, new_keys, fresh):
     """A state dict saved under vocabulary `old_keys`, for a network built
     on `new_keys`: each embedding row follows its key; rows of new keys come
-    from `fresh`. Widened feature/mech columns and newly appended choice kinds
-    or token types start at zero."""
+    from `fresh`. Widened 2D feature/mech columns and appended embedding rows
+    zero-pad automatically by shape; missing residual/gate weights zero-init
+    while other new heads take `fresh`."""
     out = dict(state)
-    for key in ("tok_f.weight", "opt_f.weight"):
-        if key in fresh and key in state:
-            w = state[key]
-            width = fresh[key].shape[1]
-            if w.shape[1] < width:
-                out[key] = mx.concatenate([w, mx.zeros((w.shape[0], width - w.shape[1]), dtype=w.dtype)], axis=1)
-    for key in ("seat_ctx.weight", "obs_mech.weight"):
-        if key in fresh:
-            if key not in state:
-                out[key] = mx.zeros_like(fresh[key])
-            else:
-                w = state[key]
-                width = fresh[key].shape[1]
-                if w.shape[1] < width:
-                    out[key] = mx.concatenate([w, mx.zeros((w.shape[0], width - w.shape[1]), dtype=w.dtype)], axis=1)
-    if "mech_proj.weight" in fresh:
-        if "mech_proj.weight" not in state:
-            out["mech_proj.weight"] = mx.zeros_like(fresh["mech_proj.weight"])
-        else:
-            w = state["mech_proj.weight"]
-            width = fresh["mech_proj.weight"].shape[1]
-            if w.shape[1] < width:
-                out["mech_proj.weight"] = mx.concatenate(
-                    [w, mx.zeros((w.shape[0], width - w.shape[1]), dtype=w.dtype)], axis=1
-                )
-    if "deck_mech.weight" in fresh:
-        if "deck_mech.weight" not in state:
-            out["deck_mech.weight"] = mx.zeros_like(fresh["deck_mech.weight"])
-        else:
-            w = state["deck_mech.weight"]
-            full = fresh["deck_mech.weight"].shape[1]
-            if w.shape[1] < full:
-                half_old, half_new = w.shape[1] // 2, full // 2
-                pad = half_new - half_old
-                z = mx.zeros((w.shape[0], pad), dtype=w.dtype)
-                out["deck_mech.weight"] = mx.concatenate([w[:, :half_old], z, w[:, half_old:], z], axis=1)
-    for key in (
-        "opt_norm.weight", "opt_norm.bias", "opt_q.weight", "opt_kv.weight",
-        "combat_head.0.weight", "combat_head.0.bias", "combat_head.2.weight", "combat_head.2.bias",
-        "dist_head.0.weight", "dist_head.0.bias", "dist_head.2.weight", "dist_head.2.bias",
-        "draw_head.weight", "draw_head.bias",
-        "opp_deck_head.weight", "opp_deck_head.bias",
-        "next_oust_head.weight", "next_oust_head.bias",
-        "seat_return_head.weight", "seat_return_head.bias",
-        "seat_draw_head.weight", "seat_draw_head.bias",
-        "opp_hand_head.weight", "opp_hand_head.bias",
-    ):
-        if key in fresh and key not in state:
-            out[key] = mx.array(fresh[key])
-    if "tok_ptr_a.weight" in fresh and "tok_ptr_a.weight" not in state and "tok_ptr.weight" in state:
-        out["tok_ptr_a.weight"] = mx.array(state["tok_ptr.weight"])
-        out["tok_ptr_b.weight"] = mx.array(state["tok_ptr.weight"])
+    if "tok_ptr_a.weight" in fresh and "tok_ptr_a.weight" not in out and "tok_ptr.weight" in out:
+        out["tok_ptr_a.weight"] = mx.array(out["tok_ptr.weight"])
+        out["tok_ptr_b.weight"] = mx.array(out["tok_ptr.weight"])
         out.pop("tok_ptr.weight", None)
-    for key in ("opt_out.weight", "opt_ctx.weight", "combat_in.weight", "host_agg.weight"):
-        if key in fresh and key not in state:
-            out[key] = mx.zeros_like(fresh[key])
-    # Zero-residual depth expansion: new trunk layers start as exact identity.
-    for key in fresh:
-        if key.startswith("trunk.layers.") and key not in state:
-            if key.endswith((".out_proj.weight", ".out_proj.bias", ".linear2.weight", ".linear2.bias")):
-                out[key] = mx.zeros_like(fresh[key])
-            else:
-                out[key] = mx.array(fresh[key])
-    for key in ("token_type.weight", "opt_kind.weight"):
-        if key in fresh and state[key].shape[0] < fresh[key].shape[0]:
-            rows = state[key]
-            pad = mx.zeros((fresh[key].shape[0] - rows.shape[0], rows.shape[1]), dtype=rows.dtype)
-            out[key] = mx.concatenate([rows, pad], axis=0)
+    for key, tgt in fresh.items():
+        if key == "vocab.weight":
+            continue
+        if key not in out:
+            is_zero = key in _ZERO_INIT_KEYS or (
+                key.startswith("trunk.layers.") and key.endswith(_ZERO_TRUNK_SUFFIXES)
+            )
+            out[key] = mx.zeros_like(tgt) if is_zero else mx.array(tgt)
+            continue
+        w = out[key]
+        if w.shape == tgt.shape or w.ndim != 2 or tgt.ndim != 2:
+            continue
+        if key == "deck_mech.weight" and w.shape[0] == tgt.shape[0] and w.shape[1] < tgt.shape[1]:
+            half_old, half_new = w.shape[1] // 2, tgt.shape[1] // 2
+            z = mx.zeros((w.shape[0], half_new - half_old), dtype=w.dtype)
+            out[key] = mx.concatenate([w[:, :half_old], z, w[:, half_old:], z], axis=1)
+        elif w.shape[0] == tgt.shape[0] and w.shape[1] < tgt.shape[1]:
+            z = mx.zeros((w.shape[0], tgt.shape[1] - w.shape[1]), dtype=w.dtype)
+            out[key] = mx.concatenate([w, z], axis=1)
+        elif w.shape[1] == tgt.shape[1] and w.shape[0] < tgt.shape[0]:
+            z = mx.zeros((tgt.shape[0] - w.shape[0], w.shape[1]), dtype=w.dtype)
+            out[key] = mx.concatenate([w, z], axis=0)
     if list(old_keys) == list(new_keys):
         return out
     old = {k: i for i, k in enumerate(old_keys)}
@@ -806,6 +774,53 @@ def remap_vocab(state, old_keys, new_keys, fresh):
             rows[i] = src[old[k]]
     out["vocab.weight"] = mx.array(rows)
     return out
+
+
+def build_policy(schema, cfg, state=None, vocab_mech=None, mode_mech=None, id_dropout=0.0):
+    """Instantiate a `Policy` from a config dict (inferring `mech`/`cross_attn`
+    from `state` keys when present)."""
+    use_mech = bool(cfg.get("mech") or (state is not None and "mech_proj.weight" in state))
+    ca = bool(cfg.get("cross_attn") or (state is not None and "opt_q.weight" in state))
+    return Policy(
+        schema,
+        d=cfg.get("d", 96),
+        layers=cfg.get("layers", 2),
+        vocab_mech=vocab_mech if use_mech else None,
+        id_dropout=id_dropout,
+        cross_attn=ca,
+        obs=cfg.get("obs", 7),
+        mode_mech=mode_mech if use_mech else None,
+        logit_cap=float(cfg.get("logit_cap", 0.0)),
+        combat_gate=bool(cfg.get("combat_gate", False)),
+    )
+
+
+def load_policy(path, schema, vocab, vocab_mech=None, mode_mech=None, with_critic=False):
+    """Load a `.safetensors` checkpoint into an eval `Policy` (and optional
+    `Critic` when `with_critic=True`), remapping vocabulary to `vocab`."""
+    saved = load_checkpoint(path)
+    cfg = saved.get("config", {})
+    old = saved.get("vocab", vocab)
+    policy = build_policy(schema, cfg, saved["model"], vocab_mech=vocab_mech, mode_mech=mode_mech)
+    load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
+    policy.eval()
+    if not with_critic:
+        return policy, saved
+    critic = None
+    if "critic" in saved:
+        c_obs = cfg.get("critic_obs") or cfg.get("obs", 7)
+        c_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["critic"])
+        critic = Critic(
+            schema,
+            d=cfg.get("d", 96),
+            layers=cfg.get("layers", 2),
+            vocab_mech=vocab_mech if c_mech else None,
+            obs=c_obs,
+            gw_weight=cfg.get("gw_weight", 5.0),
+        )
+        load_state_dict(critic, remap_vocab(saved["critic"], old, vocab, state_dict(critic)))
+        critic.eval()
+    return policy, critic, saved
 
 
 def load_value(path, schema, vocab, vocab_mech=None):

@@ -15,11 +15,14 @@
 //! re-keyed on load (as `remap_vocab` does): a checkpoint trained on an older
 //! pool still plays, its unknown cards as zero rows.
 
-use std::collections::HashMap;
-
 pub mod chores;
+mod gemm;
+mod net;
 pub mod profiles;
 pub mod search;
+mod zvp;
+
+pub use net::{Net, Workspace};
 
 use zvtes::agent::Agent;
 use zvtes::cards::Stat;
@@ -27,1171 +30,8 @@ use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::ids::SeatId;
 use zvtes::rng::Rng;
-use zvtes_env::context::SEAT_CTX_LEN;
-use zvtes_env::mech::{self, MECH_DIM, MECH_IS_CRYPT, MECH_IS_LIBRARY};
-use zvtes_env::obs::{self, Obs};
+use zvtes_env::obs;
 use zvtes_env::politics;
-
-/// Row-major `[rows, cols]` weight matrix packed at load time into contiguous
-/// 8-row panels `[ceil(rows / 8), cols, 8]` for cache-tiled outer-product GEMM.
-struct Packed {
-    data: Vec<[f32; 8]>,
-    rows: usize,
-    cols: usize,
-}
-
-impl Packed {
-    fn new(w: &[f32], rows: usize, cols: usize) -> Self {
-        let panels = rows.div_ceil(8);
-        let mut data = vec![[0f32; 8]; panels * cols];
-        for p in 0..panels {
-            let r0 = p * 8;
-            let r_len = (rows - r0).min(8);
-            let dst = &mut data[p * cols..(p + 1) * cols];
-            for j in 0..r_len {
-                let src = &w[(r0 + j) * cols..(r0 + j + 1) * cols];
-                for k in 0..cols {
-                    dst[k][j] = src[k];
-                }
-            }
-        }
-        Self { data, rows, cols }
-    }
-
-    /// Batched `out[t] = W · x[t] (+ b)` (`x`: `[n, cols]`, `out`: `[n, rows]`)
-    /// tiled across 4 tokens × 8 output rows with packed 4-token input tiles
-    /// for zero-dep SIMD auto-vectorization on both ARM64 and x86-64.
-    fn apply_batch(&self, b: Option<&[f32]>, x: &[f32], n: usize, out: &mut [f32]) {
-        let (rows, cols) = (self.rows, self.cols);
-        if n == 0 || rows == 0 {
-            return;
-        }
-        let panels = rows.div_ceil(8);
-        const TB: usize = 32;
-        let mut xt = vec![[0f32; 4]; (n.min(TB) / 4) * cols];
-        let mut t_blk = 0;
-        while t_blk < n {
-            let t_end = (t_blk + TB).min(n);
-            let n4 = (t_end - t_blk) / 4;
-            for g in 0..n4 {
-                let t = t_blk + g * 4;
-                let x0 = &x[t * cols..(t + 1) * cols];
-                let x1 = &x[(t + 1) * cols..(t + 2) * cols];
-                let x2 = &x[(t + 2) * cols..(t + 3) * cols];
-                let x3 = &x[(t + 3) * cols..(t + 4) * cols];
-                let dst = &mut xt[g * cols..(g + 1) * cols];
-                for k in 0..cols {
-                    dst[k] = [x0[k], x1[k], x2[k], x3[k]];
-                }
-            }
-            let rem_start = t_blk + n4 * 4;
-            for p in 0..panels {
-                let r0 = p * 8;
-                let r_len = (rows - r0).min(8);
-                let panel = &self.data[p * cols..(p + 1) * cols];
-                let mut bias = [0f32; 8];
-                if let Some(b) = b {
-                    bias[..r_len].copy_from_slice(&b[r0..r0 + r_len]);
-                }
-                for g in 0..n4 {
-                    let t = t_blk + g * 4;
-                    let xg = &xt[g * cols..(g + 1) * cols];
-                    let (mut a0, mut a1, mut a2, mut a3) = (bias, bias, bias, bias);
-                    for (u, v) in panel.iter().zip(xg) {
-                        let (v0, v1, v2, v3) = (v[0], v[1], v[2], v[3]);
-                        for j in 0..8 {
-                            a0[j] += v0 * u[j];
-                            a1[j] += v1 * u[j];
-                            a2[j] += v2 * u[j];
-                            a3[j] += v3 * u[j];
-                        }
-                    }
-                    out[t * rows + r0..t * rows + r0 + r_len].copy_from_slice(&a0[..r_len]);
-                    out[(t + 1) * rows + r0..(t + 1) * rows + r0 + r_len]
-                        .copy_from_slice(&a1[..r_len]);
-                    out[(t + 2) * rows + r0..(t + 2) * rows + r0 + r_len]
-                        .copy_from_slice(&a2[..r_len]);
-                    out[(t + 3) * rows + r0..(t + 3) * rows + r0 + r_len]
-                        .copy_from_slice(&a3[..r_len]);
-                }
-                for t in rem_start..t_end {
-                    let xrow = &x[t * cols..(t + 1) * cols];
-                    let mut a = bias;
-                    for (u, &v) in panel.iter().zip(xrow) {
-                        for j in 0..8 {
-                            a[j] += v * u[j];
-                        }
-                    }
-                    out[t * rows + r0..t * rows + r0 + r_len].copy_from_slice(&a[..r_len]);
-                }
-            }
-            t_blk = t_end;
-        }
-    }
-}
-
-struct Layer {
-    norm1: (Vec<f32>, Vec<f32>),
-    in_proj: (Packed, Vec<f32>),
-    out_proj: (Packed, Vec<f32>),
-    norm2: (Vec<f32>, Vec<f32>),
-    linear1: (Packed, Vec<f32>),
-    linear2: (Packed, Vec<f32>),
-}
-
-/// A two-layer head: Linear(2d → d), GELU, Linear(d → 1).
-struct Head {
-    hidden: (Packed, Vec<f32>),
-    out: (Vec<f32>, Vec<f32>),
-}
-
-/// `B2` option-to-tokens cross-attention and 4-output combat outcome head
-/// (docs/bot-v2.md §2, §7.3).
-struct OptAttn {
-    opt_ctx: Option<Vec<f32>>,
-    norm: (Vec<f32>, Vec<f32>),
-    q: Packed,
-    kv: Packed,
-    out: Packed,
-    combat_hidden: (Packed, Vec<f32>),
-    combat_out: (Packed, Vec<f32>),
-    combat_in: Packed,
-    combat_gate: bool,
-}
-
-/// Public distributional value head (`seat_return_head`, `seat_draw_head`),
-/// exported optionally in `.zvp` (`docs/bot-v2.md`).
-struct PublicValue {
-    seat_return: (Packed, Vec<f32>),
-    seat_draw: (Vec<f32>, Vec<f32>),
-}
-
-pub struct Net {
-    /// The encoding the network was trained on (`V7` or `V8`).
-    pub version: obs::Version,
-    d: usize,
-    heads: usize,
-    zero: Vec<f32>,
-    vocab: Vec<f32>,
-    /// Unfolded `vocab.weight` kept for `mode_id > 0` option lookups.
-    vocab_raw: Option<Vec<f32>>,
-    /// Pre-projected `mech_proj(mode_mech)` table (`[mode_mech_len, d]`).
-    mode_proj: Option<Vec<f32>>,
-    token_type: Vec<f32>,
-    tok_f: (Packed, Vec<f32>),
-    tok_ptr_a: Vec<f32>,
-    tok_ptr_b: Vec<f32>,
-    /// Pre-trunk `T_CARD -> host T_MINION` aggregation (`V8`, [d, d]).
-    host_agg: Option<Vec<f32>>,
-    layers: Vec<Layer>,
-    norm: (Vec<f32>, Vec<f32>),
-    opt_kind: Vec<f32>,
-    opt_f: (Packed, Vec<f32>),
-    opt_ptr: [Vec<f32>; 3],
-    score: Head,
-    value: Head,
-    /// Per-seat context projection onto `T_SEAT[0..N]` ([d, SEAT_CTX_LEN]).
-    seat_ctx: Option<Vec<f32>>,
-    /// Per-seat observed mechanics onto `T_SEAT[0..N]` ([d, MECH_DIM]).
-    obs_mech: Option<Vec<f32>>,
-    /// Role-bucketed remaining-deck projection (`B1`, [d, 2 * MECH_DIM]).
-    deck_mech: Option<Vec<f32>>,
-    /// Option-to-tokens cross-attention + combat outcome head (`B2`).
-    opt_attn: Option<OptAttn>,
-    /// Optional exported public distributional value head.
-    public_value: Option<PublicValue>,
-    /// Optional soft logit cap `C * tanh(z / C)` (`0.0` = uncapped).
-    logit_cap: f32,
-    /// Coalition-aware Pareto politics (`B4`): policy scores Pareto terms
-    /// packages instead of deterministic `politics::terms_choice`.
-    pub coalition_politics: bool,
-}
-
-/// `out = W · x (+ b)`, `W` row-major with `x.len()` columns.
-fn linear(w: &[f32], b: Option<&[f32]>, x: &[f32], out: &mut [f32]) {
-    let cols = x.len();
-    for (r, o) in out.iter_mut().enumerate() {
-        *o = dot(&w[r * cols..(r + 1) * cols], x) + b.map_or(0.0, |b| b[r]);
-    }
-}
-
-/// Eight accumulators: the compiler vectorizes them.
-fn dot(a: &[f32], b: &[f32]) -> f32 {
-    let mut acc = [0f32; 8];
-    let ((ca, ta), (cb, tb)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
-    for (x, y) in ca.iter().zip(cb) {
-        for k in 0..8 {
-            acc[k] += x[k] * y[k];
-        }
-    }
-    let tail: f32 = ta.iter().zip(tb).map(|(x, y)| x * y).sum();
-    acc.iter().sum::<f32>() + tail
-}
-
-fn layer_norm(p: &(Vec<f32>, Vec<f32>), x: &[f32], out: &mut [f32]) {
-    let n = x.len() as f32;
-    let mean = x.iter().sum::<f32>() / n;
-    let var = x.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / n;
-    let inv = 1.0 / (var + 1e-5).sqrt();
-    for i in 0..x.len() {
-        out[i] = (x[i] - mean) * inv * p.0[i] + p.1[i];
-    }
-}
-
-/// The error function (Abramowitz & Stegun 7.1.26, |error| ≤ 1.5e-7) —
-/// `f32` has none, and the heads' GELU is the exact one.
-fn erf(x: f32) -> f32 {
-    let (sign, x) = (x.signum(), x.abs() as f64);
-    let t = 1.0 / (1.0 + 0.3275911 * x);
-    let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t
-        + 0.254829592)
-        * t;
-    sign * (1.0 - poly * (-x * x).exp()) as f32
-}
-
-fn gelu(x: f32) -> f32 {
-    0.5 * x * (1.0 + erf(x * std::f32::consts::FRAC_1_SQRT_2))
-}
-
-fn sigmoid(x: f32) -> f32 {
-    1.0 / (1.0 + (-x).exp())
-}
-
-impl Head {
-    fn apply(&self, input: &[f32]) -> f32 {
-        let mut hid = vec![0f32; self.hidden.1.len()];
-        self.hidden
-            .0
-            .apply_batch(Some(&self.hidden.1), input, 1, &mut hid);
-        hid.iter_mut().for_each(|v| *v = gelu(*v));
-        let mut y = [0f32];
-        linear(&self.out.0, Some(&self.out.1), &hid, &mut y);
-        y[0]
-    }
-}
-
-impl Net {
-    /// A network from a `.zvp` file, its vocabulary re-keyed to the
-    /// engine's (`obs::vocab_keys`).
-    pub fn load(bytes: &[u8]) -> Result<Net, String> {
-        let split = bytes
-            .windows(2)
-            .position(|w| w == b"\n\n")
-            .ok_or("no header")?;
-        let header = std::str::from_utf8(&bytes[..split]).map_err(|e| e.to_string())?;
-        let mut data = &bytes[split + 2..];
-        let mut lines = header.lines();
-        if lines.next() != Some("zvp 1") {
-            return Err("not a zvp 1 file".into());
-        }
-        let mut meta: HashMap<&str, usize> = HashMap::new();
-        let mut logit_cap: f32 = 0.0;
-        let mut keys: Vec<&str> = Vec::new();
-        let mut tensors: HashMap<&str, (Vec<usize>, Vec<f32>)> = HashMap::new();
-        for line in lines {
-            let (kind, rest) = line
-                .split_once(' ')
-                .ok_or_else(|| format!("bad line: {line}"))?;
-            match kind {
-                "d" | "layers" | "heads" | "obs" | "coalition_politics" | "nudges"
-                | "combat_gate" => {
-                    meta.insert(kind, rest.parse().map_err(|_| format!("bad line: {line}"))?);
-                }
-                "logit_cap" => {
-                    logit_cap = rest.parse().map_err(|_| format!("bad line: {line}"))?;
-                }
-                "vocab" => keys.push(rest),
-                "tensor" => {
-                    let mut it = rest.split(' ');
-                    let name = it.next().ok_or("unnamed tensor")?;
-                    let shape: Vec<usize> = it
-                        .map(|v| v.parse().map_err(|_| format!("bad line: {line}")))
-                        .collect::<Result<_, _>>()?;
-                    let n: usize = shape.iter().product();
-                    if data.len() < 4 * n {
-                        return Err(format!("{name}: truncated"));
-                    }
-                    let values = data[..4 * n]
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .map(|c| f32::from_le_bytes(*c))
-                        .collect();
-                    data = &data[4 * n..];
-                    tensors.insert(name, (shape, values));
-                }
-                _ => return Err(format!("bad line: {line}")),
-            }
-        }
-        let get = |k: &str| meta.get(k).copied().ok_or_else(|| format!("no {k}"));
-        let (d, n_layers, heads) = (get("d")?, get("layers")?, get("heads")?);
-        let coalition_politics = meta.get("coalition_politics").copied().unwrap_or(0) != 0;
-        let combat_gate = meta.get("combat_gate").copied().unwrap_or(0) != 0;
-        let version = match get("obs")? {
-            7 => obs::Version::V7,
-            8 => obs::Version::V8,
-            v => return Err(format!("unsupported obs version {v} (supported: 7, 8)")),
-        };
-        // `served-p23.zvp` carries `nudges 0`; non-zero nudges are retired.
-        if meta.get("nudges").copied().unwrap_or(0) != 0 {
-            return Err("non-zero nudges header is retired".into());
-        }
-        let seat_ctx_saved = tensors.remove("seat_ctx.weight");
-        let obs_mech_saved = tensors.remove("obs_mech.weight");
-        let opt_ctx_saved = tensors.remove("opt_ctx.weight");
-        let mech_saved = tensors.remove("mech_proj.weight");
-        let deck_mech_saved = tensors.remove("deck_mech.weight");
-        let tok_f_saved = tensors.remove("tok_f.weight");
-        let opt_f_saved = tensors.remove("opt_f.weight");
-        let has_opt_attn = tensors.contains_key("opt_q.weight");
-        let has_public_value = tensors.contains_key("seat_return_head.weight")
-            && tensors.contains_key("seat_draw_head.weight");
-        let has_ptr_a = tensors.contains_key("tok_ptr_a.weight");
-        let has_host_agg = tensors.contains_key("host_agg.weight");
-        let mut take = |name: &str, shape: &[usize]| -> Result<Vec<f32>, String> {
-            let (s, v) = tensors
-                .remove(name)
-                .ok_or_else(|| format!("no tensor {name}"))?;
-            if !shape.is_empty() && s != shape {
-                return Err(format!("{name}: shape {s:?}, expected {shape:?}"));
-            }
-            Ok(v)
-        };
-        let pad_weight = |name: &str,
-                          saved: Option<(Vec<usize>, Vec<f32>)>,
-                          rows: usize,
-                          max_cols: usize|
-         -> Result<Vec<f32>, String> {
-            let (s, v) = saved.ok_or_else(|| format!("no tensor {name}"))?;
-            if s.len() != 2 || s[0] != rows || s[1] > max_cols {
-                return Err(format!(
-                    "{name}: shape {s:?}, expected [{rows}, ≤{max_cols}]"
-                ));
-            }
-            if s[1] == max_cols {
-                return Ok(v);
-            }
-            let mut w = vec![0.0; rows * max_cols];
-            for r in 0..rows {
-                w[r * max_cols..r * max_cols + s[1]].copy_from_slice(&v[r * s[1]..(r + 1) * s[1]]);
-            }
-            Ok(w)
-        };
-
-        let tok_f = (
-            Packed::new(
-                &pad_weight("tok_f.weight", tok_f_saved, d, obs::TOK_F)?,
-                d,
-                obs::TOK_F,
-            ),
-            take("tok_f.bias", &[d])?,
-        );
-        let opt_f = (
-            Packed::new(
-                &pad_weight("opt_f.weight", opt_f_saved, d, obs::OPT_F)?,
-                d,
-                obs::OPT_F,
-            ),
-            take("opt_f.bias", &[d])?,
-        );
-        let norm = (take("norm.weight", &[d])?, take("norm.bias", &[d])?);
-        let mut layers = Vec::new();
-        for l in 0..n_layers {
-            let n = |s: &str| format!("trunk.layers.{l}.{s}");
-            layers.push(Layer {
-                norm1: (
-                    take(&n("norm1.weight"), &[d])?,
-                    take(&n("norm1.bias"), &[d])?,
-                ),
-                in_proj: (
-                    Packed::new(
-                        &take(&n("self_attn.in_proj_weight"), &[3 * d, d])?,
-                        3 * d,
-                        d,
-                    ),
-                    take(&n("self_attn.in_proj_bias"), &[3 * d])?,
-                ),
-                out_proj: (
-                    Packed::new(&take(&n("self_attn.out_proj.weight"), &[d, d])?, d, d),
-                    take(&n("self_attn.out_proj.bias"), &[d])?,
-                ),
-                norm2: (
-                    take(&n("norm2.weight"), &[d])?,
-                    take(&n("norm2.bias"), &[d])?,
-                ),
-                linear1: (
-                    Packed::new(&take(&n("linear1.weight"), &[4 * d, d])?, 4 * d, d),
-                    take(&n("linear1.bias"), &[4 * d])?,
-                ),
-                linear2: (
-                    Packed::new(&take(&n("linear2.weight"), &[d, 4 * d])?, d, 4 * d),
-                    take(&n("linear2.bias"), &[d])?,
-                ),
-            });
-        }
-        let mut head = |name: &str| -> Result<Head, String> {
-            Ok(Head {
-                hidden: (
-                    Packed::new(&take(&format!("{name}.0.weight"), &[d, 2 * d])?, d, 2 * d),
-                    take(&format!("{name}.0.bias"), &[d])?,
-                ),
-                out: (
-                    take(&format!("{name}.2.weight"), &[1, d])?,
-                    take(&format!("{name}.2.bias"), &[1])?,
-                ),
-            })
-        };
-        let (score, value) = (head("score")?, head("value")?);
-        let opt_attn = if has_opt_attn {
-            let opt_ctx = match opt_ctx_saved {
-                Some((s, v)) => {
-                    if s != [d, d] {
-                        return Err(format!("opt_ctx.weight: shape {s:?}, expected [{d}, {d}]"));
-                    }
-                    Some(v)
-                }
-                None => None,
-            };
-            Some(OptAttn {
-                opt_ctx,
-                norm: (take("opt_norm.weight", &[d])?, take("opt_norm.bias", &[d])?),
-                q: Packed::new(&take("opt_q.weight", &[d, d])?, d, d),
-                kv: Packed::new(&take("opt_kv.weight", &[2 * d, d])?, 2 * d, d),
-                out: Packed::new(&take("opt_out.weight", &[d, d])?, d, d),
-                combat_hidden: (
-                    Packed::new(&take("combat_head.0.weight", &[d, 2 * d])?, d, 2 * d),
-                    take("combat_head.0.bias", &[d])?,
-                ),
-                combat_out: (
-                    Packed::new(&take("combat_head.2.weight", &[4, d])?, 4, d),
-                    take("combat_head.2.bias", &[4])?,
-                ),
-                combat_in: Packed::new(&take("combat_in.weight", &[d, 4])?, d, 4),
-                combat_gate,
-            })
-        } else {
-            None
-        };
-        let public_value = if has_public_value {
-            Some(PublicValue {
-                seat_return: (
-                    Packed::new(&take("seat_return_head.weight", &[12, d])?, 12, d),
-                    take("seat_return_head.bias", &[12])?,
-                ),
-                seat_draw: (
-                    take("seat_draw_head.weight", &[1, 2 * d])?,
-                    take("seat_draw_head.bias", &[1])?,
-                ),
-            })
-        } else {
-            None
-        };
-        let opt_ptr = [
-            take("opt_ptr.0.weight", &[d, d])?,
-            take("opt_ptr.1.weight", &[d, d])?,
-            take("opt_ptr.2.weight", &[d, d])?,
-        ];
-        let (tok_ptr_a, tok_ptr_b) = if has_ptr_a {
-            (
-                take("tok_ptr_a.weight", &[d, d])?,
-                take("tok_ptr_b.weight", &[d, d])?,
-            )
-        } else {
-            let tok_ptr = take("tok_ptr.weight", &[d, d])?;
-            (tok_ptr.clone(), tok_ptr)
-        };
-        let host_agg = if has_host_agg {
-            Some(take("host_agg.weight", &[d, d])?)
-        } else {
-            None
-        };
-        let opt_kind = take("opt_kind.weight", &[])?;
-
-        // Embedding rows follow their key; a key the file lacks is a zero
-        // row. Token types are appended over time: missing ones are zero
-        // rows too (`row`).
-        let saved = take("vocab.weight", &[keys.len(), d])?;
-        let at: HashMap<&str, usize> = keys.iter().enumerate().map(|(i, &k)| (k, i)).collect();
-        let mut vocab = Vec::new();
-        for key in obs::vocab_keys() {
-            match at.get(key.as_str()) {
-                Some(&i) => vocab.extend_from_slice(&saved[i * d..(i + 1) * d]),
-                None => vocab.extend(std::iter::repeat_n(0.0, d)),
-            }
-        }
-        let (vocab_raw, mode_proj) = if let Some((s, v)) = mech_saved {
-            if s.len() != 2 || s[0] != d || s[1] > MECH_DIM {
-                return Err(format!(
-                    "mech_proj.weight: shape {s:?}, expected [{d}, ≤{MECH_DIM}]"
-                ));
-            }
-            let m = s[1];
-            let mut proj = vec![0.0; d];
-            let raw = vocab.clone();
-            for (i, row) in mech::vocab_mech().iter().enumerate() {
-                linear(&v, None, &row[..m], &mut proj);
-                let dst = &mut vocab[i * d..(i + 1) * d];
-                for (a, b) in dst.iter_mut().zip(&proj) {
-                    *a += *b;
-                }
-            }
-            let modes = mech::mode_mech();
-            let mut mproj = vec![0.0; modes.len() * d];
-            for (i, row) in modes.iter().enumerate() {
-                linear(&v, None, &row[..m], &mut mproj[i * d..(i + 1) * d]);
-            }
-            (Some(raw), Some(mproj))
-        } else {
-            (None, None)
-        };
-        let deck_mech = match deck_mech_saved {
-            Some((s, v)) => {
-                if s.len() != 2 || s[0] != d || s[1] % 2 != 0 || s[1] / 2 > MECH_DIM {
-                    return Err(format!(
-                        "deck_mech.weight: shape {s:?}, expected [{d}, ≤{}]",
-                        2 * MECH_DIM
-                    ));
-                }
-                let half = s[1] / 2;
-                let full = 2 * MECH_DIM;
-                let mut w = vec![0.0; d * full];
-                for r in 0..d {
-                    w[r * full..r * full + half].copy_from_slice(&v[r * s[1]..r * s[1] + half]);
-                    w[r * full + MECH_DIM..r * full + MECH_DIM + half]
-                        .copy_from_slice(&v[r * s[1] + half..(r + 1) * s[1]]);
-                }
-                Some(w)
-            }
-            None => None,
-        };
-        let token_type = take("token_type.weight", &[])?;
-        let seat_ctx = match seat_ctx_saved {
-            Some((s, v)) => {
-                if s.len() != 2 || s[0] != d || s[1] > SEAT_CTX_LEN {
-                    return Err(format!(
-                        "seat_ctx.weight: shape {s:?}, expected [{d}, ≤{SEAT_CTX_LEN}]"
-                    ));
-                }
-                let mut w = vec![0.0; d * SEAT_CTX_LEN];
-                for r in 0..d {
-                    w[r * SEAT_CTX_LEN..r * SEAT_CTX_LEN + s[1]]
-                        .copy_from_slice(&v[r * s[1]..(r + 1) * s[1]]);
-                }
-                Some(w)
-            }
-            None => None,
-        };
-        let obs_mech = match obs_mech_saved {
-            Some((s, v)) => {
-                if s.len() != 2 || s[0] != d || s[1] > MECH_DIM {
-                    return Err(format!(
-                        "obs_mech.weight: shape {s:?}, expected [{d}, ≤{MECH_DIM}]"
-                    ));
-                }
-                let mut w = vec![0.0; d * MECH_DIM];
-                for r in 0..d {
-                    w[r * MECH_DIM..r * MECH_DIM + s[1]]
-                        .copy_from_slice(&v[r * s[1]..(r + 1) * s[1]]);
-                }
-                Some(w)
-            }
-            None => None,
-        };
-
-        Ok(Net {
-            version,
-            d,
-            heads,
-            zero: vec![0.0; d],
-            vocab,
-            vocab_raw,
-            mode_proj,
-            token_type,
-            tok_f,
-            tok_ptr_a,
-            tok_ptr_b,
-            host_agg,
-            layers,
-            norm,
-            opt_kind,
-            opt_f,
-            opt_ptr,
-            score,
-            value,
-            seat_ctx,
-            obs_mech,
-            deck_mech,
-            opt_attn,
-            public_value,
-            logit_cap,
-            coalition_politics,
-        })
-    }
-
-    /// Whether this checkpoint includes the exported public distributional
-    /// value head (`seat_return_head` + `seat_draw_head`).
-    pub fn has_public_value(&self) -> bool {
-        self.public_value.is_some()
-    }
-
-    /// An embedding row; a zero row past the table (an id the checkpoint
-    /// predates).
-    fn row<'a>(&'a self, table: &'a [f32], i: i32) -> &'a [f32] {
-        let i = i.max(0) as usize;
-        table
-            .get(i * self.d..(i + 1) * self.d)
-            .unwrap_or(&self.zero)
-    }
-
-    /// Run the token encoder + transformer trunk, returning
-    /// `(x [t * d], ctx [d], mean [d])`.
-    fn encode_tokens(&self, o: &Obs) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
-        let d = self.d;
-        let t = o.tok_ids.len();
-        let mut tmp = vec![0f32; d];
-        let mut out = vec![0f32; d];
-
-        let mut base = vec![0f32; t * d];
-        self.tok_f
-            .0
-            .apply_batch(Some(&self.tok_f.1), o.tok_f.as_flattened(), t, &mut base);
-        for i in 0..t {
-            let x = &mut base[i * d..(i + 1) * d];
-            let ids = &o.tok_ids[i];
-            let (a, b) = (
-                self.row(&self.token_type, ids[0]),
-                self.row(&self.vocab, ids[1]),
-            );
-            for k in 0..d {
-                x[k] += a[k] + b[k];
-            }
-        }
-        let n_seats = o
-            .tok_ids
-            .iter()
-            .take_while(|id| id[0] == obs::T_SEAT)
-            .count();
-        if !o.deck_ids.is_empty() && t > 0 {
-            let dk = o.deck_ids.len();
-            let mut deck_proj = vec![0f32; dk * d];
-            self.tok_f.0.apply_batch(
-                Some(&self.tok_f.1),
-                o.deck_f.as_flattened(),
-                dk,
-                &mut deck_proj,
-            );
-            let s_eff = n_seats.max(1);
-            let mut pooled = vec![0f32; s_eff * d];
-            let mut total_w = vec![0f32; s_eff];
-            let mut counts = if self.deck_mech.is_some() {
-                vec![0f32; s_eff * 2 * MECH_DIM]
-            } else {
-                Vec::new()
-            };
-            let table = mech::vocab_mech();
-            for (di, (ids, f)) in o.deck_ids.iter().zip(&o.deck_f).enumerate() {
-                let s = (ids[2].max(0) as usize).min(s_eff - 1);
-                let w = if self.deck_mech.is_some() {
-                    (f[obs::F_BLOOD] * 10.0).max(0.0)
-                } else {
-                    1.0
-                };
-                total_w[s] += w;
-                let dp = &deck_proj[di * d..(di + 1) * d];
-                let (a, b) = (
-                    self.row(&self.token_type, ids[0]),
-                    self.row(&self.vocab, ids[1]),
-                );
-                let dst = &mut pooled[s * d..(s + 1) * d];
-                for k in 0..d {
-                    dst[k] += w * (dp[k] + a[k] + b[k]);
-                }
-                if self.deck_mech.is_some() {
-                    if let Some(m) = table.get(ids[1].max(0) as usize) {
-                        let wl = w * m[MECH_IS_LIBRARY] / 10.0;
-                        let wc = w * m[MECH_IS_CRYPT] / 4.0;
-                        let cdst = &mut counts[s * 2 * MECH_DIM..(s + 1) * 2 * MECH_DIM];
-                        for j in 0..MECH_DIM {
-                            cdst[j] += wl * m[j];
-                            cdst[MECH_DIM + j] += wc * m[j];
-                        }
-                    }
-                }
-            }
-            for s in 0..s_eff {
-                if total_w[s] <= 0.0 {
-                    continue;
-                }
-                let denom = total_w[s].max(1.0);
-                let psrc = &pooled[s * d..(s + 1) * d];
-                let bdst = &mut base[s * d..(s + 1) * d];
-                for k in 0..d {
-                    bdst[k] += psrc[k] / denom;
-                }
-                if let Some(dm) = &self.deck_mech {
-                    linear(
-                        dm,
-                        None,
-                        &counts[s * 2 * MECH_DIM..(s + 1) * 2 * MECH_DIM],
-                        &mut tmp,
-                    );
-                    for k in 0..d {
-                        bdst[k] += tmp[k];
-                    }
-                }
-            }
-        }
-        if t > 0 && n_seats > 0 {
-            if !o.ash_ids.is_empty() {
-                let mut apool = vec![0f32; n_seats * d];
-                let mut aw = vec![0f32; n_seats];
-                for &[rel_s, vid, copies] in &o.ash_ids {
-                    let s = rel_s.max(0) as usize;
-                    if s >= n_seats || copies <= 0 {
-                        continue;
-                    }
-                    let w = copies as f32;
-                    aw[s] += w;
-                    let emb = self.row(&self.vocab, vid);
-                    let dst = &mut apool[s * d..(s + 1) * d];
-                    for k in 0..d {
-                        dst[k] += w * emb[k];
-                    }
-                }
-                for s in 0..n_seats {
-                    if aw[s] > 0.0 {
-                        let denom = aw[s].max(1.0);
-                        let src = &apool[s * d..(s + 1) * d];
-                        let dst = &mut base[s * d..(s + 1) * d];
-                        for k in 0..d {
-                            dst[k] += src[k] / denom;
-                        }
-                    }
-                }
-            }
-            if let Some(w) = &self.seat_ctx {
-                for (s, sc) in o.seat_ctx.iter().enumerate().take(n_seats) {
-                    linear(w, None, sc, &mut tmp);
-                    let dst = &mut base[s * d..(s + 1) * d];
-                    for k in 0..d {
-                        dst[k] += tmp[k];
-                    }
-                }
-            }
-            if let Some(w) = &self.obs_mech {
-                for (s, om) in o.obs_mech.iter().enumerate().take(n_seats) {
-                    linear(w, None, om, &mut tmp);
-                    let dst = &mut base[s * d..(s + 1) * d];
-                    for k in 0..d {
-                        dst[k] += tmp[k];
-                    }
-                }
-            }
-        }
-        let mut x = base.clone();
-        for i in 0..t {
-            let p0 = o.tok_ids[i][2].clamp(0, t as i32) as usize;
-            let p1 = o.tok_ids[i][3].clamp(0, t as i32) as usize;
-            if p0 > 0 {
-                linear(&self.tok_ptr_a, None, &base[(p0 - 1) * d..p0 * d], &mut out);
-                for j in 0..d {
-                    x[i * d + j] += out[j];
-                }
-            }
-            if p1 > 0 {
-                linear(&self.tok_ptr_b, None, &base[(p1 - 1) * d..p1 * d], &mut out);
-                for j in 0..d {
-                    x[i * d + j] += out[j];
-                }
-            }
-        }
-        if let Some(w) = &self.host_agg {
-            let mut host_sum = vec![0.0f32; t * d];
-            let mut host_cnt = vec![0u32; t];
-            for i in 0..t {
-                if o.tok_ids[i][0] != obs::T_CARD {
-                    continue;
-                }
-                let p0 = o.tok_ids[i][2];
-                if p0 > 0 && (p0 as usize) <= t {
-                    let m = (p0 - 1) as usize;
-                    host_cnt[m] += 1;
-                    let src = &base[i * d..(i + 1) * d];
-                    let dst = &mut host_sum[m * d..(m + 1) * d];
-                    for k in 0..d {
-                        dst[k] += src[k];
-                    }
-                }
-            }
-            for m in 0..t {
-                let c = host_cnt[m];
-                if c == 0 {
-                    continue;
-                }
-                let inv = 1.0 / c as f32;
-                let src = &host_sum[m * d..(m + 1) * d];
-                for k in 0..d {
-                    tmp[k] = src[k] * inv;
-                }
-                linear(w, None, &tmp, &mut out);
-                let dst = &mut x[m * d..(m + 1) * d];
-                for k in 0..d {
-                    dst[k] += out[k];
-                }
-            }
-        }
-
-        // The trunk: pre-norm self-attention and feed-forward.
-        let (h, hd) = (self.heads, d / self.heads);
-        let scale = 1.0 / (hd as f32).sqrt();
-        let mut x_norm = vec![0f32; t * d];
-        let mut qkv = vec![0f32; t * 3 * d];
-        let mut att = vec![0f32; t];
-        let mut mix_all = vec![0f32; t * d];
-        let mut ff = vec![0f32; t * 4 * d];
-        let mut delta = vec![0f32; t * d];
-        for layer in &self.layers {
-            for i in 0..t {
-                layer_norm(
-                    &layer.norm1,
-                    &x[i * d..(i + 1) * d],
-                    &mut x_norm[i * d..(i + 1) * d],
-                );
-            }
-            layer
-                .in_proj
-                .0
-                .apply_batch(Some(&layer.in_proj.1), &x_norm, t, &mut qkv);
-            mix_all.fill(0.0);
-            for i in 0..t {
-                let mix = &mut mix_all[i * d..(i + 1) * d];
-                for a in 0..h {
-                    let q = &qkv[i * 3 * d + a * hd..i * 3 * d + (a + 1) * hd];
-                    let mut max = f32::MIN;
-                    for j in 0..t {
-                        let k = &qkv[j * 3 * d + d + a * hd..j * 3 * d + d + (a + 1) * hd];
-                        att[j] = dot(q, k) * scale;
-                        max = max.max(att[j]);
-                    }
-                    let mut sum = 0f32;
-                    for v in att.iter_mut() {
-                        *v = (*v - max).exp();
-                        sum += *v;
-                    }
-                    let inv_sum = 1.0 / sum;
-                    for j in 0..t {
-                        let v = &qkv[j * 3 * d + 2 * d + a * hd..j * 3 * d + 2 * d + (a + 1) * hd];
-                        let w = att[j] * inv_sum;
-                        for c in 0..hd {
-                            mix[a * hd + c] += w * v[c];
-                        }
-                    }
-                }
-            }
-            layer
-                .out_proj
-                .0
-                .apply_batch(Some(&layer.out_proj.1), &mix_all, t, &mut delta);
-            for (v, dv) in x.iter_mut().zip(&delta) {
-                *v += dv;
-            }
-            for i in 0..t {
-                layer_norm(
-                    &layer.norm2,
-                    &x[i * d..(i + 1) * d],
-                    &mut x_norm[i * d..(i + 1) * d],
-                );
-            }
-            layer
-                .linear1
-                .0
-                .apply_batch(Some(&layer.linear1.1), &x_norm, t, &mut ff);
-            ff.iter_mut().for_each(|v| *v = v.max(0.0));
-            layer
-                .linear2
-                .0
-                .apply_batch(Some(&layer.linear2.1), &ff, t, &mut delta);
-            for (v, dv) in x.iter_mut().zip(&delta) {
-                *v += dv;
-            }
-        }
-        let mut mean = vec![0f32; d];
-        let mut seat_count = 0.0f32;
-        for i in 0..t {
-            layer_norm(&self.norm, &x[i * d..(i + 1) * d], &mut tmp);
-            x[i * d..(i + 1) * d].copy_from_slice(&tmp);
-            if o.tok_ids[i][0] == obs::T_SEAT {
-                seat_count += 1.0;
-                for j in 0..d {
-                    mean[j] += tmp[j];
-                }
-            }
-        }
-        let denom = seat_count.max(1.0);
-        for v in &mut mean {
-            *v /= denom;
-        }
-        let ctx = x[(t - 1) * d..].to_vec();
-        (x, ctx, mean)
-    }
-
-    /// Public distributional value `(v0, p_gw0, evp0)` from exported
-    /// `seat_return_head` + `seat_draw_head` (`v0 = (evp0 + 5 * p_gw0) / 5`),
-    /// skipping option scoring.
-    pub fn public_value_detail(&self, o: &Obs) -> Option<(f32, f32, f32)> {
-        let pv = self.public_value.as_ref()?;
-        let n_seats = o
-            .tok_ids
-            .iter()
-            .take_while(|id| id[0] == obs::T_SEAT)
-            .count();
-        if n_seats == 0 || o.tok_ids.is_empty() {
-            return None;
-        }
-        let d = self.d;
-        let (x, ctx, mean) = self.encode_tokens(o);
-        let mut seat_ret = vec![0f32; n_seats * 12];
-        pv.seat_return.0.apply_batch(
-            Some(&pv.seat_return.1),
-            &x[..n_seats * d],
-            n_seats,
-            &mut seat_ret,
-        );
-        let mut glob = Vec::with_capacity(2 * d);
-        glob.extend_from_slice(&ctx);
-        glob.extend_from_slice(&mean);
-        let mut draw = [0f32; 1];
-        linear(&pv.seat_draw.0, Some(&pv.seat_draw.1), &glob, &mut draw);
-
-        let mut gw_max = draw[0];
-        for s in 0..n_seats {
-            gw_max = gw_max.max(seat_ret[s * 12]);
-        }
-        let mut gw_sum = (draw[0] - gw_max).exp();
-        let mut gw0 = 0.0f32;
-        for s in 0..n_seats {
-            let e = (seat_ret[s * 12] - gw_max).exp();
-            if s == 0 {
-                gw0 = e;
-            }
-            gw_sum += e;
-        }
-        let p_gw0 = gw0 / gw_sum;
-
-        let vp = &seat_ret[1..12];
-        let vp_max = vp.iter().copied().fold(f32::MIN, f32::max);
-        let mut vp_sum = 0.0f32;
-        let mut evp0 = 0.0f32;
-        for (k, &logit) in vp.iter().enumerate() {
-            let e = (logit - vp_max).exp();
-            vp_sum += e;
-            evp0 += e * (k as f32 * 0.5);
-        }
-        evp0 /= vp_sum;
-        let v0 = (evp0 + 5.0 * p_gw0) / 5.0;
-        Some((v0, p_gw0, evp0))
-    }
-
-    /// Public expected return `(evp0 + 5 * p_gw0) / 5` from the exported
-    /// distributional head, or `None` if this `.zvp` lacks it.
-    pub fn public_value(&self, o: &Obs) -> Option<f32> {
-        self.public_value_detail(o).map(|(v, _, _)| v)
-    }
-
-    /// The options' logits and the value of one observation.
-    pub fn forward(&self, o: &Obs) -> (Vec<f32>, f32) {
-        let d = self.d;
-        let t = o.tok_ids.len();
-        let (x, ctx, mean) = self.encode_tokens(o);
-
-        let n_opts = o.opt_ids.len();
-        let mut opt = vec![0f32; n_opts * d];
-        self.opt_f.0.apply_batch(
-            Some(&self.opt_f.1),
-            o.opt_f.as_flattened(),
-            n_opts,
-            &mut opt,
-        );
-        let mut out = vec![0f32; d];
-        for (oi, ids) in o.opt_ids.iter().enumerate() {
-            let dst = &mut opt[oi * d..(oi + 1) * d];
-            let a = self.row(&self.opt_kind, ids[0]);
-            if ids[5] > 0 {
-                if let (Some(vr), Some(mp)) = (&self.vocab_raw, &self.mode_proj) {
-                    let b = self.row(vr, ids[1]);
-                    let m = self.row(mp, ids[5]);
-                    for j in 0..d {
-                        dst[j] += a[j] + b[j] + m[j];
-                    }
-                } else {
-                    let b = self.row(&self.vocab, ids[1]);
-                    for j in 0..d {
-                        dst[j] += a[j] + b[j];
-                    }
-                }
-            } else {
-                let b = self.row(&self.vocab, ids[1]);
-                for j in 0..d {
-                    dst[j] += a[j] + b[j];
-                }
-            }
-            for (k, w) in self.opt_ptr.iter().enumerate() {
-                let ptr = ids[2 + k].clamp(0, t as i32) as usize;
-                if ptr > 0 {
-                    linear(w, None, &x[(ptr - 1) * d..ptr * d], &mut out);
-                    for j in 0..d {
-                        dst[j] += out[j];
-                    }
-                }
-            }
-        }
-
-        let mut pairs = vec![0f32; n_opts * 2 * d];
-        if let Some(oa) = &self.opt_attn {
-            if let Some(oc) = &oa.opt_ctx {
-                linear(oc, None, &ctx, &mut out);
-                for oi in 0..n_opts {
-                    let dst = &mut opt[oi * d..(oi + 1) * d];
-                    for j in 0..d {
-                        dst[j] += out[j];
-                    }
-                }
-            }
-            let mut kv = vec![0f32; t * 2 * d];
-            oa.kv.apply_batch(None, &x, t, &mut kv);
-            let mut opt_normed = vec![0f32; n_opts * d];
-            for oi in 0..n_opts {
-                layer_norm(
-                    &oa.norm,
-                    &opt[oi * d..(oi + 1) * d],
-                    &mut opt_normed[oi * d..(oi + 1) * d],
-                );
-            }
-            let mut opt_q_all = vec![0f32; n_opts * d];
-            oa.q.apply_batch(None, &opt_normed, n_opts, &mut opt_q_all);
-            let (h, hd) = (self.heads, d / self.heads);
-            let scale = 1.0 / (hd as f32).sqrt();
-            let mut att = vec![0f32; t];
-            let mut mix_all = vec![0f32; n_opts * d];
-            for oi in 0..n_opts {
-                let opt_q = &opt_q_all[oi * d..(oi + 1) * d];
-                let mix = &mut mix_all[oi * d..(oi + 1) * d];
-                for a in 0..h {
-                    let q = &opt_q[a * hd..(a + 1) * hd];
-                    let mut max = f32::MIN;
-                    for j in 0..t {
-                        let k = &kv[j * 2 * d + a * hd..j * 2 * d + (a + 1) * hd];
-                        att[j] = dot(q, k) * scale;
-                        max = max.max(att[j]);
-                    }
-                    let mut sum = 0f32;
-                    for v in att.iter_mut() {
-                        *v = (*v - max).exp();
-                        sum += *v;
-                    }
-                    let inv_sum = 1.0 / sum;
-                    for j in 0..t {
-                        let v = &kv[j * 2 * d + d + a * hd..j * 2 * d + d + (a + 1) * hd];
-                        let w = att[j] * inv_sum;
-                        for c in 0..hd {
-                            mix[a * hd + c] += w * v[c];
-                        }
-                    }
-                }
-            }
-            let mut delta = vec![0f32; n_opts * d];
-            oa.out.apply_batch(None, &mix_all, n_opts, &mut delta);
-            for (v, dv) in opt.iter_mut().zip(&delta) {
-                *v += dv;
-            }
-            let combat_mask: Option<Vec<bool>> = oa.combat_gate.then(|| {
-                (0..n_opts)
-                    .map(|oi| {
-                        let kind = o.opt_ids[oi][0];
-                        let target = o.opt_ids[oi][4];
-                        kind == obs::K_DECLARE_BLOCK
-                            || (kind == obs::K_TAKE_ACTION
-                                && target > 0
-                                && o.opt_f[oi][obs::O_RED_LIST] > 0.5)
-                            || ((kind == obs::K_PLAY || kind == obs::K_USE_ABILITY)
-                                && target > 0
-                                && if self.mode_proj.is_some() {
-                                    let mid = o.opt_ids[oi][5] as usize;
-                                    mech::mode_mech().get(mid).is_some_and(|m| {
-                                        m[mech::M_RUSH_COMBAT] > 0.5
-                                            && m[mech::M_W_ACTION_DECLARE] > 0.5
-                                    })
-                                } else {
-                                    false
-                                })
-                    })
-                    .collect()
-            });
-            if combat_mask.as_ref().is_none_or(|m| m.iter().any(|&b| b)) {
-                for oi in 0..n_opts {
-                    pairs[oi * 2 * d..oi * 2 * d + d].copy_from_slice(&opt[oi * d..(oi + 1) * d]);
-                    pairs[oi * 2 * d + d..(oi + 1) * 2 * d].copy_from_slice(&ctx);
-                }
-                let mut c_hid = vec![0f32; n_opts * d];
-                oa.combat_hidden.0.apply_batch(
-                    Some(&oa.combat_hidden.1),
-                    &pairs,
-                    n_opts,
-                    &mut c_hid,
-                );
-                c_hid.iter_mut().for_each(|v| *v = gelu(*v));
-                let mut c_raw = vec![0f32; n_opts * 4];
-                oa.combat_out
-                    .0
-                    .apply_batch(Some(&oa.combat_out.1), &c_hid, n_opts, &mut c_raw);
-                for chunk in c_raw.as_chunks_mut::<4>().0 {
-                    chunk[0] = sigmoid(chunk[0]);
-                    chunk[1] = sigmoid(chunk[1]);
-                }
-                oa.combat_in.apply_batch(None, &c_raw, n_opts, &mut delta);
-                match &combat_mask {
-                    None => {
-                        for (v, dv) in opt.iter_mut().zip(&delta) {
-                            *v += dv;
-                        }
-                    }
-                    Some(mask) => {
-                        for (oi, &keep) in mask.iter().enumerate() {
-                            if keep {
-                                for j in 0..d {
-                                    opt[oi * d + j] += delta[oi * d + j];
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for oi in 0..n_opts {
-            pairs[oi * 2 * d..oi * 2 * d + d].copy_from_slice(&opt[oi * d..(oi + 1) * d]);
-            pairs[oi * 2 * d + d..(oi + 1) * 2 * d].copy_from_slice(&ctx);
-        }
-        let mut s_hid = vec![0f32; n_opts * d];
-        self.score
-            .hidden
-            .0
-            .apply_batch(Some(&self.score.hidden.1), &pairs, n_opts, &mut s_hid);
-        s_hid.iter_mut().for_each(|v| *v = gelu(*v));
-        let mut logits = vec![0f32; n_opts];
-        for oi in 0..n_opts {
-            let mut z = dot(&self.score.out.0, &s_hid[oi * d..(oi + 1) * d]) + self.score.out.1[0];
-            if self.logit_cap > 0.0 {
-                z = self.logit_cap * (z / self.logit_cap).tanh();
-            }
-            logits[oi] = z;
-        }
-
-        let mut glob = Vec::with_capacity(2 * d);
-        glob.extend_from_slice(&ctx);
-        glob.extend_from_slice(&mean);
-        (logits, self.value.apply(&glob))
-    }
-}
 
 /// `o` is a rulebook bleed by a minion that bleeds for 0 before any
 /// action modifier: its base bleed (an ally's printed one: Aggressive
@@ -1471,10 +311,33 @@ impl Agent for NetAgent {
             DecisionFilter::Forced(i) => return i,
             DecisionFilter::Mask(m) => m,
         };
-        let (mut logits, _) = self
-            .net
-            .forward(&obs::encode(engine, req, self.net.version));
+        let sample = |logits: &[f32], rng: &mut Rng| -> usize {
+            let allowed = |i: usize| mask.as_ref().is_none_or(|m| m[i]);
+            let max = (0..logits.len())
+                .filter(|&i| allowed(i))
+                .map(|i| logits[i] / self.temperature)
+                .fold(f32::MIN, f32::max);
+            let total: f64 = (0..logits.len())
+                .filter(|&i| allowed(i))
+                .map(|i| ((logits[i] / self.temperature - max) as f64).exp())
+                .sum();
+            // A uniform draw in [0, total), from 53 random bits.
+            let mut u = ((rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64) * total;
+            for (i, &l) in logits.iter().enumerate() {
+                if !allowed(i) {
+                    continue;
+                }
+                let w = ((l / self.temperature - max) as f64).exp();
+                if u < w {
+                    return i;
+                }
+                u -= w;
+            }
+            (0..logits.len()).rev().find(|&i| allowed(i)).unwrap_or(0)
+        };
+        let encoded = obs::encode(engine, req, self.net.version);
         if self.combat_search > 0 {
+            let (mut logits, _) = self.net.forward(&encoded);
             let cfg = search::SearchCfg {
                 net: &self.net,
                 temperature: self.temperature,
@@ -1491,39 +354,11 @@ impl Agent for NetAgent {
                 &cfg,
                 &mut self.rng,
             );
+            sample(&logits, &mut self.rng)
+        } else {
+            self.net
+                .with_forward(&encoded, |logits, _| sample(logits, &mut self.rng))
         }
-        for l in &mut logits {
-            *l /= self.temperature;
-        }
-        let allowed = |i: usize| mask.as_ref().is_none_or(|m| m[i]);
-        let max = (0..logits.len())
-            .filter(|&i| allowed(i))
-            .map(|i| logits[i])
-            .fold(f32::MIN, f32::max);
-        let weights: Vec<f64> = logits
-            .iter()
-            .enumerate()
-            .map(|(i, &l)| {
-                if allowed(i) {
-                    ((l - max) as f64).exp()
-                } else {
-                    0.0
-                }
-            })
-            .collect();
-        let total: f64 = weights.iter().sum();
-        // A uniform draw in [0, total), from 53 random bits.
-        let mut u = ((self.rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64) * total;
-        for (i, w) in weights.iter().enumerate() {
-            if u < *w {
-                return i;
-            }
-            u -= w;
-        }
-        (0..weights.len())
-            .rev()
-            .find(|&i| weights[i] > 0.0)
-            .unwrap_or(0)
     }
 
     fn fork(&self) -> Box<dyn Agent> {
@@ -2074,10 +909,11 @@ pub(crate) mod tests {
                 .collect();
             let mut got = vec![0.0f32; n * rows];
             let mut want = vec![0.0f32; n * rows];
-            let packed = Packed::new(&w, rows, cols);
-            packed.apply_batch(Some(&b), &x, n, &mut got);
+            let mut xt = Vec::new();
+            let packed = gemm::Packed::new(&w, rows, cols);
+            packed.apply_batch(Some(&b), &x, n, &mut got, &mut xt);
             for t in 0..n {
-                linear(
+                gemm::linear(
                     &w,
                     Some(&b),
                     &x[t * cols..(t + 1) * cols],
@@ -2131,5 +967,114 @@ pub(crate) mod tests {
             combine(Some(vec![true, false]), Some(vec![false, true])),
             Some(vec![true, false])
         );
+    }
+
+    #[test]
+    fn workspace_reuse_matches_fresh_across_varying_observation_sizes() {
+        let d = 8;
+        let shapes: [(&str, &[usize]); 36] = [
+            ("tok_f.weight", &[d, obs::TOK_F]),
+            ("tok_f.bias", &[d]),
+            ("opt_f.weight", &[d, obs::OPT_F]),
+            ("opt_f.bias", &[d]),
+            ("norm.weight", &[d]),
+            ("norm.bias", &[d]),
+            ("trunk.layers.0.norm1.weight", &[d]),
+            ("trunk.layers.0.norm1.bias", &[d]),
+            ("trunk.layers.0.self_attn.in_proj_weight", &[3 * d, d]),
+            ("trunk.layers.0.self_attn.in_proj_bias", &[3 * d]),
+            ("trunk.layers.0.self_attn.out_proj.weight", &[d, d]),
+            ("trunk.layers.0.self_attn.out_proj.bias", &[d]),
+            ("trunk.layers.0.norm2.weight", &[d]),
+            ("trunk.layers.0.norm2.bias", &[d]),
+            ("trunk.layers.0.linear1.weight", &[4 * d, d]),
+            ("trunk.layers.0.linear1.bias", &[4 * d]),
+            ("trunk.layers.0.linear2.weight", &[d, 4 * d]),
+            ("trunk.layers.0.linear2.bias", &[d]),
+            ("score.0.weight", &[d, 2 * d]),
+            ("score.0.bias", &[d]),
+            ("score.2.weight", &[1, d]),
+            ("score.2.bias", &[1]),
+            ("value.0.weight", &[d, 2 * d]),
+            ("value.0.bias", &[d]),
+            ("value.2.weight", &[1, d]),
+            ("value.2.bias", &[1]),
+            ("opt_ptr.0.weight", &[d, d]),
+            ("opt_ptr.1.weight", &[d, d]),
+            ("opt_ptr.2.weight", &[d, d]),
+            ("tok_ptr_a.weight", &[d, d]),
+            ("tok_ptr_b.weight", &[d, d]),
+            ("host_agg.weight", &[d, d]),
+            ("opt_kind.weight", &[64, d]),
+            ("token_type.weight", &[16, d]),
+            ("seat_return_head.weight", &[12, d]),
+            ("seat_return_head.bias", &[12]),
+        ];
+        let mut header =
+            format!("zvp 1\nd {d}\nlayers 1\nheads 2\nobs 8\ntensor vocab.weight 0 {d}\n");
+        let mut vals = Vec::new();
+        let mut idx = 1usize;
+        for (name, shape) in shapes {
+            let dims: Vec<String> = shape.iter().map(|x| x.to_string()).collect();
+            header += &format!("tensor {name} {}\n", dims.join(" "));
+            for _ in 0..shape.iter().product::<usize>() {
+                vals.push((((idx * 37) % 101) as f32 - 50.0) * 0.01);
+                idx += 1;
+            }
+        }
+        header += &format!(
+            "tensor seat_draw_head.weight 1 {}\ntensor seat_draw_head.bias 1\n",
+            2 * d
+        );
+        for _ in 0..2 * d + 1 {
+            vals.push((((idx * 37) % 101) as f32 - 50.0) * 0.01);
+            idx += 1;
+        }
+        let mut bytes = header.into_bytes();
+        bytes.push(b'\n');
+        for v in vals {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        let net = Net::load(&bytes).expect("valid v8 net");
+
+        // Collect real observations of varying `(T, O)` sizes and run largest
+        // first so smaller observations reuse dirty scratch buffers.
+        let decks: Vec<Deck> = [0, 1, 2, 3].map(Deck::precon).to_vec();
+        let mut e = Engine::with_decks(7, &decks);
+        let mut collected = Vec::new();
+        while collected.len() < 40 {
+            let Step::Decision(req) = e.run() else { break };
+            collected.push(obs::encode(&e, &req, obs::Version::V8));
+            e.choose(0);
+        }
+        collected.sort_by_key(|o| std::cmp::Reverse(o.tok_ids.len() + o.opt_ids.len()));
+
+        let mut ws = Workspace::new();
+        for o in &collected {
+            let (got_l, got_v) = net.forward_with(o, &mut ws);
+            let mut fresh = Workspace::new();
+            let (want_l, want_v) = net.forward_with(o, &mut fresh);
+            assert_eq!(
+                got_l, want_l,
+                "reused workspace logits must be bit-identical"
+            );
+            assert_eq!(
+                got_v, want_v,
+                "reused workspace value must be bit-identical"
+            );
+
+            let got_pv = net.public_value_detail_with(o, &mut ws);
+            let want_pv = net.public_value_detail_with(o, &mut Workspace::new());
+            assert_eq!(got_pv, want_pv, "reused workspace public_value must match");
+        }
+        // Once warmed on the largest observation, subsequent passes allocate
+        // zero additional workspace capacity.
+        let cap_before = ws.total_capacity_bytes();
+        assert!(cap_before > 0);
+        for o in &collected {
+            let _ = net.forward_into(o, &mut ws);
+            let _ = net.public_value_detail_with(o, &mut ws);
+        }
+        assert_eq!(ws.total_capacity_bytes(), cap_before);
     }
 }
