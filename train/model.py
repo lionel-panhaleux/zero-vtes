@@ -292,7 +292,7 @@ def distributional_loss(gw_logits, vp_logits, seat_mask, vps_rel, winner_rel, hl
 
 def init_mech(net, schema, d, vocab_mech, id_dropout):
     """Attach optional `B1` mechanical encoder layers and non-parameter table."""
-    net.f_blood = schema.get("f_blood", 17)
+    net.f_blood = schema["f_blood"]
     net.id_dropout = float(id_dropout)
     if vocab_mech is not None:
         table = mx.array(np.asarray(vocab_mech, dtype=np.float32))
@@ -340,9 +340,9 @@ class Policy(nn.Module):
         self.obs = int(obs)
         self.logit_cap = float(logit_cap)
         self.combat_gate = bool(combat_gate)
-        self.t_seat = schema.get("t_seat", 1)
-        self.t_card = schema.get("t_card", 4)
-        self.max_seats = schema.get("ctx_slots", 5)
+        self.t_seat = schema["t_seat"]
+        self.t_card = schema["t_card"]
+        self.max_seats = schema["ctx_slots"]
         self.d = d
         self.layers = layers
         self.heads = heads
@@ -378,25 +378,32 @@ class Policy(nn.Module):
             self.opt_q = None
         self.score = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
         self.value = [nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, 1)]
-        self.seat_ctx = nn.Linear(schema.get("seat_ctx", 74), d, bias=False)
-        self.obs_mech = nn.Linear(schema.get("mech_dim", 117), d, bias=False)
+        self.seat_ctx = nn.Linear(schema["seat_ctx"], d, bias=False)
+        self.obs_mech = nn.Linear(schema["mech_dim"], d, bias=False)
         # `seat_return_head` and `seat_draw_head` export to `.zvp` as the
         # public value head; the rest stay training-only.
-        self.opp_deck_head = nn.Linear(d, schema.get("opp_deck_dim", 40))
+        self.opp_deck_head = nn.Linear(d, schema["opp_deck_dim"])
         self.next_oust_head = nn.Linear(d, 1)
         self.seat_return_head = nn.Linear(d, 12)
         self.seat_draw_head = nn.Linear(2 * d, 1)
-        self.opp_hand_head = nn.Linear(d, schema.get("opp_hand_dim", 8))
+        self.opp_hand_head = nn.Linear(d, schema["opp_hand_dim"])
+        self._k_play = schema["k_play"]
+        self._k_use_ability = schema["k_use_ability"]
+        self._k_take_action = schema["k_take_action"]
+        self._k_declare_block = schema["k_declare_block"]
+        self._o_red_list = schema["o_red_list"]
+        m_rush = schema["m_rush_combat"]
+        m_decl = schema["m_w_action_declare"]
         init_mech(self, schema, d, vocab_mech, id_dropout)
         self._mode_mech = mx.array(np.asarray(mode_mech, dtype=np.float32)) if mode_mech is not None else None
         if self._mode_mech is not None:
             mm_np = np.asarray(mode_mech, dtype=np.float32)
-            self._mode_rush = mx.array((mm_np[:, 87] > 0.5) & (mm_np[:, 74] > 0.5))
+            self._mode_rush = mx.array((mm_np[:, m_rush] > 0.5) & (mm_np[:, m_decl] > 0.5))
             self._vocab_rush = None
         elif vocab_mech is not None:
             vm_np = np.asarray(vocab_mech, dtype=np.float32)
             self._mode_rush = None
-            self._vocab_rush = mx.array((vm_np[:, 87] > 0.5) & (vm_np[:, 74] > 0.5))
+            self._vocab_rush = mx.array((vm_np[:, m_rush] > 0.5) & (vm_np[:, m_decl] > 0.5))
         else:
             self._mode_rush = None
             self._vocab_rush = None
@@ -404,12 +411,13 @@ class Policy(nn.Module):
     def _combat_gate_mask(self, opt_ids, opt_f):
         kind = opt_ids[..., 0]
         target = opt_ids[..., 4] > 0
-        is_block = kind == 23
-        is_red_list = (kind == 22) & target & (opt_f[..., 19] > 0.5)
+        is_block = kind == self._k_declare_block
+        is_red_list = (kind == self._k_take_action) & target & (opt_f[..., self._o_red_list] > 0.5)
+        is_card_rush = (kind == self._k_play) | (kind == self._k_use_ability)
         if self._mode_rush is not None:
-            is_rush = ((kind == 5) | (kind == 6)) & target & self._mode_rush[opt_ids[..., 5]]
+            is_rush = is_card_rush & target & self._mode_rush[opt_ids[..., 5]]
         elif self._vocab_rush is not None:
-            is_rush = ((kind == 5) | (kind == 6)) & target & self._vocab_rush[opt_ids[..., 1]]
+            is_rush = is_card_rush & target & self._vocab_rush[opt_ids[..., 1]]
         else:
             is_rush = mx.zeros_like(is_block)
         return is_block | is_red_list | is_rush
@@ -554,9 +562,9 @@ class Critic(nn.Module):
         self._eval_cache = {}
         self.obs = int(obs)
         self.gw_weight = float(gw_weight)
-        self.t_seat = schema.get("t_seat", 1)
-        self.t_card = schema.get("t_card", 4)
-        self.max_seats = schema.get("ctx_slots", 5)
+        self.t_seat = schema["t_seat"]
+        self.t_card = schema["t_card"]
+        self.max_seats = schema["ctx_slots"]
         self.d = d
         self.layers = layers
         self.heads = heads
@@ -576,8 +584,8 @@ class Critic(nn.Module):
             self.host_agg = None
         self.trunk = Trunk(d, layers, heads)
         self.norm = nn.LayerNorm(d)
-        self.seat_ctx = nn.Linear(schema.get("seat_ctx", 74), d, bias=False)
-        self.obs_mech = nn.Linear(schema.get("mech_dim", 117), d, bias=False)
+        self.seat_ctx = nn.Linear(schema["seat_ctx"], d, bias=False)
+        self.obs_mech = nn.Linear(schema["mech_dim"], d, bias=False)
         self.dist_head = [nn.Linear(d, d), nn.GELU(), nn.Linear(d, 12)]
         self.draw_head = nn.Linear(2 * d, 1)
         init_mech(self, schema, d, vocab_mech, id_dropout)

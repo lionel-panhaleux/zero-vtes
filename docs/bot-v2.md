@@ -766,8 +766,8 @@ Darby playtest feedback, 2026-12-18..19):
     batch occupancy vs `~1.4s` `pool.act`).
 - **BC bot-mask parity, gated `combat_in`, independent PPO/BC/aux clipping, and
   `League` PFSP fixes (`p24` prep, 2026-12-24)**:
-  - `replay_decisions` now emits `bot_mask` via `zvtes_policy::mask`, and
-    `imitation()` intersects it with `shown` so unreachable `ActionBlock`
+  - `replay_decisions` now emits `bot_mask` via `zvtes_policy::filter_decision`,
+    and `imitation()` intersects it with `shown` so unreachable `ActionBlock`
     options and masked coalition votes stop polluting BC and `bc_label_smooth`
     (filtering `p22-holdout` `7,210 -> 6,984` decisions).
   - `Policy(..., combat_gate=True)` (additive `.zvp` `combat_gate 1` header,

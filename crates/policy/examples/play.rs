@@ -43,12 +43,12 @@ use zvtes_api::record::{BotRecord, Entry, GameRecord};
 use zvtes_api::spec::{PromptMode, Settings, SettingsPatch, Views};
 use zvtes_api::view::{MinionView, TableView, Target};
 use zvtes_api::{Command, DeckList, GameSpec, In, Player, Seat, SeatSpec};
-use zvtes_env::{mech, obs, politics};
+use zvtes_env::{mech, obs};
 use zvtes_host::deck::{self, Crypt};
 use zvtes_host::replay::{Read, Replayer, Step as ReplayStep};
 use zvtes_host::{Bots, Clock, Game};
 use zvtes_policy::profiles::{Profiles, Served, NETWORK};
-use zvtes_policy::{mask, Net};
+use zvtes_policy::{chores, filter_decision, DecisionFilter, FilterConfig, Net};
 
 struct FixedClock;
 
@@ -1368,29 +1368,6 @@ fn softmax(logits: &[f32], allowed: Option<&[bool]>, temp: f32) -> Vec<f32> {
     exps
 }
 
-/// Mode-level extra blood/pool cost and whether it adds extra lock/X costs.
-fn mode_extra_cost(m: &cards::ModeDef) -> (u16, bool) {
-    let mut fixed = 0u16;
-    let mut special = false;
-    for eff in m.effects {
-        match *eff {
-            Effect::PayBlood(n)
-            | Effect::ActorBurnsBlood(n)
-            | Effect::PayPool(n)
-            | Effect::BurnPool(n) => fixed = fixed.saturating_add(u16::from(n)),
-            Effect::LockActor
-            | Effect::LockActorHeld(_, _)
-            | Effect::LockActorHeldX(_)
-            | Effect::PayPoolX
-            | Effect::ActorBurnsBloodX
-            | Effect::ActorBurnsBloodXPlus(_)
-            | Effect::PayBloodPerCounter => special = true,
-            _ => {}
-        }
-    }
-    (fixed, special)
-}
-
 /// Safe option label when `Replayer` collapses `NameCard` (`d.options.len() == 1`).
 fn opt_label(d: &Read, req: &DecisionRequest, idx: usize) -> String {
     if d.options.len() == req.options.len() {
@@ -1462,68 +1439,7 @@ fn target_polarity_anomaly(
 }
 
 fn inferior_disc_anomaly(e: &Engine, req: &DecisionRequest, chosen: usize) -> bool {
-    let Choice::Play {
-        card,
-        mode,
-        actor,
-        target,
-        ..
-    } = req.options[chosen]
-    else {
-        return false;
-    };
-    let card_id = e.playable_card(req.seat, card);
-    let Some(def) = cards::lookup(card_id) else {
-        return false;
-    };
-    let Some(cm) = def.modes.get(mode as usize) else {
-        return false;
-    };
-    let c_line = def.lines.get(mode as usize).copied().unwrap_or(mode);
-    let lc = &LIBRARY[card_id as usize];
-    let is_inf = lc.modes.get(c_line as usize).is_some_and(|m| {
-        !m.tags.is_empty()
-            && m.tags
-                .iter()
-                .all(|t| t.chars().all(|ch| !ch.is_uppercase()))
-    });
-    if !is_inf {
-        return false;
-    }
-    let (inf_cost, inf_special) = mode_extra_cost(cm);
-    req.options.iter().enumerate().any(|(j, o)| {
-        if j == chosen {
-            return false;
-        }
-        let Choice::Play {
-            card: c2,
-            mode: m2,
-            actor: a2,
-            target: t2,
-            ..
-        } = *o
-        else {
-            return false;
-        };
-        let c2_id = e.playable_card(req.seat, c2);
-        if c2_id != card_id || a2 != actor || t2 != target {
-            return false;
-        }
-        let Some(m2_def) = def.modes.get(m2 as usize) else {
-            return false;
-        };
-        let (sup_cost, sup_special) = mode_extra_cost(m2_def);
-        if sup_cost > inf_cost || (sup_special && !inf_special) {
-            return false;
-        }
-        let line2 = def.lines.get(m2 as usize).copied().unwrap_or(m2);
-        m2_def.windows == cm.windows
-            && m2_def.terms == cm.terms
-            && lc
-                .modes
-                .get(line2 as usize)
-                .is_some_and(|m| m.tags.iter().any(|t| t.chars().any(char::is_uppercase)))
-    })
+    chores::is_dominated_play(e, req, &req.options[chosen])
 }
 
 fn self_empty_tap_anomaly(e: &Engine, req: &DecisionRequest, chosen: usize) -> bool {
@@ -1562,7 +1478,7 @@ fn futile_block_anomaly(e: &Engine, req: &DecisionRequest, chosen: usize) -> boo
     let Choice::DeclareBlock { minion } = req.options[chosen] else {
         return false;
     };
-    !e.block_can_reach(req.seat, minion)
+    !e.block_can_reach_known(req.seat, minion)
 }
 
 fn hand_names(e: &Engine, seat: usize) -> String {
@@ -1857,25 +1773,31 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
                 let mut logits_opt: Option<Vec<f32>> = None;
                 let mut mask_opt: Option<Vec<bool>> = None;
                 let mut pv_detail: Option<(f32, f32, f32)> = None;
-                let mut politics_rule: Option<usize> = None;
+                let mut forced_choice: Option<usize> = None;
 
                 if let Some(net) = &net {
-                    // Mirror `NetAgent::decide`: politics terms shortcut and forced
-                    // single-option windows skip `forward`.
-                    politics_rule = if net.coalition_politics {
-                        politics::coalition_terms_choice(e, &req)
-                    } else {
-                        politics::terms_choice(e, &req)
+                    let (forced, m) = match filter_decision(
+                        e,
+                        &req,
+                        FilterConfig {
+                            politics: true,
+                            coalition_politics: net.coalition_politics,
+                            chores: true,
+                            habits: None,
+                        },
+                    ) {
+                        DecisionFilter::Forced(i) => (Some(i), None),
+                        DecisionFilter::Mask(m) => (None, m),
                     };
-                    let m = mask(e, &req, true, net.coalition_politics);
+                    forced_choice = forced;
                     let unmasked = m
                         .as_ref()
                         .map_or(req.options.len(), |v| v.iter().filter(|&&b| b).count());
-                    let need_logits = (matches_filter && politics_rule.is_none())
+                    let need_logits = (matches_filter && forced_choice.is_none())
                         || (!inspect_mode
                             && is_bot
                             && seat_ok
-                            && politics_rule.is_none()
+                            && forced_choice.is_none()
                             && (!tags.is_empty() || (opts.low_prob && unmasked >= 2)));
                     let need_pv = matches_filter || need_turn_v;
                     if need_logits || need_pv {
@@ -1919,7 +1841,7 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
                 }
 
                 if !inspect_mode && is_bot && seat_ok {
-                    if opts.low_prob && politics_rule.is_none() {
+                    if opts.low_prob && forced_choice.is_none() {
                         if let Some(ph) = &probs_half {
                             let unmasked = mask_opt
                                 .as_ref()
@@ -1979,8 +1901,8 @@ fn run_xray(opts: XrayOpts) -> Result<String, String> {
                         d.decision, d.turn, req.window, d.seat, names[d.seat as usize]
                     );
                     let _ = writeln!(out, "  Hand: {}", hand_names(e, d.seat as usize));
-                    let chosen_p = if politics_rule == Some(chosen) {
-                        " [politics_rule]".to_string()
+                    let chosen_p = if forced_choice == Some(chosen) {
+                        " [forced]".to_string()
                     } else {
                         match (&probs_half, &probs_one, &logits_opt) {
                             (Some(ph), Some(p1), Some(ls)) => format!(
@@ -2333,5 +2255,105 @@ mod tests {
             target_polarity_anomaly(&e, &req, 10),
             Some("self_harm_target")
         );
+    }
+
+    #[test]
+    fn anomalies_route_through_chores_and_block_can_reach_known() {
+        use zvtes::game::Step;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+
+        let mut e = Engine::bare(3);
+        let m0 = e.add_minion(SeatId(0), find_card("Anneke"), 10, false);
+        let hs = find_library("Hidden Strength");
+        let gov = find_library("Govern the Unaligned");
+        e.state.seats[0].hand.extend([hs, gov]);
+
+        // Hidden Strength inf (mode 0) vs sup (mode 1): dominated -> flagged.
+        let req_hs = DecisionRequest {
+            seat: SeatId(0),
+            window: WindowLabel::CombatPrevention,
+            options: vec![
+                Choice::Pass,
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: Some(m0),
+                    target: CardTarget::None,
+                },
+                Choice::Play {
+                    card: 0,
+                    mode: 1,
+                    actor: Some(m0),
+                    target: CardTarget::None,
+                },
+            ],
+        };
+        assert!(inferior_disc_anomaly(&e, &req_hs, 1));
+        assert!(!inferior_disc_anomaly(&e, &req_hs, 2));
+
+        // Govern the Unaligned bleed mod is excluded by `is_dominated_play`.
+        let req_gov = DecisionRequest {
+            seat: SeatId(0),
+            window: WindowLabel::MinionPhase,
+            options: vec![
+                Choice::Pass,
+                Choice::Play {
+                    card: 1,
+                    mode: 0,
+                    actor: Some(m0),
+                    target: CardTarget::Seat(SeatId(1)),
+                },
+                Choice::Play {
+                    card: 1,
+                    mode: 1,
+                    actor: Some(m0),
+                    target: CardTarget::Seat(SeatId(1)),
+                },
+            ],
+        };
+        assert!(!inferior_disc_anomaly(&e, &req_gov, 1));
+
+        // Futile block anomaly matches `block_can_reach_known` (not speculative
+        // third-party strip).
+        let mut eb = Engine::bare(3);
+        let actor = eb.add_minion(
+            SeatId(0),
+            find_card("Aaradhya, The Callous Tyrant"),
+            4,
+            false,
+        );
+        eb.add_minion(SeatId(0), find_card("De Sade"), 4, false);
+        let blocker = eb.add_minion(SeatId(1), find_card("Larissa Moreira"), 4, false);
+        eb.add_minion(SeatId(2), find_card("Doc Martina"), 4, false);
+        eb.state.seats[2].hand.push(find_library("Blood Doll"));
+        let hunt = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Hunt,
+            target: None,
+        };
+        let req_blk = loop {
+            let Step::Decision(r) = eb.run() else {
+                panic!("ended before ActionBlock");
+            };
+            if r.window == WindowLabel::ActionBlock && r.seat == SeatId(1) {
+                break r;
+            }
+            let pick = r
+                .options
+                .iter()
+                .position(|o| *o == hunt)
+                .or_else(|| r.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            eb.choose(pick);
+        };
+        let bi = req_blk
+            .options
+            .iter()
+            .position(|o| *o == Choice::DeclareBlock { minion: blocker })
+            .expect("DeclareBlock offered");
+        assert!(eb.block_can_reach(SeatId(1), blocker));
+        assert!(!eb.block_can_reach_known(SeatId(1), blocker));
+        assert!(futile_block_anomaly(&eb, &req_blk, bi));
     }
 }

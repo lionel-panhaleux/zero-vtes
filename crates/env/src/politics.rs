@@ -7,7 +7,7 @@
 
 use crate::bots::does;
 use crate::context;
-use zvtes::cards::{self, CardFilter, Effect, Modifier, PerMinion, RefEffect, Requirement, Term};
+use zvtes::cards::{self, CardFilter, Effect, PerMinion, RefEffect, Term};
 use zvtes::crypt::{Sect, Title};
 use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
@@ -386,7 +386,7 @@ pub fn terms_choice(e: &Engine, req: &DecisionRequest) -> Option<usize> {
             // vampires, the biggest first.
             Choice::ChooseMinion(m)
                 if matches!(def.effect, RefEffect::PutOnChosen { .. })
-                    && !is_hostile_attachment(e, r) =>
+                    && !active_card_hostile(e) =>
             {
                 Some(if owner(e, m) == me {
                     1000 + e.state.capacity_of(m).unwrap_or(0) as i32
@@ -396,7 +396,7 @@ pub fn terms_choice(e: &Engine, req: &DecisionRequest) -> Option<usize> {
             }
             Choice::Pass
                 if matches!(def.effect, RefEffect::PutOnChosen { .. })
-                    && !is_hostile_attachment(e, r) =>
+                    && !active_card_hostile(e) =>
             {
                 Some(0)
             }
@@ -479,8 +479,7 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
         | RefEffect::BurnBloodPerPick
         | RefEffect::CallerContestsChosenTitle
         | RefEffect::PutOnChosen { .. }
-            if !matches!(def.effect, RefEffect::PutOnChosen { .. })
-                || is_hostile_attachment(e, r) =>
+            if !matches!(def.effect, RefEffect::PutOnChosen { .. }) || active_card_hostile(e) =>
         {
             let near = req.options.iter().any(|o| match *o {
                 Choice::ChooseMinion(m) => neighbour(owner(e, m)),
@@ -536,7 +535,7 @@ fn terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
                 _ => true,
             })
             .collect(),
-        RefEffect::PutInPlay if is_hostile_put_in_play(e) => req
+        RefEffect::PutInPlay if active_card_hostile(e) => req
             .options
             .iter()
             .map(|o| match *o {
@@ -892,7 +891,7 @@ fn base_stake(e: &Engine, r: &ReferendumCtx, me: SeatId) -> Option<i32> {
         }
         // Opponent titles opposed in `seat_favor` (`is_opponent_title`;
         // owner, 2026-10-04).
-        RefEffect::PutOnChosen { .. } if is_hostile_attachment(e, r) => Some(-2 * mine),
+        RefEffect::PutOnChosen { .. } if active_card_hostile(e) => Some(-2 * mine),
         RefEffect::PutOnChosen { .. } if !r.terms.minions.is_empty() => {
             Some(if mine > 0 { 2 * mine } else { 0 })
         }
@@ -950,64 +949,19 @@ fn stake(e: &Engine, me: SeatId) -> Option<i32> {
     }
 }
 
-/// Whether a `PutInPlay` political card applies a negative seat modifier
-/// (e.g. `HandSizeForChosen(-1)`).
-fn is_hostile_put_in_play(e: &Engine) -> bool {
-    let Some(def) = e
-        .action()
-        .and_then(|a| a.card.as_ref())
-        .map(|p| p.ash.map_or(p.card, |(_, c)| c))
-        .and_then(cards::lookup)
-    else {
+/// Whether the active political action card's played mode is AST-hostile
+/// (`mech::mode_target_polarity`).
+fn active_card_hostile(e: &Engine) -> bool {
+    let Some(p) = e.action().and_then(|a| a.card.as_ref()) else {
+        return false;
+    };
+    let cid = p.ash.map_or(p.card, |(_, c)| c);
+    let Some(def) = cards::lookup(cid) else {
         return false;
     };
     def.modes
-        .iter()
-        .flat_map(|m| m.effects)
-        .any(|eff| matches!(eff, Effect::Layer(Modifier::HandSizeForChosen(n)) if *n < 0))
-}
-
-/// Whether a `PutOnChosen` referendum attaches a hostile penalty (untitle,
-/// Red List, directed toll, block/title ban, or hostile rush ability).
-fn is_hostile_attachment(e: &Engine, r: &ReferendumCtx) -> bool {
-    if r.def.is_some_and(|d| {
-        matches!(
-            d.effect,
-            RefEffect::PutOnChosen {
-                loses_title: true,
-                ..
-            }
-        )
-    }) {
-        return true;
-    }
-    let Some(def) = e
-        .action()
-        .and_then(|a| a.card.as_ref())
-        .map(|p| p.ash.map_or(p.card, |(_, c)| c))
-        .and_then(cards::lookup)
-    else {
-        return false;
-    };
-    let hostile_mod = def.modes.iter().flat_map(|m| m.effects).any(|eff| {
-        matches!(
-            eff,
-            Effect::Layer(
-                Modifier::Anathema
-                    | Modifier::HostDirectedToll(_)
-                    | Modifier::HostCannotBlockOlder
-                    | Modifier::HostNoNonAnarchTitle
-                    | Modifier::HostRedList
-            )
-        )
-    });
-    let hostile_rush = def.abilities.iter().any(|ab| {
-        ab.target.is_some_and(|t| {
-            t.filter.contains(&Requirement::TargetIsHost)
-                && t.filter.contains(&Requirement::NotControlled)
-        }) && ab.effects.contains(&Effect::EnterCombatWithTarget)
-    });
-    hostile_mod || hostile_rush
+        .get(p.mode as usize)
+        .is_some_and(|m| crate::mech::mode_target_polarity(m, Some(def)).1)
 }
 
 /// Seat receiving a `PutOnCaller` card (honoring `instead_on` redirects).
@@ -1025,7 +979,7 @@ fn is_opponent_title(e: &Engine, r: &ReferendumCtx, s: SeatId) -> bool {
             r.card_title.is_some() && put_on_caller_seat(e, r, def.effect) != s
         }
         RefEffect::PutOnChosen { .. } => {
-            !is_hostile_attachment(e, r)
+            !active_card_hostile(e)
                 && !r.terms.minions.is_empty()
                 && !r.terms.minions.iter().any(|&m| owner(e, m) == s)
         }

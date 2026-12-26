@@ -353,6 +353,29 @@ fn target_polarity_classifies_hostile_beneficial_and_dual_modes() {
         (false, false),
         "untargeted master has neutral polarity"
     );
+    // Political PutOnChosen / PutInPlay cards route through polarity.
+    for hostile_pol in [
+        "Anathema",
+        "Kuta",
+        "Persona Non Grata",
+        "Trumped-Up Charges",
+        "Wrath of the Inner Circle",
+        "Warrant",
+        "Hand Intervention",
+        "Meddling of Semsith, The",
+    ] {
+        assert_eq!(
+            pol(hostile_pol, 0),
+            (false, true),
+            "{hostile_pol} must be hostile"
+        );
+    }
+    for ben_pol in ["Alastor", "Archon", "Hierophant", "Year of Fortune"] {
+        assert!(
+            !pol(ben_pol, 0).1,
+            "{ben_pol} must not be classified hostile"
+        );
+    }
 }
 
 #[test]

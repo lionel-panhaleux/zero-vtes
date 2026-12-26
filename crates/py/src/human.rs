@@ -93,8 +93,8 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
 /// choice enters a combat, `combat_entry`), `before` (what happened since
 /// the previous decision), the deciding seat's policy encoding (`tok_ids`,
 /// `tok_f`, `opt_ids`, `opt_f`, `deck_ids`, `deck_f`, `ash_ids`, `seat_ctx`,
-/// `obs_mech`), optional `bot_mask` (`zvtes_policy::mask` bool array or
-/// None), critic encoding (`critic_*`), both in observation version `obs`,
+/// `obs_mech`), optional `bot_mask` (`zvtes_policy::filter_decision` bool array
+/// or None), critic encoding (`critic_*`), both in observation version `obs`,
 /// and `position` (`position_names`' features for the deciding seat). The dict
 /// `over` (`vps`, `before`) ends a finished game; `stopped` (why) a game whose
 /// record stops reading (a rule change since: the decisions up to it, the
@@ -150,7 +150,18 @@ pub fn replay_decisions<'py>(
         let req = r.request().expect("a decision is pending");
         let policy = encode(r.engine(), req, v);
         put(py, &x, "", policy, true)?;
-        match zvtes_policy::mask(r.engine(), req, chores, coalition_politics) {
+        let bot_mask = zvtes_policy::filter_decision(
+            r.engine(),
+            req,
+            zvtes_policy::FilterConfig {
+                politics: true,
+                coalition_politics,
+                chores,
+                habits: None,
+            },
+        )
+        .into_mask(req.options.len());
+        match bot_mask {
             Some(mask) => x.set_item("bot_mask", PyArray1::from_vec(py, mask))?,
             None => x.set_item("bot_mask", py.None())?,
         }

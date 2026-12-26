@@ -74,7 +74,7 @@ pub const N_ACTION_KINDS: usize = ActionKind::Ability as usize + 1;
 /// An action kind's one-hot slot: Become Anarch and the Red List hunt
 /// share the granted actions', an imbued's power the equip action's (no
 /// schema change for trained networks).
-fn action_slot(kind: ActionKind) -> usize {
+const fn action_slot(kind: ActionKind) -> usize {
     match kind {
         ActionKind::BecomeAnarch | ActionKind::RedListHunt => ActionKind::Ability as usize,
         ActionKind::Power => ActionKind::Equip as usize,
@@ -86,10 +86,16 @@ fn action_slot(kind: ActionKind) -> usize {
 /// Seats at most (relative-seat one-hots).
 const SEATS: usize = 6;
 
+// Choice kinds mirrored across Rust policy (`combat_gate`) and Python.
+pub const K_PLAY: i32 = 5;
+pub const K_USE_ABILITY: i32 = 6;
+pub const K_TAKE_ACTION: i32 = 22;
+pub const K_DECLARE_BLOCK: i32 = 23;
+
 // Token feature offsets.
 const F_REL: usize = 0; // relative seat one-hot (the seat, or the controller)
 const F_POOL: usize = 6;
-const F_OUSTED: usize = 7;
+pub const F_OUSTED: usize = 7;
 const F_VPS: usize = 8;
 const F_EDGE: usize = 9;
 const F_HAND: usize = 10;
@@ -152,7 +158,8 @@ const O_FAVOR: usize = 1;
 const O_MODE: usize = 2;
 const O_ZONE: usize = 3;
 const O_TITLE: usize = 4;
-const O_ACTION: usize = 5; // action kind one-hot
+pub const O_ACTION: usize = 5; // action kind one-hot
+pub const O_RED_LIST: usize = O_ACTION + action_slot(ActionKind::RedListHunt);
 const O7_TARGET_PREY: usize = 20;
 const O7_TARGET_PREDATOR: usize = 21;
 const O7_TARGET_CROSS: usize = 22;
@@ -344,6 +351,37 @@ fn minion_meets_traits(st: &GameState, m: MinionId, c: u16) -> bool {
     true
 }
 
+fn mode_tags_met(
+    lib: &zvtes::library::LibraryCard,
+    tags: &[&str],
+    mut level: impl FnMut(&str) -> u8,
+) -> bool {
+    let require_all = lib.combo || lib.labels.contains(&zvtes::library::Label::MultiDiscipline);
+    let mut saw_disc = false;
+    for &tag in tags {
+        // Matches `eval::is_requirement_tag`: Disciplines, Imbued virtues,
+        // `mal`/`str`, and `FLIGHT`.
+        if !(tag == "FLIGHT" || (tag.len() == 3 && tag.bytes().all(|b| b.is_ascii_alphabetic()))) {
+            continue;
+        }
+        let lower = tag.to_ascii_lowercase();
+        saw_disc = true;
+        let need = if tag.bytes().any(|b| b.is_ascii_uppercase()) {
+            2
+        } else {
+            1
+        };
+        let ok = level(&lower) >= need;
+        if require_all && !ok {
+            return false;
+        }
+        if !require_all && ok {
+            return true;
+        }
+    }
+    require_all || !saw_disc
+}
+
 fn minion_meets_card(st: &GameState, m: MinionId, c: u16) -> bool {
     if !minion_meets_traits(st, m, c) {
         return false;
@@ -358,20 +396,9 @@ fn minion_meets_card(st: &GameState, m: MinionId, c: u16) -> bool {
             .iter()
             .any(|&d| st.discipline_level(m, d) > 0);
     }
-    lib.modes.iter().any(|md| {
-        md.tags.iter().all(|&tag| {
-            let lower = tag.to_ascii_lowercase();
-            if !zvtes::cards::is_discipline(&lower) {
-                return true;
-            }
-            let need = if tag.bytes().any(|b| b.is_ascii_uppercase()) {
-                2
-            } else {
-                1
-            };
-            st.discipline_level(m, &lower) >= need
-        })
-    })
+    lib.modes
+        .iter()
+        .any(|md| mode_tags_met(lib, md.tags, |d| st.discipline_level(m, d)))
 }
 
 fn crypt_meets_card(crypt_idx: u16, c: u16) -> bool {
@@ -404,20 +431,9 @@ fn crypt_meets_card(crypt_idx: u16, c: u16) -> bool {
     if lib.modes.is_empty() {
         return lib.disciplines.iter().any(|&d| level(d) > 0);
     }
-    lib.modes.iter().any(|md| {
-        md.tags.iter().all(|&tag| {
-            let lower = tag.to_ascii_lowercase();
-            if !zvtes::cards::is_discipline(&lower) {
-                return true;
-            }
-            let need = if tag.bytes().any(|b| b.is_ascii_uppercase()) {
-                2
-            } else {
-                1
-            };
-            level(&lower) >= need
-        })
-    })
+    lib.modes
+        .iter()
+        .any(|md| mode_tags_met(lib, md.tags, level))
 }
 
 fn static_req_holds(
@@ -470,6 +486,29 @@ fn static_req_holds(
         }
         _ => true,
     }
+}
+
+/// Whether `seat` has a minion (or playable Master/Event) meeting `card`'s
+/// printed clan, path, and discipline requirements. When `ready_only` is true
+/// (`T_HAND` playability), only ready minions and traitless Masters/Events
+/// count; when false (discard-phase dead-card classification), torpor minions
+/// and all Masters count.
+pub fn card_playable_by_seat(st: &GameState, seat: SeatId, card: u16, ready_only: bool) -> bool {
+    if (card as usize) >= LIBRARY.len() {
+        return false;
+    }
+    let lib = &LIBRARY[card as usize];
+    if (!ready_only && lib.types.contains(&CardType::Master))
+        || ((lib.types.contains(&CardType::Master) || lib.types.contains(&CardType::Event))
+            && lib.clans.is_empty()
+            && lib.disciplines.is_empty()
+            && lib.path.is_none())
+    {
+        return true;
+    }
+    st.minions_of(seat)
+        .filter(|&m| !ready_only || st.minions[m.index()].ready())
+        .any(|m| minion_meets_card(st, m, card))
 }
 
 fn hand_playability(st: &GameState, seat: SeatId, card: u16, v: Version) -> (bool, bool) {
@@ -560,19 +599,7 @@ fn hand_playability(st: &GameState, seat: SeatId, card: u16, v: Version) -> (boo
             return (ready_ok, unc_ok);
         }
     }
-    let ready_ok = if (lib.types.contains(&CardType::Master)
-        || lib.types.contains(&CardType::Event))
-        && lib.clans.is_empty()
-        && lib.disciplines.is_empty()
-        && lib.path.is_none()
-    {
-        true
-    } else {
-        st.minions_of(seat)
-            .filter(|&m| st.minions[m.index()].ready())
-            .any(|m| minion_meets_card(st, m, card))
-    };
-    (ready_ok, unc_ok)
+    (card_playable_by_seat(st, seat, card, true), unc_ok)
 }
 
 /// True if another seat publicly has a copy of unique crypt `card` in play or
@@ -1289,7 +1316,13 @@ fn option(
         } => {
             f[O_MODE] = mode as f32;
             let actor = actor.map_or(0, |m| ix.minion(m));
-            [5, hand_card(card), hand(card), actor, ix.target(target)]
+            [
+                K_PLAY,
+                hand_card(card),
+                hand(card),
+                actor,
+                ix.target(target),
+            ]
         }
         Choice::UseAbility {
             source,
@@ -1303,7 +1336,13 @@ fn option(
                 AbilitySource::Vampire(m) => minion_id(e.state.minions[m.index()].kind),
             };
             let actor = actor.map_or(0, |m| ix.minion(m));
-            [6, vocab, ix.source(source), actor, ix.target(target)]
+            [
+                K_USE_ABILITY,
+                vocab,
+                ix.source(source),
+                actor,
+                ix.target(target),
+            ]
         }
         Choice::ResolveRider { card } => [7, card_v(card), ix.card(CardId(card)), 0, 0],
         Choice::ResolvePrinted { minion } => [8, minion_v(minion), ix.minion(minion), 0, 0],
@@ -1339,9 +1378,11 @@ fn option(
         } => {
             f[O_ACTION + action_slot(action)] = 1.0;
             let t = target.map_or(0, |m| ix.minion(m));
-            [22, minion_v(minion), ix.minion(minion), 0, t]
+            [K_TAKE_ACTION, minion_v(minion), ix.minion(minion), 0, t]
         }
-        Choice::DeclareBlock { minion } => [23, minion_v(minion), ix.minion(minion), 0, 0],
+        Choice::DeclareBlock { minion } => {
+            [K_DECLARE_BLOCK, minion_v(minion), ix.minion(minion), 0, 0]
+        }
         Choice::PayRescue { from_acting } => {
             n(from_acting);
             [24, 0, 0, 0, 0]
@@ -1779,7 +1820,11 @@ pub fn schema_json() -> String {
          \"action_kinds\": {N_ACTION_KINDS}, \"ctx_slots\": {}, \
          \"seat_ctx\": {}, \"mech_dim\": {}, \"mode_mech\": {}, \
          \"opp_deck_dim\": {}, \"opp_hand_dim\": {}, \"f_blood\": {F_BLOOD}, \
-         \"t_seat\": {T_SEAT}, \"t_card\": {T_CARD}}}",
+         \"f_ousted\": {F_OUSTED}, \"t_seat\": {T_SEAT}, \"t_card\": {T_CARD}, \
+         \"k_play\": {K_PLAY}, \"k_use_ability\": {K_USE_ABILITY}, \
+         \"k_take_action\": {K_TAKE_ACTION}, \"k_declare_block\": {K_DECLARE_BLOCK}, \
+         \"o_red_list\": {O_RED_LIST}, \"m_rush_combat\": {}, \
+         \"m_w_action_declare\": {}}}",
         T_ACTION_CARD + 1,
         crate::context::SLOTS,
         crate::context::SEAT_CTX_LEN,
@@ -1787,5 +1832,7 @@ pub fn schema_json() -> String {
         crate::mech::mode_mech().len(),
         crate::mech::OPP_DECK_DIM,
         crate::mech::OPP_HAND_DIM,
+        crate::mech::M_RUSH_COMBAT,
+        crate::mech::M_W_ACTION_DECLARE,
     )
 }

@@ -867,7 +867,8 @@ def expand_held_games(spec):
 
 def imitation(replays, obs, holdout, games=(), return_meta=False, coalition_politics=False, chores=True):
     """The choices of the human who won, in `replays`, with an alternative
-    among the options both shown (`shown`) and allowed by `zvtes_policy::mask`."""
+    among the options both shown (`shown`) and allowed by
+    `zvtes_policy::filter_decision`."""
     for part in games:
         if not any(part in path.name for path, _, _ in replays):
             raise ValueError(f"no replay named like {part!r} to hold out")

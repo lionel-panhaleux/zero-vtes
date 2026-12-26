@@ -1561,7 +1561,7 @@ def test_imitation_applies_bot_mask():
     replays = load_replays(",".join(WON_WHOLE))
     raw = zvtes_py.replay_decisions(replays[0][1], 7, winner_only=True, coalition_politics=True, chores=True)
     masked_decs = [d for d in raw["decisions"] if d["bot_mask"] is not None and not d["bot_mask"].all()]
-    assert masked_decs, "WON_WHOLE[0] has decisions where zvtes_policy::mask filters options"
+    assert masked_decs, "WON_WHOLE[0] has decisions where zvtes_policy::filter_decision filters options"
     pairs, *_ = imitation(replays[:1], 7, 0, coalition_politics=True, chores=True)
     assert any((r[BIAS] <= HIDDEN / 2).any() for r, _ in pairs)
     for r, c in pairs:

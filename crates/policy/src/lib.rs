@@ -1109,9 +1109,11 @@ impl Net {
                     .map(|oi| {
                         let kind = o.opt_ids[oi][0];
                         let target = o.opt_ids[oi][4];
-                        kind == 23
-                            || (kind == 22 && target > 0 && o.opt_f[oi][19] > 0.5)
-                            || ((kind == 5 || kind == 6)
+                        kind == obs::K_DECLARE_BLOCK
+                            || (kind == obs::K_TAKE_ACTION
+                                && target > 0
+                                && o.opt_f[oi][obs::O_RED_LIST] > 0.5)
+                            || ((kind == obs::K_PLAY || kind == obs::K_USE_ABILITY)
                                 && target > 0
                                 && if self.mode_proj.is_some() {
                                     let mid = o.opt_ids[oi][5] as usize;
@@ -1303,23 +1305,91 @@ pub fn cycling(e: &Engine, req: &DecisionRequest) -> bool {
         && req.options.iter().any(|o| matches!(o, Choice::Discard(_)))
 }
 
-/// The options a network seat may take (None: all): blocks it can reach,
-/// untrained choices, the default politics, and chores when `chores`.
-pub fn mask(
-    e: &Engine,
-    req: &DecisionRequest,
-    chores: bool,
-    coalition_politics: bool,
-) -> Option<Vec<bool>> {
-    let pol = if coalition_politics {
-        politics::coalition_mask(e, req)
-    } else {
-        politics::mask(e, req)
-    };
+/// Policy-layer filtering parameters shared across serving, training,
+/// replay, and evaluation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FilterConfig {
+    pub politics: bool,
+    pub coalition_politics: bool,
+    pub chores: bool,
+    pub habits: Option<zvtes_env::habits::Set>,
+}
+
+/// Outcome of `filter_decision` before running the network.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DecisionFilter {
+    /// Deterministic rule override (habit or politics terms) or single
+    /// remaining unmasked option; callers skip `forward` and take this index.
+    Forced(usize),
+    /// Multiple options remain (`None`: all legal; `Some(m)`: >= 2 allowed).
+    Mask(Option<Vec<bool>>),
+}
+
+impl DecisionFilter {
+    /// Boolean allow mask of length `n_options` (`None` when all options stay
+    /// legal, one-hot when `Forced`).
+    pub fn into_mask(self, n_options: usize) -> Option<Vec<bool>> {
+        match self {
+            DecisionFilter::Forced(i) => {
+                let mut m = vec![false; n_options];
+                if let Some(slot) = m.get_mut(i) {
+                    *slot = true;
+                }
+                Some(m)
+            }
+            DecisionFilter::Mask(m) => m,
+        }
+    }
+}
+
+fn raw_mask(e: &Engine, req: &DecisionRequest, cfg: FilterConfig) -> Option<Vec<bool>> {
+    let pol = cfg
+        .politics
+        .then(|| {
+            if cfg.coalition_politics {
+                politics::coalition_mask(e, req)
+            } else {
+                politics::mask(e, req)
+            }
+        })
+        .flatten();
+    let hab = cfg
+        .habits
+        .and_then(|set| zvtes_env::habits::mask(e, req, set));
+    let ch = cfg.chores.then(|| chores::mask(e, req)).flatten();
     combine(
         combine(reachable_blocks(e, req), untrained(req)),
-        combine(pol, chores.then(|| chores::mask(e, req)).flatten()),
+        combine(combine(pol, hab), ch),
     )
+}
+
+/// Single policy-layer decision filter shared by `NetAgent`, `Game::advance`,
+/// `replay_decisions`, `play`, and `strength`.
+pub fn filter_decision(e: &Engine, req: &DecisionRequest, cfg: FilterConfig) -> DecisionFilter {
+    if let Some(i) = cfg
+        .habits
+        .and_then(|set| zvtes_env::habits::choice(e, req, set))
+    {
+        return DecisionFilter::Forced(i);
+    }
+    if cfg.politics {
+        let terms = if cfg.coalition_politics {
+            politics::coalition_terms_choice(e, req)
+        } else {
+            politics::terms_choice(e, req)
+        };
+        if let Some(i) = terms {
+            return DecisionFilter::Forced(i);
+        }
+    }
+    let mask = raw_mask(e, req, cfg);
+    if let Some(m) = &mask {
+        let mut allowed = m.iter().enumerate().filter_map(|(i, &ok)| ok.then_some(i));
+        if let (Some(only), None) = (allowed.next(), allowed.next()) {
+            return DecisionFilter::Forced(only);
+        }
+    }
+    DecisionFilter::Mask(mask)
 }
 
 /// The policy as a player: samples an option from the network's
@@ -1388,23 +1458,19 @@ impl NetAgent {
 
 impl Agent for NetAgent {
     fn decide(&mut self, engine: &Engine, req: &DecisionRequest) -> usize {
-        // Referendum terms and votes by rule (`zvtes_env::politics`).
-        let terms = if self.net.coalition_politics {
-            politics::coalition_terms_choice(engine, req)
-        } else {
-            politics::terms_choice(engine, req)
+        let mask = match filter_decision(
+            engine,
+            req,
+            FilterConfig {
+                politics: true,
+                coalition_politics: self.net.coalition_politics,
+                chores: self.chores,
+                habits: None,
+            },
+        ) {
+            DecisionFilter::Forced(i) => return i,
+            DecisionFilter::Mask(m) => m,
         };
-        if let Some(i) = terms {
-            return i;
-        }
-        // Options score independently (each against the context): the
-        // masked ones change nothing of the others' logits.
-        let mask = mask(engine, req, self.chores, self.net.coalition_politics);
-        if let Some(m) = &mask {
-            if let [only] = (0..m.len()).filter(|&i| m[i]).collect::<Vec<_>>()[..] {
-                return only;
-            }
-        }
         let (mut logits, _) = self
             .net
             .forward(&obs::encode(engine, req, self.net.version));
@@ -1604,7 +1670,17 @@ pub(crate) mod tests {
                 .iter()
                 .position(|o| *o == Choice::DeclareBlock { minion: b })
                 .expect("DeclareBlock offered");
-            let m = mask(&e, &req, true, true);
+            let m = filter_decision(
+                &e,
+                &req,
+                FilterConfig {
+                    politics: true,
+                    coalition_politics: true,
+                    chores: true,
+                    habits: None,
+                },
+            )
+            .into_mask(req.options.len());
             let allowed = m.as_ref().is_none_or(|mk| mk[bi]);
             assert_eq!(allowed, baron_present, "baron={baron_present}");
         }
@@ -2015,5 +2091,45 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn filter_decision_unifies_untrained_conflict_guard_and_forced_collapse() {
+        use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
+        use zvtes::ids::SeatId;
+
+        let e = Engine::bare(3);
+        let req = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::UnlockAbilities,
+            vec![Choice::Pass, Choice::WithdrawFromGame],
+        );
+        let cfg = FilterConfig {
+            politics: false,
+            coalition_politics: false,
+            chores: false,
+            habits: None,
+        };
+        assert_eq!(filter_decision(&e, &req, cfg), DecisionFilter::Forced(0));
+        assert_eq!(
+            filter_decision(&e, &req, cfg).into_mask(req.options.len()),
+            Some(vec![true, false])
+        );
+
+        let req3 = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::UnlockAbilities,
+            vec![Choice::Pass, Choice::BurnEdge, Choice::WithdrawFromGame],
+        );
+        assert_eq!(
+            filter_decision(&e, &req3, cfg),
+            DecisionFilter::Mask(Some(vec![true, true, false]))
+        );
+
+        // Disjoint masks fall back to the outer mask via `combine`.
+        assert_eq!(
+            combine(Some(vec![true, false]), Some(vec![false, true])),
+            Some(vec![true, false])
+        );
     }
 }

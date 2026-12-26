@@ -1401,21 +1401,40 @@ fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
     }
 }
 
-/// AST-derived `(beneficial, hostile)` target polarity for a targeted mode or
-/// ability; untargeted modes return `(false, false)`, dual-polarity modes
-/// return `(true, true)`.
+/// AST-derived `(beneficial, hostile)` target polarity for a targeted mode,
+/// ability, or `PutOnChosen`/`PutInPlay` referendum; untargeted modes return
+/// `(false, false)` and dual-polarity modes return `(true, true)`.
 pub fn mode_target_polarity(m: &ModeDef, def: Option<&CardDef>) -> (bool, bool) {
-    let Some(t) = m.target else {
-        return (false, false);
-    };
-    if !matches!(
-        t.kind,
-        TargetKind::Minion | TargetKind::Card | TargetKind::Seat
-    ) {
+    let ref_effect = m.effects.iter().find_map(|e| match *e {
+        Effect::CallReferendum(r) => Some(r.effect),
+        _ => None,
+    });
+    let is_targeted = m.target.is_some_and(|t| {
+        matches!(
+            t.kind,
+            TargetKind::Minion | TargetKind::Card | TargetKind::Seat
+        )
+    }) || matches!(
+        ref_effect,
+        Some(zvtes::cards::RefEffect::PutOnChosen { .. } | zvtes::cards::RefEffect::PutInPlay)
+    );
+    if !is_targeted {
         return (false, false);
     }
     let (mut ben, mut hos) = (false, false);
-    let mut attaches = false;
+    let mut attaches = matches!(
+        ref_effect,
+        Some(zvtes::cards::RefEffect::PutOnChosen { .. })
+    );
+    if matches!(
+        ref_effect,
+        Some(zvtes::cards::RefEffect::PutOnChosen {
+            loses_title: true,
+            ..
+        })
+    ) {
+        hos = true;
+    }
     for e in m.effects {
         if matches!(
             e,
@@ -1624,24 +1643,14 @@ fn mode_puts_in_play(m: &ModeDef) -> bool {
 }
 
 fn encode_ctrl_upkeep(v: &mut [f32; MECH_DIM], def: &CardDef) {
-    for r in def.riders {
-        if matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd)
+    if def.riders.iter().any(|r| {
+        matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd)
             && r.scope == RiderScope::Controller
-            && r.effects.iter().any(|e| {
-                matches!(
-                    e,
-                    Effect::PoolToCounter(_)
-                        | Effect::PoolToCounterPlusBank { .. }
-                        | Effect::BurnPool(_)
-                        | Effect::BurnPoolPerCounter
-                        | Effect::BurnPoolPerGehennaOrSelf
-                        | Effect::TortureBurnPool(_)
-                )
-            })
-        {
-            v[M_CTRL_UPKEEP] = 1.0;
-            return;
-        }
+            && r.effects
+                .iter()
+                .any(|e| crate::context::ctrl_upkeep_drain(e, None).is_some())
+    }) {
+        v[M_CTRL_UPKEEP] = 1.0;
     }
 }
 
@@ -1693,6 +1702,10 @@ fn modifier_polarity(m: &Modifier) -> (bool, bool) {
         | Modifier::BearerDamageAggravatedOnInfernal
         | Modifier::MeleeWeaponDamageImmune => (true, false),
         Modifier::HostCapacityDown(_)
+        | Modifier::Anathema
+        | Modifier::HostNoNonAnarchTitle
+        | Modifier::HostRedList
+        | Modifier::NoReplaceInMinionPhaseForChosen
         | Modifier::HostCannotBlock
         | Modifier::HostCannotBlockBy
         | Modifier::HostCannotBlockOlder

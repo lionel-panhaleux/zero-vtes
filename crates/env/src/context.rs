@@ -215,10 +215,76 @@ pub(crate) fn live_intercept(st: &GameState, m: MinionId) -> i32 {
 /// non-ash peaks/counters (`6`), and `V8` mandatory unlock drain (`1`).
 pub const SEAT_CTX_LEN: usize = 74;
 
+/// Controller-scoped unlock-phase pool drain from `effect`. Returns
+/// `Some(drain)` for live evaluation (or `Some(1)` for static AST
+/// classification in `mech::encode_ctrl_upkeep`), `None` otherwise.
+pub(crate) fn ctrl_upkeep_drain(
+    effect: &Effect,
+    live: Option<(&GameState, &zvtes::state::CardInPlay, SeatId, SeatId)>,
+) -> Option<u32> {
+    match *effect {
+        Effect::PoolToCounter(n) | Effect::BurnPool(n) => Some(match live {
+            Some((_, _, ctrl, s)) => {
+                if ctrl == s {
+                    u32::from(n)
+                } else {
+                    0
+                }
+            }
+            None => 1,
+        }),
+        Effect::PoolToCounterPlusBank { pool, .. } => Some(match live {
+            Some((_, _, ctrl, s)) => {
+                if ctrl == s {
+                    u32::from(pool)
+                } else {
+                    0
+                }
+            }
+            None => 1,
+        }),
+        Effect::BurnPoolPerCounter => Some(match live {
+            Some((_, c, ctrl, s)) => {
+                if ctrl == s {
+                    u32::from(c.counters)
+                } else {
+                    0
+                }
+            }
+            None => 1,
+        }),
+        Effect::BurnPoolPerGehennaOrSelf => Some(match live {
+            Some((st, _, ctrl, s)) => {
+                if ctrl == s {
+                    st.gehenna_in_play().max(1) as u32
+                } else {
+                    0
+                }
+            }
+            None => 1,
+        }),
+        Effect::TortureBurnPool(n) => Some(match live {
+            Some((st, _, _, s)) => {
+                let tortured = st.minions_of(s).any(|m| {
+                    let v = &st.minions[m.index()];
+                    v.is_vampire() && v.torture > 0
+                });
+                if tortured {
+                    u32::from(n)
+                } else {
+                    0
+                }
+            }
+            None => 1,
+        }),
+        _ => None,
+    }
+}
+
 /// Mandatory public unlock/discard pool drain seat `s` faces per turn cycle
 /// from in-play card and vampire riders (honoring `r.requires` for `s` and
 /// `!text_suppressed`) plus `Modifier::TorporPoolBurn`.
-pub(crate) fn seat_unlock_drain(st: &GameState, s: SeatId) -> u32 {
+pub fn seat_unlock_drain(st: &GameState, s: SeatId) -> u32 {
     if st.seats[s.index()].ousted {
         return 0;
     }
@@ -266,29 +332,13 @@ pub(crate) fn seat_unlock_drain(st: &GameState, s: SeatId) -> u32 {
                 seen_once.push((ctrl, c.card));
             }
             for e in r.effects {
+                if r.scope == RiderScope::Controller {
+                    if let Some(d) = ctrl_upkeep_drain(e, Some((st, c, ctrl, s))) {
+                        drain += d;
+                        continue;
+                    }
+                }
                 match (r.scope, *e) {
-                    (RiderScope::Controller, Effect::PoolToCounter(n) | Effect::BurnPool(n))
-                        if ctrl == s =>
-                    {
-                        drain += u32::from(n);
-                    }
-                    (RiderScope::Controller, Effect::TortureBurnPool(n)) => {
-                        let tortured = st.minions_of(s).any(|m| {
-                            let v = &st.minions[m.index()];
-                            v.is_vampire() && v.torture > 0
-                        });
-                        if tortured {
-                            drain += u32::from(n);
-                        }
-                    }
-                    (RiderScope::Controller, Effect::PoolToCounterPlusBank { pool, .. })
-                        if ctrl == s =>
-                    {
-                        drain += u32::from(pool);
-                    }
-                    (RiderScope::Controller, Effect::BurnPoolPerCounter) if ctrl == s => {
-                        drain += u32::from(c.counters);
-                    }
                     (
                         RiderScope::Controller,
                         Effect::PreyBurnsPool(n)

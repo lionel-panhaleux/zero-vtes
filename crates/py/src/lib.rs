@@ -25,11 +25,11 @@ use zvtes::library::{CardType, LIBRARY};
 use zvtes::rng::Rng;
 use zvtes_env::bots::{Scripted, Style};
 use zvtes_env::context::{SEAT_CTX_LEN, SLOTS};
+use zvtes_env::habits;
 use zvtes_env::mech::{MECH_DIM, OPP_DECK_DIM, OPP_HAND_DIM};
 use zvtes_env::obs::{
     encode, encode_critic, encode_critic_as, Obs, Version, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS,
 };
-use zvtes_env::{habits, politics};
 use zvtes_host::start::Start;
 
 mod human;
@@ -385,71 +385,29 @@ impl Game {
                     }
                     None => {
                         let habits = matches!(self.kinds[req.seat.index()], Kind::Net(_, true));
-                        if habits {
-                            if let Some(i) = habits::choice(&self.engine, &req, self.habits) {
-                                self.engine.choose(i);
-                                continue;
-                            }
-                        }
-                        let mask = if self.politics {
-                            let terms = if self.coalition_politics {
-                                politics::coalition_terms_choice(&self.engine, &req)
-                            } else {
-                                politics::terms_choice(&self.engine, &req)
-                            };
-                            if let Some(i) = terms {
-                                self.engine.choose(i);
-                                continue;
-                            }
-                            if self.coalition_politics {
-                                politics::coalition_mask(&self.engine, &req)
-                            } else {
-                                politics::mask(&self.engine, &req)
-                            }
-                        } else {
-                            None
+                        let cfg = zvtes_policy::FilterConfig {
+                            politics: self.politics,
+                            coalition_politics: self.coalition_politics,
+                            chores: self.chores,
+                            habits: habits.then_some(self.habits),
                         };
-                        let mask = zvtes_policy::combine(
-                            mask,
-                            habits
-                                .then(|| habits::mask(&self.engine, &req, self.habits))
-                                .flatten(),
-                        );
-                        // The chores (`zvtes_policy::chores`): never
-                        // declined, as the politics rule.
-                        let mask = zvtes_policy::combine(
-                            mask,
-                            self.chores
-                                .then(|| zvtes_policy::chores::mask(&self.engine, &req))
-                                .flatten(),
-                        );
-                        // Never a futile block attempt nor an untrained
-                        // choice, as the server's bots
-                        // (`zvtes_policy::reachable_blocks`, `untrained`):
-                        // the outermost.
-                        let mask = zvtes_policy::combine(
-                            zvtes_policy::combine(
-                                zvtes_policy::reachable_blocks(&self.engine, &req),
-                                zvtes_policy::untrained(&req),
-                            ),
-                            mask,
-                        );
-                        let (req, offered) = match mask {
-                            Some(mask) => {
-                                let offered: Vec<usize> =
-                                    (0..mask.len()).filter(|&i| mask[i]).collect();
-                                if offered.len() == 1 {
-                                    self.engine.choose(offered[0]);
+                        let (req, offered) =
+                            match zvtes_policy::filter_decision(&self.engine, &req, cfg) {
+                                zvtes_policy::DecisionFilter::Forced(i) => {
+                                    self.engine.choose(i);
                                     continue;
                                 }
-                                let options = offered.iter().map(|&i| req.options[i]).collect();
-                                (
-                                    DecisionRequest::new(req.seat, req.window, options),
-                                    Some(offered),
-                                )
-                            }
-                            None => (req, None),
-                        };
+                                zvtes_policy::DecisionFilter::Mask(Some(mask)) => {
+                                    let offered: Vec<usize> =
+                                        (0..mask.len()).filter(|&i| mask[i]).collect();
+                                    let options = offered.iter().map(|&i| req.options[i]).collect();
+                                    (
+                                        DecisionRequest::new(req.seat, req.window, options),
+                                        Some(offered),
+                                    )
+                                }
+                                zvtes_policy::DecisionFilter::Mask(None) => (req, None),
+                            };
                         self.offered = offered;
                         let obs = encode(&self.engine, &req, self.versions[req.seat.index()]);
                         let cv = self.critic_obs.unwrap_or_else(|| {

@@ -431,30 +431,6 @@ fn effects(e: &Engine, me: SeatId, card: u8, mode: u8) -> &'static [Effect] {
         .map_or(&[], |m| m.effects)
 }
 
-/// Could a minion the seat controls ever play this card (its clan and
-/// one of its mode's disciplines)? Master cards always.
-fn playable(e: &Engine, me: SeatId, card: u16) -> bool {
-    let st = &e.state;
-    let c = &LIBRARY[card as usize];
-    if c.types.contains(&CardType::Master) {
-        return true;
-    }
-    st.minions_of(me).any(|m| {
-        let clan = c.clans.is_empty()
-            || st.minions[m.index()]
-                .clan()
-                .is_some_and(|k| c.clans.contains(&k));
-        clan && c.modes.iter().any(|mode| {
-            mode.tags.is_empty()
-                || if c.combo {
-                    mode.tags.iter().all(|t| st.has_discipline(m, t))
-                } else {
-                    mode.tags.iter().any(|t| st.has_discipline(m, t))
-                }
-        })
-    })
-}
-
 impl Watch {
     fn new(groups: Vec<String>) -> Self {
         Watch {
@@ -925,10 +901,15 @@ impl Watch {
         }
         if req.window == WindowLabel::DiscardPhase && e.state.active == me {
             let hand = &e.state.seats[me.index()].hand;
-            let dead = hand.iter().filter(|&&k| !playable(e, me, k)).count() as u64;
+            let dead = hand
+                .iter()
+                .filter(|&&k| !zvtes_env::obs::card_playable_by_seat(&e.state, me, k, false))
+                .count() as u64;
             let cycled = matches!(o, Choice::Discard(_));
             if let Choice::Discard(i) = o {
-                if dead > 0 && playable(e, me, hand[i as usize]) {
+                if dead > 0
+                    && zvtes_env::obs::card_playable_by_seat(&e.state, me, hand[i as usize], false)
+                {
                     c.kept_dead += 1;
                 }
                 c.cards.entry(hand[i as usize]).or_default()[2] += 1.0;

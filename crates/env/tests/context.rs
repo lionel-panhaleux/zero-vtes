@@ -208,3 +208,39 @@ fn star_features_report_max_vampire_and_public_uncontrolled_counters() {
     assert_eq!(sf[0][15], 0.0);
     assert_eq!(sf[1][15], 7.0 / 11.0);
 }
+
+#[test]
+fn unlock_drain_shares_burn_pool_per_gehenna_with_mech_upkeep() {
+    use zvtes::state::{find_library, CardInPlay};
+    use zvtes_env::{mech, obs};
+
+    let wt_card = find_library("Watchtower: The Wolves Feed");
+    let vm = mech::vocab_mech();
+    assert_eq!(
+        vm[(obs::V_LIBRARY + wt_card as i32) as usize][mech::M_CTRL_UPKEEP],
+        1.0,
+        "Watchtower: The Wolves Feed carries controller upkeep"
+    );
+
+    let mut e = Engine::bare(3);
+    let mut wt = CardInPlay::new(wt_card, SeatId(0), None, 0);
+    wt.in_play = true;
+    e.state.cards.push(wt);
+    assert_eq!(
+        context::seat_unlock_drain(&e.state, SeatId(0)),
+        1,
+        "minimum 1 pool drain with 0 Gehenna cards in play"
+    );
+    assert_eq!(context::seat_unlock_drain(&e.state, SeatId(1)), 0);
+
+    for name in ["Blood Trade", "Blood Weakens"] {
+        let mut g = CardInPlay::new(find_library(name), SeatId(1), None, 0);
+        g.in_play = true;
+        e.state.cards.push(g);
+    }
+    assert_eq!(
+        context::seat_unlock_drain(&e.state, SeatId(0)),
+        2,
+        "Watchtower drains 1 pool per Gehenna card in play"
+    );
+}

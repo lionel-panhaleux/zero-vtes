@@ -376,3 +376,34 @@ def test_v8_collapsed_p24_parity_and_exact_v7_p23_warm_start():
         np.testing.assert_allclose(np.asarray(cv8), np.asarray(cv7), atol=1e-5)
         np.testing.assert_allclose(np.asarray(gw8), np.asarray(gw7), atol=1e-5)
         np.testing.assert_allclose(np.asarray(vp8), np.asarray(vp7), atol=1e-5)
+
+
+def test_schema_exports_choice_kind_combat_gate_and_feature_dim_constants():
+    """Rust `obs::schema_json()` is the single source of truth for Python
+    token/choice/combat-gate/feature indices (no hardcoded mirrors)."""
+    from train import position
+
+    schema = json.loads(zvtes_py.schema())
+    required = {
+        "tok_ids", "tok_f", "opt_ids", "opt_f", "ash_ids", "vocab",
+        "choice_kinds", "token_types", "windows", "action_kinds", "ctx_slots",
+        "seat_ctx", "mech_dim", "mode_mech", "opp_deck_dim", "opp_hand_dim",
+        "f_blood", "f_ousted", "t_seat", "t_card",
+        "k_play", "k_use_ability", "k_take_action", "k_declare_block",
+        "o_red_list", "m_rush_combat", "m_w_action_declare",
+    }
+    assert required <= set(schema)
+    assert position.T_SEAT == schema["t_seat"]
+    assert position.F_OUSTED == schema["f_ousted"]
+    vm = zvtes_py.vocab_mech()
+    mm = zvtes_py.mode_mech()
+    assert vm.shape[1] == schema["mech_dim"]
+    assert mm.shape == (schema["mode_mech"], schema["mech_dim"])
+    pol = Policy(schema, d=16, layers=1, vocab_mech=vm, cross_attn=True, obs=8, mode_mech=mm, combat_gate=True)
+    assert pol._k_play == schema["k_play"]
+    assert pol._k_use_ability == schema["k_use_ability"]
+    assert pol._k_take_action == schema["k_take_action"]
+    assert pol._k_declare_block == schema["k_declare_block"]
+    assert pol._o_red_list == schema["o_red_list"]
+    assert pol.seat_ctx.weight.shape[1] == schema["seat_ctx"]
+    assert pol.obs_mech.weight.shape[1] == schema["mech_dim"]

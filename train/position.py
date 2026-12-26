@@ -27,9 +27,10 @@ from train.ppo import (
     C_TOK, Config, act, collate_critic, critic_sidecar_row, device_of, rewards, shaped,
 )
 
+_SCHEMA = json.loads(zvtes_py.schema())
 STAGES = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
-T_SEAT = 1
-F_OUSTED = 7
+T_SEAT = _SCHEMA["t_seat"]
+F_OUSTED = _SCHEMA["f_ousted"]
 CRITIC_KEYS = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + [
     "critic_ash_ids",
     "critic_seat_ctx",

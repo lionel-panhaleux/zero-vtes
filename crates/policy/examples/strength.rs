@@ -15,9 +15,9 @@ use zvtes::decision::DecisionRequest;
 use zvtes::decks::Deck;
 use zvtes::game::{Engine, Step};
 use zvtes::rng::Rng;
-use zvtes_env::habits::{self, Set};
-use zvtes_env::{obs, politics};
-use zvtes_policy::{chores, Net};
+use zvtes_env::habits::Set;
+use zvtes_env::obs;
+use zvtes_policy::{filter_decision, DecisionFilter, FilterConfig, Net};
 
 /// A way of playing: the plain network is `Variant::default()`.
 #[derive(Clone, Copy, Debug)]
@@ -69,33 +69,24 @@ struct Player {
 
 impl Agent for Player {
     fn decide(&mut self, e: &Engine, req: &DecisionRequest) -> usize {
-        let terms = if self.net.coalition_politics {
-            politics::coalition_terms_choice(e, req)
-        } else {
-            politics::terms_choice(e, req)
+        let mask = match filter_decision(
+            e,
+            req,
+            FilterConfig {
+                politics: true,
+                coalition_politics: self.net.coalition_politics,
+                chores: self.v.chores,
+                habits: self.v.habits,
+            },
+        ) {
+            DecisionFilter::Forced(i) => return i,
+            DecisionFilter::Mask(m) => m,
         };
-        if let Some(i) = terms {
-            return i;
-        }
-        if let Some(i) = self.v.habits.and_then(|set| habits::choice(e, req, set)) {
-            return i;
-        }
         let (mut logits, _) = self.net.forward(&obs::encode(e, req, self.net.version));
         for l in &mut logits {
             *l /= self.v.temperature;
         }
-        let pol = if self.net.coalition_politics {
-            politics::coalition_mask(e, req)
-        } else {
-            politics::mask(e, req)
-        };
-        let masks = [
-            zvtes_policy::reachable_blocks(e, req),
-            pol,
-            self.v.habits.and_then(|set| habits::mask(e, req, set)),
-            self.v.chores.then(|| chores::mask(e, req)).flatten(),
-        ];
-        let ok = |i: usize| masks.iter().flatten().all(|m| m[i]);
+        let ok = |i: usize| mask.as_ref().is_none_or(|m| m[i]);
         let max = (0..logits.len())
             .filter(|&i| ok(i))
             .map(|i| logits[i])

@@ -1419,3 +1419,115 @@ fn v8_tactical_free_slots_unlock_drain_draw_crypt_and_wake_reach() {
     assert_eq!(v7_post.tok_f[ri_post][40..42], [0.0, 0.0]);
     assert_eq!(v8_post.tok_f[ri_post][40..42], [1.0, 0.0]);
 }
+
+#[test]
+fn card_playable_by_seat_handles_masters_events_traits_combo_and_torpor() {
+    use common::{hand, until};
+    use zvtes::decision::WindowLabel;
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library};
+    use zvtes_env::obs::card_playable_by_seat;
+
+    let mut e = Engine::bare(3);
+    let dreams = find_library("Dreams of the Sphinx");
+    let asylum = find_library("Asylum Hunting Ground");
+    let event = find_library("Dragonbound");
+    let iron_glare = find_library("Iron Glare");
+    let dom_pers = find_library("Dominant Personality");
+    let fom = find_library("Form of Mist");
+    let line_brawl = find_library("Line Brawl");
+    let second_trad = find_library("Second Tradition: Domain");
+    let champion = find_library("Champion");
+
+    // Traitless Master/Event work with 0 minions; clan Masters count as
+    // playable for discard (`ready_only = false`) but not `ready_only = true`.
+    assert!(card_playable_by_seat(&e.state, SeatId(0), dreams, true));
+    assert!(!card_playable_by_seat(&e.state, SeatId(0), asylum, true));
+    assert!(card_playable_by_seat(&e.state, SeatId(0), asylum, false));
+    assert!(card_playable_by_seat(&e.state, SeatId(0), event, false));
+    assert!(!card_playable_by_seat(&e.state, SeatId(0), fom, false));
+    assert!(!card_playable_by_seat(
+        &e.state,
+        SeatId(0),
+        iron_glare,
+        false
+    ));
+    assert!(!card_playable_by_seat(&e.state, SeatId(0), champion, false));
+
+    // A single-discipline (`pre`, Path of Power and the Inner Voice) vampire
+    // satisfies multi-tag "or" card `Dominant Personality` (`pot`/`pre`) but
+    // fails combo `Iron Glare` (`pot`+`pre`), ready and uncontrolled.
+    let suwira_card = find_card("Suwira");
+    e.state.seats[0]
+        .uncontrolled
+        .push(zvtes::state::UncontrolledSlot {
+            card: suwira_card,
+            copy: Default::default(),
+            counters: 0,
+            banished: None,
+        });
+    hand(
+        &mut e,
+        0,
+        &["Dreams of the Sphinx", "Dominant Personality", "Iron Glare"],
+    );
+    let req0 = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    let obs_unc = encode(&e, &req0, Version::V8);
+    let hand_flags = |card: u16| -> (f32, f32) {
+        let idx = obs_unc
+            .tok_ids
+            .iter()
+            .position(|ids| ids[0] == T_HAND && ids[1] == V_LIBRARY + card as i32)
+            .expect("hand token");
+        (obs_unc.tok_f[idx][6], obs_unc.tok_f[idx][7])
+    };
+    assert_eq!(hand_flags(dom_pers), (0.0, 1.0));
+    assert_eq!(hand_flags(iron_glare), (0.0, 0.0));
+
+    let _suwira = e.add_minion(SeatId(0), suwira_card, 2, false);
+    assert!(card_playable_by_seat(&e.state, SeatId(0), dom_pers, true));
+    assert!(!card_playable_by_seat(
+        &e.state,
+        SeatId(0),
+        iron_glare,
+        false
+    ));
+
+    // A torpid vampire with `pot`+`pre` satisfies combo `Iron Glare` and choice
+    // `Line Brawl` only when `ready_only = false`, not `ready_only = true`.
+    let theo = e.add_minion(SeatId(0), find_card("Theo Bell"), 7, true);
+    assert!(!card_playable_by_seat(
+        &e.state,
+        SeatId(0),
+        iron_glare,
+        true
+    ));
+    assert!(card_playable_by_seat(
+        &e.state,
+        SeatId(0),
+        iron_glare,
+        false
+    ));
+    assert!(card_playable_by_seat(
+        &e.state,
+        SeatId(0),
+        line_brawl,
+        false
+    ));
+    assert!(!card_playable_by_seat(&e.state, SeatId(0), fom, false));
+
+    e.state.minions[theo.index()].in_torpor = false;
+    assert!(card_playable_by_seat(&e.state, SeatId(0), iron_glare, true));
+    // Non-discipline tagged reactions (`Second Tradition: Domain`) stay
+    // playable with a minion, while Imbued virtues (`Champion`: `def`) reject
+    // vampires without that virtue and accept an Imbued with `def`.
+    assert!(card_playable_by_seat(
+        &e.state,
+        SeatId(0),
+        second_trad,
+        true
+    ));
+    assert!(!card_playable_by_seat(&e.state, SeatId(0), champion, false));
+    e.add_minion(SeatId(0), find_card("François \"Warden\" Loehr"), 3, false);
+    assert!(card_playable_by_seat(&e.state, SeatId(0), champion, true));
+}

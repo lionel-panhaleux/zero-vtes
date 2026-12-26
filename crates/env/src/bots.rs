@@ -168,7 +168,16 @@ impl Scripted {
                 _ => 0,
             },
             W::DiscardPhase | W::DiscardDown => match o {
-                Choice::Discard(i) if !playable(e, me, e.playable_card(me, *i)) => 20,
+                Choice::Discard(i)
+                    if !crate::obs::card_playable_by_seat(
+                        &e.state,
+                        me,
+                        e.playable_card(me, *i),
+                        false,
+                    ) =>
+                {
+                    20
+                }
                 Choice::Discard(_) if req.window == W::DiscardPhase => -5,
                 _ => 0,
             },
@@ -506,29 +515,4 @@ fn combat(e: &Engine, me: SeatId, o: &Choice) -> i32 {
         Choice::UseManeuver | Choice::UsePress => 10,
         _ => 0,
     }
-}
-
-/// Could one of the seat's minions ever play this card? Master cards
-/// always; others need a matching clan and one of the mode's Disciplines
-/// (all of them for a combo) on a minion the seat controls.
-fn playable(e: &Engine, me: SeatId, card: u16) -> bool {
-    let st = &e.state;
-    let c = &LIBRARY[card as usize];
-    if c.types.contains(&CardType::Master) {
-        return true;
-    }
-    st.minions_of(me).any(|m| {
-        let clan = c.clans.is_empty()
-            || st.minions[m.index()]
-                .clan()
-                .is_some_and(|k| c.clans.contains(&k));
-        clan && c.modes.iter().any(|mode| {
-            mode.tags.is_empty()
-                || if c.combo {
-                    mode.tags.iter().all(|t| st.has_discipline(m, t))
-                } else {
-                    mode.tags.iter().any(|t| st.has_discipline(m, t))
-                }
-        })
-    })
 }

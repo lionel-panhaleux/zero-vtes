@@ -77,6 +77,7 @@ fn seeds() -> Vec<u32> {
         && std::env::var_os("HOST_SEED_FROM").is_none()
     {
         return (1..=10)
+            .chain([14])
             .chain(PINNED.iter().map(|&(s, _)| s))
             .chain(IMBUED.into_iter().take(2))
             .chain(TWO.take(20))
