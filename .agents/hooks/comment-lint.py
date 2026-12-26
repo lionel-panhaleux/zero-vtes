@@ -2,9 +2,10 @@
 """PreToolUse(write_file|edit_file|...): enforce core Rust comment parsimony.
 
 Guards crates/engine/src (excluding cards/defs/, cards/vampires/, and generated
-tables) and crates/host/src against overlong comment blocks (>3 lines for
-// or ///, >4 lines for //!), discipline-tag card citations ([DOM], [obf]),
-and multi-word VTES card names in production comments (docs/engine.md §5).
+tables), crates/host/src, crates/env/src, and crates/policy/src against overlong
+comment blocks (>3 lines for // or ///, >4 lines for //!), discipline-tag card
+citations ([DOM], [obf]), and multi-word VTES card names in production comments
+(docs/engine.md §5).
 """
 
 from __future__ import annotations
@@ -53,6 +54,9 @@ def is_core_rust(path: str) -> bool:
     norm = path.replace("\\", "/")
     if not norm.endswith(".rs"):
         return False
+    for marker in ("crates/env/src/", "crates/policy/src/"):
+        if marker in norm:
+            return True
     host_marker = "crates/host/src/"
     host_idx = norm.find(host_marker)
     if host_idx >= 0:
@@ -103,6 +107,12 @@ def extract_written_chunks(args: dict) -> tuple[list[str], list[str]]:
         val = args.get(key)
         if val:
             targets.append(val)
+    for chunk in args.get("Edits") or []:
+        if isinstance(chunk, dict):
+            if chunk.get("Replacement"):
+                chunks.append(chunk["Replacement"])
+            if chunk.get("Target"):
+                targets.append(chunk["Target"])
     for chunk in args.get("ReplacementChunks") or []:
         if isinstance(chunk, dict):
             if chunk.get("ReplacementContent"):

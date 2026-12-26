@@ -21,6 +21,9 @@ def extract_written(args: dict) -> str:
         args.get("CodeContent") or "",
         args.get("ReplacementContent") or "",
     ]
+    for chunk in args.get("Edits") or []:
+        if isinstance(chunk, dict):
+            parts.append(chunk.get("Replacement") or "")
     for chunk in args.get("ReplacementChunks") or []:
         if isinstance(chunk, dict):
             parts.append(chunk.get("ReplacementContent") or "")

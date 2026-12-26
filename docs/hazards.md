@@ -106,6 +106,9 @@ review finding); one the code or a page now makes impossible leaves it.
   that lost it; a cause whose cards no catalog deck deals any more goes to
   `PINNED` (its cards added to every seat), whose seeds reshuffle too and
   are re-probed the same way.
+- Modifying `KNOWN_STOPS` in `crates/host/tests/records.rs` can break
+  `train/tests/test_ppo.py` (which pins specific `data/records/` replay
+  fixtures): run `mise run py-test` whenever `records.rs` changes.
 - Refactors: the fuzz golden replays and perft counts (`tests/golden/`,
   DESIGN §7.3/§7.5) must stay green; a failure names the seed and
   decision range (`FUZZ_TRACE=1 SEED_FROM=n` traces it, on one thread).
@@ -195,11 +198,11 @@ review finding); one the code or a page now makes impossible leaves it.
   aborting a referendum without a tally goes through `Engine::abort_referendum`
   before `drop_action` so the narrator emits `canceled` within the action.
 - While a choice applies, `Engine::flow` is out (`Flow::GameOver`):
-  `Engine::phase()` reads `Over` in an announce or a cost-terms apply. A
-  phase a printed predicate needs there is read from state
-  (`GameState::in_minion_phase`, `in_master_phase`). A site that suspends
-  its own continuation for a wait (a diablerie asking `ask_burn`) sets a
-  flow before it returns, or the game ends there.
+  `Engine::phase()` reads `Over` in an announce, influence-out, or cost-terms
+  apply. A phase a printed predicate needs there is read from state
+  (`GameState::in_influence_phase`, `in_minion_phase`, `in_master_phase`). A
+  site that suspends its own continuation for a wait (a diablerie asking
+  `ask_burn`) sets a flow before it returns, or the game ends there.
 - An action card's effects resolve in `succeed` with the action taken out
   of `Engine::action`: code reached from them reads the acting minion from
   `GameState::acting` (Abandoning the Flesh against Sacrificial Lamb).
@@ -257,10 +260,6 @@ review finding); one the code or a page now makes impossible leaves it.
 - An effect reading the picks or the title it changes runs before the
   change: Inquisition's damage reads "each pick still a bishop", so it is
   listed before the title loss, or it hits no one.
-- While a choice applies, `Engine::flow` is `Flow::GameOver` (taken by
-  `choose`): `Engine::phase()` read from code under an influence-out says
-  nothing; read the phase from state (`GameState::in_influence_phase`,
-  `in_minion_phase`, `in_master_phase`).
 - A mandatory action of a type (Phillipe Rigaud's diablerie: any
   diablerie action, a card's too) is no ability: the forced hunt's path
   offers only `ability_options`' mandatory ones, so it builds the type's
@@ -285,7 +284,10 @@ review finding); one the code or a page now makes impossible leaves it.
 - Secrecy boundaries stay centralized: read the announced action card via
   `ActionCtx::public_card()`, named hand cards via `PlayCtx::visible_named()`,
   and host card/ally modes via `view::in_play_mode` / `view::minion_mode` so
-  view, event, and rollout redaction cannot drift.
+  view, event, and rollout redaction cannot drift. Redacted states
+  (`rollout_clone`, `legal_view`, `load_human_critic`) substitute `HIDDEN`
+  (`u16::MAX` / `65535`) for concealed card ids: guard against `HIDDEN` before
+  indexing `LIBRARY` or `CRYPT`.
 - A strike's riders that need it resolved sit in `resolve_strikes`' landing
   loop, not in the "strike: combat ends" block beside Oubliette's (Escaped
   Mental Patient's burn was never set there).

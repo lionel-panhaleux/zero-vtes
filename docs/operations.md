@@ -18,9 +18,6 @@
     nginx also serves `.zvp` policy weights statically at `/weights/latest.zvp`
     and `/weights/<sha256>.zvp` (`.zvp` only, never `.safetensors` checkpoints
     or directory listings);
-  - `https://sc-bot.krcg.org`: the Succubus Club fork, built on the box and
-    served as a static SPA (`deploy/sc_bot.py`,
-    [`human-play.md`](human-play.md));
   - `https://zero.krcg.org`: the first-party `zvtes-web` SPA, built locally and
     served from `/var/www/zero` (`deploy/web.py`, [`web-ui.md`](web-ui.md)).
 
@@ -61,6 +58,10 @@ Prefer `mise run <target>` over raw shell chains:
 | `fuzz` | Full fuzz golden sweep and `perft` counts |
 | `train` | Run PPO self-play training (`uv run python -m train.ppo`) |
 | `play` | Interactive playtest and post-game X-ray CLI against served bots (`crates/policy/examples/play.rs`) |
+| `fetch-games` | Fetch finished online game records from `engine.krcg.org` into `data/server-records` |
+| `harvest` | Run daily online game harvest (fetch + reports) on clean `main` |
+| `feedback [days]` | Fetch recent non-smoke player feedback from `engine.krcg.org` (default 7d) |
+| `sweeps` | Run weekly deep fuzz and host sweeps on clean `main` |
 | `live-games` | Check `engine.krcg.org` for active 24h games (fails if any) |
 | `smoke-test` | Production smoke test against `https://engine.krcg.org` |
 | `deploy-server <tag>` | Blue-green draining deploy of release tag to `frankfurt` → `smoke-test` |
@@ -205,7 +206,7 @@ Pushes, tags, and deploys happen on the owner's word:
 
 ## Watch list
 
-[`../WATCH.md`](../WATCH.md) holds recurring checks (harvest, `p22` monitoring,
+[`../WATCH.md`](../WATCH.md) holds recurring checks (harvest, `p23` monitoring,
 player feedback, weekly sweeps) and externally gated items, checked by
 `/watch-check` and `/upkeep`.
 

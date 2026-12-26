@@ -39,7 +39,7 @@ def main():
         dirty = git("status", "--porcelain", "--", ":/crates")
         if off_main or dirty:
             why = " and ".join(w for w, on in (("is not at main", off_main), ("has engine edits", dirty)) if on)
-            sys.exit(f"harvest: this checkout {why}; run it at main's tip, clean (docs/watch.md), or --no-turns")
+            sys.exit(f"harvest: this checkout {why}; run it at main's tip, clean (WATCH.md), or --no-turns")
     for step in (
         [sys.executable, HERE / "fetch_games.py", "--finished", "--out", out],
         [sys.executable, HERE / "games_report.py", out, *report],

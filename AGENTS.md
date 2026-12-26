@@ -43,8 +43,7 @@ Skills live under `.agents/skills/`: the loops above plus domain skills
 **`engine-review`** (checklist for `crates/engine/src` diffs), **`add-cards`**
 (adding newly released card sets), **`training`** (pinned self-play runs and
 human-game harvest), **`playtest`** (blind agent playtests and post-game X-ray
-against served bots), **`sc-change`** (the Succubus Club fork and upstream
-PRs), and **`watch-check`** (`WATCH.md` triggers).
+against served bots), and **`watch-check`** (`WATCH.md` triggers).
 
 Subagents live under `.agents/agents/`: `reviewer` (`inherit`, read-only +
 shell), `mass-edit` (`flash`, no subagent tools), and `miner` (`flash`,
@@ -132,10 +131,11 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
   ([`docs/operations.md`](docs/operations.md)).
 - **Look it up.** Use `Context7` for libraries and frameworks; use the
   `primogen` MCP server, `vtes.json`, `docs/rules-qa.md`, and
-  `../vtes-advanced-rules` for VTES cards and rulings; use the built-in
-  `agy-customizations` / `antigravity-guide` skills or
-  `https://antigravity.google/docs` for Antigravity features — never answer
-  from memory.
+  `../vtes-advanced-rules` for VTES cards and rulings — never cite a director
+  ruling date or quote from a web-search summary without verifying it directly
+  via `primogen` or `vtes.json`; use the built-in `agy-customizations` /
+  `antigravity-guide` skills or `https://antigravity.google/docs` for
+  Antigravity features — never answer from memory.
 - **Read [`docs/hazards.md`](docs/hazards.md)** before touching the subsystems
   it names.
 - **Tests at boundaries, no mocks.** Test through engine, host, and server
@@ -161,7 +161,7 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
 - **Local machine**: check `pgrep -f train.ppo` before running release builds
   or full fuzz sweeps so memory pressure never kills a live training run (`ci`
   profile checks are safe). Kill processes by PID, never broad `pkill -f`.
-- **`frankfurt` (`engine.krcg.org`, `sc-bot.krcg.org`, `zero.krcg.org`)**:
+- **`frankfurt` (`engine.krcg.org`, `zero.krcg.org`)**:
   pyinfra + sops deployment (`deploy/`). Never play automated test games against
   `https://engine.krcg.org` — they pollute the recorded training corpus; run a
   local `zvtes-server` instead.
@@ -173,8 +173,8 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
 Built for a professional owner (VEKN judge, Rulemonger/IC, and KRCG author):
 decisions, not narration. Interrupt only for red/ambiguous card rulings,
 paradigm choices (short option sets with a recommendation), genuine scope
-changes, outward-facing actions (upstream SC PRs, production deploys), and a
-review deadlock after two rounds.
+changes, outward-facing actions (production deploys), and a review deadlock
+after two rounds.
 
 - **One decision per message, recommendation first.** Number the questions and
   quote every card text, ruling, or code excerpt needed so the owner never

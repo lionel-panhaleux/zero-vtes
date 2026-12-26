@@ -61,7 +61,7 @@ def main():
     dirty = git("status", "--porcelain", "--untracked-files=no")
     if off_main or dirty:
         why = " and ".join(w for w, on in (("is not at main", off_main), ("has edits", dirty)) if on)
-        sys.exit(f"sweeps: this checkout {why}; run it at main's tip, clean (docs/watch.md)")
+        sys.exit(f"sweeps: this checkout {why}; run it at main's tip, clean (WATCH.md)")
     out = args.out or pathlib.Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / "data" / "sweeps"
     out.mkdir(parents=True, exist_ok=True)
     tip = git("rev-parse", "--short=12", "HEAD")

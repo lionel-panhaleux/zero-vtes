@@ -82,6 +82,11 @@ before touching any subsystem it names.
 **Guards are for external input and runtime boundaries**, never dead branches
 no card in the pool or message in the protocol can reach.
 
+**Prefer exhaustive `match` on internal enums.** In classifiers and dispatchers
+over `Effect`, `Modifier`, `Window`, `Requirement`, `Purpose`, `Interrupt`, and
+`SceneResume`, avoid `_ =>` wildcards so adding a variant fails to compile
+instead of silently falling through.
+
 **Comments follow `docs/engine.md` §5 across all crates and scripts.** Keep:
 (a) printed card text on definitions, (b) ruling citations (RD dates
 `LSJ`/`ANK`/`PIB`/`RTR` and `vtes-advanced-rules` § first — including

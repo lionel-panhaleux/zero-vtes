@@ -157,3 +157,60 @@ def test_blocks_escaped_quote_card_names_and_trailing_inline_comments():
         "// Spying Mission [OBF]\n// line 2\n// line 3\n// line 4\n",
     )
     assert ext_test_mod["decision"] == "allow"
+
+
+def test_blocks_multi_edit_edits_and_env_policy_crates():
+    payload = {
+        "toolCall": {
+            "args": {
+                "Path": str(ROOT / "crates/env/src/mech.rs"),
+                "Edits": [
+                    {"Target": "let a = 1;", "Replacement": "let a = 2;"},
+                    {
+                        "Target": "let b = 1;",
+                        "Replacement": "// Spying Mission [OBF]\nlet b = 2;\n",
+                    },
+                ],
+            }
+        }
+    }
+    res = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(res.stdout)
+    assert out["decision"] == "deny"
+    assert "Spying Mission" in out["reason"]
+
+    policy_out = run_hook(
+        str(ROOT / "crates/policy/src/search.rs"),
+        "// The Rack triggers here.\nfn f() {}\n",
+    )
+    assert policy_out["decision"] == "deny"
+    assert "The Rack" in policy_out["reason"]
+
+    todo_hook = ROOT / ".agents/hooks/todo-lint.py"
+    todo_payload = {
+        "toolCall": {
+            "args": {
+                "Path": str(ROOT / "crates/policy/src/search.rs"),
+                "Edits": [
+                    {
+                        "Target": "fn f() {}",
+                        "Replacement": "// " + "TO" + "DO: later\nfn f() {}",
+                    }
+                ],
+            }
+        }
+    }
+    todo_res = subprocess.run(
+        [sys.executable, str(todo_hook)],
+        input=json.dumps(todo_payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(todo_res.stdout)["decision"] == "deny"

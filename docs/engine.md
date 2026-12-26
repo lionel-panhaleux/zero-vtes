@@ -376,9 +376,10 @@ export_defs -- --check` plus `tests/export.rs` validating every `LIBRARY` and
   and names every other one, by its family, in its untold arms: no `_` arm,
   so a new `Effect` does not compile until told or listed untold (owner,
   2026-10-25).
-- Card-name literals in engine code: three sites with a reason (Mithraic,
-  Anarch Convert, Life Boon) and the Blood Brother circle checks; any other
-  name or printed number belongs in `cards/defs/`.
+- Card-name literals in engine code: four reasons / six entries in
+  `CARD_NAMES_ALLOWED` (`crates/engine/tests/lint.rs`: Mithraic ×3, Regent,
+  Anarch Convert, Life Boon); any other name or printed number belongs in
+  `cards/defs/`.
 - Conditions are read live, never snapshotted (`principles.md`): no
   test can see a snapshot that nothing changes yet.
 - Own-hand and in-play intercept and stealth strips must be counted by
@@ -547,19 +548,20 @@ not here; grep those directories to find card tenants of a primitive.
 `crates/engine/src`: `game.rs` (`Engine`, `Flow`, run loop, turn structure,
 `public_choice`), `window.rs` (`Rotation<Ordered>`, `Rotation<Polling>`),
 `decision.rs` (`Choice`, `WindowLabel`, `ActionKind`), `state.rs` (`GameState`,
-`Seat`, `Minion`, `CardInPlay`, `Layer`, `Timed`), `relevance.rs`
-(`OptionRelevance`, `NoiseReason`, `AutoResolveReason`, `SmartDecision`),
-`rng.rs` (`GameRng`), `snapshot.rs` (`TurnSnapshot`), `copies.rs` (`CopyId`,
-`census`), `contests.rs`, `influence.rs`, `referendum.rs`, `ousting.rs`,
-`decks.rs`, `cards/` (`vocab.rs`, `effect.rs`, `requirement.rs`, `modifier.rs`,
-`families.rs`, `slots.rs`, `eval.rs`, `query.rs`, `defs/`, `vampires/`),
-`plays/` (`mod.rs`, `replace.rs`, `options.rs`, `announce.rs`, `effects.rs`,
-`abilities.rs`, `riders.rs`), `actions/` (`mod.rs`, `ctx.rs`, `declare.rs`,
-`blocking.rs`, `effects.rs`, `resolve.rs`, `outcomes.rs`, `options.rs`),
-`combat/` (`mod.rs`, `side.rs`, `ctx.rs`, `flow.rs`, `strikes.rs`, `close.rs`,
-`effects.rs`), `draws/` (`mod.rs`, `interrupt.rs`, `settle.rs`, `request.rs`,
-`apply.rs`, `search.rs`), plus generated `crypt.rs`, `library.rs`, and
-`twda.rs`.
+`Seat`, `Minion`, `CardInPlay`, `Layer`, `Timed`), `ids.rs`, `agent.rs`,
+`control.rs`, `notes.rs`, `profile.rs`, `explain.rs`, `export.rs`,
+`relevance.rs` (`OptionRelevance`, `NoiseReason`, `AutoResolveReason`,
+`SmartDecision`), `rng.rs` (`GameRng`), `snapshot.rs` (`TurnSnapshot`),
+`copies.rs` (`CopyId`, `census`), `contests.rs`, `influence.rs`,
+`referendum.rs`, `ousting.rs`, `decks.rs`, `cards/` (`vocab.rs`, `effect.rs`,
+`requirement.rs`, `modifier.rs`, `families.rs`, `slots.rs`, `eval.rs`,
+`query.rs`, `defs/`, `vampires/`), `plays/` (`mod.rs`, `replace.rs`,
+`options.rs`, `announce.rs`, `effects.rs`, `abilities.rs`, `riders.rs`),
+`actions/` (`mod.rs`, `ctx.rs`, `declare.rs`, `blocking.rs`, `effects.rs`,
+`resolve.rs`, `outcomes.rs`, `options.rs`), `combat/` (`mod.rs`, `side.rs`,
+`ctx.rs`, `flow.rs`, `strikes.rs`, `close.rs`, `effects.rs`), `draws/`
+(`mod.rs`, `interrupt.rs`, `settle.rs`, `request.rs`, `apply.rs`,
+`search.rs`), plus generated `crypt.rs`, `library.rs`, and `twda.rs`.
 
 ### 6.2 Run loop and interrupts
 

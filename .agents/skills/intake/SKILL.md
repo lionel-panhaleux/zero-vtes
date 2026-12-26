@@ -106,8 +106,8 @@ verbatim. Once accepted, write `BOARD.md`.
 ## Sources that feed this loop
 
 - **Conversation** — the owner, or a genuinely separable discovery mid-task.
-- **Player reports & GitHub** — `/admin/feedback` records and GitHub issues on
-  `zero-vtes` or `lionel-panhaleux/succubus-club`.
+- **Player reports & GitHub** — `/admin/feedback` records (`mise run feedback`)
+  and GitHub issues on `zero-vtes`.
 - **Harvest & sweeps** — recurring bot weaknesses or invariant failures.
 - **`/upkeep`** and **`/watch-check`** — docs lint findings, retrospective
   amendments, and fired watch triggers.

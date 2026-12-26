@@ -73,7 +73,10 @@ blast-radius check.
 **4. New interface surface earns its depth.** A module, trait, enum, or
 variant is justified only when its interface is much narrower than what it
 hides, or expresses a distinct VTES mechanism no existing primitive can
-parameterize (`cards/families.rs`, `cards/slots.rs`).
+parameterize (`cards/families.rs`, `cards/slots.rs`). Flag new `_ =>` wildcards
+in classifiers/dispatchers over internal enums (`Effect`, `Modifier`, `Window`,
+`Requirement`, `Purpose`, `Interrupt`, `SceneResume`) where an exhaustive
+`match` would catch future variants at compile time.
 
 **5. Deletion power.** Demand removal of compatibility shims, dead branches,
 guards no input of today's pool or protocol can trigger, wrapper re-exports,

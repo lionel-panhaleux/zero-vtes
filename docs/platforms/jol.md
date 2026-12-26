@@ -35,23 +35,24 @@ into JOL's regions (they map one for one), the events' `text` in its
 history, its chat kept; JOL's server the engine's client, holding each
 seat's token, its pings fired by a pending decision. The obstacles:
 
-- JOL tables are several humans over days; the protocol hosts one human
-  per game, live, ended by its idle timeout, and a deploy changing the
-  rules ends a resumed game (`server_restart`, protocol §2).
+- JOL tables are several humans over days: Protocol `3.0.0` supports 2–5
+  humans, spectators, and per-window stops / auto-pass preferences, and all
+  non-banned VTES cards are now in the engine pool, but games still expire on
+  the live idle timeout and a rules-changing deploy ends a resumed game
+  (`server_restart`, protocol §2).
 - Play-by-post pays a round trip per window (blocks, reactions, combat
-  steps): without standing answers an engine game is far slower than a
-  free one, where a post compresses an action.
-- The engine plays the V5 pool and the added legacy cards: most JOL decks
-  would be refused.
+  steps): even with per-window stops, an enforcing table needs richer standing
+  answers to approach free-post pacing.
 - JOL's players referee themselves (judges, rollback, labels); an
   enforcing table changes that culture. The code changes land only as
   PRs Shannon accepts.
 
 ## Asks of the engine's API
 
-Scoped in Stage 1.3 (`roadmap.md`): several humans at one table,
-spectators, and stops / auto-pass preferences (standing answers). Beyond
-those:
+Already shipped (`2.12.0`–`3.0.0`): `POST /decks/check`, `GET /cards`, 100%
+card pool, 2–5 human seats, spectators, and per-window stops / auto-pass.
+Remaining asks (held until a platform commits to plug in, then brought through
+`/intake`):
 
 - Long-lived games: an idle time set per game in days, and a game kept
   playable across deploys (pinned to its engine, or carried over a rules
@@ -61,12 +62,4 @@ those:
   N pending for seat S of game G") for JOL's pings.
 - Game creation by a trusted platform naming its players, read back from
   the records.
-- Deck checking without a game: whether the engine plays a decklist (by
-  id), and which cards it plays.
 - Undo across seats (JOL's admin rollback to a turn), once several humans sit.
-
-Answered in protocol 2.12.0 (protocol.md §10): `POST /decks/check`
-checks a decklist, by ids or card names, without a game, naming the
-cards the engine does not play; `GET /cards` lists the pool. The other
-asks are held until a platform commits to plug in, then brought through
-`intake` (engine line, 2026-10-23).

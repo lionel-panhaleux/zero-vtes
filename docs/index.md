@@ -27,8 +27,8 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
 - [`../DESIGN.md`](../DESIGN.md) — architecture and empirical record: vision
   and prior art (§1–2), card pool and decks (§3), decision-request engine and
   elision (§4), RL surface (§5), window census (§6), testing and fuzzing (§7),
-  community surface (§8), performance (§9), modeling decisions (§10), slices
-  and `p1`–`p20` run ledger (§11).
+  community surface (§8), performance (§9), modeling decisions (§10), and
+  `p1`–`p23` run ledger (§11).
 - [`engine.md`](engine.md) — the engine guide: dispatch, what is enforced vs.
   conventional, adding cards, comment policy (§5), and reference by mechanism
   (§6).
@@ -54,10 +54,8 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
 - [`web-ui.md`](web-ui.md) — Stage 2A first-party web client (`Zero VTES` /
   `zvtes-web`) UI, 4-layer VTES card compositor, 2-lane flat tabletop, and v1
   front-door design spec.
-- [`human-play.md`](human-play.md) — human seat ergonomics in `zvtes-host`, the
-  Succubus Club fork interface, online checks, and running the fork locally.
-- [`platforms/sc.md`](platforms/sc.md) — Succubus Club integration log,
-  Thomas Wajs's conventions, branches, PR state, recipes, and traps.
+- [`human-play.md`](human-play.md) — human seat ergonomics in `zvtes-host`,
+  settled human-play choices, and online/server verification checks.
 - [`platforms/jol.md`](platforms/jol.md) and
   [`platforms/elysium.md`](platforms/elysium.md) — how JOL and Elysium run games
   and what plugging `engine.krcg.org` in requires.
@@ -70,5 +68,4 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
   touching anything it names.
 - Harness: [`../AGENTS.md`](../AGENTS.md), `.agents/skills/` (`intake`, `ship`,
   `upkeep`, `watch-check`, `engine-review`, `add-cards`, `training`,
-  `playtest`, `sc-change`), and `.agents/agents/` (`reviewer`, `mass-edit`,
-  `miner`).
+  `playtest`), and `.agents/agents/` (`reviewer`, `mass-edit`, `miner`).

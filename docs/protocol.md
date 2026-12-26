@@ -984,6 +984,7 @@ mounted at both `/v3/...` and `/...`):
 
 | | |
 |---|---|
+| `GET /health` | liveness probe (`200 OK` while accepting traffic; `503` while draining) |
 | `GET /docs` | the API reference: this document, the routes and the types (its test requests are reads only) |
 | `GET /openapi.json`, `/schema.json`, `/protocol.ts` | the API reference's document, and the types as JSON Schema and TypeScript |
 | `GET /version` | protocol, engine commit, bot profiles offered (`network` plus built-ins), the neural policy weights' SHA-256 (`weights`, null without one), limits (`seats: [2, 5]`, `humans: [1, 5]`, time limit, idle timeout, games per hour) |
@@ -999,6 +1000,7 @@ mounted at both `/v3/...` and `/...`):
 | `GET /admin/games?since=&engine=&limit=` | the games recorded, oldest first: `id`, `engine`, `client`, `started`, `ended` (absent: going on the server now), `result`, `entries` (the operator's: `Authorization: Bearer <admin token>`) |
 | `GET /admin/games/{game}/record` | any game's record, as far as it went (the operator's) |
 | `GET /admin/feedback?since=&limit=` | the players' feedback, oldest first: `game`, `engine`, `at` (Unix ms), `decision`, `text` (the operator's) |
+| `POST /admin/drain` | begin graceful slot draining (refuse new games and exit once live games finish; the operator's) |
 
 **Bot weights**: `engine.krcg.org` also serves the exported `.zvp` policy
 weights statically at host root (unprefixed, not under `/v3/`):

@@ -1,17 +1,14 @@
-# Human play: the human seat and the fork
+# Human play: the human seat
 
-A human plays the engine and its bots through a fork of
-[Succubus Club](https://github.com/thomasWajs/succubus-club) (SC),
-served at `https://sc-bot.krcg.org` against `https://engine.krcg.org`.
-What a client reads is [`protocol.md`](protocol.md); how the server is
-built, [`online-plan.md`](online-plan.md); the fork's working log
-(Thomas's style, branches, PRs, recipes, traps),
-[`platforms/sc.md`](platforms/sc.md). This page: the decisions on human
-play, what the host does for the human seat beyond what the protocol
-states, the fork's interface, the checks and running the fork. Active
-work sits in [`../BOARD.md`](../BOARD.md); multi-human redaction,
-per-window stops, and spectators landed in Protocol `3.0.0`
-([`protocol.md`](protocol.md) §2, §8, §9).
+Humans play the engine and its bots through `zvtes-web` at
+`https://zero.krcg.org` ([`web-ui.md`](web-ui.md)) against
+`https://engine.krcg.org`. What a client reads is
+[`protocol.md`](protocol.md); how the server is built,
+[`online-plan.md`](online-plan.md). This page covers the settled decisions on
+human play, what the host does for a human seat beyond the protocol, and the
+online verification checks. Active work sits in [`../BOARD.md`](../BOARD.md);
+multi-human redaction, per-window stops, and spectators landed in Protocol
+`3.0.0` ([`protocol.md`](protocol.md) §2, §8, §9).
 
 ## Settled
 
@@ -85,33 +82,6 @@ the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
   allocation / referendum view exposes explicit point/term `effects` polarity
   so clients render concise prompts and labels without scraping English text.
 
-## The fork's interface
-
-The table is the interface (owner, 2026-10-01): the engine knows what
-can be done, so it replaces SC's guesses (the hand's glow, a
-declaration's valid targets, the usage editor) instead of a list of
-options. The fork's code says how (`src/client/engine/interaction.ts`,
-`driver.ts`, `projection.ts`, `log.ts`); where each option is answered
-is sc.md "The integration's shape".
-
-- **Highlights carry the meaning**: usable (a card that can be played,
-  a minion with something to do), candidate (click to choose it), staged
-  (the card being played).
-- **A click narrows the engine's options** (each a whole combination:
-  card, mode, actor, target); what still differs is asked in table
-  order (the card, the minion playing it, the Disciplines and level, the
-  target), candidates glowing; one option left, it is taken. Escape or a
-  right click cancels; drags say the same.
-- **The central box** shows what is going on (the action, the
-  referendum, the combat, on SC's own panels, read-only) and the choice
-  under way; SC's controls that mean an engine option are that option,
-  the others hidden. SC has no combat UI to imitate: a combat's choices
-  are buttons.
-- **SC's controls**: Cancel (Backspace) is the engine's undo, the fixed
-  Pass (→ / Space) the decision's pass; one switch for `prompt_mode`.
-- **The log is the engine's**: composed from the events' data, SC's
-  per-mutation lines off while the fork projects the engine's views.
-
 ## Checks
 
 - `cargo test --profile ci -q` covers the host and the renderer (default
@@ -140,45 +110,3 @@ is sc.md "The integration's shape".
   last `seq`, after an older one, afresh, on a second socket taking the
   seat from the first). `uv run --script scripts/minimal_client.py
   <url>` plays protocol §2's Python client against it.
-
-## Running the fork
-
-Served at `https://sc-bot.krcg.org`: the fork's `zero-vtes-engine`, the
-bots-only edition (the engine game, decks, preferences, About), built on
-frankfurt by `deploy/sc_bot.py` (`SC_COMMIT=<sha>`, `operations.md`).
-
-Locally, the fork plays on `https://engine.krcg.org` by default (the server's
-network bots: temperature 0.5 and the nudges their weights trained with,
-`zvtes_policy::profiles::NETWORK`): a session never plays test games there
-(they pollute the recorded corpus, sc-change); a visual check the owner asks
-for plays on a local server (below):
-
-```
-cd ../succubus-club && npm install                # once
-npx vite --config vite/config.dev.mjs --port 5188 # then http://localhost:5188
-```
-
-`VITE_ENGINE_SERVER=http://localhost:8040` plays on a local server
-instead (`ZVTES_POLICY=target/policy.zvp cargo run -p zvtes-server
---release`; its configuration: `crates/server/src/main.rs`).
-
-Pick a deck (Preconstructed → Fifth Edition …: the server refuses a deck with
-cards outside its pool, the fork names them), then "Play against Bots (rules engine)".
-Dev flags: `VITE_FAST_TRACK_ENGINE_GAME=1` starts a game at once;
-`VITE_ENGINE_AUTOPLAY=1` plays your seat at random with the consistency check.
-The fork's own checks: `npx vue-tsc --noEmit`, `npx eslint .`,
-`npx prettier --check .`. Look at the table in a visible tab: a hidden one
-gets no animation frame (Phaser draws nothing) and throttled timers (the
-soak mode uses no timer). Editing the fork while a game runs hot-reloads
-the game screen: don't.
-
-What the fork changes in SC: `src/client/engine/` (new: `host.ts` the
-server client, `api.ts` copied from `crates/api/protocol.ts`, `log.ts` the
-log), `store/engine.ts`, `Engine*.vue` components (`central/`,
-`ui/ingame/EngineText.vue`, `rightColumn/EngineLog*.vue`; sc.md "The
-integration's shape"), and hooks in `types/state.ts` (`GameType`),
-`state/gameMutations.ts` (the gate), `state/setup.ts` (stop on reset),
-the table's objects, `MainMenu.vue`: inline `GameType.Engine` tests (the
-re-cut's are `useEngineMode()`). The bots-only edition removes the rest
-of SC: the lobby, rooms, chat, availability, TrainBot, Puppeteer, saved
-games, the SC server and Vercel functions, firebase, Ably and Sentry.

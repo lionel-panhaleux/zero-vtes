@@ -25,11 +25,9 @@ sets enter incrementally via the `add-cards` skill.
 
 **Open Beta is live** (`zero.krcg.org` backed by `engine.krcg.org` since `p22`
 began serving; now serving `p23`). Stage 2A v1 (4p/5p solo-vs-bots `zvtes-web`
-with the 4-layer VTES card compositor) and Stage 2B (`p21`–`p23`) are shipped;
-the Succubus Club upstream integration is done and handed off to Thomas Wajs,
-who has taken ownership and is refactoring it directly upstream. Stage 1.1
-(KISS & rulings audit) completed Pass 1 prior to `p23`, with a second pass
-worth scheduling once the current card/engine queue clears.
+with the 4-layer VTES card compositor) and Stage 2B (`p21`–`p23`) are shipped.
+Stage 1.1 (KISS & rulings audit) completed Pass 1 prior to `p23`, with a second
+pass worth scheduling once the current card/engine queue clears.
 
 Active short-term asks sit on [`../BOARD.md`](../BOARD.md) (player-reported
 rules/UI fixes and `p24` bot upgrades). Beyond that, **post-v1 priorities**
@@ -137,8 +135,8 @@ Do not build any of the following without an explicit owner decision:
   `1366x768+` only, using auto-refreshed external deckbuilder links, Precons,
   and Teach the Bot.
 - **No speculative protocol or server features without an immediate consumer**:
-  never add wire fields, modes, or endpoints until `zvtes-web`, SC, or an
-  explicit owner ask requires them.
+  never add wire fields, modes, or endpoints until `zvtes-web`, another active
+  platform, or an explicit owner ask requires them.
 - **No past event-log replay on full snapshot / server restart**: `Joined`
   delivers live `TableView` + pending `Decision`; brief disconnects use the
   4,096-frame `after` buffer.
@@ -148,9 +146,8 @@ Do not build any of the following without an explicit owner decision:
 | Topic | Decision | Rationale |
 |---|---|---|
 | Lean 4 formal proofs | Dropped permanently | Proving 4,200 English card defs lacks an independent spec; property sweeps (`fuzz`, `elision`, `events`, `rulings-v5.csv`) cover invariants pragmatically. |
-| Frontend strategy | Dual-track (SC upstream handed off + flagship first-party WoD client) | Free-move sandboxes cannot match engine-native UX; Thomas took ownership of SC's upstream engine integration while `zvtes-web` leads engine-native UX. |
-| Shared engine commons | Open Engine-as-a-Service (`engine.krcg.org`) | One rules-correct oracle any platform (SC, `zvtes-web`, Elysium, Meia Lua, JOL) can host games on. |
-| Bots in SC human rooms | Engine-backed room (`>= 1` bot runs state on `engine.krcg.org`) | Bots cannot parse un-refereed free-drag mutations; SC keeps Lobby, Presence, and Chat while `engine.krcg.org` runs the table. |
+| Frontend strategy | Flagship first-party WoD client (`zvtes-web`) | Free-move sandboxes cannot match engine-native UX; `zvtes-web` leads engine-native UX on top of `engine.krcg.org`. |
+| Shared engine commons | Open Engine-as-a-Service (`engine.krcg.org`) | One rules-correct oracle any platform (`zvtes-web`, Elysium, Meia Lua, JOL, etc.) can host games on. |
 | Shuffling policy | 100% pure unbiased Fisher-Yates (no hand smoother) | Hand smoothing warps 60-vs-90 VTES deck math; keep uniform permutations backed by statistical verification tests. |
 | Bot compute budget | Strict `< €100` cap (`€0` M6 ablations + `~€50–€70` cloud GPUs) | Validate architecture locally on a 5-deck `bench` first; only consider raising €2k+ community/sponsor compute after clearing the Human-Level Gate. |
 | Protocol versioning | **Beta** `3.x` under strict semver + URL major prefix (`/v3/...`) with unprefixed alias always on latest major (owner, 2026-12-16) | `3.x` exited alpha after `3.13.0`: `schema_compat.py --check` enforces a major bump (`4.0.0+`) for any breaking removal/rename, and pinning majors in the URL path works uniformly for HTTP, browser WebSockets, `/docs`, `/schema.json`, and nginx multi-binary routing without extra DNS/TLS certs or in-process wire shims. |
@@ -171,7 +168,7 @@ card/engine queue clears:
 - Mechanically inventory every `Effect`, `Requirement`, `Window`, `Interrupt`,
   and `Seat`/`Minion` field in `crates/engine/src/cards/`,
   `draws/interrupt.rs`, and `state.rs` with **<= 2 card tenants**, alongside
-  unconfirmed readings in `docs/rules-digest.md` (§24.1):
+  open RD questions in `docs/rules-digest.md` (§23):
   - **Pure compression**: merge redundant primitives introduced across separate
     card rounds; fold stray `Seat` booleans into `Seat::timed` / `Minion::timed`
     where clean.
@@ -179,39 +176,34 @@ card/engine queue clears:
     (`D1`–`D34`, `../vtes-advanced-rules`) for owner judge review so engine
     code becomes more consistent and smaller simultaneously.
 
-### 1.2 Replay, training, and RNG resilience (`rng.rs`, `replay.rs`)
+### 1.2 Replay, training, and RNG resilience (`rng.rs`, `replay.rs` — shipped)
 
 1. **Per-`(Seat, Zone)` keyed `ChaCha8` sub-streams + unbiased sampling**:
-   replace the single shared `Engine.rng` stream with independent deterministic
-   pure-Rust zero-dep `ChaCha8` streams (`library_rng[seat]`, `crypt_rng[seat]`,
-   `effect_rng`) seeded from a 128-bit OS CSPRNG hex seed (retaining legacy
-   `u64` `SplitMix64` replay for `1.x`/`2.x` records), using Lemire exact
-   multiply-shift in `below()` and a 100k-deal `tests/shuffle.rs`
-   uniformity/autocorrelation suite. A shuffle added or removed on Seat 2 never
-   alters Seat 0's draws.
-2. **Generic `Pass`-imputation on newly added windows**: if a newer engine
+   independent deterministic pure-Rust zero-dep `ChaCha8` streams
+   (`library_rng[seat]`, `crypt_rng[seat]`, `effect_rng`) seeded from a 128-bit
+   OS CSPRNG hex seed (retaining legacy `u64` `SplitMix64` replay for
+   `1.x`/`2.x` records), using Lemire exact multiply-shift in `below()` and a
+   100k-deal `tests/shuffle.rs` uniformity/autocorrelation suite.
+2. **Generic `Pass`-imputation on newly added windows**: when a newer engine
    opens an optional window absent at a record's version and `Choice::Pass`
-   reaches the next recorded `(seat, window, ChoiceKey, digest)`, auto-impute
+   reaches the next recorded `(seat, window, ChoiceKey, digest)`, auto-imputes
    `Pass` marked `imputed: true` (excluded from BC loss, preserving downstream
    trajectory steps).
-3. **Turn-boundary state snapshots in `GameRecord`**: emit per-turn
-   Unlock-boundary `Entry::Checkpoint` snapshots (gzip/zstd+base64 JSON via an
+3. **Turn-boundary state snapshots in `GameRecord`**: emits per-turn
+   Unlock-boundary `Entry::Checkpoint` snapshots (gzip+base64 JSON via an
    optional `snapshot` `serde` feature on `crates/engine` with
-   `#[serde(default)]`) so `replay_decisions` can resync at Turn `T+1` past a
-   localized card cost/effect fix, salvaging the rest of the game for training.
+   `#[serde(default)]`) so `replay_decisions` resyncs at Turn `T+1` past a
+   localized card cost/effect fix.
 
-### 1.3 Turnkey Engine-as-a-Service API (`Protocol 3.0.0`) and developer surfaces
+### 1.3 Turnkey Engine-as-a-Service API (`Protocol 3.x`) and developer surfaces
 
-- **Multi-human room and claim lifecycle (`3.0.0`)**: `POST /games` supports
-  2–5 seats (`human`, `bot`, or `external_agent`), issuing one-time per-seat
-  `claim` codes (so room creators never see other humans' seat tokens) plus
-  live/optional-delay public spectator tokens; games run until *all* humans are
-  ousted; `sc-bot.krcg.org` updates in lockstep while `Replay` keeps reading
-  `1.x`/`2.x` records.
-- **Redaction and guidance audit (`3.0.0`)**: close `PlayCtx::named`, `limbo`,
-  `ActionView.card`, and "waiting on seat X" tells; formalize *Guidance vs.
-  Advantage* in `docs/protocol.md` §8 plus per-seat **Window Stops / Auto-Pass
-  preferences**.
+- **Multi-human room, claim lifecycle, and redaction (`3.0.0`, shipped)**:
+  `POST /games` supports 2–5 seats (`human`, `bot`, or `external_agent`),
+  issuing one-time per-seat `claim` codes plus live/optional-delay public
+  spectator tokens; games run until *all* interactive seats are ousted;
+  `Replay` keeps reading `1.x`/`2.x` records; `PlayCtx::named`, `limbo`,
+  `ActionView.card`, and per-seat Window Stops / Auto-Pass preferences are
+  enforced (`docs/protocol.md` §8).
 - **Live table sync primitives (`3.x` additive)**:
   - **Shipped (`3.1.0`, bundled with `3.0.0` at deploy)**: seat
     connect/disconnect/reconnect `presence` notifications and
@@ -237,15 +229,7 @@ card/engine queue clears:
      paired-deal empirical deck evaluator/optimizer with card-level telemetry,
      and the `zvtes` MCP server.
 
-## Stage 2A: Succubus Club upstream handoff and first-party WoD web client
-
-### 2A.1 Succubus Club upstream (done / handed off)
-
-- Minimal hook-only re-cut (`engine-game`, PR #285) delivered onto SC
-  `origin/dev` ([`platforms/sc.md`](platforms/sc.md)); Thomas Wajs has taken
-  ownership of the integration upstream and is refactoring it directly.
-
-### 2A.2 First-party adaptive WoD web client (`zvtes-web`)
+## Stage 2A: First-party adaptive WoD web client (`zvtes-web`)
 
 Detailed in [`web-ui.md`](web-ui.md):
 

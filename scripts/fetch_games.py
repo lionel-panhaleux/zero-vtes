@@ -19,10 +19,13 @@ The admin token comes from ZVTES_ADMIN_TOKEN, else
 
 import argparse
 import datetime
+import http.client
 import json
 import os
 import pathlib
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -69,9 +72,17 @@ def get(server, path, auth, query=None):
     url = server.rstrip("/") + path
     if query:
         url += "?" + urllib.parse.urlencode({k: v for k, v in query.items() if v is not None})
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {auth}"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    for attempt in range(4):
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {auth}"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        except (ConnectionError, TimeoutError, http.client.HTTPException, urllib.error.URLError) as err:
+            if isinstance(err, urllib.error.HTTPError) and err.code < 500:
+                raise
+            if attempt == 3:
+                raise
+            time.sleep(2**attempt)
 
 
 def main():

@@ -687,6 +687,3 @@ Predator on RIGHT**.
      (*5p, 22 minions, 6 swarm Embraces, 10-attachment Voltron star, 12
      Masters, active combat, 5-way referendum*) and side-by-side 4-layer card
      parity against KRCG scans across `1366x768`, `1440x900`, and `1920x1080`.
-4. **Remaining before production launch**:
-   - Empirically playtest shingling thresholds vs. sub-lane density on live
-     games.

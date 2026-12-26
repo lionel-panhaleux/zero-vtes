@@ -19,7 +19,7 @@ records), and `BOARD.md`.
 1. **Ablate locally first (`€0` on Apple M6).** Test architectural levers one
    at a time on a 5-archetype `bench` (*Rush, Star Vampire, Vote, Wall,
    Stealth-Bleed*) from a clean pinned worktree before spending cloud GPU
-   hours (`docs/bot-v2.md` §4).
+   hours (`docs/bot-v2.md` §3).
 2. **Prepare a full-pool run.** Start from the previous run's command
    (`DESIGN.md` §11.2), changing only validated levers with measured baselines.
    Keep the held-out human win set untouched by `--bc` and `--starts` (the five
@@ -28,7 +28,7 @@ records), and `BOARD.md`.
    `mise run test`.
 3. **Launch from a pinned worktree** (`.worktrees/pN` at the launch sha,
    with its own `uv sync` `.venv` so `uv run` never rebuilds against edits in
-   the main checkout) or on a rented RTX 5090 / L40S instance for `p21`–`p23`,
+   the main checkout) or on a rented RTX 5090 / L40S instance for `p24+`,
    writing outputs to `runs/<name>`.
 4. **Monitor** log metrics (`panics` and `truncated` ~0, `kl`, `clipfrac`,
    `entropy`, `bc_val_acc`, `bc_stopped`, `starts_left_out`).
@@ -55,8 +55,11 @@ targets (`docs/bot-v2.md`):
    `runs/served-pN.zvp`), preserving `runs/served-prev-<date>-<run>.zvp`
    alongside its `.decks.json`.
 3. Deploy with the owner's word (`docs/operations.md`), archiving
-   `<sha>.safetensors` in `/opt/zvtes/weights/` on `frankfurt`. A new served
-   checkpoint fires the post-promotion `playtest` trigger in `WATCH.md`.
+   `<sha>.safetensors` in `/opt/zvtes/weights/` on `frankfurt`. Update
+   `DESIGN.md` ("Where the bots stand" and §11.2), `WATCH.md`,
+   `docs/operations.md`, and `docs/index.md` to name the newly served run. A
+   new served checkpoint fires the post-promotion `playtest` trigger in
+   `WATCH.md`.
 
 ## Taking a new engine
 
@@ -72,8 +75,8 @@ targets (`docs/bot-v2.md`):
 
 ## Learning from human games
 
-- **Harvest** (`WATCH.md` daily item): run `python3 scripts/harvest.py` on a
-  clean detached `main` checkout, writing into the main checkout's
+- **Harvest** (`WATCH.md` daily item): run `mise run harvest` on a clean
+  detached `main` checkout, writing into the main checkout's
   `data/server-records/` (never print `~/.config/zvtes/admin_token`). Route
   discovered weaknesses through `/intake`.
 - **Promotion**: curate clean human games into committed `data/records/` via

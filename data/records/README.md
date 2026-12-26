@@ -46,8 +46,9 @@ decline, rules-qa 82.1; a card's unlocked minion now made the blocker, rules-qa
 Discipline search shuffles, advanced rules 4), or, from before 2.4.0, which
 records no windows, it is read past a window the engine no longer asks — is
 listed in `crates/host/tests/records.rs` (`KNOWN_STOPS`: the file, the
-decision, the change), asserted to stop exactly there: `…10-08T21-17-05` at
-decision 215, the second Wall of Filth its owner was offered (spec §1.1.3).
+decision, the change), asserted to stop exactly there (e.g.,
+`…10-08T21-17-05` at decision 74 after `Pillars Fall`'s post-combat placement
+became optional under `rules-qa 53.5`).
 Each converted game names the engine commit its wasm was built from below —
 check out that commit to read it as it was played. These converted games carry
 neither their bots' nudges nor their turn count (the Bots column says the run);

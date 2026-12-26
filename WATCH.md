@@ -26,8 +26,8 @@ dropped, and waiting is not exemption from that verdict.
   checkout has not been rewritten today (a day with no new finished game writes
   no daily report).
 - **Check**: Modification date of `data/server-records/reports/total.md` and
-  `python3 scripts/harvest.py` run on a clean `main` checkout (training skill
-  "Learning from human games").
+  `mise run harvest` on a clean `main` checkout (training skill "Learning from
+  human games").
 - **Fired**: Read the day's report; send recurring bot weaknesses or replay
   surprises through `/intake`.
 
@@ -49,17 +49,17 @@ dropped, and waiting is not exemption from that verdict.
 ## Daily — Player feedback and GitHub activity
 
 - **When**: Daily.
-- **Check**: `GET /admin/feedback?since=` on `https://engine.krcg.org` (using
+- **Check**: `mise run feedback` (queries `GET /admin/feedback` using
   `~/.config/zvtes/admin_token` without printing it), plus `gh issue list` and
-  `gh pr list` on this repo and `lionel-panhaleux/succubus-club`.
+  `gh pr list` on this repo.
 - **Fired**: Send each new report, issue, or external PR through `/intake`.
 
 ## Weekly — Deep property sweeps
 
 - **When**: Weekly, when no report from the past 7 days sits under the main
   checkout's `data/sweeps/`.
-- **Check**: Run `python3 scripts/sweeps.py` on a clean detached `main`
-  checkout (refuses if a local training run is active; retry next day).
+- **Check**: Run `mise run sweeps` on a clean detached `main` checkout (refuses
+  if a local training run is active; retry next day).
 - **Fired**: Send any invariant, golden, or event-sweep failure through
   `/intake`.
 
@@ -81,12 +81,15 @@ dropped, and waiting is not exemption from that verdict.
 ## Rules Director answers open rules questions
 
 - **When**: The Rules Director answers the owner's open questions recorded in
-  `../vtes-advanced-rules` `docs/_work/review.md` and `docs/rules-qa.md`:
-  *Praxis Solomon* on a contest whose rivals are gone (`128.99`), the non-
-  *Lorenzo Detuono* cards on Ankha's 2022-05-29 / 2022-06-01 "after combat
-  ends" list (`128.1`), *Obsession* on an already-unlocked bearer during its
-  controller's unlock phase (`131.6`), and *Saulot's Guiding Wisdom* contesting
-  as a unique title (blood) vs. unique card (pool) (`19.1`).
+  `../vtes-advanced-rules` `docs/_work/review.md`, `docs/rules-digest.md` §23,
+  and `docs/rules-qa.md`: *Saulot's Guiding Wisdom* contesting as a unique
+  title (blood) vs. unique card (pool) (`19.1`), *Houngan* controller after
+  move (`113.99`), *Haymaker* plain `"inflicts"` (`116.44`), *Carmine Giovanni*
+  + *Shell Break* (`125.50`), dodged *Grasp of the Python [SER]* (`125.91`),
+  the non-*Lorenzo Detuono* cards on Ankha's 2022-05-29 / 2022-06-01 "after
+  combat ends" list (`128.1`), *Praxis Solomon* on a contest whose rivals are
+  gone (`128.99`), and *Obsession* on an already-unlocked bearer during its
+  controller's unlock phase (`131.6`).
 - **Check**: Ask the owner whether any of these rulings has been answered.
 - **Fired**: Through `/intake` — confirm or update the engine reading (following
   the blast-radius audit in `docs/principles.md`), update `docs/rules-qa.md`

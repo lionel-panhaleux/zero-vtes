@@ -1,6 +1,7 @@
 # zero-vtes — Design Document
 
-A rules-enforcing VTES engine and a self-play deep-RL agent for the V5 card pool.
+A rules-enforcing VTES engine (100% of non-banned KRCG cards) and a self-play
+deep-RL agent.
 
 What the engine and the agent are, the decisions that hold and the engine's
 phases (§11); the engine reference by mechanism is
@@ -18,16 +19,17 @@ reused), card data from [KRCG](https://static.krcg.org/data/vtes.json).
 
 ## 1. Vision
 
-1. **A fast, rules-enforcing V5 engine** (Rust): deterministic, replayable, driven
-   through a serializable decision protocol any client can use.
+1. **A fast, rules-enforcing VTES engine** (Rust): deterministic, replayable,
+   driven through a serializable decision protocol any client can use.
 2. **A self-play agent** (Apple MLX, AlphaStar-style scaled down) playing legal,
-   competent, eventually strong VTES on 4–5 player tables with the V5 precons.
+   competent, eventually strong VTES on 4–5 player tables across precons and
+   TWDA decks.
 3. **A pluggable bot**: the policy behind the engine-as-rules-oracle, a community
    training partner.
 
 Non-goals (v1): open deck building, negotiation ("silent VTES": signals only
-through actions and votes). Every card, legacy included, is the roadmap's
-objective B: the cards line adds them in rounds (§3).
+through actions and votes). Objective B (every non-banned KRCG card across all
+51 sets) is complete (§3).
 
 ## 2. Prior art — what we take and what we reject
 
@@ -41,16 +43,14 @@ objective B: the cards line adds them in rounds (§3).
 VTES is turn-based with engine-enumerable legal actions and low per-decision
 branching; the burden is rules complexity — the engine is most of the project.
 
-## 3. Scope: the V5 pool
+## 3. Scope: card pool and decks
 
-Pool = the V5-era products (KRCG set data): Fifth Edition, Fifth Edition (Anarch),
-Fifth Edition (Companion), New Blood, New Blood II, New Blood III, Fall of London,
-Shadows of Berlin, Echoes of Gehenna — plus legacy cards the owner added
-(`EXTRA_CARDS` in `scripts/window_matrix.py`, read by every generator and the
-ledger), and every other card (roadmap objective B), appended after the V5
-tables in batches so existing indices stay put (`ADDED_BATCHES`, merged as
-`ADDED_CARDS`). The script holds the lists; new sets are added incrementally
-(the `add-cards` skill).
+All 51 KRCG v5 sets (`1,820` crypt and `2,372` library non-banned cards) are
+implemented. The original V5-era products sit first in `crypt.rs` /
+`library.rs`; legacy cards and newer releases are appended in batches
+(`ADDED_BATCHES` in `scripts/window_matrix.py`) so existing card indices stay
+put for trained policies. New releases enter incrementally via the `add-cards`
+skill.
 
 - **The pool's counts**: DESIGN §11's count line (definitions) and
   `scripts/coverage.py` (the pool against KRCG's, the TWDA decks in it).
@@ -107,12 +107,13 @@ with the card, the host mapping it to the engine's `FindCard` of that name
 a product space. This matches the auto-regressive policy head and the tournament
 declaration protocol (play procedures §X.1).
 
-**Determinism & replay**: a game is `(seed, [answers])`, the seed 53 bits (the
-server's: too many to search from a known opening hand); all randomness (shuffles,
-random discards, coin flips) comes from the engine's own zero-dep pure-Rust
-keyed `ChaCha8` sub-streams (`library[seat]`, `crypt[seat]`, `effect`) with
-Lemire exact `below()` (`rng.rs`; pre-`2.42.0` records retain legacy
-single-stream `SplitMix64` replay). The decision log (`Engine.log`, real
+**Determinism & replay**: a game is `(seed, [answers])`, the seed 128 bits
+from OS CSPRNG (32 lowercase hex digits from Protocol `3.0.0`; legacy 53-bit
+integer seeds remain replayable for `1.x`/`2.x` records); all randomness
+(shuffles, random discards, coin flips) comes from the engine's own zero-dep
+pure-Rust keyed `ChaCha8` sub-streams (`library[seat]`, `crypt[seat]`,
+`effect`) with Lemire exact `below()` (`rng.rs`; pre-`2.42.0` records retain
+legacy single-stream `SplitMix64` replay). The decision log (`Engine.log`, real
 decisions only) is the replay format and the corpus of human games; host
 records from `2.42.0` also emit per-turn Unlock-boundary `Entry::Checkpoint`
 snapshots (base64+gzip JSON via `crates/engine`'s optional `snapshot` feature)
@@ -490,9 +491,9 @@ M3 (0.17 M on the later midgame/5).
   `docs/protocol.md`): JSON messages per seat over one WebSocket a game.
   Served by `crates/server` on `engine.krcg.org`, the only host: the
   server is authoritative (hidden information stays hidden, every game
-  logged, one engine version for everyone; `docs/online-plan.md`). A
-  platform plays through it, the server enforcing the rules; the
-  Succubus Club fork is one such client (`docs/platforms/sc.md`).
+  logged, one engine version for everyone; `docs/online-plan.md`). Any
+  platform plays through it, the server enforcing the rules; `zvtes-web`
+  (`zero.krcg.org`, `docs/web-ui.md`) is the first-party client.
 - **Human ergonomics layer** (`crates/host`, not in the core): what a
   human needs beyond the decision protocol — undo by log truncation and
   resimulation, delegating `prompt_mode: "smart"` filtering to
@@ -557,74 +558,11 @@ Recorded so nobody mistakes them for oversights:
 
 ### 11.1 Phases and slices
 
-Slice IDs are cited by module docs, test section headers and rules-qa batch
-titles; `git log` has the detail. From round 21 on, a round is named by its
-rules-qa batch, not a slice id.
-
-| Phase / slice | Done (2026) | Scope |
-|---|---|---|
-| P0 skeleton | 09-03 | Decision loop, both primitives, turn machine, generated V5 crypt, card-free rulebook actions, influence, card/title contests, fuzzer + replay |
-| P1 · 1–2 | 09-03 | Library zones, master/discard offer windows, as-played cancel stack; the action machine, block loop, modifiers/reactions, wakes, bounces, NRA |
-| P1 · 3–4 | 09-04 | Combat machine (`combat.rs`); referendum machine (`referendum.rs`), political actions |
-| P1 · 5, 5b–5i | 09-06 | Cards in play: riders, granted actions, library-card contests, leaving play, oust by control, untimed abilities, counters, control change, phase impulse rotations |
-| P1 · 6 | 09-07 | Rulings-as-tests harness (§7.1) |
-| P1 · 7 | 09-13 | Replacement and derived hand size |
-| P1 · 8a–8d | 09-14/15 | Equipment (8a), weapons (8b), library search (8c-i), stored cards and draw alternatives (8c-ii); stress set closed (8d) |
-| P2 · 9a–9d | 09-15/25 | Printed vampire text: stat modifiers (9a), combat abilities (9b), abilities outside combat (9c-i/ii), printed actions and card targets (9d, 9d-iv) |
-| P2 · 10a–10c | 09-25 | Allies and retainers (`MinionKind::Ally`), their precon cards |
-| P2 · 11a–11d | 09-25 | Precon cards on existing vocabulary (a), wakes and forced block attempts (b-i–b-iii), block tolls (c), cancellation (d) |
-| P2 · 11e–11h | 09-25 | Titles and votes (e), combat staples (f), archetypes (g), Amici Noctis (h) |
-| P2 · 11i–11n | 09-26 | Combat cards (i, j), action modifiers and reactions (k), after-resolution windows and remembered Methuselahs (l), corruption and multi-Discipline (m), Eagle's Sight (n) |
-| P2 · 11o–11r | 09-26 | Actions waves 1–2 (o, p), masters and created vampires (q), last precon equipment (r): every precon card defined |
-| P2 · 11s–11v | 09-26 | Pool combat cards (s), reactions/modifiers (t), actions (u, v) |
-| P2 · 11w–11z | 09-26 | Pool masters (w–y), cost reductions and Fleshforge Chamber (z) |
-| P2 · 11aa–11ab | 09-27 | Last allies, equipment, Mobile HQ, Minion Tap (aa); last political actions (ab) |
-| P2 · 11ac–11ae | 09-27 | The 20 events: Gehenna and held replacements (ac), unlock-phase events (ad), sect falls, Liaison, token allies (ae) — every library card defined |
-| P2 · 12a | 09-27 | The last 19 vampires' printed text: every vampire defined (5 partial) |
-| P2 · 12b | 09-27 | The 5 partial vampires finished (Daria, Djeneba, Marchesa Liliana, Mithras, Ragnar Nordstrom): every vampire has all its text |
-| P2 · 12c | 09-27 | Regression tooling: golden replays of every fuzz game (§7.3), perft counts (§7.5), `Engine: Clone` |
-| P2 · 12d | 09-27 | Elision's observational equivalence (`tests/elision.rs`, §7.2), `GameState::legal_view` (§5); block pruning no longer reads third parties' hands |
-| P2 · 13 | 09-27 | Decklists: the New Blood mini-starters as data, `Engine::with_decks` (`decks.rs`); scripted reference bots aggro-bleed and wall (`bots.rs`, `agent::Agent`) |
-| P3 · 14a–14c | 09-27 | Observations (`obs.rs`); `crates/py`'s `GamePool`; `train/`: the pointer-scoring transformer, PPO self-play, evaluation |
-| P4 · 16c | 09-30 | Remaining-deck tokens (`obs::T_DECK`), referendum tokens (`obs::T_REFERENDUM`) |
-| P4 · 16b | 09-28 | The decision point before an oust (`ousting.rs`): Life Boon |
-| P4 · 16n | 10-11 | TWDA legacy cards, round 2: damage reduction, a corruption strike |
-| P4 · 16o | 10-11 | TWDA legacy cards, round 3: blood cursed vampires, hunt bonuses |
-| P4 · 16p | 10-11 | Owner's list, round 4: a printed +1 hunt, blood hunt immunity |
-| P4 · 16q | 10-11 | Owner's list, round 5: an action canceled before resolution |
-| P4 · 16r | 10-11 | Owner's list, round 6: a combat queued as one would end (Psyche!) |
-| P4 · 16s | 10-12 | TWDA legacy cards, round 7: the Laibon sect, scarce and sterile |
-| P4 · 16t | 10-12 | TWDA legacy cards, round 8: Blood Brother circles |
-| P4 · 16u | 10-12 | TWDA legacy cards, round 9: Shadow Play, merged advanced vampires |
-| P4 · 16v | 10-13 | TWDA legacy cards, round 10: a second master phase action |
-| P4 · 16w | 10-14 | TWDA legacy cards, round 11: allies kept for a pool cost |
-| P4 · 16x | 10-14 | TWDA legacy cards, round 12: lasting minion bonuses |
-| P4 · 16y | 10-14 | TWDA legacy cards, round 13: First Blood, Sabbat Preconstructed |
-| P4 · 16z | 10-16 | TWDA legacy cards, round 14: Danse Macabre, Laibon titles |
-| P4 · 16aa | 10-17 | TWDA legacy cards, round 15: Seraph, Dual Form |
-| P4 · 16ab | 10-18 | TWDA legacy cards, round 16: a going-to-torpor combat step |
-| P4 · 16ac | 10-18 | TWDA legacy cards, round 17: the 1996–2010 promos, Flight |
-| P4 · 16ad | 10-19 | Legacy cards, round 18: the cards players asked for |
-| P4 · 16ae | 10-22 | Legacy cards, round 19: the Imbued, their powers and convictions |
-| P4 · 16af | 10-23 | Legacy cards, round 20: the cards players asked for, the two-player list's last two |
-| P4 · 16k | 10-09 | TWDA steps 4–9: Become Anarch, general first strike, infernal |
-| P4 · 16l | 10-09 | TWDA steps 10–15: Vampiric Disease, Trap |
-| P4 · 16m | 10-09 | TWDA steps 16–20: a name's second version, the Great Beast |
-| P4 · 16j | 10-08 | TWDA staples and steps 1–3: Anarch Convert |
-| P4 · 16i | 10-07 | Sabbat V5 Path of Death and the Soul: zombie allies, aims |
-| P4 · 16h | 10-07 | Sabbat V5 Path of Caine: a political action's would-be-success |
-| P4 · 16g | 10-07 | Sabbat V5 Path of Cathari: a combat queued in an action |
-| P4 · 16f | 10-07 | Sabbat V5 Path of Power and the Inner Voice: Sabbat titles, paths |
-| P4 · 16e | 10-06 | The Endless Dance: Business Pressure's pool-for-votes round |
-| P4 · 16d | 10-06 | Reign of Stanislava: archbishops, Inner Circle, Enkil Cog |
-| P4 · 16a | 09-28 | Legacy cards for TWDA decks (`ADDED_CARDS`), first strike |
-| P4 · 15a–15c | 09-28 | Several networks at one table, matchmaking, 4–5 seats; the league |
-| P5 · 17a | 09-29 | Human-play protocol (its crates since replaced by `crates/api` and `crates/host`) |
-| P5 · 17b | 09-30 | The Succubus Club fork's engine game type |
-| P5 · 17c | 09-30 | The policy outside Python (`crates/policy`, `.zvp` weights) |
-| P5 · 17d | 09-30 | The owner's first game's fixes (spec §1.8.3) |
-| P5 · 17e | 10-02 | Narration of what happened since the last message (`narrate.rs`) |
-| P5 · 17f | 10-02 | Additional strikes only after the first strike pair (spec §4.3.5) |
+Engine foundation (`P0`–`P2` V5 pool, `P3`–`P4` training/league, `P5` online
+host, and Objective B legacy card rounds through Round 37 across all 51 KRCG
+v5 sets) is complete; `git log` holds the per-slice history (rounds 21–37 are
+named by their `rules-qa` batch). Current post-v1 sequencing lives in
+[`docs/roadmap.md`](docs/roadmap.md).
 
 ### 11.2 Policy surface and training runs
 
@@ -732,12 +670,13 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   appended choice kinds and their event token types at zero
   (`model.remap_vocab`; the optimizer's moments dropped) — a card round keeps
   trained networks.
-- Model: token embedding (vocabulary + type + features + its pointers' bases,
-  plus optional `B1` mechanical projection `mech_proj` over `zvtes_env::mech`
-  and role-bucketed copy-weighted deck summary `deck_mech`), transformer trunk
-  (d 96, 2 layers since the start); each option scored from its kind, identity,
-  features and the tokens it points at, with the context token; the seats'
-  context (§5) added to the context token through a layer started at zero.
+- Model: token embedding (vocabulary + type + features + asymmetric pointers
+  `tok_ptr_a`/`tok_ptr_b`, pre-trunk `host_agg`, `B1` mechanical projection
+  `mech_proj` over `zvtes_env::mech`, role-bucketed copy-weighted deck summary
+  `deck_mech`, and per-seat `SEAT_CTX` injected into `T_SEAT[0..N]`),
+  transformer trunk (`d=256, L=4` for served `p21`–`p23`; `d=96, L=2` CLI
+  default); each option scored via `OptAttn` option-to-tokens cross-attention
+  plus option kind, identity, features, pointers, and context token.
 - PPO: a trained seat's decisions form its chain, rewarded at the end by (VPs +
   `gw_weight` × game win) / 5 (`gw_weight` 5, owner 2026-10-10: an oust then
   being ousted should pay little, a win much); γ 1, λ 0.95; truncated rollouts
@@ -985,7 +924,6 @@ errors)
   `zvtes_api::DecksMeasure`: their SHA-256 — the server serves the file only
   while it names the weights served — the engine, the day, the measure in a
   line, and per deck, weakest first, its catalog name, TWDA id, event, date,
-  `recent` (deprecated, always true: the catalog is the last 18 months'),
   games, game wins, VP a game and VP share, 0.25 even). It also sets the
   server's bot pools (`GameSpec.bot_pool`, protocol 3.11.0; owner, 2026-12-12):
   `mix` (default) deals uniformly from the precons plus the recent TWDA decks
@@ -1080,13 +1018,13 @@ numbers)
   "more decisive", which the served temperature already cashes; the game's
   result enters none of the first quarter's advantages.
 
-**Where the bots stand** (the owner's review, 2026-11-09). Humans (mostly
-the owner) win 79% of their games against p14 (39 games, 2.79 VP a seat; a
-fair share 25%). At p14's tables its ledger: A&B 1.60 a round (the owner
-3.03), its prey's R −2.18 a turn (the owner's prey −6.06), its own −2.81, its
-predator's −0.34. p18, served since 2026-11-12 on a gain at bot tables only,
-is read against the humans daily (WATCH.md). Training has reached a
-structural plateau: the diagnosis and Bot v2 plan live in `docs/bot-v2.md`.
+**Where the bots stand**. `p23` (`runs/served-p23.zvp`, `8f34b9930352`,
+`d=256, L=4`, `obs=7`, nudge-free) has been served on `engine.krcg.org` since
+2026-12-24 after breaking through the `p10`–`p20` plateau via Bot v2
+(`p21`–`p23`, [`docs/bot-v2.md`](docs/bot-v2.md)). Human-vs-bot win rate, VP
+per seat, and passivity are monitored daily against `p22` (`51de4a97ba34`) in
+`WATCH.md`; `p24` representation and training prep (`obs=8`, `MECH_DIM=117`,
+debiased Critic) live in `docs/bot-v2.md` §7.7.
 
 **The runs** (one entry a run, oldest first: its launch, the flags it changed,
 its numbers, what it settled; the last run's command in full, the next
@@ -1132,106 +1070,23 @@ starting from it; see the `training` skill)
   served.
 - **p16** (2026-10-27 → 30, `a4d184d`): RL from d16, `gw_weight` 2 by
   omission; stopped at 478 of 680 (owner: going nowhere); not served.
-- **p17** (`runs/p17`, launched at `08c5665`; 2026-11-03 → 04, 5281
-  → 5580). Half the tables start from a human's win, the learner in the
-  winner's seat (owner, 2026-11-02); p14 the only frozen opponent at the served
-  temperature; a flat learning rate 3e-5; held out of imitation and starts, 13
-  human wins, judged on the nine p14 never met (owner, 2026-11-03): the five
-  and `b7e783491da2fb6d`, `7241ff0d8a73da78`, `2936daa20fb8450f`,
-  `080e4d05d7125505`, `9af1ca1cf8827ba9`, `9742abeb8e049ede`,
-  `c3f7a26580067b42`, `743d9eca52788667`, `17ed0f75eae2ecae`. The command:
-  `train.ppo --league true --out runs/p17 --resume runs/p14/best.pt
-  --opponents runs/p14/best.pt --served-temperature 0.5 --decks
-  precons,anniversary,sabbat,twda --gw-weight 5 --lam 0.95 --lr 3e-5
-  --lr-final 1 --entropy-coef 0.033 --bc data/records,data/server-records
-  --bc-coef 0.02 --bc-every 4 --bc-held-games H --bc-weak-weight 3
-  --bc-games-weight zero-vtes-replay=2 --starts S --start-tables 0.5
-  --start-winner true --held-games 208 --keep-evals true --weak-decks
-  0,3,7,8,9,12,13 --weak-rate 0.35 --rescue-bonus 6 --bleed-bonus 4
-  --idle-bonus 3 --draw-bonus 7 --stuck-bonus 6 --nightmare-bonus 6
-  --iterations 5580 --eval-every 20 --best-seeds 1 --bots-every 0`. Level
-  against p14 throughout (2.13 against the bar's 2.24). Step 4 on the last
-  evaluation (5580, `f426338f6c80`): at one seat against three p14 1.065 ±
-  0.09 VP, 25.5% ± 2.8 wins (1,000 games); `humanset` on the nine 45.4%
-  against p14's 40.4% (t 2.4 game by game), agreement 49.4% / 48.4%; the
-  ledger worse beyond two errors on A&B at 5 seats (2.42 / 2.51) and its
-  prey's R at 4 and 5 seats (−3.48 / −3.70, −3.79 / −3.97). The not-degrading
-  test failed; served as a trial (owner, 2026-11-06; back to p14 if the human
-  games worsen, WATCH.md), `runs/p17/last.zvp` (`f426338f6c80`), the
-  previous `runs/served-prev-2026-11-06-p14.zvp` (`a78e74292acb`).
-- **p18** (`runs/p18`, launched 2026-11-11 at `c8d753e`, the engine of
-  2.26.1; 5581 → 5880; owner, 2026-11-09 and 11-11: a run against exploiters,
-  without the exploration share). Why: plain PPO on one deck at 1e-4 found
-  +0.10 VP on p17 frozen in 100 iterations (**The exploitability probe**);
-  exploiters that keep finding such gains, each on a deck humans beat the bot
-  with, their last 4 retired copies kept at the learner's tables, are what p17
-  frozen alone never showed it. The command: p17's, with `--out runs/p18
-  --resume runs/p17/best.pt --opponents runs/p17/best.pt --exploiter true
-  --exploiter-lr 1e-4 --exploiter-decks 9,5,0,29,13,30 --exploiter-reset 50`
-  (the named decks humans won most with against the bots, `reports/total.md`:
-  Gangrel, Tremere, Hecata, The Endless Dance, Tzimisce, Path of Power and the
-  Inner Voice; at most 50 iterations each, off its deck at the start tables),
-  `--weak-rate 0 --weak-decks` with
-  `160,87,182,186,111,151,163,179,178,144,133,122,180,173,181,134,124,171,`
-  `102,143,110,183,99,112,93,96,98,89,107,136,132,154,158,187,188,91` (the
-  36 recent decks under a VP share of 0.10 in `served-p17.decks.json`,
-  2026-11-11), `--iterations 5880`, and held out (16): the five, then the
-  human wins since p17's launch, `5dba3e6fc049f0b8`, `479c5dc6325e31b8`,
-  `af299e69cc626225`, `2bee9103be47dfdc`, `1fdb12a004b14be8`,
-  `3f390e5601f7bfd4`, `5af4d2bd173094f6`, `e79edc1df3520df7`,
-  `7512b54e87ee02ee`, `40044b3e5a53807d`, `5150436d1548ad14`. Imitation reads
-  10,482 decisions, 56 records stopping partway on this engine, none on the
-  weak decks (`bc_weak` 0: no human has played them yet, so `--weak-decks`
-  weighs nothing in this run). A first launch at `b1de838` was stopped after
-  one iteration (its exploiter retired at once, p17's count carried over;
-  `c8d753e`). Ended 2026-11-12 (`best.pt` at 5860). Step 4 on 5860 against
-  p17 (`f426338f6c80`), on the run's engine: `humanset` on the 11 held-out
-  wins it reads whole (5 stop partway), the 8 newer ones' wins from
-  positions 41.7% against 37.3% (480 games each, ± 4.5), agreement 49.9%
-  against 52.2% (± 2.4); at one seat against three p17 1.086 ± 0.093 VP,
-  24.4% ± 2.7 wins (1,000 games); the ledger better beyond two errors on 5
-  of 6 lines (A&B 2.11 / 2.20 / 1.80 against 2.08 / 2.12 / 1.66 at 4 and 5
-  seats and on TWDA; its prey's R −3.47 / −3.76 / −3.05 against −3.25 /
-  −3.46 / −2.72); the critic on the human records −0.35 / 0.07 / 0.53 from
-  a quarter in. Not degrading, a gain at bot tables by the ledger: served
-  (owner, 2026-11-12), `runs/served-p18.zvp` (`0535d0a0be63`), the previous
-  `runs/served-prev-2026-11-12-p17.zvp` (`f426338f6c80`).
-- **p19** (`runs/p19`, 2026-11-13, `b28d786`, the engine of 2.29.0; 5861 →
-  6160; owner, 2026-11-12): p18's run without its exploiters, with
-  `--bc-combat-weight 3` and `--opponent-deck-rate 0.2` on the 39 decks
-  offering a rush on 30% or more of their own turns under p18 (`waste
-  --by-deck`); held out (21): p18's 16 and `c6cf44988231afc0`,
-  `2eba4903300cc1ce`, `02663047f37b00de`, `ddea072d86e8dddd`,
-  `6306d19620836c71`. At 5980 against p18: 0.919 ± 0.086 VP at one seat
-  against three; agreement 47.5% against 50.1% (± 2.0); the ledger worse
-  beyond two errors on 5 of 6 lines; the combats moved as aimed, not their
-  outcome (at 4 and 5 seats and on TWDA: rushes on 27 / 22 / 28% of the
-  turns offering one, p18 24 / 20 / 23%; at the prey 64 / 59 / 55%, p18 54
-  / 48 / 56%; the opposing minion down 37 / 37 / 32%, p18 39 / 41 / 31%).
-  Not served (owner, 2026-11-14).
-- **The bench** (`runs/bench-a`, `-b`, `-c`; 2026-11-14 → 15, the engine of
-  2.30.1; owner, 2026-11-14): from served p18 against p18 frozen, 200
-  iterations at 4 and 5 seats on five decks (the Hecata, Nosferatu and
-  Tremere V5 precons, Gangrel (Anarch), Ring that Bell v2.0), no starts,
-  `--lr 1e-4 --lr-final 1`; (a) λ 0.95, (b) λ 1, (c) λ 0.95 with `--shaping
-  runs/value/v-critic.pt`. VP a seat at 4 / 5 seats (1,024 games each, ±
-  0.09): p18 1.05 / 0.95, (a) 1.38 / 1.29, (b) 1.15 / 1.12, (c) 1.21 /
-  1.08; no gain on the three human positions `humanset` reads on its decks.
-- **p20** (`runs/p20`, 2026-11-15, `cb74d11`, the engine of 2.30.1; 5861 →
-  6160; owner, 2026-11-15): p18's run at the bench's learning rate on the
-  full pool. The command: p18's (with its exploiters: p18's live one
-  resumes, generation 5 on Path of Power, 30 of its 50 iterations in; p18's
-  retired copies are not at its tables), with `--out runs/p20 --resume
-  runs/served-p18.pt --opponents runs/served-p18.pt --lr 1e-4 --iterations
-  6160`, `--weak-decks` the 29 recent decks under a VP share of 0.10 in
-  `served-p18.decks.json` (2026-11-14), held out (22): p19's 21 and
-  `c7b1ab172be6436b`. Level against p18 throughout; at 6140 against p18:
-  0.967 ± 0.087 VP at one seat against three; `humanset`'s wins from a
-  quarter, half and three quarters in 16 / 44 / 57% against 18 / 46 / 64%
-  (± 5 to 7, the last at the band's edge), agreement 50.0% against 50.3%
-  (± 2.0); A&B within two errors, its prey's R worse beyond them at 4 and 5
-  seats and on TWDA (−3.41 / −3.56 / −3.07 against −3.53 / −3.74 / −3.22).
-  Not served (owner, 2026-11-15).
+- **p17** (2026-11-03 → 04, `08c5665`): half starts from human wins in the
+  winner's seat, `lr=3e-5` flat against frozen `p14`; level vs `p14` (`1.065 ±
+  0.09 VP`, `25.5% GW`), `humanset` `45.4%` vs `40.4%`, ledger worse on prey R;
+  served as a trial (`f426338f6c80`, owner 2026-11-06).
+- **p18** (2026-11-11 → 12, `c8d753e`): `p17` + exploiters on top human-win
+  decks (`lr=1e-4`, 50-iter resets); `1.086 ± 0.093 VP` vs 3× `p17`, improved
+  5/6 ledger lines (`A&B` and prey R), `humanset` `41.7%` vs `37.3%`; served
+  (`0535d0a0be63`, owner 2026-11-12).
+- **p19** (2026-11-13, `b28d786`): `p18` with `--bc-combat-weight 3` and rush
+  opponents; raised rush rate (`23% → 28%`) without raising takedowns
+  (`31–37%`) and dropped to `0.919 ± 0.086 VP` vs `p18`; not served.
+- **The bench** (2026-11-14 → 15): 5-deck `lr=1e-4` ablation from `p18` gained
+  `+0.33 VP` (`1.05 → 1.38` at 4p, `0.95 → 1.29` at 5p) with `λ=0.95`, proving
+  embedding dilution across the full pool caused the plateau.
+- **p20** (2026-11-15, `cb74d11`): full-pool `p18` at `lr=1e-4`; flat vs `p18`
+  (`0.967 ± 0.087 VP`, worse prey R); not served — confirmed structural Bot v1
+  plateau (`docs/bot-v2.md` §1).
 - **p21** (`runs/d21` + `runs/p21`, 2026-12-06/07, `35c68db5`, MLX `bf16` on
   M6; `d21` 120 iters distilling `bench-v2-precons` into `d=256, L=4`,
   `B1+B2+B4`, `--obs 5 --mech true --id-dropout 0.25 --cross-attn true
@@ -1331,16 +1186,6 @@ What the engine does not yet do or does only in part, true today.
     remember their attempts.
 - No printed sterile baron exists, so Childe of the Revolution's sterile
   mask is tested on a sterile vampire made a baron (Effie Lowery).
-
-### 11.4 The phases
-
-- **P2 — full engine pool**: every V5 card defined; legacy cards come in
-  through the cards line (§3).
-- **P3 — training loop**: built (slice 14), runs judged by the impact
-  ledger (§11.2).
-- **P4 — league & 5p**: the league, PFSP, 4- and 5-seat tables and seat
-  sampling, the exploiter built (slice 15).
-- **P5 — community**: online play (§8).
 
 The objectives still open are the roadmap's (`docs/roadmap.md`).
 

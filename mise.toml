@@ -216,6 +216,42 @@ run = "uv run python -m train.ppo"
 description = "Interactive playtest and post-game X-ray CLI against served bots (pass subcommand after --)"
 run = "cargo run -p zvtes-policy --profile ci --example play --"
 
+[tasks.fetch-games]
+description = "Fetch finished online game records from engine.krcg.org into data/server-records"
+run = "python3 scripts/fetch_games.py --finished --out data/server-records"
+
+[tasks.harvest]
+description = "Run daily online game harvest (fetch finished records and rebuild reports) on clean main"
+run = "python3 scripts/harvest.py"
+
+[tasks.feedback]
+description = "Fetch recent player feedback from engine.krcg.org (default last 7 days; pass days after --)"
+usage = '''
+arg "[days]" default="7" help="Lookback window in days"
+'''
+run = """
+python3 - "${usage_days:-7}" <<'PY'
+import datetime, json, pathlib, sys, time, urllib.request
+days = float(sys.argv[1])
+tok = pathlib.Path.home().joinpath(".config/zvtes/admin_token").read_text().strip()
+since = int((time.time() - days * 86400) * 1000)
+req = urllib.request.Request(
+    f"https://engine.krcg.org/admin/feedback?since={since}",
+    headers={"Authorization": f"Bearer {tok}"},
+)
+rows = json.load(urllib.request.urlopen(req, timeout=15))
+real = [r for r in rows if not r.get("text", "").startswith("client.mjs")]
+print(f"feedback_last_{int(days)}d={len(real)} (skipped_smoke={len(rows) - len(real)})")
+for r in real:
+    ts = datetime.datetime.fromtimestamp(r["at"] / 1000, tz=datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+    print(f"{ts} | {r['game']} | eng={r['engine']} | d={r['decision']} | {r['text']!r}")
+PY
+"""
+
+[tasks.sweeps]
+description = "Run weekly deep fuzz and host sweeps on clean main (refuses if train.ppo is active)"
+run = "python3 scripts/sweeps.py"
+
 [tasks.live-games]
 description = "Check engine.krcg.org for active live games in the last 24h (exits non-zero if any are live)"
 run = """

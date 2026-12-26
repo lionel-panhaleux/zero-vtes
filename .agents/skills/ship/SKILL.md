@@ -53,7 +53,7 @@ Before writing code, confirm:
 
 Follow the relevant domain skill when touching its surface: `engine-review`
 (`crates/engine/src`), `add-cards` (new card sets), `training` (self-play runs
-and evaluation), `sc-change` (`../succubus-club`).
+and evaluation).
 
 **Scope grows in place.** When exploration reveals adjacent necessary work, an
 engine bug, a missing event mapping, or a stale page sharing the same

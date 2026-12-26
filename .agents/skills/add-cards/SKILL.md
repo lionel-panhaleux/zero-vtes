@@ -81,9 +81,11 @@ in `docs/rules-digest.md` (`python3 scripts/digest_index.py --check`).
 
 ## 5. Tests, fuzz, and landing
 
-- Add `tests/twda_roundN.rs` with ≥1 test per card and `rules-qa` item;
-  re-check existing `"in the pool"` comments and `n/a:` ledger claims against
-  the new cards.
+- Add >=1 test per card and `rules-qa` item as modules inside the consolidated
+  `crates/engine/tests/` binaries (`mechanics/`, `sets/`, `rounds_*`;
+  `docs/operations.md`, `docs/engine.md` §4 — never add a new top-level test
+  binary per round); re-check existing `"in the pool"` comments and `n/a:`
+  ledger claims against the new cards.
 - Add fuzz fixture coverage (`FUZZ_QUICK=1` while iterating; full `fuzz` run at
   most twice: once on merged code, once to attribute and `GOLDEN_BLESS=1`).
 - Run `/ship` (`mise run test`, `python3 scripts/harness.py stale main`,

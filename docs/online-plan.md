@@ -16,8 +16,7 @@ them:
    included; a browser is a client. Logging is a side effect, hidden
    information stays hidden, one engine version serves everyone and
    every game names its commit. The server is the only host (owner,
-   2026-10-14: the in-browser wasm engine removed, Succubus Club's with
-   it).
+   2026-10-14: the in-browser wasm engine removed).
 2. **Per-seat API (3.0.0)**: 2–5 seats supporting `human`, `external_agent`,
    and bots (`network` plus built-in scripted profiles; single strongest neural
    bot only, no weaker tiers — owner, 2026-12-01), plus live/optional-delay
@@ -27,20 +26,17 @@ them:
 4. **Game records in Postgres** on frankfurt, backed up nightly.
 5. **Retention**: games kept 2 years for training, as the client's
    notice says; the server purges older ones.
-6. **Succubus Club**: the fork is served as its own bots-only platform; the
-   upstream integration (PR #285) is handed off to Thomas Wajs, who owns its
-   upstream refactoring (2026-12-24).
-7. **Copies per viewer** (no information leak), cards in hidden places
+6. **Copies per viewer** (no information leak), cards in hidden places
    unnumbered; face-up cards labelled `nth` ("Embrace #2"); the engine's
    copy ids underneath.
-8. **Ids are snake_case strings.**
-9. **Data first**: the platform composes its display; English text is
+7. **Ids are snake_case strings.**
+8. **Data first**: the platform composes its display; English text is
    an optional rendering (the `text` setting), by a renderer that reads
    only `api` types.
-10. **Play continues until all interactive seats are ousted** (`humans_ousted`
-    only when every `human` and `external_agent` seat is out; bots do not
-    play on alone).
-11. **Clean boundaries over the shortest path**: minimal dependencies
+9. **Play continues until all interactive seats are ousted** (`humans_ousted`
+   only when every `human` and `external_agent` seat is out; bots do not
+   play on alone).
+10. **Clean boundaries over the shortest path**: minimal dependencies
     between crates, refactors welcome.
 
 ## Architecture
@@ -166,8 +162,8 @@ Weights come as a `.zvp` file (`python -m train.export`);
 equal, so a change to `Policy.__call__` that `crates/policy` lacks fails
 it. A checkpoint older than the observation's features still loads but
 plays off its training. The server's neural profile is
-`zvtes_policy::profiles::PROFILES` (`network`, temperature 0.5 + trained
-scripted bots (`zvtes_env::bots`) are the host's `BUILT_IN` profiles.
+`zvtes_policy::profiles::PROFILES` (`network`, temperature 0.5, nudge-free);
+the scripted bots (`zvtes_env::bots`) are the host's `BUILT_IN` profiles.
 
 ## The server
 
@@ -210,17 +206,3 @@ in the `training` skill ("Learning from human games"). On frankfurt,
 
 docs/operations.md: the box, what it serves, the release asset and the
 pyinfra command, the weights served, who deploys.
-
-## Succubus Club
-
-The fork is served as its own platform, bots only; its working log is
-[`platforms/sc.md`](platforms/sc.md) (its integration's shape, branches,
-and the upstream PR #285 handoff to Thomas). Holding for the fork and
-for any upstream PR: engine code in `src/client/engine/` and `Engine*.vue`
-components; client types from the schema (`protocol.ts`); the server
-client the only engine host; the notice saying games are recorded for 2
-years to improve the engine. For an upstream PR only: SC files given
-hooks only (the fork tests `GameType.Engine` inline), SC's `AGENTS.md` and
-checks. SC's layout is fixed, made to fit any window size: the engine's
-panels fit inside it, never a change to its constants (Thomas refused
-one). Precon list fixes go to VDB's `precon_decks.json`.

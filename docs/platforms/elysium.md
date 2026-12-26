@@ -37,33 +37,24 @@ table in Elysium was never asked of him; it would be his call.
 
 ## What plugging the engine in would take
 
-An "Engine table" room type, as the SC fork's engine game: the view
-drawn on its structured board, each gesture matched to an option (a card
-dragged onto a vampire, the action menu, the quick phrases as passes and
-blocks, the tally panel as the block, vote and combat windows), the
-events' `text` in its log. The obstacles: Johan's D-83; no license (a
-fork served by us needs his word); offline play, its selling point (the
-engine runs on the server only); tables of several humans with its own
-bots, which read log lines and cannot sit at an engine table; a client
-of free gestures and self-managed values in one file; names, not ids.
+An "Engine table" room type: the view drawn on its structured board, each
+gesture matched to an option (a card dragged onto a vampire, the action menu,
+the quick phrases as passes and blocks, the tally panel as the block, vote and
+combat windows), the events' `text` in its log. The obstacles: Johan's D-83; no
+license (a fork served by us needs his word); offline play, its selling point
+(the engine runs on the server only); tables of several humans with its own
+bots, which read log lines and cannot sit at an engine table; a client of free
+gestures and self-managed values in one file; names, not ids.
 
 ## Asks of the engine's API
 
-Scoped in Stage 1.3 (`roadmap.md`): several humans at one table and
-spectators. Beyond those:
+Already shipped (`2.12.0`–`3.0.0`): `POST /decks/check`, `GET /cards`, 2–5
+human seats, `external_agent` seats (answered by a platform-run client or
+third-party bot), and spectators. Remaining asks (held until a platform commits
+to plug in, then brought through `/intake`):
 
-- Seats answered by a client the platform runs (its own bots, any
-  third-party agent), not only the server's bot profiles.
 - A host role over the game: pass a stuck seat, end the game, give a
   dropped player's seat to a bot.
-- Decks by card names, a refusal naming the cards the engine does not
-  play.
 - A time limit and reaction pacing set per game.
 - A game paused and resumed days later (its saves), which the idle
   timeout and `server_restart` forbid today.
-
-Answered in protocol 2.12.0 (protocol.md §10): `POST /decks/check`
-checks a decklist, by ids or card names, without a game, naming the
-cards the engine does not play; `GET /cards` lists the pool. The other
-asks are held until a platform commits to plug in, then brought through
-`intake` (engine line, 2026-10-23).
