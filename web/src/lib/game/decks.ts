@@ -646,11 +646,11 @@ export function buildV5BeginnerPreset(
 export const SEAT_COUNT_PREF_KEY = 'zvtes.web.seatCount'
 
 export function loadSeatCountPref(): 4 | 5 {
-  if (typeof localStorage === 'undefined') return 4
+  if (typeof localStorage === 'undefined') return 5
   try {
-    return localStorage.getItem(SEAT_COUNT_PREF_KEY) === '5' ? 5 : 4
+    return localStorage.getItem(SEAT_COUNT_PREF_KEY) === '4' ? 4 : 5
   } catch {
-    return 4
+    return 5
   }
 }
 

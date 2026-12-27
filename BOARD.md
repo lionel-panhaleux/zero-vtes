@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Default web front-door table size to 5 players**: change the initial seat-count default from 4 to 5 when no saved preference exists in local storage while preserving explicit 4-player selection and persistence. Done when web unit tests cover default-5 and persisted-4/5 selection and web checks pass. Docs: docs/web-ui.md.

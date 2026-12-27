@@ -506,7 +506,8 @@ Predator on RIGHT**.
 
 ### v1 front door (`Zero VTES`)
 
-- **Clean header**: `Zero VTES` plus `4 Players` / `5 Players` toggle; zero
+- **Clean header**: `Zero VTES` plus `4 Players` / `5 Players` toggle
+  (defaulting to `5 Players` and persisted via `zvtes.web.seatCount`); zero
   subtitles.
 - **Your Deck**: **Deckbuilder Link** (saved links from `vdb.im`,
   `amaranth.vtes.co.nz`, `vtesdecks.com`, etc., fetched with `cache: 'no-store'`

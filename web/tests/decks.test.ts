@@ -613,7 +613,7 @@ describe('FrontDoor rendering and preferences', () => {
     expect(frHtml).toContain('title="Actualiser le lien enregistré"')
   })
 
-  it('persists and restores FrontDoor table size (4 or 5) in localStorage with fallback to 4', () => {
+  it('persists and restores FrontDoor table size (4 or 5) in localStorage with default 5', () => {
     const storageMap = new Map<string, string>()
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => storageMap.get(k) ?? null,
@@ -627,13 +627,33 @@ describe('FrontDoor rendering and preferences', () => {
     const stubController = {} as GameController
     setLocale('en', { persist: false })
 
-    expect(loadSeatCountPref()).toBe(4)
+    expect(loadSeatCountPref()).toBe(5)
     const htmlDefault = render(FrontDoor, {
       props: { controller: stubController, onGameStarted: () => {} },
     }).body
-    expect(htmlDefault).toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*4 Players/)
-    expect(htmlDefault).not.toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*5 Players/)
-    expect(htmlDefault.match(/class="opp-row\b/g)?.length).toBe(3)
+    expect(htmlDefault).toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*5 Players/)
+    expect(htmlDefault).not.toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*4 Players/)
+    expect(htmlDefault.match(/class="opp-row\b/g)?.length).toBe(4)
+
+    saveSeatCountPref(4)
+    expect(storageMap.get(SEAT_COUNT_PREF_KEY)).toBe('4')
+    expect(loadSeatCountPref()).toBe(4)
+    const html4 = render(FrontDoor, {
+      props: { controller: stubController, onGameStarted: () => {} },
+    }).body
+    expect(html4).toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*4 Players/)
+    expect(html4).not.toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*5 Players/)
+    expect(html4.match(/class="opp-row\b/g)?.length).toBe(3)
+
+    for (const bad of ['', '3', '6', 'abc']) {
+      storageMap.set(SEAT_COUNT_PREF_KEY, bad)
+      expect(loadSeatCountPref()).toBe(5)
+    }
+    const htmlInvalid = render(FrontDoor, {
+      props: { controller: stubController, onGameStarted: () => {} },
+    }).body
+    expect(htmlInvalid).toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*5 Players/)
+    expect(htmlInvalid.match(/class="opp-row\b/g)?.length).toBe(4)
 
     saveSeatCountPref(5)
     expect(storageMap.get(SEAT_COUNT_PREF_KEY)).toBe('5')
@@ -642,21 +662,6 @@ describe('FrontDoor rendering and preferences', () => {
       props: { controller: stubController, onGameStarted: () => {} },
     }).body
     expect(html5).toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*5 Players/)
-    expect(html5).not.toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*4 Players/)
     expect(html5.match(/class="opp-row\b/g)?.length).toBe(4)
-
-    for (const bad of ['', '3', '6', 'abc']) {
-      storageMap.set(SEAT_COUNT_PREF_KEY, bad)
-      expect(loadSeatCountPref()).toBe(4)
-    }
-    const htmlInvalid = render(FrontDoor, {
-      props: { controller: stubController, onGameStarted: () => {} },
-    }).body
-    expect(htmlInvalid).toMatch(/class="toggle-btn[^"]*\bis-active\b[^"]*"[^>]*>\s*4 Players/)
-    expect(htmlInvalid.match(/class="opp-row\b/g)?.length).toBe(3)
-
-    saveSeatCountPref(4)
-    expect(storageMap.get(SEAT_COUNT_PREF_KEY)).toBe('4')
-    expect(loadSeatCountPref()).toBe(4)
   })
 })
