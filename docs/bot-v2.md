@@ -734,6 +734,24 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
     - Kept `timeouts`/`turns` logging in `train/ppo.py` and `O(N)`
       spec-bucketed `load_replays` + early `human_winner` filtering in
       `train/data.py`.
+- **Stage 4 (`d24` → `p24`) launch assets (`scripts/stage4_p24.sh`)**:
+  - Locked `data/p23-holdout.txt`: 24 stratified `p23` (`8f34b9930352`)
+    human-winner games (`12` 4p + `12` 5p across `24` distinct winning decks,
+    `10,009` winner decisions), paired with `data/p22-holdout.txt`
+    (`@data/p22-holdout.txt,@data/p23-holdout.txt`, `48` total held-out games).
+  - Corpus replay check on `main` (`obs=8`, `coalition_politics=True`,
+    `chores=True`): `150,505` train + `6,943` `p22-holdout` + `9,752`
+    `p23-holdout` filtered BC decisions; `113/114` `p23` human wins replay
+    cleanly end-to-end (`1` stops on its final turn after the last checkpoint
+    from the first-strike/retainer deferral fix).
+  - Refreshed weak-deck pairing from `runs/served-p23.decks.json` (`38` TWDA
+    decks `< 0.15` VP share paired with `13` `>= 0.40` predators), BC opponent
+    weights `8f34b993=4,51de4a97=3,c35682a6=2`, human-win starts
+    `8f34b993,51de4a97`, frozen `served-p23` (`obs=7`) + punishing habits
+    (`habit_seats=0.15`) + rolling learner snapshots (`hybrid_snapshots=true`),
+    `sidecar_human_rate=0.10`, `critic_dist_align=0.0`, and M6 geometry
+    `games=512, mb=512, budget=32M` (`d24` iters `2351..2380`, `p24` iters
+    `2381..3580`).
 - **Strictly-dominated agent guardrails (zero per-card masks for non-dominated
   plays)**:
   - `crates/policy/src/chores.rs`: `is_dominated_play` withholds same-cost

@@ -1,0 +1,26 @@
+# Stratified 24-game held-out p23 (8f34b9930352) human-winner eval slice:
+# 12 four-player + 12 five-player games across 24 distinct winning decks (10,009 winner decisions).
+a-056e55a5dd304e6c.json
+a-1c1c23eff40d6df4.json
+a-1fc484201fdb992f.json
+a-1fc4a0f5e73208bf.json
+a-2222128c67e275fc.json
+a-2c88e5b2633f976f.json
+a-2cd1934c7863e603.json
+a-2e4a18a186270f21.json
+a-3985e62c6e9595d3.json
+a-4d91c313869bdf89.json
+a-58531afab8414191.json
+a-5e1c09e7ce8e0d83.json
+a-650d9b41b2f59af8.json
+a-65650779097f5da9.json
+a-68bb98262b4d5c90.json
+a-72aaf7ebd7889720.json
+a-7464a244f7a6b7ce.json
+a-87e3dab59c64feb0.json
+a-9304b0a9269f9953.json
+b-0588c719ff636efd.json
+b-18428595cf22bc23.json
+b-1ad559e83c086ddc.json
+b-5da833d97eb76083.json
+b-a9755f2b1597b1d0.json

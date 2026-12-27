@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Prepare p24 training launch assets and launcher script**: lock a p23 human-win holdout alongside p22-holdout, refresh the weak-deck list from served-p23.decks.json, update BC opponent weights and human-win starts for p23, verify clean replay across the human corpus, and add the two-phase p24 M6 launcher script. Done when the launcher dry-runs cleanly, replay verification reports zero unexpected stops, and training tests pass. Docs: docs/bot-v2.md.
