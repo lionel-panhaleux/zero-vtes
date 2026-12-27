@@ -667,13 +667,16 @@ not here; grep those directories to find card tenants of a primitive.
 - Round steps: `BeforeRange` → `DetermineRange` (alternating maneuvers) →
   `BeforeStrikes` → `ChooseStrike` (acting first, followed by one aim decision,
   rules-qa 62.1) → `BeforeResolution` → strike resolution (combat ends first,
-  first strike next, else simultaneous; dodged strikes resolve without damage,
-  spec §4.6.2) → `Prevention` (acting first, then out-of-combat preventers;
-  deferred `AimExtraDamage` opens nested prevention only if base strike damage
-  survives, shelving base damage first, `LSJ 20070930`, `LSJ 20090709`, while
-  `AimStrikePlus` adds pre-prevention) → damage application → additional strikes
-  (after first exchange only, spec §4.3.5) → `Press` → `EndOfRound` (shared
-  with would-end replacements).
+  first strike next, else simultaneous; environmental/retainer damage,
+  second-minion strikes, and round drains wait for normal strike resolution
+  and are skipped if first strike ends combat, `RTR 19941109`, `TOM 19951216`,
+  `PIB 20140324`, `ANK 20200422`, `LSJ 20070509`; dodged strikes resolve
+  without damage, spec §4.6.2) → `Prevention` (acting first, then out-of-combat
+  preventers; deferred `AimExtraDamage` opens nested prevention only if base
+  strike damage survives, shelving base damage first, `LSJ 20070930`,
+  `LSJ 20090709`, while `AimStrikePlus` adds pre-prevention) → damage
+  application → additional strikes (after first exchange only, spec §4.3.5) →
+  `Press` → `EndOfRound` (shared with would-end replacements).
 - Ordered combat windows poll all seats via `CombatCtx::ring` (acting,
   defending, then remaining seats clockwise; spec §2.1.1).
 - Post-damage marking (`Tracker's Mark`) uses `Side::just_lost` and

@@ -138,6 +138,7 @@ impl Engine {
             c.sides[1 - i].pre_range_environmental += env[i];
         }
         c.retainer_picks.clear();
+        c.drain_first = None;
         // The next round's range, its first setter's (PIB 20120214).
         let next = c.next_round_range.take();
         let set = c.each_round_range.or(c.default_range).or(next);

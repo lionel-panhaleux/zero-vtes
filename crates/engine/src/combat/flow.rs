@@ -1802,21 +1802,15 @@ impl Engine {
                 c.fresh_window(Step::BeforeResolution);
             }
             Step::BeforeResolution => {
+                if c.held_pass {
+                    self.run_normal_pass();
+                    return;
+                }
                 if self.ask_drain_order() || self.ask_retainer_weapon_burn() {
                     return;
                 }
                 self.resolve_strikes_noted();
-                if let Some(c) = self.combat.as_mut() {
-                    let burns: Vec<CardId> = c.retainer_picks.iter().filter_map(|p| p.1).collect();
-                    for w in burns {
-                        if self.state.cards[w.index()].present() {
-                            self.burn_card_in_play(w);
-                        }
-                    }
-                }
-                if let Some(c) = self.combat.as_mut() {
-                    c.drain_first = None;
-                }
+                self.finish_normal_pass();
                 // Strike shields are spent in this resolution (RTR 20041202,
                 // ANK 20200318).
                 let c = self.combat.as_mut().expect("combat context");

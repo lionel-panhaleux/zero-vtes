@@ -921,7 +921,7 @@ fn a_first_strike_pair_is_noted_once() {
 }
 
 // A first-strike pair's damage over both passes: Keegan's Carrion Crows (1
-// environmental, as the pair begins) beside his hand strike held back.
+// environmental during normal strike resolution) beside his held hand strike.
 #[test]
 fn a_first_strike_pair_notes_the_damage_of_both_passes() {
     let mut e = game(2);

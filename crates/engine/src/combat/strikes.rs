@@ -179,6 +179,7 @@ impl Engine {
         if c.sides.iter().any(|s| s.ends_combat_after) {
             c.round_over = true;
             c.held_strike = None;
+            c.normal_pass_pending = false;
             let enders: Vec<MinionId> = c
                 .sides
                 .iter()
@@ -189,19 +190,23 @@ impl Engine {
                 a.ended_combat_early.extend(enders);
             }
         }
-        if let Some((j, held)) = c.held_strike.take() {
-            // Held strike does not resolve if barred from striking (LSJ
-            // 20011214).
-            if !c.round_over
-                && self.state.minions[c.sides[j].minion.index()].ready()
-                && c.sides[j].no_strike_round != Some(c.round)
-            {
-                c.sides[j].strike_state = held;
+        let held = c.held_strike.take();
+        let run_normal = std::mem::take(&mut c.normal_pass_pending);
+        if held.is_some() || run_normal {
+            let both_ready = self.state.minions[c.sides[0].minion.index()].ready()
+                && self.state.minions[c.sides[1].minion.index()].ready();
+            if !c.round_over && both_ready {
+                // Held strike does not resolve if barred from striking (LSJ
+                // 20011214), though normal env/retainer damage still does.
+                if let Some((j, h)) = held {
+                    if c.sides[j].no_strike_round != Some(c.round) {
+                        c.sides[j].strike_state = h;
+                    }
+                }
                 c.others_prevented = false;
                 c.held_pass = true;
-                self.resolve_strikes_noted();
-                self.combat.as_mut().expect("combat context").held_pass = false;
-                self.after_prevention_or_next();
+                c.step = Step::BeforeResolution;
+                self.run_normal_pass();
                 return;
             }
         }
@@ -849,9 +854,42 @@ impl Engine {
         self.damage_retainers_on(&minions, n);
     }
 
+    pub(super) fn run_normal_pass(&mut self) {
+        if self.ask_drain_order() || self.ask_retainer_weapon_burn() {
+            return;
+        }
+        self.resolve_strikes_noted();
+        let Some(c) = self.combat.as_mut() else {
+            return;
+        };
+        c.held_pass = false;
+        self.finish_normal_pass();
+        self.after_prevention_or_next();
+    }
+
+    fn will_defer_normal_pass(&self) -> bool {
+        let c = self.combat.as_ref().expect("combat context");
+        if c.pair != 0 || c.held_pass {
+            return false;
+        }
+        let st = &self.state;
+        let mut strikes = [c.sides[0].strike, c.sides[1].strike];
+        let evades = pair_evades(c, strikes);
+        let equip_first: Vec<usize> = (0..2)
+            .filter(|&i| c.sides[i].first_strike && is_equipment_first(strikes[i]))
+            .collect();
+        if let [i] = equip_first[..] {
+            strikes[i] = None;
+        }
+        let strikes = live_strikes(st, c, strikes);
+        let first = first_strike_sides(st, c, strikes);
+        (0..2).any(|i| first[i] && strikes[i].is_some() && !evades[i])
+    }
+
     pub(super) fn ask_retainer_weapon_burn(&mut self) -> bool {
         let c = self.combat.as_ref().expect("combat context");
-        if c.pair != 0 || c.held_pass || c.range != Range::Close {
+        if c.pair != 0 || c.range != Range::Close || (!c.held_pass && self.will_defer_normal_pass())
+        {
             return false;
         }
         let st = &self.state;
@@ -883,7 +921,8 @@ impl Engine {
     /// strike (LSJ 20020301).
     pub(super) fn ask_drain_order(&mut self) -> bool {
         let c = self.combat.as_ref().expect("combat context");
-        if c.drain_first.is_some() || c.pair != 0 || c.held_pass {
+        if c.drain_first.is_some() || c.pair != 0 || (!c.held_pass && self.will_defer_normal_pass())
+        {
             return false;
         }
         let steals = (0..2).any(|i| match c.sides[i].strike {
@@ -892,6 +931,7 @@ impl Engine {
                     && !c.sides[i].aimed_aside()
                     && c.sides[1 - i].strike != Some(StrikeKind::Dodge)
                     && !c.sides[1 - i].also_dodges
+                    && !(c.held_pass && c.pair_evades[1 - i])
             }
             _ => false,
         });
@@ -982,7 +1022,7 @@ impl Engine {
             _ => current,
         };
         c.resolved_strikes = Some(resolved);
-        let holding = c.held_strike.is_some() && !c.held_pass;
+        let holding = (c.held_strike.is_some() || c.normal_pass_pending) && !c.held_pass;
         if self.notes.is_none() {
             return;
         }
@@ -1031,10 +1071,11 @@ impl Engine {
         let st = &self.state;
         let c = self.combat.as_mut().expect("combat context");
         let strikes = [c.sides[0].strike, c.sides[1].strike];
-        // Dodge or hybrid dodge strike.
-        let evades: [bool; 2] = std::array::from_fn(|i| {
-            strikes[i] == Some(StrikeKind::Dodge) || strikes[i].is_some() && c.sides[i].also_dodges
-        });
+        // Dodge or hybrid dodge strike (preserved from the first-strike pass).
+        let evades = pair_evades(c, strikes);
+        if !c.held_pass {
+            c.pair_evades = evades;
+        }
         for (side, strike) in c.sides.iter_mut().zip(strikes) {
             // Strike explicitly marked as not a hand strike.
             side.hand_struck = matches!(strike, Some(StrikeKind::Hand { .. })) && !side.as_ranged;
@@ -1044,7 +1085,9 @@ impl Engine {
             side.melee_struck = matches!(strike, Some(StrikeKind::Melee { .. }))
                 || (side.hand_struck || close_damage)
                     && side.strike_source.is_some_and(|w| st.melee_weapon(w));
-            side.hand_landed = false;
+            if !c.held_pass {
+                side.hand_landed = false;
+            }
         }
         // Aggravated damage tracking (even if prevented) and ranged
         // aggravated strikes (PIB 20110818: at close range too).
@@ -1288,66 +1331,16 @@ impl Engine {
             }
             return;
         }
-        // Retainer using a combat-ends weapon: combat ends before damage, with
-        // employer as bearer (LSJ 20080210; environmental damage group: RTR
-        // 19941109).
-        let ends: Vec<(usize, CardId)> = if c.pair == 0 && !c.held_pass {
-            (0..2)
-                .filter(|&i| !barred[i])
-                .flat_map(|i| {
-                    retainer_uses_now(&self.state, c, i)
-                        .into_iter()
-                        .filter(|&(_, w, _)| {
-                            weapon_strike_kind(&self.state, w)
-                                .is_some_and(|k| matches!(k, StrikeKind::CombatEnds { .. }))
-                        })
-                        .map(move |(_, w, _)| (i, w))
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if !ends.is_empty() {
-            for (i, w) in ends {
-                let (m, o) = (c.sides[i].minion, c.sides[1 - i].minion);
-                if source_rider(&self.state, Some(w), Effect::StunsAfterCombat) {
-                    if self.state.minions[o.index()].is_vampire() {
-                        c.after_combat_stun.push(o);
-                    }
-                    if c.range == Range::Close && self.state.minions[m.index()].is_vampire() {
-                        c.after_combat_stun.push(m);
-                    }
-                }
-                if source_rider(&self.state, Some(w), Effect::BurnAfterStrike) {
-                    c.burn_at_end.push(w);
-                }
-            }
-            c.round_over = true;
-            for s in &mut c.sides {
-                s.set_strike(None);
-            }
-            return;
-        }
         // First strike (rulebook "First Strike"), dodges still apply; if it
         // burns equipment, a burned weapon loses its strike below.
         let mut strikes = strikes;
         let first: Vec<usize> = (0..2)
             .filter(|&i| c.sides[i].first_strike && strikes[i].is_some())
             .collect();
-        let equipment_first = |k: Option<StrikeKind>| {
-            matches!(
-                k,
-                Some(
-                    StrikeKind::BurnEquipment { .. }
-                        | StrikeKind::RangedBurnEquipment
-                        | StrikeKind::StealEquipment
-                )
-            )
-        };
         if let [i] = first[..]
             .iter()
             .copied()
-            .filter(|&i| equipment_first(strikes[i]))
+            .filter(|&i| is_equipment_first(strikes[i]))
             .collect::<Vec<_>>()[..]
         {
             let ranged = strikes[i] == Some(StrikeKind::RangedBurnEquipment);
@@ -1387,55 +1380,13 @@ impl Engine {
             }
         }
         let c = self.combat.as_mut().expect("combat context");
-        // Pre-damage drain effect at either range, dodge or not (LSJ
-        // 20051123); before steals if acting Methuselah ordered (LSJ 20020301).
-        let mut drained: Vec<(CardId, MinionId)> = if c.pair == 0 && !c.held_pass {
-            c.live_drains(&self.state)
-        } else {
-            Vec::new()
-        };
-        if c.drain_first == Some(true) {
-            for (card, foe) in std::mem::take(&mut drained) {
-                drain_one(&mut self.state, card, foe);
-            }
-        }
         // Strike from a detached card has no effect (spec §4.10.4); an
         // unattached card strikes for its user.
         let st = &self.state;
-        let mut strikes: [Option<StrikeKind>; 2] = std::array::from_fn(|i| {
-            let s = &c.sides[i];
-            match s.strike_source {
-                Some(w)
-                    if !(st.cards[w.index()].present()
-                        && st.cards[w.index()].bearer().is_none_or(|b| b == s.minion)) =>
-                {
-                    None
-                }
-                _ => strikes[i],
-            }
-        });
+        let mut strikes = live_strikes(st, c, strikes);
         // First-strike holds opposing non-dodge strikes until its damage
         // resolves (`held_strike`, rulebook "First Strike").
-        let printed_first: [bool; 2] = std::array::from_fn(|i| {
-            let ctx = crate::state::PrintedCtx {
-                opponent: Some(c.sides[1 - i].minion),
-                ..Default::default()
-            };
-            let gun = c.sides[i]
-                .strike_source
-                .is_some_and(|w| cards::is_gun(st.cards[w.index()].card));
-            st.printed_mod(c.sides[i].minion, cards::Stat::FirstStrike, ctx) > 0
-                || st.bearer_always(c.sides[i].minion, cards::Stat::FirstStrike) > 0
-                || c.sides[i].first_strike_round
-                || c.sides[i].hand_melee_first_round
-                    && (c.sides[i].hand_struck || c.sides[i].melee_struck)
-                || c.pair == 0 && c.sides[i].initial_first_strike
-                || gun && st.printed_mod(c.sides[i].minion, cards::Stat::GunFirstStrike, ctx) > 0
-        });
-        // First-strike granted by a modifier card holds opposing strikes back.
-        let first: [bool; 2] = std::array::from_fn(|i| {
-            printed_first[i] || (c.sides[i].first_strike && !equipment_first(strikes[i]))
-        });
+        let first = first_strike_sides(st, c, strikes);
         for i in 0..2 {
             let j = 1 - i;
             if first[i]
@@ -1450,6 +1401,69 @@ impl Engine {
                 strikes[j] = None;
             }
         }
+        // Environmental/retainer/drain effects wait for normal strike
+        // resolution (RTR 19941109, TOM 19951216, PIB 20140324, ANK 20200422,
+        // LSJ 20070509).
+        let any_first = (0..2).any(|i| first[i] && strikes[i].is_some() && !evades[i]);
+        if c.pair == 0
+            && !c.held_pass
+            && any_first
+            && (c.held_strike.is_some() || has_normal_resolution_effects(st, c))
+        {
+            c.normal_pass_pending = true;
+        }
+        let normal_pass = c.pair == 0 && (c.held_pass || !c.normal_pass_pending);
+        // Retainer using a combat-ends weapon resolves during normal strike
+        // resolution, never before first strike (LSJ 20080210, LSJ 20100518,
+        // RTR 19941109).
+        if normal_pass {
+            let ends: Vec<(usize, CardId)> = (0..2)
+                .filter(|&i| !barred[i])
+                .flat_map(|i| {
+                    retainer_uses_now(st, c, i)
+                        .into_iter()
+                        .filter(|&(_, w, _)| {
+                            weapon_strike_kind(st, w)
+                                .is_some_and(|k| matches!(k, StrikeKind::CombatEnds { .. }))
+                        })
+                        .map(move |(_, w, _)| (i, w))
+                })
+                .collect();
+            if !ends.is_empty() {
+                for (i, w) in ends {
+                    let (m, o) = (c.sides[i].minion, c.sides[1 - i].minion);
+                    if source_rider(st, Some(w), Effect::StunsAfterCombat) {
+                        if st.minions[o.index()].is_vampire() {
+                            c.after_combat_stun.push(o);
+                        }
+                        if c.range == Range::Close && st.minions[m.index()].is_vampire() {
+                            c.after_combat_stun.push(m);
+                        }
+                    }
+                    if source_rider(st, Some(w), Effect::BurnAfterStrike) {
+                        c.burn_at_end.push(w);
+                    }
+                }
+                c.round_over = true;
+                for s in &mut c.sides {
+                    s.set_strike(None);
+                }
+                return;
+            }
+        }
+        // Pre-damage drain effect at either range, dodge or not (LSJ
+        // 20051123); before steals if acting Methuselah ordered (LSJ 20020301).
+        let mut drained: Vec<(CardId, MinionId)> = if normal_pass {
+            c.live_drains(&self.state)
+        } else {
+            Vec::new()
+        };
+        if c.drain_first == Some(true) {
+            for (card, foe) in std::mem::take(&mut drained) {
+                drain_one(&mut self.state, card, foe);
+            }
+        }
+        let st = &self.state;
         let strength: [u8; 2] =
             std::array::from_fn(|i| c.strike_strength(st, self.action.as_ref(), i));
         let close = c.range == Range::Close;
@@ -1459,10 +1473,10 @@ impl Engine {
         let mut second_hits: Vec<(MinionId, u8, bool, bool, usize)> = Vec::new();
         // Weapons burned after retainer use and counters burned by damage.
         let mut retainer_spent = RetainerSpent::default();
-        // Retainer damage: normal strike pair only, not repeated by
-        // additional strikes (RTR 19941109), dodge or not (rulebook
-        // "Environmental damage").
-        if c.pair == 0 && !c.held_pass {
+        // Retainer and environmental damage: normal strike resolution only,
+        // never on additional strikes or a first-strike pass (RTR 19941109,
+        // PIB 20140324, ANK 20200422).
+        if normal_pass {
             for i in 0..2 {
                 let mut n = st.retainer_damage(c.sides[i].minion);
                 // Close-range retainer damage only.
@@ -3476,4 +3490,125 @@ impl Engine {
             self.end_combat_now();
         }
     }
+
+    pub(super) fn finish_normal_pass(&mut self) {
+        let burns: Vec<CardId> = match self.combat.as_mut() {
+            Some(c) if !c.normal_pass_pending => {
+                c.drain_first = None;
+                c.retainer_picks.iter().filter_map(|p| p.1).collect()
+            }
+            _ => return,
+        };
+        for w in burns {
+            if self.state.cards[w.index()].present() {
+                self.burn_card_in_play(w);
+            }
+        }
+    }
+}
+
+fn is_equipment_first(k: Option<StrikeKind>) -> bool {
+    matches!(
+        k,
+        Some(
+            StrikeKind::BurnEquipment { .. }
+                | StrikeKind::RangedBurnEquipment
+                | StrikeKind::StealEquipment
+        )
+    )
+}
+
+fn pair_evades(c: &super::CombatCtx, strikes: [Option<StrikeKind>; 2]) -> [bool; 2] {
+    std::array::from_fn(|i| {
+        (c.held_pass && c.pair_evades[i])
+            || strikes[i] == Some(StrikeKind::Dodge)
+            || strikes[i].is_some() && c.sides[i].also_dodges
+    })
+}
+
+fn live_strikes(
+    st: &crate::state::GameState,
+    c: &super::CombatCtx,
+    strikes: [Option<StrikeKind>; 2],
+) -> [Option<StrikeKind>; 2] {
+    std::array::from_fn(|i| {
+        let s = &c.sides[i];
+        match s.strike_source {
+            Some(w)
+                if !(st.cards[w.index()].present()
+                    && st.cards[w.index()].bearer().is_none_or(|b| b == s.minion)) =>
+            {
+                None
+            }
+            _ => strikes[i],
+        }
+    })
+}
+
+fn strike_is_hand_or_melee(
+    st: &crate::state::GameState,
+    s: &super::Side,
+    strike: Option<StrikeKind>,
+) -> bool {
+    let hand = matches!(strike, Some(StrikeKind::Hand { .. })) && !s.as_ranged;
+    let close_damage = matches!(strike, Some(StrikeKind::Damage { ranged: false, .. }));
+    hand || matches!(strike, Some(StrikeKind::Melee { .. }))
+        || close_damage && s.strike_source.is_some_and(|w| st.melee_weapon(w))
+}
+
+fn first_strike_sides(
+    st: &crate::state::GameState,
+    c: &super::CombatCtx,
+    strikes: [Option<StrikeKind>; 2],
+) -> [bool; 2] {
+    std::array::from_fn(|i| {
+        let ctx = crate::state::PrintedCtx {
+            opponent: Some(c.sides[1 - i].minion),
+            ..Default::default()
+        };
+        let gun = c.sides[i]
+            .strike_source
+            .is_some_and(|w| cards::is_gun(st.cards[w.index()].card));
+        let printed_first = st.printed_mod(c.sides[i].minion, cards::Stat::FirstStrike, ctx) > 0
+            || st.bearer_always(c.sides[i].minion, cards::Stat::FirstStrike) > 0
+            || c.sides[i].first_strike_round
+            || c.sides[i].hand_melee_first_round
+                && strike_is_hand_or_melee(st, &c.sides[i], strikes[i])
+            || c.pair == 0 && c.sides[i].initial_first_strike
+            || gun && st.printed_mod(c.sides[i].minion, cards::Stat::GunFirstStrike, ctx) > 0;
+        printed_first || (c.sides[i].first_strike && !is_equipment_first(strikes[i]))
+    })
+}
+
+fn has_normal_resolution_effects(st: &crate::state::GameState, c: &super::CombatCtx) -> bool {
+    if !c.live_drains(st).is_empty() {
+        return true;
+    }
+    let close = c.range == Range::Close;
+    (0..2).any(|i| {
+        let s = &c.sides[i];
+        let (m, o) = (s.minion, c.sides[1 - i].minion);
+        s.second_strike.is_some()
+            || s.environmental > 0
+            || close && s.environmental_close > 0
+            || s.environmental_round
+                .is_some_and(|(k, r)| k > 0 && r == c.round)
+            || s.environmental_while
+                .iter()
+                .any(|&(card, k)| k > 0 && st.cards[card.index()].present())
+            || s.resolution_damage
+                .is_some_and(|(k, r)| k > 0 && r == c.round)
+            || close && s.resolution_damage_close > 0
+            || s.discards_each_round > 0
+            || st.retainer_damage(m) > 0
+            || close
+                && st.hosted(m).any(|l| {
+                    st.retainer_damage_close(l, m, o) > 0
+                        || matches!(
+                            l.modifier,
+                            cards::Modifier::RetainerBurnsWeaponOrDamagesClose(k) if k > 0
+                        )
+                })
+            || !retainer_uses_now(st, c, i).is_empty()
+    })
 }

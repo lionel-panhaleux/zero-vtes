@@ -194,8 +194,13 @@ pub struct CombatCtx {
     /// Active second choosing its strike: `(side_idx, main_side, saved_range)`
     /// while range is temporarily treated as close.
     pub second_swap: Option<(usize, Box<Side>, Range)>,
-    /// Resolving a first-strike-held strike (pair env/retainer already ran).
+    /// Resolving deferred normal strike resolution after a first-strike pass.
     pub held_pass: bool,
+    /// First-strike pass deferred normal strike resolution (env/retainer/etc.).
+    pub normal_pass_pending: bool,
+    /// Sides that chose Dodge (or `also_dodges`) in this strike pair, kept for
+    /// `held_pass` after `clear_resolved_strike()` runs on the first pass.
+    pub pair_evades: [bool; 2],
     pub abilities_used: Vec<(cards::AbilitySource, u8)>,
     pub abilities_used_round: Vec<(cards::AbilitySource, u8)>,
     pub abilities_used_exchange: Vec<(cards::AbilitySource, u8)>,
@@ -2047,6 +2052,9 @@ impl CombatCtx {
         self.strike_undo = [None, None];
         self.others_prevented = false;
         self.strike_order_swapped = false;
+        self.normal_pass_pending = false;
+        self.pair_evades = [false; 2];
+        self.drain_first = None;
         self.resolved_strikes = None;
         // "Cannot strike" this round: no strike is chosen, in any pair
         // (additional strikes are still gained, uselessly: LSJ 19970814-2).

@@ -1669,3 +1669,287 @@ fn nested_aim_prevention_shelves_keep_normal_with_typed_shelf() {
     );
     assert_eq!(blood(&e, x), 6 - 3, "2 base + 1 unprevented aim normal");
 }
+
+// [RTR 19941109] [PIB 20140324] [ANK 20200422] Environmental damage resolves
+// during normal strike resolution, never during a first-strike pass: Muddled
+// Vampire Hunter's first strike torporizing the opposing vampire ends combat
+// before Groaning Corpse inflicts damage; if the vampire survives, normal
+// strike resolution still applies Groaning Corpse and burns the hunter.
+#[test]
+fn first_strike_torpor_stops_groaning_corpse_environmental_damage() {
+    for (foe_blood, hunter_survives) in [(3u8, true), (5u8, false)] {
+        let mut e = Engine::bare(2);
+        let hunter = e.add_ally(SeatId(0), find_library("Muddled Vampire Hunter"));
+        e.add_minion(SeatId(0), plain("Malkavian", 0), 4, false);
+        let foe = e.add_minion(SeatId(1), vampire_with("thn", 0), foe_blood, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        hand(&mut e, 1, &["Groaning Corpse"]);
+        let hunter_card = CardId(
+            e.state
+                .cards
+                .iter()
+                .position(|c| c.body == Some(hunter))
+                .expect("ally card") as u32,
+        );
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(hunter_card),
+                ability: 0,
+                actor: Some(hunter),
+                target: Target::Minion(foe),
+            },
+        );
+        pick_when(&mut e, play(0, 0, foe));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[hunter.index()].in_play,
+            hunter_survives,
+            "foe_blood={foe_blood}"
+        );
+        assert_eq!(
+            e.state.minions[foe.index()].in_torpor,
+            hunter_survives,
+            "foe_blood={foe_blood}"
+        );
+    }
+}
+
+// [RTR 19941109] [TOM 19951216] [PIB 20140324] [ANK 20200422] Retainer damage
+// resolves during normal strike resolution: Muddled Vampire Hunter torporizing
+// a vampire bearing Murder of Crows on first strike survives; if the vampire
+// survives, normal strike resolution applies Murder of Crows and burns it.
+#[test]
+fn first_strike_torpor_stops_retainer_damage() {
+    for (foe_blood, hunter_survives) in [(3u8, true), (5u8, false)] {
+        let mut e = Engine::bare(2);
+        let hunter = e.add_ally(SeatId(0), find_library("Muddled Vampire Hunter"));
+        e.add_minion(SeatId(0), plain("Malkavian", 0), 4, false);
+        let foe = e.add_minion(SeatId(1), plain("Gangrel", 0), foe_blood, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        let crows = in_play(&mut e, 1, "Murder of Crows", Some(foe));
+        e.state.cards[crows.index()].counters = 1;
+        let hunter_card = CardId(
+            e.state
+                .cards
+                .iter()
+                .position(|c| c.body == Some(hunter))
+                .expect("ally card") as u32,
+        );
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(hunter_card),
+                ability: 0,
+                actor: Some(hunter),
+                target: Target::Minion(foe),
+            },
+        );
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[foe.index()].in_torpor,
+            hunter_survives,
+            "foe_blood={foe_blood}"
+        );
+        assert_eq!(
+            e.state.minions[hunter.index()].in_play,
+            hunter_survives,
+            "foe_blood={foe_blood}"
+        );
+        if hunter_survives {
+            assert_eq!(blood(&e, hunter), 1);
+        }
+    }
+}
+
+// [PIB 20140324] Even when the opponent cannot strike (Lapse [TEM] leaves no
+// held strike), first-strike torpor stops environmental damage, while survival
+// still runs the deferred normal strike resolution pass.
+#[test]
+fn first_strike_defers_environmental_damage_without_opposing_strike() {
+    // Lapse costs 2 blood: 4 left if torpor stops Carrion Crows, 3 if foe
+    // lives.
+    for (foe_blood, expected_elimelech_blood) in [(1u8, 4u8), (4u8, 3u8)] {
+        let mut e = Engine::bare(2);
+        let elimelech = e.add_minion(SeatId(0), find_card("Elimelech the Twice-Damned"), 6, false);
+        e.state.minions[elimelech.index()]
+            .gained_levels
+            .extend(["tem", "tem"]);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let foe = e.add_minion(SeatId(1), vampire_with("ani", 0), foe_blood, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        hand(&mut e, 0, &["Lapse"]);
+        hand(&mut e, 1, &["Carrion Crows"]);
+        blocked_bleed(&mut e, elimelech, foe);
+        pick_when(&mut e, play(0, 0, foe));
+        pick_when(&mut e, play(0, 2, elimelech));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            blood(&e, elimelech),
+            expected_elimelech_blood,
+            "foe_blood={foe_blood}"
+        );
+        assert_eq!(
+            e.state.minions[foe.index()].in_torpor,
+            foe_blood == 1,
+            "foe_blood={foe_blood}"
+        );
+    }
+}
+
+// [LSJ 20070509] [LSJ 20100518] A retainer using a combat-ends weapon (Flash
+// Grenade) resolves during normal strike resolution, never before first strike:
+// first-strike torpor leaves the Flash Grenade unburned, while survival lets
+// the Ghoul Retainer end combat and burn the Flash Grenade before normal
+// strikes deal damage.
+#[test]
+fn first_strike_resolves_before_retainer_combat_ends_weapon() {
+    for (foe_blood, torpored) in [(3u8, true), (5u8, false)] {
+        let mut e = Engine::bare(2);
+        let hunter = e.add_ally(SeatId(0), find_library("Muddled Vampire Hunter"));
+        e.add_minion(SeatId(0), plain("Malkavian", 0), 4, false);
+        let foe = e.add_minion(SeatId(1), plain("Brujah", 0), foe_blood, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let ghoul = in_play(&mut e, 1, "Ghoul Retainer", Some(foe));
+        e.state.cards[ghoul.index()].counters = 2;
+        let grenade = in_play(&mut e, 1, "Flash Grenade", Some(foe));
+        let hunter_card = CardId(
+            e.state
+                .cards
+                .iter()
+                .position(|c| c.body == Some(hunter))
+                .expect("ally card") as u32,
+        );
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(hunter_card),
+                ability: 0,
+                actor: Some(hunter),
+                target: Target::Minion(foe),
+            },
+        );
+        pick_when(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(ghoul),
+                ability: 0,
+                actor: None,
+                target: Target::Card(grenade),
+            },
+        );
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[foe.index()].in_torpor,
+            torpored,
+            "foe_blood={foe_blood}"
+        );
+        assert!(
+            e.state.minions[hunter.index()].in_play,
+            "hunter survives both cases (foe_blood={foe_blood})"
+        );
+        assert_eq!(
+            e.state.cards[grenade.index()].present(),
+            torpored,
+            "grenade stays unburned when first strike torpors foe (foe_blood={foe_blood})"
+        );
+    }
+}
+
+// [rulebook "Dodge"] A Dodge chosen in a first-strike pair still voids a
+// deferred Winged Second strike resolved during `held_pass`.
+#[test]
+fn first_strike_dodge_still_blocks_winged_second() {
+    let mut e = Engine::bare(2);
+    let actor = e.add_minion(SeatId(0), plain("Ventrue", 0), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let elimelech = e.add_minion(SeatId(1), find_card("Elimelech the Twice-Damned"), 5, false);
+    let second = e.add_minion(SeatId(1), find_card("Aabbt Kindred"), 4, false);
+    e.state.minions[second.index()].gained_levels = vec!["FLIGHT", "FLIGHT"];
+    hand(&mut e, 0, &["Dodge"]);
+    hand(&mut e, 1, &["Winged Second"]);
+    blocked_bleed(&mut e, actor, elimelech);
+    pick_when(&mut e, play(0, 0, second));
+    pick_when(&mut e, play(0, 0, actor));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(
+        blood(&e, actor),
+        5,
+        "dodge blocks both first strike and Winged Second"
+    );
+}
+
+// [RTR 19941109] [PIB 20140324] Duma Rafiki's weapon-burn choice defers until
+// normal strike resolution: first-strike torpor never offers it and leaves the
+// weapon intact, while survival offers and burns the weapon on the normal pass.
+#[test]
+fn first_strike_defers_duma_rafiki_weapon_burn_prompt() {
+    for (foe_blood, torpored) in [(1u8, true), (4u8, false)] {
+        let mut e = Engine::bare(2);
+        let elimelech = e.add_minion(SeatId(0), find_card("Elimelech the Twice-Damned"), 6, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let gun = in_play(&mut e, 0, ".44 Magnum", Some(elimelech));
+        let foe = e.add_minion(SeatId(1), plain("Ventrue", 0), foe_blood, false);
+        e.add_minion(SeatId(1), plain("Gangrel", 0), 4, false);
+        let duma = in_play(&mut e, 1, "Duma Rafiki", Some(foe));
+        e.state.cards[duma.index()].counters = 2;
+        blocked_bleed(&mut e, elimelech, foe);
+        pick_when(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(gun),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let mut prompted = false;
+        for _ in 0..200 {
+            let req = request(&mut e);
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                break;
+            }
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::BurnInPlay { card: gun.0 })
+            {
+                prompted = true;
+                e.choose(i);
+            } else {
+                e.choose(fallback(&req));
+            }
+        }
+        assert_eq!(prompted, !torpored, "foe_blood={foe_blood}");
+        assert_eq!(
+            e.state.cards[gun.index()].present(),
+            torpored,
+            "foe_blood={foe_blood}"
+        );
+    }
+}
+
+// [ANK 20171226] A first-strike hand strike that inflicts damage keeps
+// `hand_landed` across a deferred environmental normal pass so Shoulder Drop
+// stays playable in `CombatAdditionalStrike`.
+#[test]
+fn first_strike_hand_landed_survives_deferred_environmental_pass() {
+    let mut e = Engine::bare(2);
+    let elimelech = e.add_minion(SeatId(0), find_card("Elimelech the Twice-Damned"), 6, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let foe = e.add_minion(SeatId(1), plain("Gangrel", 0), 4, false);
+    e.state.minions[foe.index()].gained_levels.push("ani");
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    hand(&mut e, 0, &["Shoulder Drop"]);
+    hand(&mut e, 1, &["Carrion Crows"]);
+    blocked_bleed(&mut e, elimelech, foe);
+    pick_when(&mut e, play(0, 0, foe));
+    pick_when(&mut e, play(0, 0, elimelech));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, foe), 1, "4 - 2 Elimelech hand - 1 Shoulder Drop");
+    assert_eq!(
+        blood(&e, elimelech),
+        4,
+        "6 - 1 foe hand - 1 deferred Carrion Crows"
+    );
+}
