@@ -1081,7 +1081,11 @@ pub static KARSH_ADV: VampireDef = VampireDef {
             &[R::PlayedCard(CardFilter::Named("Blood Hunt"))],
         ),
         own(Stat::VotesInBloodHunt, 3, &[]),
-        own(Stat::CannotBlock, 1, &[R::OpponentInfernal]),
+        own(
+            Stat::CannotBlock,
+            1,
+            &[R::OpponentVampire, R::OpponentInfernal],
+        ),
     ],
     ..VAMP
 };

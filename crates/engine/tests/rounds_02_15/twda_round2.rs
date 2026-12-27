@@ -1690,3 +1690,44 @@ fn herald_of_topheth_plays_as_an_independent_vampire() {
         .iter()
         .any(|o| matches!(o, Choice::Play { actor: Some(a), .. } if *a == herald)));
 }
+
+#[test]
+fn path_of_evil_revelations_unlocks_infernal_ally_herald_of_topheth() {
+    let mut e = game(2);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    let herald = e.add_ally(SeatId(1), find_library("Herald of Topheth"));
+    let path = in_play(&mut e, 1, "Path of Evil Revelations", None);
+    e.state.minions[herald.index()].locked = true;
+    assert!(e.state.is_infernal(herald));
+    pick(&mut e, Choice::Pass);
+    // Pass unlock-phase infernal unlock so Herald stays locked into master.
+    let req = until(&mut e, SeatId(1), WindowLabel::MasterPhase);
+    let unlock = Choice::UseAbility {
+        source: AbilitySource::Card(path),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    assert!(req.options.contains(&unlock));
+    let pool_before = e.state.seats[1].pool;
+    e.choose(index_of(&req, unlock));
+    to_minion_phase(&mut e, SeatId(1));
+    assert!(!e.state.minions[herald.index()].locked);
+    assert_eq!(e.state.seats[1].pool, pool_before - 1);
+}
+
+#[test]
+fn karsh_adv_can_still_block_infernal_ally_herald_of_topheth() {
+    let mut e = game(2);
+    let herald = e.add_ally(SeatId(0), find_library("Herald of Topheth"));
+    let karsh_id = zvtes::crypt::CRYPT
+        .iter()
+        .position(|c| c.name == "Karsh" && c.adv)
+        .expect("Karsh (Adv)") as u16;
+    let karsh = e.add_minion(SeatId(1), karsh_id, 10, false);
+    let req = request(&mut e);
+    e.choose(index_of(&req, bleed(herald)));
+    let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(req.options.contains(&block(karsh)));
+}

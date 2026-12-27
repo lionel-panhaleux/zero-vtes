@@ -5668,7 +5668,7 @@ impl Engine {
                 cards::Modifier::MayBurnInsteadOfUnlock { held } => Some((l.source, held)),
                 _ => None,
             });
-            if let Some((card, asked_held)) = fata.filter(|_| !self.state.unlocks_as_infernal(id)) {
+            if let Some((card, asked_held)) = fata.filter(|_| !self.state.is_infernal(id)) {
                 let m = &self.state.minions[i];
                 let held = m.skip_unlock
                     || m.in_torpor && m.no_unlock_in_torpor.0 > 0
@@ -5695,7 +5695,7 @@ impl Engine {
             if m.in_torpor && m.no_unlock_in_torpor.0 > 0 {
                 continue;
             }
-            if self.state.unlocks_as_infernal(id) {
+            if self.state.is_infernal(id) {
                 continue;
             }
             if self.state.does_not_unlock(id) {

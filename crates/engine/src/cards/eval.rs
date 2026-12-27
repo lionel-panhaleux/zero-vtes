@@ -1966,10 +1966,9 @@ pub(crate) fn holds_at(
         Requirement::OtherActingClan(c) => action.is_some_and(|a| {
             actor != Some(a.acting) && st.minions[a.acting.index()].clan() == Some(c)
         }),
-        Requirement::OtherActingInfernal => action.is_some_and(|a| {
-            actor != Some(a.acting)
-                && (st.is_infernal(a.acting) || st.unlocks_as_infernal(a.acting))
-        }),
+        Requirement::OtherActingInfernal => {
+            action.is_some_and(|a| actor != Some(a.acting) && st.is_infernal(a.acting))
+        }
         // Host predicate (`holds_for_host`).
         Requirement::HostUnlocked => true,
         Requirement::OwnTurn => st.active == seat,

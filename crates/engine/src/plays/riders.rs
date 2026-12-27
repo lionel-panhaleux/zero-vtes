@@ -89,9 +89,7 @@ impl Engine {
             options.extend(
                 self.state
                     .minions_of(seat)
-                    .filter(|&m| {
-                        self.state.minions[m.index()].locked && self.state.unlocks_as_infernal(m)
-                    })
+                    .filter(|&m| self.state.minions[m.index()].locked && self.state.is_infernal(m))
                     .map(|minion| Choice::UnlockInfernal { minion }),
             );
         }

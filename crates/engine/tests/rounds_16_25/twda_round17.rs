@@ -1308,7 +1308,6 @@ fn infamous_insurgent_makes_its_bearer_infernal() {
     assert!(!e.state.is_infernal(g));
     in_play(&mut e, 0, "Infamous Insurgent", Some(g));
     assert!(e.state.is_infernal(g));
-    assert!(e.state.unlocks_as_infernal(g));
 }
 
 // Lapse [TEM]: "This round, the opposing minion cannot strike during the

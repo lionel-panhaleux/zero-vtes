@@ -3732,7 +3732,6 @@ fn valerius_maior_merged_is_independent_and_neither_infernal_nor_red_list() {
     request(&mut e);
     assert_eq!(e.state.sect_of(v), Some(Sect::Independent));
     assert!(!e.state.is_infernal(v));
-    assert!(!e.state.unlocks_as_infernal(v));
     assert!(!e.state.is_red_list(v));
     assert_eq!(e.state.capacity_of(v), Some(5));
     assert_eq!(blood(&e, v), 5);

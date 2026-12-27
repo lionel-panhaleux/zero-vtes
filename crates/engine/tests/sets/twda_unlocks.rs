@@ -4267,6 +4267,28 @@ fn a_banished_great_beast_is_influenced_back() {
     assert!(e.state.is_infernal(beast));
 }
 
+// Call the Great Beast [LSJ 20021028]: the Great Beast is an infernal vampire,
+// so it does not unlock for free during its controller's unlock phase and must
+// burn 1 pool to unlock.
+#[test]
+fn great_beast_unlocks_as_infernal_for_pool() {
+    let (mut e, beast, _) = banished_beast();
+    let req = until(&mut e, SeatId(1), WindowLabel::InfluenceTransfers);
+    e.choose(index_of(&req, Choice::InfluenceOut { slot: 0 }));
+    to_minion_phase(&mut e, SeatId(0));
+    e.state.minions[beast.index()].locked = true;
+    let pool_before = e.state.seats[1].pool;
+    pick(&mut e, Choice::Pass);
+    let unlock = Choice::UnlockInfernal { minion: beast };
+    let req = offering(&mut e, unlock);
+    assert_eq!(req.seat, SeatId(1));
+    assert!(e.state.minions[beast.index()].locked);
+    e.choose(index_of(&req, unlock));
+    to_minion_phase(&mut e, SeatId(1));
+    assert!(!e.state.minions[beast.index()].locked);
+    assert_eq!(e.state.seats[1].pool, pool_before - 1);
+}
+
 // Call the Great Beast [LSJ 20041201-2] "If it would be put into the crypt
 // for any reason, it is burned instead": banished, then Kaymakli Nightmares
 // moves the uncontrolled crypt cards to the crypts — the Great Beast burns,

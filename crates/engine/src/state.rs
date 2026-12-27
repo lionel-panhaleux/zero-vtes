@@ -3458,20 +3458,6 @@ impl GameState {
         }
     }
 
-    /// Infernal for unlock phase (rulebook "Infernal"): printed/made infernal
-    /// vampire or infernal ally.
-    pub fn unlocks_as_infernal(&self, m: MinionId) -> bool {
-        let v = &self.minions[m.index()];
-        v.made_infernal
-            || v.vampire().is_some_and(|c| c.infernal) && !merged_loses(v).infernal
-            || v.is_vampire() && self.bears(m, Modifier::BearerInfernal)
-            || v.kind.ally_card().is_some_and(|c| {
-                crate::library::LIBRARY[c as usize]
-                    .labels
-                    .contains(&crate::library::Label::Infernal)
-            })
-    }
-
     /// Prisci ballots: priscus title plus printed bonus ballots (even if
     /// untitled, LSJ 20040519).
     pub fn ballots(&self, m: MinionId) -> u8 {
@@ -3552,14 +3538,21 @@ impl GameState {
         }
     }
 
+    /// Infernal minion (rulebook "Infernal"): printed/made/bearer infernal
+    /// vampire, infernal ally, Great Beast, or Fury.
     pub fn is_infernal(&self, m: MinionId) -> bool {
         let v = &self.minions[m.index()];
         matches!(
             v.kind,
             MinionKind::GreatBeast { .. } | MinionKind::Fury { .. }
-        ) || v.vampire().is_some_and(|c| c.infernal) && !merged_loses(v).infernal
-            || v.made_infernal
+        ) || v.made_infernal
+            || v.vampire().is_some_and(|c| c.infernal) && !merged_loses(v).infernal
             || v.is_vampire() && self.bears(m, Modifier::BearerInfernal)
+            || v.kind.ally_card().is_some_and(|c| {
+                crate::library::LIBRARY[c as usize]
+                    .labels
+                    .contains(&crate::library::Label::Infernal)
+            })
     }
 
     /// Unlocks `m` (ANK 20221210-2: disease; ANK 20170227, LSJ 20060213: no-op

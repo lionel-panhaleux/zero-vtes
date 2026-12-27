@@ -2571,7 +2571,11 @@ pub static KNOTTED_CORD: CardDef = CardDef {
         ..mode_of(
             &[Window::Referendum],
             Actor::ActingOrReactingMinion,
-            &[Requirement::ActorInfernal, Requirement::PollingStep],
+            &[
+                Requirement::ActorVampire,
+                Requirement::ActorInfernal,
+                Requirement::PollingStep,
+            ],
             &[Effect::Abstain {
                 lock: false,
                 burn: 0,
