@@ -74,6 +74,9 @@ struct GamePool {
     keep_logs: bool,
     /// Also encode each pending decision for the omniscient critic.
     critic: bool,
+    /// Optional subset of network agent ids whose pending decisions are
+    /// critic-encoded (`None`: encode every pending decision).
+    critic_agents: Option<Vec<u16>>,
     /// Network seats play the default politics (`Game::politics`).
     politics: bool,
     /// Coalition-aware Pareto politics (`B4`).
@@ -240,13 +243,14 @@ impl GamePool {
     fn settle(&mut self, py: Python<'_>) {
         loop {
             let (budget, keep, critic) = (self.budget, self.keep_logs, self.critic);
+            let critic_agents = self.critic_agents.as_deref();
             let games = &mut self.games;
             let done: Vec<Episode> = py.detach(|| {
                 games
                     .par_iter_mut()
                     .enumerate()
                     .filter(|(_, g)| g.pending.is_none())
-                    .filter_map(|(i, g)| g.advance_caught(budget, i, keep, critic))
+                    .filter_map(|(i, g)| g.advance_caught(budget, i, keep, critic, critic_agents))
                     .collect()
             });
             if self.track_combat {
@@ -279,7 +283,7 @@ impl GamePool {
     // A Python constructor with keyword arguments.
     #[allow(clippy::too_many_arguments)]
     #[new]
-    #[pyo3(signature = (n_games, seats, seed=0, rotate=false, decks=None, budget=20_000, keep_logs=false, tables=None, time_limits=(60, 90), critic=false, obs=8, net_obs=Vec::new(), politics=false, replays=Vec::new(), habits="rescue,burn,diablerie,home", refill=true, chores=false, track_combat=false, coalition_politics=false, critic_obs=None, teacher_obs=None))]
+    #[pyo3(signature = (n_games, seats, seed=0, rotate=false, decks=None, budget=20_000, keep_logs=false, tables=None, time_limits=(60, 90), critic=false, obs=8, net_obs=Vec::new(), politics=false, replays=Vec::new(), habits="rescue,burn,diablerie,home", refill=true, chores=false, track_combat=false, coalition_politics=false, critic_obs=None, teacher_obs=None, critic_agents=None))]
     fn new(
         py: Python<'_>,
         n_games: usize,
@@ -303,6 +307,7 @@ impl GamePool {
         coalition_politics: bool,
         critic_obs: Option<u8>,
         teacher_obs: Option<u8>,
+        critic_agents: Option<Vec<u16>>,
     ) -> PyResult<Self> {
         if time_limits.0 == 0 || time_limits.0 > time_limits.1 {
             return Err(PyValueError::new_err(
@@ -338,6 +343,7 @@ impl GamePool {
             budget,
             keep_logs,
             critic,
+            critic_agents,
             politics,
             coalition_politics,
             started: 0,
@@ -450,10 +456,21 @@ impl GamePool {
             PyArray1::from_vec(py, dec_key).reshape([b, 2])?,
         )?;
         if self.critic {
+            let empty = Obs {
+                tok_ids: Vec::new(),
+                tok_f: Vec::new(),
+                opt_ids: Vec::new(),
+                opt_f: Vec::new(),
+                deck_ids: Vec::new(),
+                deck_f: Vec::new(),
+                ash_ids: Vec::new(),
+                seat_ctx: Vec::new(),
+                obs_mech: Vec::new(),
+            };
             let cobs: Vec<&Obs> = self
                 .games
                 .iter()
-                .map(|g| g.critic.as_ref().expect("a critic encoding"))
+                .map(|g| g.critic.as_ref().unwrap_or(&empty))
                 .collect();
             padded(py, &d, "critic_tok", &cobs, |o| (&o.tok_ids, &o.tok_f))?;
             padded(py, &d, "critic_deck", &cobs, |o| (&o.deck_ids, &o.deck_f))?;
@@ -500,54 +517,83 @@ impl GamePool {
         randomize_critic: bool,
     ) -> PyResult<Bound<'py, PyDict>> {
         let m = slots.len();
-        let mut opp_deck = vec![0f32; m * SLOTS * OPP_DECK_DIM];
-        let mut opp_hand = vec![0f32; m * SLOTS * OPP_HAND_DIM];
-        let mut seat_alive = vec![0i32; m * SLOTS];
-        let mut critic_seats: Vec<i32> = Vec::new();
-        let mut critic_obs_list: Vec<Obs> = Vec::new();
         let do_critic = randomize_critic && self.critic;
-        if do_critic {
-            critic_seats.reserve(m);
-            critic_obs_list.reserve(m);
-        }
         let cv = self.critic_obs.unwrap_or(self.versions.obs);
-        for (row_i, &slot) in slots.iter().enumerate() {
+        let mut jobs: Vec<(usize, Option<zvtes::ids::SeatId>)> = Vec::with_capacity(m);
+        for &slot in &slots {
             let g = self
                 .games
                 .get(slot)
                 .ok_or_else(|| PyValueError::new_err(format!("slot {slot} out of range")))?;
             let (req, _) = g.pending.as_ref().expect("a pending decision");
-            let st = &g.engine.state;
-            let n = st.seats.len();
-            let viewer = req.seat.index();
-            let mut live_seats: Vec<usize> = Vec::with_capacity(n);
-            for k in 0..n.min(SLOTS) {
-                let s = (viewer + k) % n;
-                let seat = &st.seats[s];
-                seat_alive[row_i * SLOTS + k] = i32::from(!seat.ousted);
-                if seat.ousted {
-                    continue;
-                }
-                live_seats.push(s);
-                let mut unseen: Vec<u16> = Vec::with_capacity(seat.library.len() + seat.hand.len());
-                unseen.extend(seat.library.iter().copied());
-                unseen.extend(seat.hand.iter().copied());
-                let dp = zvtes_env::mech::opp_deck_profile(&unseen);
-                let at_d = (row_i * SLOTS + k) * OPP_DECK_DIM;
-                opp_deck[at_d..at_d + OPP_DECK_DIM].copy_from_slice(&dp);
-                let hand_vec: Vec<u16> = seat.hand.iter().copied().collect();
-                let hb = zvtes_env::mech::opp_hand_bits(&hand_vec);
-                let at_h = (row_i * SLOTS + k) * OPP_HAND_DIM;
-                opp_hand[at_h..at_h + OPP_HAND_DIM].copy_from_slice(&hb);
-            }
-            if do_critic {
-                let c_viewer = if live_seats.is_empty() {
+            let c_viewer = if do_critic {
+                let st = &g.engine.state;
+                let n = st.seats.len();
+                let viewer = req.seat.index();
+                let live: Vec<usize> = (0..n.min(SLOTS))
+                    .map(|k| (viewer + k) % n)
+                    .filter(|&s| !st.seats[s].ousted)
+                    .collect();
+                Some(if live.is_empty() {
                     req.seat
                 } else {
-                    zvtes::ids::SeatId(live_seats[self.rng.below(live_seats.len())] as u8)
-                };
-                critic_seats.push(c_viewer.index() as i32);
-                critic_obs_list.push(encode_critic_as(&g.engine, req, c_viewer, cv));
+                    zvtes::ids::SeatId(live[self.rng.below(live.len())] as u8)
+                })
+            } else {
+                None
+            };
+            jobs.push((slot, c_viewer));
+        }
+        let games = &self.games;
+        let rows: Vec<_> = py.detach(|| {
+            jobs.par_iter()
+                .map(|&(slot, c_viewer)| {
+                    let g = &games[slot];
+                    let (req, _) = g.pending.as_ref().expect("a pending decision");
+                    let st = &g.engine.state;
+                    let n = st.seats.len();
+                    let viewer = req.seat.index();
+                    let mut dp_row = [0f32; SLOTS * OPP_DECK_DIM];
+                    let mut hb_row = [0f32; SLOTS * OPP_HAND_DIM];
+                    let mut alive_row = [0i32; SLOTS];
+                    for k in 0..n.min(SLOTS) {
+                        let s = (viewer + k) % n;
+                        let seat = &st.seats[s];
+                        alive_row[k] = i32::from(!seat.ousted);
+                        if seat.ousted {
+                            continue;
+                        }
+                        let mut unseen: Vec<u16> =
+                            Vec::with_capacity(seat.library.len() + seat.hand.len());
+                        unseen.extend(seat.library.iter().copied());
+                        unseen.extend(seat.hand.iter().copied());
+                        let dp = zvtes_env::mech::opp_deck_profile(&unseen);
+                        dp_row[k * OPP_DECK_DIM..(k + 1) * OPP_DECK_DIM].copy_from_slice(&dp);
+                        let hand_vec: Vec<u16> = seat.hand.iter().copied().collect();
+                        let hb = zvtes_env::mech::opp_hand_bits(&hand_vec);
+                        hb_row[k * OPP_HAND_DIM..(k + 1) * OPP_HAND_DIM].copy_from_slice(&hb);
+                    }
+                    let c_out = c_viewer
+                        .map(|v| (v.index() as i32, encode_critic_as(&g.engine, req, v, cv)));
+                    (dp_row, hb_row, alive_row, c_out)
+                })
+                .collect()
+        });
+        let mut opp_deck = vec![0f32; m * SLOTS * OPP_DECK_DIM];
+        let mut opp_hand = vec![0f32; m * SLOTS * OPP_HAND_DIM];
+        let mut seat_alive = vec![0i32; m * SLOTS];
+        let mut critic_seats: Vec<i32> = Vec::with_capacity(if do_critic { m } else { 0 });
+        let mut critic_obs_list: Vec<Obs> = Vec::with_capacity(if do_critic { m } else { 0 });
+        for (row_i, (dp_row, hb_row, alive_row, c_out)) in rows.into_iter().enumerate() {
+            let at_d = row_i * SLOTS * OPP_DECK_DIM;
+            opp_deck[at_d..at_d + SLOTS * OPP_DECK_DIM].copy_from_slice(&dp_row);
+            let at_h = row_i * SLOTS * OPP_HAND_DIM;
+            opp_hand[at_h..at_h + SLOTS * OPP_HAND_DIM].copy_from_slice(&hb_row);
+            let at_a = row_i * SLOTS;
+            seat_alive[at_a..at_a + SLOTS].copy_from_slice(&alive_row);
+            if let Some((cs, cobs)) = c_out {
+                critic_seats.push(cs);
+                critic_obs_list.push(cobs);
             }
         }
         let d = PyDict::new(py);

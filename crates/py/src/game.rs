@@ -312,11 +312,12 @@ impl Game {
         slot: usize,
         keep_log: bool,
         critic: bool,
+        critic_agents: Option<&[u16]>,
     ) -> Option<Episode> {
         let message = match self.crashed.take() {
             Some(m) => m,
             None => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                self.advance(budget, slot, keep_log, critic)
+                self.advance(budget, slot, keep_log, critic, critic_agents)
             })) {
                 Ok(ep) => return ep,
                 Err(e) => panic_message(&*e),
@@ -378,6 +379,7 @@ impl Game {
         slot: usize,
         keep_log: bool,
         critic: bool,
+        critic_agents: Option<&[u16]>,
     ) -> Option<Episode> {
         loop {
             self.poll_combat(false);
@@ -433,13 +435,19 @@ impl Game {
                             };
                         self.offered = offered;
                         let obs = encode(&self.engine, &req, self.versions[req.seat.index()]);
-                        let cv = self.critic_obs.unwrap_or_else(|| {
-                            self.versions
-                                .iter()
-                                .copied()
-                                .fold(Version::V7, Version::max)
+                        let want_critic = critic
+                            && critic_agents.is_none_or(|a| {
+                                matches!(self.kinds[req.seat.index()], Kind::Net(k, _) if a.contains(&k))
+                            });
+                        self.critic = want_critic.then(|| {
+                            let cv = self.critic_obs.unwrap_or_else(|| {
+                                self.versions
+                                    .iter()
+                                    .copied()
+                                    .fold(Version::V7, Version::max)
+                            });
+                            encode_critic(&self.engine, &req, cv)
                         });
-                        self.critic = critic.then(|| encode_critic(&self.engine, &req, cv));
                         self.pending = Some((req, obs));
                         return None;
                     }

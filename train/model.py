@@ -185,7 +185,7 @@ def with_seat_deck(net, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_
         embed_vocab(net, deck_ids[..., 1], drop_ids=drop_ids, dt=dt)
         + net.token_type(deck_ids[..., 0]).astype(dt)
         + _linear(net.tok_f, deck_f.astype(dt), dt)
-    ).astype(mx.float32)
+    )
     keep = mx.arange(deck_ids.shape[1])[None, :] < deck_n[:, None]
     if net.deck_mech is None:
         w = keep.astype(mx.float32)
@@ -195,13 +195,13 @@ def with_seat_deck(net, base, tok_ids, tok_keep, deck_ids, deck_f, deck_n, drop_
     ar_s = mx.arange(s_eff, dtype=mx.int32)
     w_sk = w[:, None, :] * (rel[:, None, :] == ar_s[None, :, None]).astype(mx.float32)
     total_w = w_sk.sum(axis=2)
-    pooled = (w_sk @ emb) / mx.maximum(total_w, 1.0)[..., None]
-    add = pooled.astype(dt)
+    add = (w_sk.astype(dt) @ emb) / mx.maximum(total_w, 1.0)[..., None].astype(dt)
     if net.deck_mech is not None:
-        m = net._vocab_mech[deck_ids[..., 1]]
-        lib_counts = (w_sk * (m[..., 1] / 10.0)[:, None, :]) @ m
-        crypt_counts = (w_sk * (m[..., 0] / 4.0)[:, None, :]) @ m
-        counts = mx.concatenate([lib_counts, crypt_counts], axis=-1).astype(dt)
+        m_f = net._vocab_mech[deck_ids[..., 1]]
+        m = m_f.astype(dt)
+        lib_counts = (w_sk * (m_f[..., 1] / 10.0)[:, None, :]).astype(dt) @ m
+        crypt_counts = (w_sk * (m_f[..., 0] / 4.0)[:, None, :]).astype(dt) @ m
+        counts = mx.concatenate([lib_counts, crypt_counts], axis=-1)
         add = add + _linear(net.deck_mech, counts, dt)
     add = mx.where((total_w > 0.0)[..., None], add, mx.array(0.0, dtype=dt))
     return _add_to_seats(base, add, tok_ids, tok_keep, net.t_seat)
@@ -215,13 +215,13 @@ def with_seat_ash(net, base, tok_ids, tok_keep, ash_ids, drop_ids=True, dt=mx.fl
     s_eff = min(base.shape[1], net.max_seats)
     if s_eff == 0:
         return base
-    emb = embed_vocab(net, ash_ids[..., 1], drop_ids=drop_ids, dt=dt).astype(mx.float32)
+    emb = embed_vocab(net, ash_ids[..., 1], drop_ids=drop_ids, dt=dt)
     copies = mx.maximum(ash_ids[..., 2].astype(mx.float32), 0.0)
     rel = ash_ids[..., 0].astype(mx.int32)
     ar_s = mx.arange(s_eff, dtype=mx.int32)
     w_sa = copies[:, None, :] * (rel[:, None, :] == ar_s[None, :, None]).astype(mx.float32)
     aw = w_sa.sum(axis=2)
-    apool = ((w_sa @ emb) / mx.maximum(aw, 1.0)[..., None]).astype(dt)
+    apool = (w_sa.astype(dt) @ emb) / mx.maximum(aw, 1.0)[..., None].astype(dt)
     apool = mx.where((aw > 0.0)[..., None], apool, mx.array(0.0, dtype=dt))
     return _add_to_seats(base, apool, tok_ids, tok_keep, net.t_seat)
 
@@ -240,9 +240,9 @@ def apply_tok_ptrs(net, base, tok_ids, tok_keep, dt=mx.float32):
         t = tok_ids.shape[1]
         ar_t = mx.arange(t, dtype=mx.int32)
         is_card = tok_keep & (tok_ids[..., 0] == net.t_card)
-        w_hm = ((tok_ids[:, None, :, 2] == (ar_t[None, :, None] + 1)) & is_card[:, None, :]).astype(mx.float32)
+        w_hm = ((tok_ids[:, None, :, 2] == (ar_t[None, :, None] + 1)) & is_card[:, None, :]).astype(dt)
         cnt = w_hm.sum(axis=-1, keepdims=True)
-        agg = ((w_hm @ base.astype(mx.float32)) / mx.maximum(cnt, 1.0)).astype(dt)
+        agg = (w_hm @ base) / mx.maximum(cnt, mx.array(1.0, dtype=dt))
         agg = mx.where(cnt > 0.0, agg, mx.array(0.0, dtype=dt))
         out = out + _linear(net.host_agg, agg, dt)
     return out
@@ -498,6 +498,43 @@ class Policy(TokenBackbone):
             self._eval_cache[dtype] = fn
         return fn
 
+    def _seat_aux_heads(self, x, glob, tok_ids, tok_keep):
+        seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
+        opp_deck_pred = _linear(self.opp_deck_head, seat_x, mx.float32)
+        next_oust_logits = _linear(self.next_oust_head, seat_x, mx.float32).squeeze(-1)
+        seat_ret = _linear(self.seat_return_head, seat_x, mx.float32)
+        draw_logit = _linear(self.seat_draw_head, glob, mx.float32)
+        seat_gw_logits = mx.concatenate(
+            [mx.where(seat_mask, seat_ret[..., 0], mx.array(-1e9, dtype=mx.float32)), draw_logit], axis=-1
+        )
+        seat_vp_logits = seat_ret[..., 1:]
+        opp_hand_logits = _linear(self.opp_hand_head, seat_x, mx.float32)
+        return (opp_deck_pred, next_oust_logits, seat_gw_logits, seat_vp_logits, opp_hand_logits, seat_mask)
+
+    def forward_aux(
+        self,
+        tok_ids,
+        tok_f,
+        tok_n,
+        deck_ids=None,
+        deck_f=None,
+        deck_n=None,
+        drop_ids=True,
+        dtype=mx.float32,
+        ash_ids=None,
+        seat_ctx=None,
+        obs_mech=None,
+    ):
+        """Token-only forward pass for sidecar auxiliary heads (skips option
+        encoding, cross-attention, and option scoring)."""
+        x, _, glob, tok_keep, _ = self.encode_tokens(
+            tok_ids, tok_f, tok_n,
+            deck_ids=deck_ids, deck_f=deck_f, deck_n=deck_n,
+            ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
+            drop_ids=drop_ids, dtype=dtype,
+        )
+        return self._seat_aux_heads(x, glob, tok_ids, tok_keep)
+
     def __call__(
         self,
         tok_ids,
@@ -571,17 +608,7 @@ class Policy(TokenBackbone):
         if return_combat:
             extras.append(combat_out)
         if return_aux:
-            seat_x, seat_mask = _seat_slice(x, tok_ids, tok_keep, self.t_seat, self.max_seats)
-            opp_deck_pred = _linear(self.opp_deck_head, seat_x, mx.float32)
-            next_oust_logits = _linear(self.next_oust_head, seat_x, mx.float32).squeeze(-1)
-            seat_ret = _linear(self.seat_return_head, seat_x, mx.float32)
-            draw_logit = _linear(self.seat_draw_head, glob, mx.float32)
-            seat_gw_logits = mx.concatenate(
-                [mx.where(seat_mask, seat_ret[..., 0], mx.array(-1e9, dtype=mx.float32)), draw_logit], axis=-1
-            )
-            seat_vp_logits = seat_ret[..., 1:]
-            opp_hand_logits = _linear(self.opp_hand_head, seat_x, mx.float32)
-            extras.append((opp_deck_pred, next_oust_logits, seat_gw_logits, seat_vp_logits, opp_hand_logits, seat_mask))
+            extras.append(self._seat_aux_heads(x, glob, tok_ids, tok_keep))
         return tuple(extras)
 
 

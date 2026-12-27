@@ -36,11 +36,14 @@ from train.batch import (
     TOK,
     TOK_BUCKETS,
     act,
+    act_lazy,
     bucket_of,
     collate,
     collate_bias,
     collate_critic,
     collate_ref_logp,
+    collate_tokens,
+    critic_chunks_lazy,
     critic_sidecar_row,
     device_of,
     eval_args,
@@ -49,6 +52,7 @@ from train.batch import (
     forward,
     rows,
     sidecar_bucket,
+    unpack_act,
 )
 from train.data import (
     _record_bot_hashes,
@@ -288,8 +292,18 @@ class Learner:
         self.chains = {}
         self._compiled = {}
         self._step_fn = None
+        self._clip_fn = None
 
-    def apply_grads(self, grads):
+    def clip_grads(self, grads):
+        if self._clip_fn is None:
+            @mx.compile
+            def _clip(g):
+                return optim.clip_grad_norm(g, 1.0)[0]
+
+            self._clip_fn = _clip
+        return self._clip_fn(grads)
+
+    def apply_grads(self, grads, sync=True):
         if self._step_fn is None:
             state = [self.model.state, self.opt.state]
 
@@ -299,7 +313,8 @@ class Learner:
 
             self._step_fn = _step
         self._step_fn(grads)
-        mx.eval(self.model.state, self.opt.state)
+        if sync:
+            mx.eval(self.model.state, self.opt.state)
 
     def restart(self, weights, lr):
         """New weights and a fresh optimizer; the open chains (sampled by
@@ -308,6 +323,7 @@ class Learner:
         self.opt = make_opt(lr, self.weight_decay)
         self.chains = {}
         self._step_fn = None
+        self._clip_fn = None
 
 
 class Trainer:
@@ -315,9 +331,9 @@ class Trainer:
         self.cfg = cfg
         self.device = device_of(cfg.device)
         mx.set_default_device(self.device)
-        if self.device == mx.gpu and sys.platform == "linux":
-            # Cap CUDA's free cache so multi-shape bucket pools reclaim before
-            # `cudaMallocAsync` hits VRAM exhaustion.
+        if self.device == mx.gpu:
+            # Cap GPU allocator free cache so multi-shape bucket pools reclaim
+            # without flushing the Metal heap on every iteration.
             mx.set_cache_limit(min(4 * 1024**3, mx.get_memory_limit() // 4))
         self.compute_dtype = mx.bfloat16 if (cfg.bf16 and self.device == mx.gpu) else mx.float32
         self.schema = json.loads(zvtes_py.schema())
@@ -385,6 +401,7 @@ class Trainer:
         self.critic = None
         self.critic_opt = None
         self._critic_chunk_fn = None
+        self._critic_clip_fn = None
         self._critic_step_fn = None
         self._sidecar_critic_fn = None
         self._sidecar_aux_fn = None
@@ -589,6 +606,11 @@ class Trainer:
         self._rollout_count = 0
         if self.league is not None:
             self.league.begin_rollout(cfg.max_opponents_per_rollout)
+        critic_agents = (
+            [lr.agent for lr in self.learners()]
+            if (cfg.critic or self.phi_net is not None)
+            else None
+        )
         self.pool = zvtes_py.GamePool(
             cfg.games,
             ["net:0"] * 4,
@@ -596,10 +618,11 @@ class Trainer:
             decks=self.decks,
             budget=cfg.budget,
             tables=[self.spec() for _ in range(cfg.games)],
-            critic=cfg.critic,
+            critic=cfg.critic or self.phi_net is not None,
             obs=cfg.obs,
             critic_obs=self.critic_obs if self.critic_obs != cfg.obs else None,
             teacher_obs=self.teacher_obs,
+            critic_agents=critic_agents,
             net_obs=self.net_obs,
             politics=cfg.politics,
             coalition_politics=cfg.coalition_politics,
@@ -686,10 +709,9 @@ class Trainer:
             ]
         return spec
 
-    def _precompute_ref_logp(self, obs):
-        """Precompute `[O]` float16 log-probabilities for `teacher` (cross-obs
-        distillation) or `ema_model` (`NashPG` slow anchor), once per step."""
-        out = {}
+    def _precompute_ref_logp_lazy(self, obs):
+        """Build lazy `(ref_obs, slots, [(sub, lp), ...])` for `teacher` or
+        `ema_model` without calling `mx.eval`."""
         if self.teacher is not None:
             ref_obs = self.pool.observe_teacher(0)
             slots = ref_obs["idx"]
@@ -703,15 +725,20 @@ class Trainer:
             net = self.ema_model
             cap = 0.0
         else:
-            return out
+            return None, None, []
         if len(idx) == 0:
-            return out
+            return ref_obs, slots, []
+        entries = []
         for sub, raw, _ in eval_policy_chunks(net, ref_obs, idx, budget=self.cfg.attention_budget, dtype=self.compute_dtype):
             if cap > 0.0:
                 valid = mx.arange(raw.shape[1])[None, :] < mx.array(ref_obs["opt_n"][sub], dtype=mx.int32)[:, None]
                 raw = mx.where(valid, cap * mx.tanh(raw / cap), mx.array(-1e9, dtype=mx.float32))
-            lp = nn.log_softmax(raw, axis=-1)
-            mx.eval(lp)
+            entries.append((sub, nn.log_softmax(raw, axis=-1)))
+        return ref_obs, slots, entries
+
+    def _unpack_ref_logp(self, ref_obs, slots, entries):
+        out = {}
+        for sub, lp in entries:
             lp_f32 = np.asarray(lp, dtype=np.float32)
             for k_row, j in enumerate(sub):
                 n_o = int(ref_obs["opt_n"][j])
@@ -744,7 +771,6 @@ class Trainer:
         self.pool.queue([self.spec() for _ in range(self.cfg.games)])
         for _ in range(self.cfg.steps):
             obs = self.pool.observe()
-            ref_logps = self._precompute_ref_logp(obs)
             nets = self.nets()
             if self.league is not None:
                 missing = [int(a) for a in np.unique(obs["agent"]) if int(a) not in nets]
@@ -752,13 +778,41 @@ class Trainer:
                     for a in missing:
                         self.league.ensure(a, self.model)
                     nets = self.nets()
-            actions, logp, values = act(
+            ref_obs, ref_slots, ref_entries = self._precompute_ref_logp_lazy(obs)
+            act_entries = act_lazy(
                 nets, obs, self.rng, self.temperatures(False), dtype=self.compute_dtype,
                 budget=self.cfg.attention_budget,
             )
+            critic_entries = []
             if self.critic is not None:
-                values = self.critic_values(obs, values)
-            phi = self.potentials(obs)
+                c_idx = np.nonzero(obs["agent"] == 0)[0]
+                critic_entries = critic_chunks_lazy(
+                    self.critic, obs, c_idx, budget=self.cfg.attention_budget, dtype=self.compute_dtype
+                )
+            phi_entries = []
+            if self.phi_net is not None:
+                p_idx = np.nonzero(np.isin(obs["agent"], learner_agents))[0]
+                phi_entries = critic_chunks_lazy(
+                    self.phi_net, obs, p_idx, budget=self.cfg.attention_budget, dtype=self.compute_dtype
+                )
+            to_eval = [lp for _, lp in ref_entries]
+            for _, a_mx, lp_mx, v in act_entries:
+                to_eval.extend((a_mx, lp_mx, v))
+            to_eval.extend(v for _, v in critic_entries)
+            to_eval.extend(v for _, v in phi_entries)
+            if to_eval:
+                mx.eval(*to_eval)
+            ref_logps = self._unpack_ref_logp(ref_obs, ref_slots, ref_entries)
+            actions, logp, values = unpack_act(len(obs["tok_n"]), act_entries)
+            if critic_entries:
+                for sub, v in critic_entries:
+                    values[sub] = np.asarray(v, dtype=np.float32)
+            if self.phi_net is not None:
+                phi = np.zeros(len(obs["tok_n"]), np.float32)
+                for sub, v in phi_entries:
+                    phi[sub] = np.asarray(v, dtype=np.float32)
+            else:
+                phi = self.potentials(obs)
             learner_idx = (
                 np.nonzero(obs["agent"] == learner_agents[0])[0]
                 if len(learner_agents) == 1
@@ -968,15 +1022,17 @@ class Trainer:
         return out
 
     def minibatches(self, samples):
-        """An epoch's minibatches, bucketed by length."""
+        """An epoch's minibatches, bucketed by `(tok_bucket, opt_bucket)` so
+        rare wide-option windows isolate instead of padding every minibatch."""
         mb = self.cfg.minibatch
         width = C_TOK if samples[0][0][C_TOK] is not None else TOK
-        size = np.array([s[0][width].shape[0] for s in samples])
+        tok_b = np.array([bucket_of(s[0][width].shape[0], TOK_BUCKETS) for s in samples], dtype=np.int32)
+        opt_b = np.array([bucket_of(s[0][OPT].shape[0], OPT_BUCKETS) for s in samples], dtype=np.int32)
         order = self.rng.permutation(len(samples))
         batches = []
         for k in range(0, len(order), 8 * mb):
             chunk = order[k : k + 8 * mb]
-            chunk = chunk[np.argsort(size[chunk], kind="stable")]
+            chunk = chunk[np.lexsort((opt_b[chunk], tok_b[chunk]))]
             batches += [chunk[j : j + mb] for j in range(0, len(chunk), mb)]
         if len(batches) > 1:
             batches = [b for b in batches if len(b) == mb]
@@ -1140,7 +1196,16 @@ class Trainer:
             self._critic_chunk_fn = compiled
         return self._critic_chunk_fn
 
-    def _apply_critic_grads(self, grads):
+    def _clip_critic_grads(self, grads):
+        if self._critic_clip_fn is None:
+            @mx.compile
+            def _clip(g):
+                return optim.clip_grad_norm(g, 1.0)[0]
+
+            self._critic_clip_fn = _clip
+        return self._critic_clip_fn(grads)
+
+    def _apply_critic_grads(self, grads, sync=True):
         if self._critic_step_fn is None:
             state = [self.critic.state, self.critic_opt.state]
 
@@ -1150,7 +1215,8 @@ class Trainer:
 
             self._critic_step_fn = _step
         self._critic_step_fn(grads)
-        mx.eval(self.critic.state, self.critic_opt.state)
+        if sync:
+            mx.eval(self.critic.state, self.critic_opt.state)
 
     def _sidecar_critic_grad_fn(self):
         if self._sidecar_critic_fn is None:
@@ -1198,14 +1264,14 @@ class Trainer:
             hl_sigma = float(self.cfg.hl_gauss_sigma)
 
             def loss_fn(
-                tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n,
+                tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n,
                 ash_ids, seat_ctx, obs_mech,
                 tgt_opp_deck, tgt_opp_hand, tgt_alive, tgt_vps, tgt_winner, tgt_next_oust,
             ):
                 # `drop_ids=True`: card-only ID dropout on sidecar + BC only.
-                _, _, aux = model(
-                    tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n,
-                    drop_ids=True, dtype=dt, ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech, return_aux=True,
+                aux = model.forward_aux(
+                    tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n,
+                    drop_ids=True, dtype=dt, ash_ids=ash_ids, seat_ctx=seat_ctx, obs_mech=obs_mech,
                 )
                 opp_deck_pred, next_oust_logits, seat_gw_logits, seat_vp_logits, opp_hand_logits, seat_mask = aux
                 opp_mask = seat_mask[:, 1:].astype(mx.float32)
@@ -1251,7 +1317,7 @@ class Trainer:
         """Compute Policy `T_SEAT` aux gradients for a minibatch of completed
         sidecar items (folded into `acc_p` alongside PPO/distill gradients)."""
         rows_p = [x["row"] for x in part]
-        b = collate(rows_p)
+        t_args = collate_tokens(rows_p)
         vps_mx = mx.array(np.stack([x["vps_rel"] for x in part]), dtype=mx.float32)
         win_mx = mx.array([x["winner_rel"] for x in part], dtype=mx.int32)
         opp_deck = mx.array(np.stack([x["opp_deck"] for x in part]).astype(np.float32))
@@ -1259,10 +1325,7 @@ class Trainer:
         alive = mx.array(np.stack([x["seat_alive"] for x in part]), dtype=mx.int32)
         next_oust = mx.array([x["next_oust_rel"] for x in part], dtype=mx.int32)
         return self._sidecar_aux_grad_fn()(
-            b["tok_ids"], b["tok_f"], b["tok_n"],
-            b["opt_ids"], b["opt_f"], b["opt_n"],
-            b["deck_ids"], b["deck_f"], b["deck_n"],
-            b["ash_ids"], b["seat_ctx"], b["obs_mech"],
+            *t_args,
             opp_deck, opp_hand, alive, vps_mx, win_mx, next_oust,
         )
 
@@ -1382,6 +1445,7 @@ class Trainer:
                 acc_p = None
                 acc_c = None
                 parts = self.chunks(samples, idx)
+                chunk_stats = []
                 for part in parts:
                     w = len(part) / len(idx)
                     rows_p = [samples[i][0] for i in part]
@@ -1414,6 +1478,7 @@ class Trainer:
                             pg, mx.array(0.0, dtype=mx.float32), ent, kl, clipped,
                             mx.array(0.0, dtype=mx.float32), mx.array(0.0, dtype=mx.float32),
                         ])
+                        ci_count = 0
                     else:
                         if use_combat:
                             c_tgt_np = np.zeros((len(part), 4), np.float32)
@@ -1481,16 +1546,73 @@ class Trainer:
                     else:
                         vf_c = None
 
-                    # Materialize grads between chunks under `attention_budget`.
-                    eval_list = [stats_vec]
-                    if acc_p is not None and len(parts) > 1:
-                        eval_list.append(acc_p)
-                    if acc_c is not None and len(parts) > 1:
-                        eval_list.append(acc_c)
-                    if vf_c is not None:
-                        eval_list.append(vf_c)
-                    mx.eval(*eval_list)
+                    if len(parts) > 1:
+                        # Bound peak memory between chunks.
+                        eval_list = [stats_vec]
+                        if acc_p is not None:
+                            eval_list.append(acc_p)
+                        if acc_c is not None:
+                            eval_list.append(acc_c)
+                        if vf_c is not None:
+                            eval_list.append(vf_c)
+                        mx.eval(*eval_list)
+                    chunk_stats.append((w, ci_count, stats_vec, vf_c))
 
+                if acc_p is not None:
+                    acc_p = learner.clip_grads(acc_p)
+                if acc_c is not None:
+                    acc_c = self._clip_critic_grads(acc_c)
+
+                nll_mx = None
+                sv_aux_mx = None
+                dloss_mx = None
+                used_rand = False
+                if self.bc and learner.agent == 0 and not warming and bc_coef > 0 and len(losses) % cfg.bc_every == 0:
+                    pick = self.rng.choice(
+                        len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
+                    )
+                    nll_mx, g_bc = self._bc_step_grads(learner, [self.bc[i] for i in pick], cfg.bc_every * bc_coef)
+                    acc_p = g_bc if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_bc)
+                    used_rand = True
+
+                if sidecar_items and len(losses) % sidecar_every == 0:
+                    spick = self.rng.choice(
+                        len(sidecar_items), min(cfg.sidecar_batch, len(sidecar_items)), replace=False
+                    )
+                    sv_aux_mx, g_aux = self._sidecar_aux_step_grads([sidecar_items[i] for i in spick])
+                    acc_p = g_aux if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_aux)
+                    used_rand = True
+
+                if do_sidecar_critic and len(losses) % sidecar_every == 0:
+                    cpart = self._sample_critic_sidecar(sidecar_all)
+                    if cpart:
+                        dloss_mx, g_c_side = self._sidecar_critic_step_grads(cpart)
+                        acc_c = g_c_side if acc_c is None else tree_map(lambda x, y: x + y, acc_c, g_c_side)
+
+                mb_eval = []
+                if len(parts) == 1:
+                    _, _, sv0, vf0 = chunk_stats[0]
+                    mb_eval.append(sv0)
+                    if vf0 is not None:
+                        mb_eval.append(vf0)
+                if not warming and acc_p is not None:
+                    learner.apply_grads(acc_p, sync=False)
+                    mb_eval.extend((learner.model.state, learner.opt.state))
+                if critic and acc_c is not None:
+                    self._apply_critic_grads(acc_c, sync=False)
+                    mb_eval.extend((self.critic.state, self.critic_opt.state))
+                if nll_mx is not None:
+                    mb_eval.append(nll_mx)
+                if sv_aux_mx is not None:
+                    mb_eval.append(sv_aux_mx)
+                if dloss_mx is not None:
+                    mb_eval.append(dloss_mx)
+                if used_rand:
+                    mb_eval.append(mx.random.state)
+                if mb_eval:
+                    mx.eval(*mb_eval)
+
+                for w, ci_count, stats_vec, vf_c in chunk_stats:
                     sv = np.asarray(stats_vec, dtype=np.float64)
                     if vf_c is not None:
                         sv[1] = float(vf_c.item())
@@ -1500,42 +1622,12 @@ class Trainer:
                         combat_n += ci_count
                     if self.ema_model is not None and learner.agent == 0 and not warming:
                         ema_kls.append(float(sv[6]))
-
-                if acc_p is not None:
-                    acc_p, _ = optim.clip_grad_norm(acc_p, 1.0)
-                if acc_c is not None:
-                    acc_c, _ = optim.clip_grad_norm(acc_c, 1.0)
-
-                if self.bc and learner.agent == 0 and not warming and bc_coef > 0 and len(losses) % cfg.bc_every == 0:
-                    pick = self.rng.choice(
-                        len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
-                    )
-                    nll, g_bc = self._bc_step_grads(learner, [self.bc[i] for i in pick], cfg.bc_every * bc_coef)
-                    acc_p = g_bc if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_bc)
-                    mx.eval(nll, acc_p, mx.random.state)
-                    bc.append(float(nll.item()))
-
-                if sidecar_items and len(losses) % sidecar_every == 0:
-                    spick = self.rng.choice(
-                        len(sidecar_items), min(cfg.sidecar_batch, len(sidecar_items)), replace=False
-                    )
-                    sv_aux, g_aux = self._sidecar_aux_step_grads([sidecar_items[i] for i in spick])
-                    acc_p = g_aux if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_aux)
-                    mx.eval(sv_aux, acc_p, mx.random.state)
-                    aux_vals.append(np.asarray(sv_aux, dtype=np.float64))
-
-                if do_sidecar_critic and len(losses) % sidecar_every == 0:
-                    cpart = self._sample_critic_sidecar(sidecar_all)
-                    if cpart:
-                        dloss, g_c_side = self._sidecar_critic_step_grads(cpart)
-                        acc_c = g_c_side if acc_c is None else tree_map(lambda x, y: x + y, acc_c, g_c_side)
-                        mx.eval(dloss, acc_c)
-                        dist_crit.append(float(dloss.item()))
-
-                if not warming and acc_p is not None:
-                    learner.apply_grads(acc_p)
-                if critic and acc_c is not None:
-                    self._apply_critic_grads(acc_c)
+                if nll_mx is not None:
+                    bc.append(float(nll_mx.item()))
+                if sv_aux_mx is not None:
+                    aux_vals.append(np.asarray(sv_aux_mx, dtype=np.float64))
+                if dloss_mx is not None:
+                    dist_crit.append(float(dloss_mx.item()))
                 losses.append(totals)
         pg, vf, ent, kl, clipfrac = np.mean(losses, 0)
         last = np.mean(losses[-max(1, len(losses) // cfg.epochs) :], 0)
@@ -1717,7 +1809,8 @@ class Trainer:
         return sections, meta
 
     def release(self):
-        mx.clear_cache()
+        if not (self.device == mx.gpu and sys.platform == "darwin"):
+            mx.clear_cache()
 
     def run(self):
         cfg = self.cfg

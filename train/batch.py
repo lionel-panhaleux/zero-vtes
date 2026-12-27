@@ -275,6 +275,26 @@ def collate_critic(samples):
     )
 
 
+def collate_tokens(samples):
+    """The policy's token/seat inputs (without options) padded into
+    fixed-bucket MLX arrays, for `Policy.forward_aux`."""
+    tok = pad_rows(samples, TOK, TOK_F, "tok", TOK_BUCKETS)
+    deck = pad_rows(samples, DECK, DECK_F, "deck", DECK_BUCKETS)
+    sc_w = samples[0][SEAT_CTX].shape[1]
+    om_w = samples[0][OBS_MECH].shape[1]
+    return (
+        tok["tok_ids"],
+        tok["tok_f"],
+        tok["tok_n"],
+        deck["deck_ids"],
+        deck["deck_f"],
+        deck["deck_n"],
+        pad_ash(samples, ASH),
+        collate_seat_arr(samples, SEAT_CTX, sc_w),
+        collate_seat_arr(samples, OBS_MECH, om_w),
+    )
+
+
 def collate(samples):
     """Pad trimmed observations into fixed-bucket MLX arrays."""
     b = len(samples)
@@ -400,16 +420,15 @@ def eval_policy_chunks(net, obs, idx, budget=None, dtype=mx.float32):
         yield sub, logits[: len(sub), :o_sub], v[: len(sub)]
 
 
-def eval_critic_chunks(net, obs, idx, budget=None, dtype=mx.float32):
-    """Evaluate `net` on `obs[idx]` in budget-sized chunks, returning float32
-    values aligned with `idx`."""
-    out = np.zeros(len(idx), np.float32)
+def critic_chunks_lazy(net, obs, idx, budget=None, dtype=mx.float32):
+    """Build lazy `(sub, values)` pairs for `net` on `obs[idx]` without
+    calling `mx.eval`, so callers can batch across models."""
     if len(idx) == 0:
-        return out
+        return []
     shape_keys = CRITIC_EVAL_KEYS + (["critic_ash_n"] if "critic_ash_n" in obs else [])
     view = {k: obs[k] for k in shape_keys}
     compiled = net.compiled_eval(dtype=dtype)
-    pos = {int(s): i for i, s in enumerate(idx)}
+    out = []
     for sub in _eval_chunks(obs, idx, budget, tok_key="critic_tok_n", opt_key=None):
         part = shaped(view, sub)
         args = [
@@ -421,33 +440,61 @@ def eval_critic_chunks(net, obs, idx, budget=None, dtype=mx.float32):
             )
             for k in CRITIC_EVAL_KEYS
         ]
-        v = compiled(*args)[: len(sub)]
-        mx.eval(v)
+        out.append((sub, compiled(*args)[: len(sub)]))
+    return out
+
+
+def eval_critic_chunks(net, obs, idx, budget=None, dtype=mx.float32):
+    """Evaluate `net` on `obs[idx]` in budget-sized chunks, returning float32
+    values aligned with `idx`."""
+    out = np.zeros(len(idx), np.float32)
+    entries = critic_chunks_lazy(net, obs, idx, budget=budget, dtype=dtype)
+    if not entries:
+        return out
+    mx.eval(*(v for _, v in entries))
+    pos = {int(s): i for i, s in enumerate(idx)}
+    for sub, v in entries:
         vals = np.asarray(v, dtype=np.float32)
         for j, s in enumerate(sub):
             out[pos[int(s)]] = vals[j]
     return out
 
 
-def act(nets, obs, rng, temperature=None, dtype=mx.float32, budget=None):
-    """Sample every row's option from its network (`obs["agent"]` → `nets`),
-    at its `temperature` ({agent: t}, 1 for one not named, as `NetAgent`):
-    actions, their log-probabilities and the values."""
-    b = len(obs["tok_n"])
-    actions, logp, values = np.zeros(b, np.int64), np.zeros(b), np.zeros(b, np.float32)
+def act_lazy(nets, obs, rng, temperature=None, dtype=mx.float32, budget=None):
+    """Build lazy `(sub, a_mx, lp_mx, v)` tuples for every agent in `obs`
+    without calling `mx.eval`, allowing a single GPU sync per step."""
+    entries = []
     for agent in np.unique(obs["agent"]):
         idx = np.nonzero(obs["agent"] == agent)[0]
         net = nets[int(agent)]
+        temp = float(temperature.get(int(agent), 1.0)) if temperature else 1.0
         for sub, logits, v in eval_policy_chunks(net, obs, idx, budget=budget, dtype=dtype):
-            if temperature:
-                logits = logits / float(temperature.get(int(agent), 1.0))
+            if temp != 1.0:
+                logits = logits / temp
             log_probs = nn.log_softmax(logits, axis=-1)
             a_mx = mx.random.categorical(
                 log_probs, axis=-1, key=mx.random.key(int(rng.integers(0, 2**32)))
             ).astype(mx.int32)
             lp_mx = mx.take_along_axis(log_probs, a_mx[:, None], axis=-1).squeeze(-1)
-            mx.eval(a_mx, lp_mx, v)
-            actions[sub] = np.asarray(a_mx, dtype=np.int64)
-            logp[sub] = np.asarray(lp_mx, dtype=np.float64)
-            values[sub] = np.asarray(v, dtype=np.float32)
+            entries.append((sub, a_mx, lp_mx, v))
+    return entries
+
+
+def unpack_act(b, entries):
+    """Materialize numpy `(actions, logp, values)` from evaluated `act_lazy` entries."""
+    actions, logp, values = np.zeros(b, np.int64), np.zeros(b), np.zeros(b, np.float32)
+    for sub, a_mx, lp_mx, v in entries:
+        actions[sub] = np.asarray(a_mx, dtype=np.int64)
+        logp[sub] = np.asarray(lp_mx, dtype=np.float64)
+        values[sub] = np.asarray(v, dtype=np.float32)
     return actions, logp, values
+
+
+def act(nets, obs, rng, temperature=None, dtype=mx.float32, budget=None):
+    """Sample every row's option from its network (`obs["agent"]` → `nets`),
+    at its `temperature` ({agent: t}, 1 for one not named, as `NetAgent`):
+    actions, their log-probabilities and the values."""
+    entries = act_lazy(nets, obs, rng, temperature=temperature, dtype=dtype, budget=budget)
+    if entries:
+        mx.eval(*(arr for _, a_mx, lp_mx, v in entries for arr in (a_mx, lp_mx, v)))
+    return unpack_act(len(obs["tok_n"]), entries)

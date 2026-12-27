@@ -658,6 +658,24 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   - Learner-only `rows`/`shaped` slicing, on-device sampling, and
     `max_opponents_per_rollout = 4` (`-8.5%` wall-clock; fp16 `pad_rows`,
     `17.5M` budget, and dual-half overlap rejected).
+  - **Pre-`p24` M6 MLX training-loop pass**: learner-only `critic_agents`
+    encoding/packing in `GamePool` (`roll.pool.act` `3.20s -> 2.52s`,
+    `observe` `0.28s -> 0.17s`), Rayon-parallel deterministic `sidecar_targets`
+    (`0.50s -> 0.09s`, `5.5×`), single-drain rollout (`act_lazy`,
+    `critic_chunks_lazy`, `_precompute_ref_logp_lazy`) and minibatch
+    (`sync=False` + compiled `clip_grads`) `mx.eval` batching (`447 -> 99.5`
+    syncs/iter), token-only `Policy.forward_aux` + `collate_tokens` for sidecar
+    aux, `bfloat16` aggregation/pooling (`apply_tok_ptrs` `host_agg`,
+    `with_seat_deck`, `with_seat_ash`; `float32` `.zvp` path unchanged),
+    `(tok_bucket, opt_bucket)` minibatch sorting (`63/89` policy minibatches at
+    `O=16`), and bounded GPU cache limit (`4 GB`, skipping twice-per-iter
+    `mx.clear_cache()` on macOS Metal). Controlled M6 benchmark (`p24` config,
+    `games=512, mb=512, budget=32M`, steady-state iters `3..6`): `231.1 ->
+    257.2 smp/s` (`+11.3%`, late-game iter 6 `205.5 -> 231.3 smp/s`, `+12.6%`),
+    peak Metal memory `9.57 -> 5.34 GB` (`-44%`). Geometry sweep on M6:
+    `512/512/32M` (`257.2 smp/s`, `5.34 GB`) beat `512/512/64M` (`240.6`,
+    `9.09 GB`), `1024/512/64M` (`244.7`, `9.05 GB`), and `1024/1024/64M`
+    (`249.1`, `12.18 GB`).
   - BC `bot_mask` parity via `zvtes_policy::filter_decision`, optional
     `Policy(combat_gate=True)` (introduce in `d24`, not mid-PPO), independent
     `g_ppo`/`g_bc`/`g_aux` grad clipping (`max_norm = 1.0`), and pairwise-margin

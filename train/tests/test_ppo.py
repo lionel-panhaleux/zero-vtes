@@ -1769,3 +1769,108 @@ def test_kept_p24_config_logs_timeouts_turns_and_dedups_bc_replays(tmp_path):
     assert row["panics"] == 0 and row["timeouts"] == 0
     assert row["vs_bots4"]["timeouts"] == 0 and row["vs_bots4"]["turns"] > 0
 
+
+def test_m6_training_loop_optimizations_parity(tmp_path):
+    import mlx.optimizers as optim
+    from mlx.utils import tree_map
+    from train.batch import (
+        OPT, act_lazy, collate_tokens, critic_chunks_lazy, eval_critic_chunks, unpack_act,
+    )
+
+    tr = Trainer(Config(
+        **{**FAST, "games": 8, "steps": 8, "d": 16, "layers": 1, "minibatch": 4},
+        obs=8, mech=True, cross_attn=True, combat_gate=True, critic_warmup=0,
+        out=str(tmp_path / "opt_parity"),
+    ))
+    # Non-zero `host_agg` weights so pooling runs in both fp32 and bf16.
+    tr.model.host_agg.weight = mx.random.normal(tr.model.host_agg.weight.shape) * 0.1
+    mx.eval(tr.model.parameters())
+    tr.model.eval()
+    tr.critic.eval()
+
+    # Step past Turn 1 so `with_seat_ash` and `host_agg` both run on live data.
+    step_rng = np.random.default_rng(7)
+    t_card = tr.model.t_card
+    obs = tr.pool.observe()
+    has_hosted = False
+    for _ in range(250):
+        obs = tr.pool.observe()
+        tok_ids = obs["tok_ids"]
+        has_ash = int(obs["ash_n"].sum()) > 0
+        has_hosted = bool(((tok_ids[..., 0] == t_card) & (tok_ids[..., 2] > 0)).any())
+        if has_ash and has_hosted:
+            break
+        tr.pool.act([int(step_rng.integers(int(n))) for n in obs["opt_n"]])
+    assert int(obs["ash_n"].sum()) > 0 and has_hosted
+
+    row_list = rows(obs)
+    b = collate(row_list)
+    t_args = collate_tokens(row_list)
+    assert b["ash_ids"].shape[1] > 0
+
+    # 1. `forward_aux` + `collate_tokens` matches `Policy(return_aux=True)`.
+    _, _, aux_full = forward(tr.model, b, return_aux=True, drop_ids=False, dtype=mx.float32)
+    aux_fast = tr.model.forward_aux(*t_args[:6], drop_ids=False, dtype=mx.float32,
+                                    ash_ids=t_args[6], seat_ctx=t_args[7], obs_mech=t_args[8])
+    mx.eval(*aux_full, *aux_fast)
+    for x, y in zip(aux_full, aux_fast):
+        assert np.allclose(np.asarray(x), np.asarray(y), atol=1e-6)
+
+    # 2. `bfloat16` aggregation/pooling stays numerically faithful to `float32`.
+    logits_f32, val_f32 = forward(tr.model, b, drop_ids=False, dtype=mx.float32)
+    logits_bf16, val_bf16 = forward(tr.model, b, drop_ids=False, dtype=mx.bfloat16)
+    mx.eval(logits_f32, val_f32, logits_bf16, val_bf16)
+    valid = np.asarray(mx.arange(logits_f32.shape[1])[None, :] < b["opt_n"][:, None])
+    assert np.allclose(np.asarray(logits_f32)[valid], np.asarray(logits_bf16)[valid], atol=5e-2)
+    assert np.allclose(np.asarray(val_f32), np.asarray(val_bf16), atol=5e-2)
+
+    # 3. `act_lazy`/`unpack_act` and `critic_chunks_lazy` match eager helpers.
+    nets = {0: tr.model}
+    a1, lp1, v1 = act(nets, obs, np.random.default_rng(77), budget=32_000_000)
+    entries = act_lazy(nets, obs, np.random.default_rng(77), budget=32_000_000)
+    mx.eval(*(t for _, a_m, lp_m, v_m in entries for t in (a_m, lp_m, v_m)))
+    a2, lp2, v2 = unpack_act(len(obs["tok_n"]), entries)
+    assert np.array_equal(a1, a2) and np.allclose(lp1, lp2) and np.allclose(v1, v2)
+
+    idx = np.arange(len(obs["tok_n"]))
+    c1 = eval_critic_chunks(tr.critic, obs, idx, budget=32_000_000)
+    c_entries = critic_chunks_lazy(tr.critic, obs, idx, budget=32_000_000)
+    mx.eval(*(v for _, v in c_entries))
+    c2 = np.zeros(len(idx), np.float32)
+    for sub, v in c_entries:
+        c2[sub] = np.asarray(v, dtype=np.float32)
+    assert np.allclose(c1, c2, atol=1e-6)
+
+    # 4. Compiled gradient clipping matches `optim.clip_grad_norm(g, 1.0)`.
+    g_p = tree_map(lambda v: mx.full(v.shape, 2.0, dtype=mx.float32), tr.model.parameters())
+    g_c = tree_map(lambda v: mx.full(v.shape, 2.0, dtype=mx.float32), tr.critic.parameters())
+    gp_ref, _ = optim.clip_grad_norm(g_p, 1.0)
+    gc_ref, _ = optim.clip_grad_norm(g_c, 1.0)
+    gp_cmp = tr.learner.clip_grads(g_p)
+    gc_cmp = tr._clip_critic_grads(g_c)
+    mx.eval(gp_ref, gc_ref, gp_cmp, gc_cmp)
+    fp_ref = dict(tree_flatten(gp_ref))
+    fp_cmp = dict(tree_flatten(gp_cmp))
+    fc_ref = dict(tree_flatten(gc_ref))
+    fc_cmp = dict(tree_flatten(gc_cmp))
+    assert fp_ref and fc_ref and fp_ref.keys() == fp_cmp.keys() and fc_ref.keys() == fc_cmp.keys()
+    for k in fp_ref:
+        assert np.allclose(np.asarray(fp_cmp[k]), np.asarray(fp_ref[k]), atol=1e-6), k
+    for k in fc_ref:
+        assert np.allclose(np.asarray(fc_cmp[k]), np.asarray(fc_ref[k]), atol=1e-6), k
+
+    # 5. `(tok_bucket, opt_bucket)` sort isolates rare wide-option rows.
+    base_r = row_list[0]
+    narrow_r = list(base_r)
+    narrow_r[OPT] = np.zeros((4, base_r[OPT].shape[1]), np.int32)
+    narrow_r = tuple(narrow_r)
+    wide_r = list(base_r)
+    wide_r[OPT] = np.zeros((100, base_r[OPT].shape[1]), np.int32)
+    wide_r = tuple(wide_r)
+    syn = [(narrow_r, 0, 0.0, 0.0, 0.0, None, None, None)] * 14 + [
+        (wide_r, 0, 0.0, 0.0, 0.0, None, None, None)
+    ] * 2
+    mbs = tr.minibatches(syn)
+    max_opts = sorted(max(syn[i][0][OPT].shape[0] for i in mb) for mb in mbs)
+    assert max_opts == [4, 4, 4, 100], f"wide-option rows polluted narrow minibatches: {max_opts}"
+

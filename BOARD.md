@@ -25,5 +25,4 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
-- **Profile and optimize the M6 MLX training loop before p24**: profile rollout and update bottlenecks on M6 and ship measured speedups (skipping non-learner critic encoding/packing, batching independent GPU forwards and minibatch updates to cut sync barriers, bfloat16 aggregation/pooling, skipping option scoring in sidecar aux, token+option minibatch bucketing, bounded Metal cache limit, and M6 batch geometry), keeping only changes that improve wall-clock with parity tests. Done when controlled M6 benchmarks record the net speedup in docs and all pytest/Rust gates pass. Docs: docs/bot-v2.md, DESIGN.md.
 - **Prepare p24 training launch assets and launcher script**: lock a p23 human-win holdout alongside p22-holdout, refresh the weak-deck list from served-p23.decks.json, update BC opponent weights and human-win starts for p23, verify clean replay across the human corpus, and add the two-phase p24 M6 launcher script. Done when the launcher dry-runs cleanly, replay verification reports zero unexpected stops, and training tests pass. Docs: docs/bot-v2.md.

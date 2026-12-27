@@ -350,3 +350,51 @@ def test_sidecar_targets_randomize_critic_rotates_live_viewers():
             if cs != int(obs["seat"][j]):
                 seen_non_deciding += 1
     assert seen_non_deciding > 0, "randomize_critic rotates viewers beyond req.seat"
+
+
+def test_critic_agents_skips_non_learner_critic_encoding():
+    seats = ["net:0", "net:1", "net:0", "net:1"]
+    p_all = zvtes_py.GamePool(8, seats, seed=29, rotate=True, obs=8, critic=True)
+    p_filt = zvtes_py.GamePool(8, seats, seed=29, rotate=True, obs=8, critic=True, critic_agents=[0])
+    rng = np.random.default_rng(29)
+    seen_learner = seen_other = 0
+    for _ in range(40):
+        o_all = p_all.observe()
+        o_filt = p_filt.observe()
+        assert np.array_equal(o_all["agent"], o_filt["agent"])
+        for i, agent in enumerate(o_all["agent"]):
+            if agent == 0:
+                seen_learner += 1
+                ct = int(o_all["critic_tok_n"][i])
+                ck = int(o_all["critic_deck_n"][i])
+                ca = int(o_all["critic_ash_n"][i])
+                assert int(o_filt["critic_tok_n"][i]) == ct and ct > 0
+                assert int(o_filt["critic_deck_n"][i]) == ck
+                assert int(o_filt["critic_ash_n"][i]) == ca
+                assert np.array_equal(o_filt["critic_tok_ids"][i, :ct], o_all["critic_tok_ids"][i, :ct])
+                assert np.array_equal(o_filt["critic_tok_f"][i, :ct], o_all["critic_tok_f"][i, :ct])
+                assert np.array_equal(o_filt["critic_seat_ctx"][i], o_all["critic_seat_ctx"][i])
+                assert np.array_equal(o_filt["critic_obs_mech"][i], o_all["critic_obs_mech"][i])
+            else:
+                seen_other += 1
+                assert int(o_filt["critic_tok_n"][i]) == 0
+                assert int(o_filt["critic_deck_n"][i]) == 0
+                assert int(o_filt["critic_ash_n"][i]) == 0
+        acts = random_actions(o_all, rng)
+        p_all.act(acts)
+        p_filt.act(acts)
+    assert seen_learner > 0 and seen_other > 0
+
+
+def test_sidecar_targets_parallel_matches_deterministically():
+    p1 = zvtes_py.GamePool(8, ["net:0"] * 4, seed=31, obs=8, critic=True)
+    p2 = zvtes_py.GamePool(8, ["net:0"] * 4, seed=31, obs=8, critic=True)
+    rng = np.random.default_rng(31)
+    for _ in range(10):
+        acts = random_actions(p1.observe(), rng)
+        p1.act(acts)
+        p2.act(acts)
+    t1 = p1.sidecar_targets(list(range(8)), randomize_critic=True)
+    t2 = p2.sidecar_targets(list(range(8)), randomize_critic=True)
+    for k in ("opp_deck", "opp_hand", "seat_alive", "critic_seat", "critic_tok_n", "critic_tok_ids", "critic_tok_f"):
+        assert np.array_equal(t1[k], t2[k]), k

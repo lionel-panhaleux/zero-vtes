@@ -686,12 +686,15 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   `entropy_target` 0.65 (×1.1 or ÷1.1 after each update, within [0.001, 0.2],
   kept in the checkpoint): every early run peaked near 0.64 and declined under
   ~0.6. Minibatch 1024, dense option scoring (`Policy.__call__`) with fixed
-  `(B, T, O, K)` bucket ladders (`ROW_BUCKETS`, `TOK_BUCKETS`, `OPT_BUCKETS`,
-  `DECK_BUCKETS`, padding masked) and `attention_budget` chunking so
-  `mx.compile` caches a tiny set of shapes without ragged recompiles; GPU runs
-  use `bfloat16` matmuls/attention with `float32` master weights, heads, and
-  Adam moments (`--bf16`). Checkpoints are single-file `.safetensors`
-  archives with embedded JSON metadata.
+  `(B, T, O, K, A)` bucket ladders (`ROW_BUCKETS`, `TOK_BUCKETS`, `OPT_BUCKETS`,
+  `DECK_BUCKETS`, `ASH_BUCKETS`, padding masked), `(tok_bucket, opt_bucket)`
+  minibatch sorting, and `attention_budget` chunking so `mx.compile` caches a
+  tiny set of shapes without ragged recompiles; rollout and minibatch updates
+  batch lazy GPU graphs into one `mx.eval` sync per step/minibatch, sidecar
+  aux uses token-only `Policy.forward_aux`, and GPU runs use `bfloat16`
+  matmuls/attention/pooling with `float32` master weights, heads, and Adam
+  moments (`--bf16`, bounded 4 GB allocator cache). Checkpoints are single-file
+  `.safetensors` archives with embedded JSON metadata.
 - The omniscient critic (`critic`; `model.Critic`, `obs::encode_critic`): the
   learner's values come from a separate network reading `encode`'s tokens plus
   every other hand and every face-down uncontrolled vampire, trained on the
@@ -838,7 +841,11 @@ pairing. The rollout is mostly the networks' forwards (the frozen opponents
 ~45% of it), the engine ~10%; the update is GPU-bound (backward ~40%). On the
 M6 (32 GB), MLX `bf16` with bucketed `mx.compile` (`bench-v2-precons`
 `B1+B2+B4`, `d=96, L=2`, `games=1024, steps=64, epochs=3, minibatch=1024`,
-~13,200 samples) runs at ~16.0 s/iter once warm (rollout 6.2 s, update 9.8 s).
+~13,200 samples) runs at ~16.0 s/iter once warm (rollout 6.2 s, update 9.8 s);
+full `p24` `d=256, L=4, V8` with `critic_agents`, single-drain eval batching,
+`forward_aux`, `bf16` pooling, `(tok, opt)` bucketing, and Rayon
+`sidecar_targets` runs at `257.2 smp/s` (`5.34 GB` peak Metal) at
+`games=512, mb=512, budget=32M` (`docs/bot-v2.md` §7.7).
 
 **The measures** (the training skill's steps 4 and 5 run them; ± two standard
 errors)
