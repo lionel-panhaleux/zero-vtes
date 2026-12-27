@@ -1229,3 +1229,40 @@ fn blessing_of_the_beast_chooses_spiritus_cards_before_replacing() {
     assert!(e.state.seats[0].hand.contains(&top));
     assert!(e.state.seats[0].library.is_empty());
 }
+
+#[test]
+fn may_discard_to_keep_deduplicates_identical_hand_copies() {
+    let mut e = Engine::bare(2);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let grimm = put(&mut e, "Brothers Grimm", 0, None);
+    e.state.seats[0].hand = cards(&["Ascendance", "Ascendance", "Dominion"]).into();
+    e.state.seats[1].hand = cards(&["Ascendance", "Dominion"]).into();
+    let req = until(&mut e, SeatId(1), WindowLabel::MasterPhase);
+    e.choose(index_of(&req, use_ability(grimm)));
+    pick_when(&mut e, Choice::Discard(1));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+    assert_eq!(
+        req.options,
+        vec![Choice::Pass, Choice::Discard(0), Choice::Discard(2)]
+    );
+}
+
+#[test]
+fn may_discard_for_block_deduplicates_identical_hand_copies() {
+    let mut e = Engine::bare(3);
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    let a = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    let luc = e.add_minion(SeatId(2), find_card("Lucubratio"), 4, false);
+    e.state.seats[2].hand =
+        cards(&["Eyes of Argus", "Eyes of Argus", "Telepathic Misdirection"]).into();
+    e.state.seats[2].library = cards(&["Soak"; 10]).into();
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(luc));
+    let req = expect(&mut e, SeatId(2), WindowLabel::ResolutionChoice);
+    assert_eq!(
+        req.options,
+        vec![Choice::Pass, Choice::Discard(0), Choice::Discard(2)]
+    );
+}

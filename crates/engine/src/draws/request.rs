@@ -1566,28 +1566,35 @@ impl Engine {
                     )
                     .collect(),
             ),
-            Interrupt::MayDiscardToKeep { seat, .. } => (
-                WindowLabel::ResolutionChoice,
-                std::iter::once(Choice::Pass)
-                    .chain(
-                        self.state
-                            .hand_picks(seat, CardFilter::Type(crate::library::CardType::Master))
-                            .into_iter()
-                            .map(Choice::Discard),
-                    )
-                    .collect(),
-            ),
-            Interrupt::MayDiscardForBlock { seat, minion } => (
-                WindowLabel::ResolutionChoice,
-                std::iter::once(Choice::Pass)
-                    .chain(
-                        block_discard_filter(&self.state, minion)
-                            .map_or(Vec::new(), |f| self.state.hand_picks(seat, f))
-                            .into_iter()
-                            .map(Choice::Discard),
-                    )
-                    .collect(),
-            ),
+            Interrupt::MayDiscardToKeep { seat, .. } => {
+                let hand = &st.seats[seat.index()].hand;
+                (
+                    WindowLabel::ResolutionChoice,
+                    std::iter::once(Choice::Pass)
+                        .chain(
+                            st.hand_picks(seat, CardFilter::Type(crate::library::CardType::Master))
+                                .into_iter()
+                                .filter(|&i| crate::state::first_copy(hand, i as usize))
+                                .map(Choice::Discard),
+                        )
+                        .collect(),
+                )
+            }
+            Interrupt::MayDiscardForBlock { seat, minion } => {
+                let hand = &st.seats[seat.index()].hand;
+                (
+                    WindowLabel::ResolutionChoice,
+                    std::iter::once(Choice::Pass)
+                        .chain(
+                            block_discard_filter(st, minion)
+                                .map_or(Vec::new(), |f| st.hand_picks(seat, f))
+                                .into_iter()
+                                .filter(|&i| crate::state::first_copy(hand, i as usize))
+                                .map(Choice::Discard),
+                        )
+                        .collect(),
+                )
+            }
             Interrupt::ActionX { max, .. } => (
                 WindowLabel::ResolutionChoice,
                 (1..=max.max(1)).map(Choice::SetX).collect(),

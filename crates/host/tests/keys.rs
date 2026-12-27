@@ -40,10 +40,12 @@ fn two_options_of_a_decision_never_share_a_key_and_name_what_they_are_about() {
     use zvtes::decision::{ActionKind, Choice as C};
     let default = if quick() { 24 } else { 60 };
     let seeds: u64 = std::env::var("HOST_SEEDS").map_or(default, |s| s.parse().unwrap());
-    let next = std::sync::atomic::AtomicU64::new(1);
+    let kept = [108, 274].into_iter().filter(|&s| s > seeds);
+    let jobs: Vec<u64> = (1..=seeds).chain(kept).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism()
         .map_or(4, |n| n.get())
-        .min(seeds as usize);
+        .min(jobs.len().max(1));
     let parts: Vec<(usize, usize, HashMap<String, usize>)> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
@@ -51,10 +53,10 @@ fn two_options_of_a_decision_never_share_a_key_and_name_what_they_are_about() {
                     let (mut decisions, mut checked) = (0usize, 0usize);
                     let mut by_kind: HashMap<String, usize> = HashMap::new();
                     loop {
-                        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if seed > seeds {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&seed) = jobs.get(i) else {
                             break;
-                        }
+                        };
                         let mut e = engine(seed);
                         let mut agent = RandomLegal::new(seed);
                         for _ in 0..20_000 {
