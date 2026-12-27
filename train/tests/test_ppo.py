@@ -301,7 +301,7 @@ def test_starts_from_the_human_wins_in_the_winners_seat(tmp_path, ckpts):
         assert table["seats"].count("net:0") == 1
     trainer.run()
     row = json.loads(open(tmp_path / "new" / "metrics.jsonl").read().splitlines()[-1])
-    assert row["vs_held"].keys() == {"vps", "gw", "vps_2se", "gw_2se", "truncated", "by_start"}
+    assert row["vs_held"].keys() == {"vps", "gw", "vps_2se", "gw_2se", "turns", "timeouts", "truncated", "by_start"}
     assert {k: v[1] for k, v in row["vs_held"]["by_start"].items()} == {"0": 1, "1": 1}
     assert 0 < row["start_won"] <= row["starts"]
     assert (tmp_path / "new" / "it-1.safetensors").exists()
@@ -1730,7 +1730,40 @@ def test_sidecar_quarter_stratified_in_loop_critic_and_human_mix(tmp_path):
     assert not params_changed(before_p, tr.model), "critic_warmup freezes policy while updating Critic"
 
 
+def test_kept_p24_config_logs_timeouts_turns_and_dedups_bc_replays(tmp_path):
+    from train.data import timed_out
 
+    assert timed_out({"truncated": False, "seats": ["a"] * 4, "oust_order": [0, 1], "half_vps": [0, 0, 4, 2]})
+    assert not timed_out({"truncated": False, "seats": ["a"] * 4, "oust_order": [0, 1, 2], "half_vps": [1, 0, 0, 5]})
+    assert not timed_out({"truncated": False, "seats": ["a"] * 4, "oust_order": [0, 1, 2, 3], "half_vps": [2, 2, 2, 2]})
+    assert not timed_out({"truncated": True, "seats": ["a"] * 4, "oust_order": [], "half_vps": [0, 0, 0, 0]})
 
+    base = json.loads(open(WON_WHOLE[0]).read())
+    human = base["result"]["winner"]
+    lost = {
+        **base,
+        "spec": {**base["spec"], "seed": 999_999},
+        "result": {**base["result"], "winner": (human + 1) % 4},
+    }
+    short = {**base, "entries": base["entries"][: len(base["entries"]) // 2]}
+    d = tmp_path / "rec"
+    d.mkdir()
+    (d / "a-short.json").write_text(json.dumps(short))
+    (d / "b-full.json").write_text(json.dumps(base))
+    (d / "c-lost.json").write_text(json.dumps(lost))
+    loaded = load_replays(str(d))
+    assert [p.name for p, _, _ in loaded] == ["b-full.json", "c-lost.json"]
+    pairs, _, _, stopped, *_ = imitation(loaded, 8, 0)
+    assert stopped == [] and pairs
 
+    tr = Trainer(Config(
+        **{**FAST, "games": 8, "steps": 32, "iterations": 1, "eval_every": 1, "eval_games": 4},
+        obs=8, mech=True, cross_attn=True, combat_gate=True,
+        logit_cap=15.0, z_loss_coef=1e-4, critic_warmup=0,
+        out=str(tmp_path / "p24"),
+    ))
+    tr.run()
+    row = json.loads((tmp_path / "p24" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert row["panics"] == 0 and row["timeouts"] == 0
+    assert row["vs_bots4"]["timeouts"] == 0 and row["vs_bots4"]["turns"] > 0
 

@@ -26,6 +26,11 @@ def rewards(ep, gw_weight):
     return (vps + gw_weight * win) / 5
 
 
+def timed_out(ep):
+    """Whether a finished episode ended on the time limit (>1 survivor)."""
+    return not ep["truncated"] and len(ep["seats"]) - len(ep["oust_order"]) > 1
+
+
 def selection(e4, e5, gw_weight, e2=None, w2=0.0):
     """An evaluation's score at 4 and 5 seats (`Trainer.evaluate`'s results):
     VPs + `gw_weight` × game wins, averaged; when `e2` (`vs_2v2`) and `w2 > 0`
@@ -77,15 +82,18 @@ def load_replays(spec):
     parsed = [json.loads(t) for _, t in games]
     for g in parsed:
         g["log"] = [e["option"] for e in made(g)]
+    keys = [json.dumps(g["spec"], sort_keys=True) for g in parsed]
+    by_spec = {}
+    for i, key in enumerate(keys):
+        by_spec.setdefault(key, []).append(i)
     out = []
-    for i, ((p, text), g) in enumerate(zip(games, parsed)):
+    for i, ((p, text), g, key) in enumerate(zip(games, parsed, keys)):
         n = len(g["log"])
         longer = any(
             j != i
-            and h["spec"] == g["spec"]
-            and h["log"][:n] == g["log"]
-            and (len(h["log"]) > n or j < i)
-            for j, h in enumerate(parsed)
+            and parsed[j]["log"][:n] == g["log"]
+            and (len(parsed[j]["log"]) > n or j < i)
+            for j in by_spec[key]
         )
         if not longer:
             out.append((p, text, len(g["spec"]["seats"])))
@@ -174,6 +182,10 @@ def imitation(replays, obs, holdout, games=(), return_meta=False, coalition_poli
     train, held, names, stopped, decks, sources, combat, rare = [], [], [], [], [], [], [], []
     deck_keys, bot_hashes = [], []
     for g, (path, text, _) in enumerate(replays):
+        record = json.loads(text)
+        winner = human_winner(record)
+        if winner is None:
+            continue
         game = zvtes_py.replay_decisions(
             text, obs, winner_only=True, coalition_politics=coalition_politics, chores=chores
         )
@@ -186,15 +198,8 @@ def imitation(replays, obs, holdout, games=(), return_meta=False, coalition_poli
             out = held if holdout and g % holdout == holdout - 1 else train
         if out is held:
             names.append(path.name)
-        record = json.loads(text)
-        result = record.get("result") or {}
-        winner = result.get("winner") if players_game(record) else None
-        deck = deck_index(record["spec"]["seats"][winner]) if winner is not None else None
-        dkey = (
-            frozenset((int(k), v) for k, v in record["spec"]["seats"][winner]["deck"].items())
-            if winner is not None
-            else None
-        )
+        deck = deck_index(record["spec"]["seats"][winner])
+        dkey = frozenset((int(k), v) for k, v in record["spec"]["seats"][winner]["deck"].items())
         bhash = _record_bot_hashes(record)
         for d in game["decisions"]:
             if (

@@ -66,6 +66,7 @@ from train.data import (
     scores,
     selection,
     start_won,
+    timed_out,
 )
 from train.league import EXP, EXPLOITER, HABITS, TABLES, League, deck_list, label, net_id
 from train.model import (
@@ -480,10 +481,11 @@ class Trainer:
         self.weak = deck_list(cfg.weak_decks)
         self.weak_matchup = deck_list(cfg.weak_matchup_decks)
         self.bc, self.bc_held, self.bc_p = [], [], None
+        bc_replays = load_replays(cfg.bc) if (cfg.bc and (cfg.bc_coef > 0 or (cfg.sidecar_human_rate > 0.0 and self.critic is not None))) else []
         checked_stopped = set()
         if cfg.bc_coef > 0:
             self.bc, self.bc_held, held, stopped, decks, sources, combat, deck_keys, bot_hashes, rare = imitation(
-                load_replays(cfg.bc),
+                bc_replays,
                 cfg.obs,
                 cfg.bc_holdout,
                 held_parts,
@@ -574,14 +576,14 @@ class Trainer:
         self.sidecar_queue = []
         self.human_critic_items = (
             load_human_critic(
-                load_replays(cfg.bc),
+                bc_replays,
                 self.critic_obs,
                 cfg.bc_holdout,
                 held_parts,
                 per_game=cfg.sidecar_per_game,
                 seed=cfg.seed,
             )
-            if (cfg.sidecar_human_rate > 0.0 and cfg.bc and self.critic is not None)
+            if (cfg.sidecar_human_rate > 0.0 and bc_replays and self.critic is not None)
             else []
         )
         self._rollout_count = 0
@@ -720,7 +722,15 @@ class Trainer:
     def rollout(self):
         """Play `steps` pool steps; each learner's transitions with their
         advantages and returns, and episode statistics."""
-        stats = {"episodes": 0, "truncated": 0, "turns": 0, "starts": 0, "start_won": 0, "panics": 0}
+        stats = {
+            "episodes": 0,
+            "truncated": 0,
+            "timeouts": 0,
+            "turns": 0,
+            "starts": 0,
+            "start_won": 0,
+            "panics": 0,
+        }
         by_agent = {lr.agent: lr for lr in self.learners()}
         closed = {a: [] for a in by_agent}
         learner_agents = tuple(by_agent)
@@ -821,6 +831,7 @@ class Trainer:
                     continue
                 stats["episodes"] += 1
                 stats["truncated"] += ep["truncated"]
+                stats["timeouts"] += int(timed_out(ep))
                 stats["turns"] += ep["turns"]
                 stats["starts"] += "start" in ep
                 stats["start_won"] += start_won(ep)
@@ -1625,7 +1636,7 @@ class Trainer:
 
     def played(self, pool, games, seed):
         rng = np.random.default_rng(seed)
-        vps, wins, done, truncated = [], 0, 0, 0
+        vps, wins, turns, done, truncated, timeouts = [], 0, [], 0, 0, 0
         by_start = {}
         while done < games:
             actions, _, _ = act(
@@ -1637,6 +1648,8 @@ class Trainer:
                     continue
                 done += 1
                 truncated += ep["truncated"]
+                timeouts += int(timed_out(ep))
+                turns.append(ep["turns"])
                 v, w = scores(ep)
                 for s, kind in enumerate(ep["seats"]):
                     if kind == "net:0":
@@ -1652,6 +1665,8 @@ class Trainer:
             "gw": round(gw, 3),
             "vps_2se": round(2 * float(np.std(vps)) / np.sqrt(len(vps)), 3),
             "gw_2se": round(2 * np.sqrt(gw * (1 - gw) / games), 3),
+            "turns": round(float(np.mean(turns)), 1),
+            "timeouts": timeouts,
             "truncated": truncated,
         }
         return out | ({"by_start": {str(k): by_start[k] for k in sorted(by_start)}} if by_start else {})

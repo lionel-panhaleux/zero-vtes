@@ -41,10 +41,7 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: If `p23` degrades beyond the report's small-sample mark, escalate
   to the owner to consider rolling back to a pre-cleanup `v3.x` server release
   paired with `runs/served-prev-2026-12-24-p22.zvp` (`obs=6`, dropped after
-  `p23`). If player feedback or harvest confirms excessive passivity, send the
-  `p24` timeout-`0.5`-VP / `gw_weight` reward ablation ([bot-v2](docs/bot-v2.md)
-  §7.7) through `/intake`. Delete this item when a new checkpoint replaces
-  `p23`.
+  `p23`). Delete this item when a new checkpoint replaces `p23`.
 
 ## Daily — Player feedback and GitHub activity
 

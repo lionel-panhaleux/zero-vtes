@@ -670,6 +670,45 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   - M6 200-iter `V8` bench verdict vs. `served-p23`: `p22-holdout` BC NLL
     `1.0747 -> 0.8080`, unseen `humanset` `67.6% -> 72.8%` (`<1%` collapse
     `3.5% -> 0.8%`), `2v2` `1.062 VP / 46.9% GW`, `+0.10 ms/dec` CPU overhead.
+  - **M6 `p24` passivity, reward, clock, and logit-reg verdict (5-arm
+    controlled ablation from shared 30-iter `d24` `obs=8`, `combat_gate=True`,
+    `teacher_logit_cap=10` warm-start, 120 PPO iters on the 8-deck bench,
+    `ema_kl=0.02`, `sidecar_human_rate=0.10`, `critic_dist_align=0.0`,
+    `bc_rare_weight=3.0`, `0` panics / `0` truncations; eval at served
+    `T=0.5`, `time_limit=100`)**:
+    - **Keep linear `vps + 5*gw`, flat `time_limits=(60, 90)`, `logit_cap=15`,
+      and `z_loss_coef=1e-4` on `d24` (`combat_gate=True`)**: the clean `d24`
+      + `V8` baseline (`ctrl`) alone slashed self-play passivity vs.
+      `served-p23` — 4p bench `last_standing` `54.5 -> 44.1` turns (p95
+      `81.4 -> 59.7`, 0-action minion-phase passes `26.3% -> 14.7%`), 5p bench
+      `66.3 -> 54.4` turns (timeouts `9.4% -> 1.6%`, 0-action passes
+      `27.7% -> 12.6%`), and unseen 4p TWDA `48.8 -> 42.5` turns (`22.2% ->
+      17.3%`) — while posting the highest `frozen_mean` (`2.100`), best `2v2`
+      vs. `p23` (`0.977 VP / 42.2% GW`), strong `p22-holdout` `humanset`
+      (`69.7%`, logp `-0.841`, `<1%` `1.2%`; `TakeAction` `37.4% -> 42.9%`),
+      and beating all four candidate arms in direct `1v3`/`2v2` H2H GW.
+    - **Rejected and trimmed from code**:
+      - *Convex VP schedule* (`0 -> 0`, `0.5 -> 0.1`, `1 -> 1`, `2 -> 4`,
+        `3 -> 9`, `4 -> 10`, `5 -> 11` over the 11-bin Critic): alone (`cvx`)
+        weakened `0 -> 1 VP` gradient (`0.125` vs. `0.200`), making self-play
+        slower and more passive (`4p 48.8t / 21.9%`, `5p 62.1t / 21.0%`,
+        `TWDA 47.4t / 24.1%`) with lower `frozen_mean` (`1.750`), `2v2`
+        (`0.920`), H2H (`15.2% / 46.1%` vs. `ctrl`), and `humanset` (`68.2%`,
+        `TakeAction 30.6%`); paired with scaled `12–15`-round clocks (`cvx-tl`),
+        bench timeouts fell (`0.0% / 0.8%`, `humanset 71.2%` / `<1% 1.7%`) at
+        severe strength (`1v3 0.633 / 12.1%`, `2v2 0.887 / 35.9%`, H2H
+        `18.4% / 41.4%`) and TWDA passivity (`46.0t / 25.3%`) cost.
+      - *Table-size-scaled `round_limits=(12, 15)`* (`tl`): under linear VP,
+        tighter clocks (`48..60` 4p, `60..75` 5p) tripled rollout timeouts and
+        increased evaluation timeouts (`5p 1.6% -> 4.7%`, `4p 0.8% -> 1.6%`,
+        `frozen_mean 1.980`, H2H `19.1% / 39.8%`, `TakeAction <1% 7.5%`).
+      - *Stronger logit reg (`logit_cap=12, z_loss_coef=3e-4`)* (`reg`):
+        regressed `frozen_mean` (`1.890`), `1v3` (`0.742 / 13.3%`), H2H
+        (`19.9% / 39.1%`), `TakeAction` (`24.5%`, `<1% 9.5%`), and slowed
+        self-play (`4p 48.9t`, `5p 61.3t`, `TWDA 46.0t`).
+    - Kept `timeouts`/`turns` logging in `train/ppo.py` and `O(N)`
+      spec-bucketed `load_replays` + early `human_winner` filtering in
+      `train/data.py`.
 - **Strictly-dominated agent guardrails (zero per-card masks for non-dominated
   plays)**:
   - `crates/policy/src/chores.rs`: `is_dominated_play` withholds same-cost
@@ -698,19 +737,6 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
    - Un-alias `Choice::UnlockInfernal` from `Choice::UnlockForBlood` (kind
      `52`) and populate pool-cost/card pointers on `Choice::BurnPool`,
      `Choice::PayToCancel`, and `Choice::PayContest`.
-2. **Passivity watch, convex VP reward, and logit regularization (`WATCH.md`)**:
-   - `p23` self-play game length drifted to `~48–53` turns vs. real human games
-     on `engine.krcg.org` (4p mean `35.3` / p95 `48`, 5p mean `47.3` / p95
-     `61`, `0` hitting `100`), with `11–28%` 0-action minion-phase passes and
-     saturated `+9..+12` 0-cost Master/Event priors (*Smiling Jack* `96%` at
-     `pool <= 6`, *Bitter and Sweet Story* `71%` when behind in VP, dup-only
-     transfers `17%`).
-   - If human harvest/feedback confirms excessive passivity, ablate on M6
-     before `p24`: convex VP reward (`0 -> 0`, `0.5 -> 0.1`, `1 -> 1`,
-     `2 -> 4`, `3 -> 9`, `4 -> 10`, `5 -> 11` over the 11-bin distributional
-     Critic) + table-size-scaled `time_limits` (`~12–15` rounds), stronger
-     `z_loss_coef` (`3e-4`) / `logit_cap` (`12`), dup-only transfer + Event
-     `bc_rare_weight`, and a clean `d24` warm-start with `combat_gate=True`.
-3. **Deferred (`time_pressure` clock)**: wait until `zvtes-web` adds optional
+2. **Deferred (`time_pressure` clock)**: wait until `zvtes-web` adds optional
    game clocks; bridge via a coarse noisy `time_pressure ∈ [0, 1]` scalar on
    50% timed / 50% untimed tables.
