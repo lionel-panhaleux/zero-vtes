@@ -325,17 +325,23 @@ Predator on RIGHT**.
   clarity, and concise pills**: playing a card from hand works either by
   clicking or dragging the glowing hand card (matching hand plays only, never an
   already-in-play copy's ability) or by clicking a ready minion first, which
-  stages its base actions and printed card-targeted `use_ability` actions
-  without repeating the minion's name and highlights hand cards playable by
-  that minion and direct board targets as gold candidates to click next, while
-  other usable cards in play stay clickable on their own cards. When narrowing
-  a hand play leaves a single `play` option using an inferior discipline on a
-  card that prints a matching superior mode and the actor holds it at superior
-  (e.g. *Telepathic Misdirection* / *My Enemy's Enemy* / *Eagle's Sight* in
-  `action_block`, *Swallowed by the Night*, *Govern the Unaligned*), the hand
-  card stages its anchored inferior mode pill instead of 1-click
-  auto-submitting (and reflects `OPTIONS` in the Loupe hover hint), while
-  inferior-only actors, superior plays, and single-mode cards stay 1-click.
+  stages its base actions (including `Rescue from Torpor` and `Equip from`) and
+  printed card-targeted `use_ability` actions without repeating the minion's
+  name and highlights hand cards playable by that minion and direct board
+  targets as gold candidates to click next, while other usable cards in play
+  stay clickable on their own cards. Rescuable own vampires in torpor also carry
+  a quiet usable rim and hover hint at rest (honoring §2 with no Stage banner),
+  so clicking a 0-blood vampire in torpor first stages `Rescue from Torpor`
+  (disambiguating `Diablerie` before picking an acting rescuer when multiple
+  ready vampires can act), while opponent torpor targets stay quiet until a
+  rescuer is staged. When narrowing a hand play leaves a single `play` option
+  using an inferior discipline on a card that prints a matching superior mode
+  and the actor holds it at superior (e.g. *Telepathic Misdirection* / *My
+  Enemy's Enemy* / *Eagle's Sight* in `action_block`, *Swallowed by the Night*,
+  *Govern the Unaligned*), the hand card stages its anchored inferior mode pill
+  instead of 1-click auto-submitting (and reflects `OPTIONS` in the Loupe hover
+  hint), while inferior-only actors, superior plays, and single-mode cards stay
+  1-click.
   Cards whose only legal options in the current window are marked
   `OptionView.low_impact` (cycle/no-effect plays such as unneeded denials,
   unneeded stealth reductions, or out-of-moment wakes in `all` mode) render a

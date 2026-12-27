@@ -10646,3 +10646,340 @@ describe('player clarity Pass 1: log causes, Zoom Loupe rulings, and Stage step 
     }
   })
 })
+
+describe('own-torpor rescue affordance', () => {
+  it('supports own 0-blood torpor rescue via both ready-first and torpor-first paths while honoring quiet optionality', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const view: TableView = structuredClone(fx.view)
+    view.active = 2
+    view.phase = 'minion'
+    view.action = undefined
+    view.combat = undefined
+    view.referendum = undefined
+
+    const selfSeat = view.seats[2]!
+    const oppSeat = view.seats[1]!
+    const readyA = selfSeat.ready[0]!
+    const readyB = selfSeat.ready[1]!
+    const readyACopy = readyA.card.copy!
+    const readyBCopy = readyB.card.copy!
+    const ownTorpor = {
+      ...selfSeat.torpor[0]!,
+      blood: 0,
+      locked: false,
+    }
+    const ownTorporCopy = ownTorpor.card.copy!
+    selfSeat.torpor = [ownTorpor]
+
+    const oppTorpor = {
+      ...(oppSeat.torpor[0] ?? oppSeat.ready[0]!),
+      card: { ...(oppSeat.torpor[0] ?? oppSeat.ready[0]!).card, copy: 9910 },
+      blood: 0,
+      locked: false,
+    }
+    const oppTorporCopy = oppTorpor.card.copy!
+    oppSeat.torpor = [oppTorpor]
+
+    const dec: Decision = {
+      ...fx.decision!,
+      seat: 2,
+      window: 'minion_phase',
+      purpose: undefined,
+      source: undefined,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'take_action',
+          actor: readyACopy,
+          action: 'bleed',
+          target: { kind: 'seat', seat: 3 },
+        },
+        {
+          index: 2,
+          kind: 'take_action',
+          actor: readyACopy,
+          action: 'hunt',
+        },
+        {
+          index: 3,
+          kind: 'take_action',
+          actor: readyACopy,
+          action: 'rescue',
+          target: { kind: 'card', copy: ownTorporCopy },
+        },
+        {
+          index: 4,
+          kind: 'take_action',
+          actor: readyACopy,
+          action: 'diablerie',
+          target: { kind: 'card', copy: ownTorporCopy },
+        },
+        {
+          index: 5,
+          kind: 'take_action',
+          actor: readyBCopy,
+          action: 'bleed',
+          target: { kind: 'seat', seat: 3 },
+        },
+        {
+          index: 6,
+          kind: 'take_action',
+          actor: readyBCopy,
+          action: 'rescue',
+          target: { kind: 'card', copy: ownTorporCopy },
+        },
+        {
+          index: 7,
+          kind: 'take_action',
+          actor: readyBCopy,
+          action: 'diablerie',
+          target: { kind: 'card', copy: ownTorporCopy },
+        },
+        {
+          index: 8,
+          kind: 'take_action',
+          actor: readyACopy,
+          action: 'rescue',
+          target: { kind: 'card', copy: oppTorporCopy },
+        },
+        // Hand cards targeting own torpor must never trigger from board clicks.
+        {
+          index: 9,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: readyACopy,
+          target: { kind: 'card', copy: ownTorporCopy },
+        },
+      ],
+    }
+
+    // Quiet optionality: own rescuable torpor gets a quiet rim + hover hint,
+    // opponent torpor stays quiet, and Stage stays silent (no nagging banner).
+    const rest = computeInteraction(dec, view, {})
+    expect(rest.usableCopies.has(ownTorporCopy)).toBe(true)
+    expect(rest.usableCopies.has(oppTorporCopy)).toBe(false)
+    expect(getCardRim(ownTorporCopy, rest, view, dec)).toBe('usable')
+    expect(getCardRim(oppTorporCopy, rest, view, dec)).toBe('none')
+    expect(formatDecisionPrompt(dec, view, rest, 2)).toBeNull()
+    expect(
+      getHoverActionHint(
+        { cardId: ownTorpor.card.id ?? null, minion: ownTorpor, hoverSource: 'board' },
+        dec,
+        view,
+        {},
+        rest,
+      ),
+    ).toEqual({
+      action: 'stage',
+      label: 'Rescue from Torpor / Diablerie',
+      tone: 'usable',
+    })
+    expect(
+      getHoverActionHint(
+        { cardId: oppTorpor.card.id ?? null, minion: oppTorpor, hoverSource: 'board' },
+        dec,
+        view,
+        {},
+        rest,
+      ),
+    ).toBeNull()
+
+    // Ready-first (multi-target A): Rescue pill narrows to torpor targets,
+    // and direct click on own torpid vampire also works.
+    const stageA = clickBoardCopy(dec, readyACopy, {}, rest, view)
+    expect(stageA.kind).toBe('stage')
+    if (stageA.kind !== 'stage') return
+    const interA = computeInteraction(dec, view, stageA.stage)
+    expect(interA.step).toBe('mode')
+    expect(interA.modePills.map((p) => p.label)).toEqual([
+      'Bleed',
+      'Hunt',
+      'Rescue from Torpor',
+    ])
+    expect(interA.candidateCopies.has(ownTorporCopy)).toBe(true)
+    expect(interA.candidateCopies.has(oppTorporCopy)).toBe(true)
+    expect(getCardRim(ownTorporCopy, interA, view, dec)).toBe('candidate')
+
+    const rescuePillMulti = interA.modePills.find((p) => p.label === 'Rescue from Torpor')!
+    expect(rescuePillMulti.directOption).toBeUndefined()
+    expect(rescuePillMulti.optionCount).toBe(2)
+    const narrowedTarget = selectModePill(dec, rescuePillMulti, stageA.stage, interA.renderedCopies)
+    expect(narrowedTarget.kind).toBe('stage')
+    if (narrowedTarget.kind !== 'stage') return
+    const interRescueTargets = computeInteraction(dec, view, narrowedTarget.stage)
+    expect(interRescueTargets.step).toBe('target')
+    expect([...interRescueTargets.candidateCopies].sort((a, b) => a - b)).toEqual(
+      [ownTorporCopy, oppTorporCopy].sort((a, b) => a - b),
+    )
+    const pickedOwnTarget = clickBoardCopy(
+      dec,
+      ownTorporCopy,
+      narrowedTarget.stage,
+      interRescueTargets,
+      view,
+    )
+    expect(pickedOwnTarget).toEqual({ kind: 'submit', option: dec.options[3] })
+
+    // Direct target click from ready-first opens Rescue / Diablerie on own.
+    const directClickOwn = clickBoardCopy(dec, ownTorporCopy, stageA.stage, interA, view)
+    expect(directClickOwn.kind).toBe('stage')
+    if (directClickOwn.kind !== 'stage') return
+    const interDirectOwn = computeInteraction(dec, view, directClickOwn.stage)
+    expect(interDirectOwn.step).toBe('mode')
+    expect(interDirectOwn.modePills.map((p) => p.label)).toEqual([
+      'Rescue from Torpor',
+      'Diablerie',
+    ])
+    const submitFromDirect = selectModePill(
+      dec,
+      interDirectOwn.modePills[0]!,
+      directClickOwn.stage,
+      interDirectOwn.renderedCopies,
+    )
+    expect(submitFromDirect).toEqual({ kind: 'submit', option: dec.options[3] })
+
+    // Ready-first (single rescue target on B): Rescue pill submits directly.
+    const stageB = clickBoardCopy(dec, readyBCopy, {}, rest, view)
+    expect(stageB.kind).toBe('stage')
+    if (stageB.kind !== 'stage') return
+    const interB = computeInteraction(dec, view, stageB.stage)
+    expect(interB.modePills.map((p) => p.label)).toEqual(['Bleed', 'Rescue from Torpor'])
+    const rescuePillSingle = interB.modePills.find((p) => p.label === 'Rescue from Torpor')!
+    expect(rescuePillSingle.directOption).toEqual(dec.options[6])
+    expect(
+      selectModePill(dec, rescuePillSingle, stageB.stage, interB.renderedCopies),
+    ).toEqual({ kind: 'submit', option: dec.options[6] })
+
+    // Torpor-first (2 rescuers + diablerie): clicking own 0-blood vampire
+    // disambiguates Rescue vs Diablerie first, then picks rescuer.
+    const stageTorpor = clickBoardCopy(dec, ownTorporCopy, {}, rest, view)
+    expect(stageTorpor.kind).toBe('stage')
+    if (stageTorpor.kind !== 'stage') return
+    const interTorpor = computeInteraction(dec, view, stageTorpor.stage)
+    expect(interTorpor.stagedCopy).toBe(ownTorporCopy)
+    expect(getCardRim(ownTorporCopy, interTorpor, view, dec)).toBe('staged')
+    expect(interTorpor.step).toBe('mode')
+    expect(interTorpor.modePills.map((p) => p.label)).toEqual([
+      'Rescue from Torpor',
+      'Diablerie',
+    ])
+    // Clicking staged torpid vampire again cancels staging cleanly.
+    expect(clickBoardCopy(dec, ownTorporCopy, stageTorpor.stage, interTorpor, view)).toEqual({
+      kind: 'stage',
+      stage: {},
+    })
+
+    const torporRescuePill = interTorpor.modePills[0]!
+    const pickActorStage = selectModePill(
+      dec,
+      torporRescuePill,
+      stageTorpor.stage,
+      interTorpor.renderedCopies,
+    )
+    expect(pickActorStage.kind).toBe('stage')
+    if (pickActorStage.kind !== 'stage') return
+    const interPickActor = computeInteraction(dec, view, pickActorStage.stage)
+    expect(interPickActor.step).toBe('actor')
+    expect([...interPickActor.candidateCopies].sort((a, b) => a - b)).toEqual(
+      [readyACopy, readyBCopy].sort((a, b) => a - b),
+    )
+    expect(
+      getHoverActionHint(
+        { cardId: readyA.card.id ?? null, minion: readyA, hoverSource: 'board' },
+        dec,
+        view,
+        pickActorStage.stage,
+        interPickActor,
+      ),
+    ).toEqual({ action: 'submit', label: 'Rescue from Torpor', tone: 'candidate' })
+    expect(
+      clickBoardCopy(dec, readyACopy, pickActorStage.stage, interPickActor, view),
+    ).toEqual({ kind: 'submit', option: dec.options[3] })
+
+    // Mixed blood: A rescues+diablerizes, B (1 blood) only diablerizes.
+    // Torpor-first Rescue pill submits A's rescue without offering B.
+    const mixedDec: Decision = {
+      ...dec,
+      options: dec.options.filter((o) => o.index !== 6 && o.index !== 8 && o.index !== 9),
+    }
+    const mixedRest = computeInteraction(mixedDec, view, {})
+    const mixedTorpor = clickBoardCopy(mixedDec, ownTorporCopy, {}, mixedRest, view)
+    expect(mixedTorpor.kind).toBe('stage')
+    if (mixedTorpor.kind !== 'stage') return
+    const mixedInter = computeInteraction(mixedDec, view, mixedTorpor.stage)
+    expect(mixedInter.step).toBe('mode')
+    const mixedRescuePill = mixedInter.modePills.find((p) => p.label === 'Rescue from Torpor')!
+    expect(mixedRescuePill.directOption).toEqual(dec.options[3])
+    expect(
+      selectModePill(mixedDec, mixedRescuePill, mixedTorpor.stage, mixedInter.renderedCopies),
+    ).toEqual({ kind: 'submit', option: dec.options[3] })
+
+    // Rescue-only: 2 rescuers go to actor choice; 1 rescuer submits directly.
+    const rescueOnlyTwoDec: Decision = {
+      ...dec,
+      options: [dec.options[0]!, dec.options[1]!, dec.options[3]!, dec.options[6]!],
+    }
+    const roTwoRest = computeInteraction(rescueOnlyTwoDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: ownTorpor.card.id ?? null, minion: ownTorpor, hoverSource: 'board' },
+        rescueOnlyTwoDec,
+        view,
+        {},
+        roTwoRest,
+      ),
+    ).toEqual({
+      action: 'stage',
+      label: 'Rescue from Torpor → choose minion',
+      tone: 'usable',
+    })
+    const roTwoStage = clickBoardCopy(rescueOnlyTwoDec, ownTorporCopy, {}, roTwoRest, view)
+    expect(roTwoStage.kind).toBe('stage')
+    if (roTwoStage.kind !== 'stage') return
+    const roTwoInter = computeInteraction(rescueOnlyTwoDec, view, roTwoStage.stage)
+    expect(roTwoInter.step).toBe('actor')
+    expect(
+      clickBoardCopy(rescueOnlyTwoDec, readyBCopy, roTwoStage.stage, roTwoInter, view),
+    ).toEqual({ kind: 'submit', option: dec.options[6] })
+
+    const rescueOnlyOneDec: Decision = {
+      ...dec,
+      options: [dec.options[0]!, dec.options[1]!, dec.options[3]!],
+    }
+    const roOneRest = computeInteraction(rescueOnlyOneDec, view, {})
+    expect(
+      getHoverActionHint(
+        { cardId: ownTorpor.card.id ?? null, minion: ownTorpor, hoverSource: 'board' },
+        rescueOnlyOneDec,
+        view,
+        {},
+        roOneRest,
+      ),
+    ).toEqual({
+      action: 'submit',
+      label: 'Rescue from Torpor',
+      tone: 'usable',
+    })
+    expect(clickBoardCopy(rescueOnlyOneDec, ownTorporCopy, {}, roOneRest, view)).toEqual({
+      kind: 'submit',
+      option: dec.options[3],
+    })
+
+    // 2-blood own torpid vampire with leave_torpor keeps 1-click self-leave.
+    const leaveTorporDec: Decision = {
+      ...dec,
+      options: [
+        dec.options[0]!,
+        dec.options[1]!,
+        dec.options[3]!,
+        { index: 10, kind: 'take_action', actor: ownTorporCopy, action: 'leave_torpor' },
+      ],
+    }
+    const leaveRest = computeInteraction(leaveTorporDec, view, {})
+    expect(clickBoardCopy(leaveTorporDec, ownTorporCopy, {}, leaveRest, view)).toEqual({
+      kind: 'submit',
+      option: leaveTorporDec.options[3],
+    })
+  })
+})

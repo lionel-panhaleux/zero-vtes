@@ -474,8 +474,26 @@ function collectAttachmentHosts(view: TableView | null): Map<number, number> {
   return hosts
 }
 
+function collectOwnTorporCopies(
+  view: TableView | null,
+  seat: number | null | undefined,
+): Set<number> {
+  const copies = new Set<number>()
+  if (!view || seat == null) return copies
+  const s = view.seats.find((sv) => sv.seat === seat)
+  if (!s) return copies
+  for (const m of s.torpor) {
+    if (m.card.copy != null) copies.add(m.card.copy)
+  }
+  return copies
+}
+
 function isEquipFromOption(opt: OptionView): boolean {
   return opt.kind === 'take_action' && opt.action === 'equip_from'
+}
+
+function isRescueOption(opt: OptionView): boolean {
+  return opt.kind === 'take_action' && opt.action === 'rescue'
 }
 
 function optionMatchesStage(
@@ -577,6 +595,13 @@ function optionMatchesStage(
     if (modeSignature(opt) !== stage.modeKey) return false
   }
   if (stage.target) {
+    if (
+      stage.cardId == null &&
+      stage.zone == null &&
+      (isHandCardOption(opt) || isNonHandPlayOption(opt))
+    ) {
+      return false
+    }
     if (!opt.target) return false
     if (stage.target.kind === 'seat') {
       if (opt.target.kind !== 'seat' || opt.target.seat !== stage.target.seat) return false
@@ -3355,6 +3380,7 @@ export function computeInteraction(
   const renderedCopies = collectRenderedCopies(view)
   const readyCopies = collectReadyMinionCopies(view)
   const attachmentHosts = collectAttachmentHosts(view)
+  const ownTorporCopies = collectOwnTorporCopies(view, decision?.seat)
   const usableSlots = new Set<string>()
   const usableSeats = new Set<number>()
   const candidateHandIds = new Set<number>()
@@ -3536,6 +3562,15 @@ export function computeInteraction(
       usableCopies.add(opt.target.copy)
       if (isMeaningful) meaningfulCopies.add(opt.target.copy)
       boundToTable = true
+    }
+    if (
+      isRescueOption(opt) &&
+      opt.target?.kind === 'card' &&
+      ownTorporCopies.has(opt.target.copy) &&
+      (!hasView || renderedCopies.has(opt.target.copy))
+    ) {
+      usableCopies.add(opt.target.copy)
+      if (isMeaningful) meaningfulCopies.add(opt.target.copy)
     }
     if (!boundToTable && hasView && opt.kind === 'draw_crypt') {
       boundToTable = true
@@ -3746,11 +3781,21 @@ export function computeInteraction(
         (o) =>
           !directCardTargets.includes(o) ||
           isEquipFromOption(o) ||
+          isRescueOption(o) ||
           o.kind === 'use_ability',
       )
     : []
 
-  if (stage.actorCopy == null && distinctActors.size > 1) {
+  const targetFirstModeChoice =
+    stage.target != null &&
+    stage.cardId == null &&
+    stage.modeKey == null &&
+    distinctModes.size > 1
+
+  if (targetFirstModeChoice) {
+    step = 'mode'
+    modePills = buildModePills(remaining, view, stage)
+  } else if (stage.actorCopy == null && distinctActors.size > 1) {
     step = 'actor'
     for (const a of distinctActors) candidateCopies.add(a)
   } else if (isMinionActionMenu && directCardTargets.length > 0) {
@@ -4076,7 +4121,16 @@ export function clickBoardCopy(
       o.kind === 'use_ability' && !isHandCardOption(o) && o.minion === copy,
   )
   if (attached.length === 0) {
-    return hasPlayableHand ? { kind: 'stage', stage: directStage } : { kind: 'noop' }
+    if (hasPlayableHand) return { kind: 'stage', stage: directStage }
+    if (highlights.usableCopies.has(copy)) {
+      return finalizeNarrow(
+        decision,
+        { target: { kind: 'card', copy }, anchorCopy: copy },
+        rendered,
+        view,
+      )
+    }
+    return { kind: 'noop' }
   }
   if (hasPlayableHand) {
     return { kind: 'stage', stage: { minionCopy: copy, anchorCopy: copy } }
@@ -4677,7 +4731,11 @@ function formatHoverSubmitLabel(
   }
   if (opt.kind === 'take_action') {
     const base = opt.action ? formatActionKind(opt.action) : t('opt.play')
-    if (targetLabel && (!isCandidate || opt.action === 'equip_from')) {
+    if (
+      targetLabel &&
+      (!isCandidate || opt.action === 'equip_from') &&
+      (opt.target?.kind !== 'card' || opt.target.copy !== hoveredCopy)
+    ) {
       return `${base} → ${targetLabel}`
     }
     return base
