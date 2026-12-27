@@ -395,6 +395,7 @@ pub fn public_choice(c: &Choice) -> bool {
             | ChooseCard(_)
             | AllocateToCard { .. }
             | Transfer { .. }
+            | Withdraw { .. }
             | InfluenceOut { .. }
             | Merge { .. }
             | HandStrike
@@ -1663,6 +1664,14 @@ impl Engine {
     pub fn cost_terms(&self) -> Option<&PlayCtx> {
         match &self.flow {
             Flow::CostTerms { ctx, .. } => Some(ctx),
+            _ => None,
+        }
+    }
+
+    /// Innermost pending play currently in its as-played window.
+    pub fn top_play(&self) -> Option<&PlayCtx> {
+        match &self.flow {
+            Flow::AsPlayed { stack, .. } => stack.last().map(|p| &p.ctx),
             _ => None,
         }
     }

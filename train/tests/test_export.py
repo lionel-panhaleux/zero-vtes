@@ -318,6 +318,8 @@ def test_v8_collapsed_p24_parity_and_exact_v7_p23_warm_start():
     c7_sd = state_dict(c7)
     mdim = schema["mech_dim"]
     narrow_p7 = dict(p7_sd)
+    narrow_p7["opt_kind.weight"] = mx.array(p7_sd["opt_kind.weight"][:66])
+    narrow_p7["token_type.weight"] = mx.array(p7_sd["token_type.weight"][:77])
     narrow_p7["opt_f.weight"] = mx.array(p7_sd["opt_f.weight"][:, :28])
     narrow_p7["seat_ctx.weight"] = mx.array(p7_sd["seat_ctx.weight"][:, :73])
     narrow_p7["mech_proj.weight"] = mx.array(p7_sd["mech_proj.weight"][:, :108])
@@ -327,6 +329,7 @@ def test_v8_collapsed_p24_parity_and_exact_v7_p23_warm_start():
         axis=1,
     )
     narrow_c7 = dict(c7_sd)
+    narrow_c7["token_type.weight"] = mx.array(c7_sd["token_type.weight"][:77])
     narrow_c7["seat_ctx.weight"] = mx.array(c7_sd["seat_ctx.weight"][:, :73])
     narrow_c7["mech_proj.weight"] = mx.array(c7_sd["mech_proj.weight"][:, :108])
     narrow_c7["obs_mech.weight"] = mx.array(c7_sd["obs_mech.weight"][:, :108])

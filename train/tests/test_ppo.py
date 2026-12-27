@@ -365,6 +365,8 @@ def test_the_served_temperature(tmp_path, ckpts):
     assert trainer.temperatures(True) == {0: 0.5, FROZEN: 0.5}
     assert Trainer(Config(**FAST, out=str(tmp_path / "t1"))).temperatures(True) is None
     model, obs = trainer.model, trainer.pool.observe()
+    # Scale the untrained output head so initial logit gaps clear 0.01 noise.
+    model.score[-1].weight = model.score[-1].weight * 5.0
     obs["agent"] = np.zeros_like(obs["agent"])
     keys = (*FIELDS, "tok_n", "opt_n", "deck_n", "ash_ids", "ash_n", "seat_ctx", "obs_mech")
     batch = batch_of(shaped({k: obs[k] for k in keys}, np.arange(len(obs["tok_n"]))))

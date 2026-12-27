@@ -281,6 +281,187 @@ pub(crate) fn ctrl_upkeep_drain(
     }
 }
 
+fn card_unlock_pool_drain(
+    st: &GameState,
+    s: SeatId,
+    cid: CardId,
+    hook_filter: Option<Hook>,
+    mandatory_only: bool,
+    seen_once: &mut Option<Vec<(SeatId, u16)>>,
+) -> u32 {
+    let c = &st.cards[cid.index()];
+    if !c.present() || st.text_suppressed(cid) {
+        return 0;
+    }
+    let Some(def) = cards::lookup(c.card) else {
+        return 0;
+    };
+    let ctrl = st.card_controller(cid);
+    let torpor_vamps = || {
+        st.minions_of(s)
+            .filter(|&m| st.minions[m.index()].is_vampire() && st.minions[m.index()].in_torpor)
+            .count() as u32
+    };
+    let mut drain = 0u32;
+    for r in def.riders {
+        let hook_ok = match hook_filter {
+            Some(h) => r.hook == h,
+            None => matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd),
+        };
+        if !hook_ok {
+            continue;
+        }
+        let holds = r.requires.iter().all(|&req| match req {
+            Requirement::ActiveControlsNonSect(sect) => st
+                .minions_of(s)
+                .any(|m| st.minions[m.index()].is_vampire() && st.sect_of(m) != Some(sect)),
+            Requirement::ActiveIsAgainst => c.against.contains(s),
+            Requirement::OneCopyPerTurn => true,
+            other => st.rider_card_holds(other, cid).unwrap_or_else(|| {
+                c.bearer()
+                    .is_none_or(|h| cards::holds_for_host(other, st, h))
+            }),
+        });
+        if !holds {
+            continue;
+        }
+        if let Some(seen) = seen_once.as_mut() {
+            if r.requires.contains(&Requirement::OneCopyPerTurn) {
+                if seen.contains(&(ctrl, c.card)) {
+                    continue;
+                }
+                seen.push((ctrl, c.card));
+            }
+        }
+        for e in r.effects {
+            if r.scope == RiderScope::Controller {
+                if mandatory_only
+                    && (matches!(e, Effect::BurnPoolPerGehennaOrSelf)
+                        || matches!(e, Effect::TortureBurnPool(_)) && ctrl != s)
+                {
+                    continue;
+                }
+                if let Some(d) = ctrl_upkeep_drain(e, Some((st, c, ctrl, s))) {
+                    drain += d;
+                    continue;
+                }
+            }
+            match (r.scope, *e) {
+                (
+                    RiderScope::Controller,
+                    Effect::PreyBurnsPool(n)
+                    | Effect::PreyPoolToController(n)
+                    | Effect::PreyPoolToCounter(n),
+                ) if !mandatory_only && st.prey(ctrl) == s => drain += u32::from(n),
+                (RiderScope::Others, Effect::BurnPool(n)) if ctrl != s => {
+                    drain += u32::from(n);
+                }
+                (
+                    RiderScope::Others,
+                    Effect::PoolOrBloodPerCounter | Effect::PoolOrRandomCardsPerCounter,
+                ) if !mandatory_only && ctrl != s => drain += u32::from(c.counters),
+                (RiderScope::Prey, Effect::BurnPool(n)) if st.prey(ctrl) == s => {
+                    drain += u32::from(n);
+                }
+                (RiderScope::Prey, Effect::PoolOrAshCardsPerCounter)
+                    if !mandatory_only && st.prey(ctrl) == s =>
+                {
+                    drain += u32::from(c.counters);
+                }
+                (RiderScope::Prey, Effect::PreyBurnsPoolPerTorpor) if st.prey(ctrl) == s => {
+                    drain += torpor_vamps();
+                }
+                (RiderScope::PredatorOrPrey, Effect::BurnPoolPerHuntingGround)
+                    if st.predator(ctrl) == s || st.prey(ctrl) == s =>
+                {
+                    drain += st
+                        .cards
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, k)| {
+                            k.present()
+                                && !k.effect_only
+                                && st.card_controller(CardId(j as u32)) == s
+                                && LIBRARY[k.card as usize]
+                                    .labels
+                                    .contains(&Label::HuntingGround)
+                        })
+                        .count() as u32;
+                }
+                (
+                    RiderScope::Every,
+                    Effect::BurnPool(n) | Effect::BurnPoolTowardBurnSelf { n, .. },
+                ) => drain += u32::from(n),
+                (RiderScope::Every, Effect::BurnPoolUnlessBurnVampire { pool: n, .. })
+                    if !mandatory_only =>
+                {
+                    drain += u32::from(n);
+                }
+                (RiderScope::Every, Effect::ActiveBurnsPoolFixedX) => {
+                    drain += u32::from(c.fixed_x);
+                }
+                (RiderScope::Every, Effect::UnlockBurnPoolUnlessReady { sect, pool }) => {
+                    let has_sect = ready(st, s)
+                        .any(|m| st.minions[m.index()].is_vampire() && st.sect_of(m) == Some(sect));
+                    if !has_sect {
+                        drain += u32::from(pool);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    drain
+}
+
+fn printed_unlock_pool_drain(
+    st: &GameState,
+    s: SeatId,
+    mid: MinionId,
+    hook_filter: Option<Hook>,
+    mandatory_only: bool,
+) -> u32 {
+    let m = &st.minions[mid.index()];
+    if !m.ready() {
+        return 0;
+    }
+    let Some(vdef) = cards::vampire_of(m) else {
+        return 0;
+    };
+    let mut drain = 0u32;
+    for r in vdef.riders {
+        let hook_ok = match hook_filter {
+            Some(h) => r.hook == h,
+            None => matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd),
+        };
+        if !hook_ok
+            || !r
+                .requires
+                .iter()
+                .all(|&req| cards::holds_for_host(req, st, mid))
+        {
+            continue;
+        }
+        for e in r.effects {
+            match (r.scope, *e) {
+                (RiderScope::Controller, Effect::BurnPool(n)) if m.owner == s => {
+                    drain += u32::from(n);
+                }
+                (RiderScope::Controller, Effect::PreyBurnsPool(n))
+                    if !mandatory_only && st.prey(m.owner) == s =>
+                {
+                    drain += u32::from(n);
+                }
+                (RiderScope::Prey, Effect::BurnPool(n)) if st.prey(m.owner) == s => {
+                    drain += u32::from(n);
+                }
+                _ => {}
+            }
+        }
+    }
+    drain
+}
+
 /// Mandatory public unlock/discard pool drain seat `s` faces per turn cycle
 /// from in-play card and vampire riders (honoring `r.requires` for `s` and
 /// `!text_suppressed`) plus `Modifier::TorporPoolBurn`.
@@ -288,161 +469,148 @@ pub fn seat_unlock_drain(st: &GameState, s: SeatId) -> u32 {
     if st.seats[s.index()].ousted {
         return 0;
     }
-    let torpor_vamps = || {
-        st.minions_of(s)
-            .filter(|&m| st.minions[m.index()].is_vampire() && st.minions[m.index()].in_torpor)
-            .count() as u32
-    };
+    let mut seen_once = Some(Vec::new());
     let mut drain = 0u32;
-    let mut seen_once: Vec<(SeatId, u16)> = Vec::new();
-    for (i, c) in st.cards.iter().enumerate() {
-        if !c.present() {
-            continue;
-        }
-        let cid = CardId(i as u32);
-        if st.text_suppressed(cid) {
-            continue;
-        }
-        let Some(def) = cards::lookup(c.card) else {
-            continue;
-        };
-        let ctrl = st.card_controller(cid);
-        for r in def.riders {
-            if !matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd) {
-                continue;
-            }
-            let holds = r.requires.iter().all(|&req| match req {
-                Requirement::ActiveControlsNonSect(sect) => st
-                    .minions_of(s)
-                    .any(|m| st.minions[m.index()].is_vampire() && st.sect_of(m) != Some(sect)),
-                Requirement::ActiveIsAgainst => c.against.contains(s),
-                Requirement::OneCopyPerTurn => true,
-                other => st.rider_card_holds(other, cid).unwrap_or_else(|| {
-                    c.bearer()
-                        .is_none_or(|h| cards::holds_for_host(other, st, h))
-                }),
-            });
-            if !holds {
-                continue;
-            }
-            if r.requires.contains(&Requirement::OneCopyPerTurn) {
-                if seen_once.contains(&(ctrl, c.card)) {
-                    continue;
-                }
-                seen_once.push((ctrl, c.card));
-            }
-            for e in r.effects {
-                if r.scope == RiderScope::Controller {
-                    if let Some(d) = ctrl_upkeep_drain(e, Some((st, c, ctrl, s))) {
-                        drain += d;
-                        continue;
-                    }
-                }
-                match (r.scope, *e) {
-                    (
-                        RiderScope::Controller,
-                        Effect::PreyBurnsPool(n)
-                        | Effect::PreyPoolToController(n)
-                        | Effect::PreyPoolToCounter(n),
-                    ) if st.prey(ctrl) == s => drain += u32::from(n),
-                    (RiderScope::Others, Effect::BurnPool(n)) if ctrl != s => {
-                        drain += u32::from(n);
-                    }
-                    (
-                        RiderScope::Others,
-                        Effect::PoolOrBloodPerCounter | Effect::PoolOrRandomCardsPerCounter,
-                    ) if ctrl != s => drain += u32::from(c.counters),
-                    (RiderScope::Prey, Effect::BurnPool(n)) if st.prey(ctrl) == s => {
-                        drain += u32::from(n);
-                    }
-                    (RiderScope::Prey, Effect::PoolOrAshCardsPerCounter) if st.prey(ctrl) == s => {
-                        drain += u32::from(c.counters);
-                    }
-                    (RiderScope::Prey, Effect::PreyBurnsPoolPerTorpor) if st.prey(ctrl) == s => {
-                        drain += torpor_vamps();
-                    }
-                    (RiderScope::PredatorOrPrey, Effect::BurnPoolPerHuntingGround)
-                        if st.predator(ctrl) == s || st.prey(ctrl) == s =>
-                    {
-                        drain += st
-                            .cards
-                            .iter()
-                            .enumerate()
-                            .filter(|&(j, k)| {
-                                k.present()
-                                    && !k.effect_only
-                                    && st.card_controller(CardId(j as u32)) == s
-                                    && LIBRARY[k.card as usize]
-                                        .labels
-                                        .contains(&Label::HuntingGround)
-                            })
-                            .count() as u32;
-                    }
-                    (
-                        RiderScope::Every,
-                        Effect::BurnPool(n)
-                        | Effect::BurnPoolTowardBurnSelf { n, .. }
-                        | Effect::BurnPoolUnlessBurnVampire { pool: n, .. },
-                    ) => drain += u32::from(n),
-                    (RiderScope::Every, Effect::ActiveBurnsPoolFixedX) => {
-                        drain += u32::from(c.fixed_x);
-                    }
-                    (RiderScope::Every, Effect::UnlockBurnPoolUnlessReady { sect, pool }) => {
-                        let has_sect = ready(st, s).any(|m| {
-                            st.minions[m.index()].is_vampire() && st.sect_of(m) == Some(sect)
-                        });
-                        if !has_sect {
-                            drain += u32::from(pool);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
+    for i in 0..st.cards.len() {
+        drain += card_unlock_pool_drain(st, s, CardId(i as u32), None, false, &mut seen_once);
     }
-    for (i, m) in st.minions.iter().enumerate() {
-        if !m.ready() {
-            continue;
-        }
-        let mid = MinionId(i as u32);
-        let Some(vdef) = cards::vampire_of(m) else {
-            continue;
-        };
-        for r in vdef.riders {
-            if !matches!(r.hook, Hook::UnlockPhase | Hook::UnlockPhaseEnd) {
-                continue;
-            }
-            if !r
-                .requires
-                .iter()
-                .all(|&req| cards::holds_for_host(req, st, mid))
-            {
-                continue;
-            }
-            for e in r.effects {
-                match (r.scope, *e) {
-                    (RiderScope::Controller, Effect::BurnPool(n)) if m.owner == s => {
-                        drain += u32::from(n);
-                    }
-                    (RiderScope::Controller, Effect::PreyBurnsPool(n)) if st.prey(m.owner) == s => {
-                        drain += u32::from(n);
-                    }
-                    (RiderScope::Prey, Effect::BurnPool(n)) if st.prey(m.owner) == s => {
-                        drain += u32::from(n);
-                    }
-                    _ => {}
-                }
-            }
-        }
+    for i in 0..st.minions.len() {
+        drain += printed_unlock_pool_drain(st, s, MinionId(i as u32), None, false);
     }
     let torpor_burn = st
         .in_play_layers()
         .filter(|l| l.modifier == Modifier::TorporPoolBurn)
         .count() as u32;
     if torpor_burn > 0 {
-        drain += torpor_burn * torpor_vamps();
+        let torpor_vamps = st
+            .minions_of(s)
+            .filter(|&m| st.minions[m.index()].is_vampire() && st.minions[m.index()].in_torpor)
+            .count() as u32;
+        drain += torpor_burn * torpor_vamps;
     }
     drain
+}
+
+/// Unavoidable pool burn on `s` from card `cid`'s unlock-phase rider(s)
+/// matching `hook` during `s`'s own unlock phase.
+pub fn card_mandatory_unlock_pool(st: &GameState, s: SeatId, cid: CardId, hook: Hook) -> u32 {
+    let mut seen = None;
+    card_unlock_pool_drain(st, s, cid, Some(hook), true, &mut seen)
+}
+
+/// Unavoidable pool burn on `s` from minion `mid`'s printed unlock-phase
+/// rider(s) matching `hook` during `s`'s own unlock phase.
+pub fn printed_mandatory_unlock_pool(st: &GameState, s: SeatId, mid: MinionId, hook: Hook) -> u32 {
+    printed_unlock_pool_drain(st, s, mid, Some(hook), true)
+}
+
+/// Unavoidable pool burn from `Hook::UnlockPhaseEnd` riders during `s`'s own
+/// unlock phase.
+pub fn end_of_unlock_mandatory_pool(st: &GameState, s: SeatId) -> u32 {
+    let mut seen_once = Some(Vec::new());
+    let mut drain = 0u32;
+    for i in 0..st.cards.len() {
+        drain += card_unlock_pool_drain(
+            st,
+            s,
+            CardId(i as u32),
+            Some(Hook::UnlockPhaseEnd),
+            true,
+            &mut seen_once,
+        );
+    }
+    for i in 0..st.minions.len() {
+        drain +=
+            printed_unlock_pool_drain(st, s, MinionId(i as u32), Some(Hook::UnlockPhaseEnd), true);
+    }
+    drain
+}
+
+/// Live pool cost and source reference for `Choice::BurnPool`:
+/// `(pool_cost, in_play_card, minion, library_card)`.
+pub fn burn_pool_info(e: &Engine) -> (u8, Option<CardId>, Option<MinionId>, Option<u16>) {
+    use zvtes::draws::Interrupt as Ir;
+    if let Some(ir) = e.interrupt() {
+        match ir {
+            Ir::PoolOrMinionBurned { pool, minion, .. } => return (pool, None, Some(minion), None),
+            Ir::PoolOrNoTransfers { pool, .. } => return (pool, None, None, None),
+            Ir::LockOrPay { pool, card, .. } | Ir::PoolOrVampire { pool, card, .. } => {
+                return (pool, Some(card), None, None);
+            }
+            Ir::BloodOrPool { pool, .. } => return (pool, None, None, None),
+            Ir::ContestPayment { minion, .. } => return (1, None, Some(minion), None),
+            _ => {}
+        }
+    }
+    if let Some((card, _)) = e.rider_terms() {
+        return (1, Some(card), None, None);
+    }
+    if let Some(ctx) = e.play_terms() {
+        return (1, None, ctx.actor, Some(ctx.card));
+    }
+    if e.action().is_some() {
+        return (1, None, None, None);
+    }
+    (0, None, None, None)
+}
+
+/// Live pool cost and source reference for `Choice::PayToCancel`:
+/// `(pool_cost, in_play_card, library_card)`.
+pub fn pay_to_cancel_info(e: &Engine) -> (u8, Option<CardId>, Option<u16>) {
+    if let Some(zvtes::draws::Interrupt::PayOrBurn { pool, card, .. }) = e.interrupt() {
+        return (pool, Some(card), None);
+    }
+    if let Some(top) = e.top_play() {
+        let pool = cards::lookup(top.card)
+            .and_then(|d| d.modes.get(top.mode as usize))
+            .and_then(|md| {
+                md.effects.iter().find_map(|ef| match *ef {
+                    Effect::CancelableForPool(n)
+                    | Effect::CancelableForPoolByTargetController(n)
+                    | Effect::CancelableForPoolByAny(n) => Some(n),
+                    _ => None,
+                })
+            })
+            .unwrap_or(0);
+        return (pool, None, Some(top.card));
+    }
+    (0, None, None)
+}
+
+/// Nominal cost of `Choice::PayContest(item)` (pool for card/library contests,
+/// `0` when prey pays, blood for title contests).
+pub fn contest_cost(e: &Engine, item: zvtes::game::Contest) -> u8 {
+    use zvtes::game::Contest as C;
+    match item {
+        C::Title(m) => e.state.title_contest_cost(m),
+        C::Card(_) | C::Library(_) => {
+            if e.contest_paid_by_prey(item).is_some() {
+                0
+            } else {
+                e.state.card_contest_cost(item)
+            }
+        }
+    }
+}
+
+/// Minimum pool `seat` must burn if taking `Choice::PayContest(item)` after
+/// exhausting any alternate vampire blood sources (`0` for title or prey-paid).
+pub fn contest_min_pool(e: &Engine, item: zvtes::game::Contest) -> i32 {
+    use zvtes::game::Contest as C;
+    match item {
+        C::Title(_) => 0,
+        C::Card(_) | C::Library(_) if e.contest_paid_by_prey(item).is_some() => 0,
+        C::Library(_) => i32::from(e.state.card_contest_cost(item)),
+        C::Card(m) => {
+            let cost = i32::from(e.state.card_contest_cost(item));
+            let blood: i32 = e
+                .contest_blood_sources(m)
+                .iter()
+                .map(|v| i32::from(e.state.minions[v.index()].blood))
+                .sum();
+            (cost - blood).max(0)
+        }
+    }
 }
 
 /// Per-seat context vectors (`[N, SEAT_CTX_LEN]`), in relative order

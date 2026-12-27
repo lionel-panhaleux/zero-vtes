@@ -224,6 +224,114 @@ fn has_both_polarity_targets(e: &Engine, req: &DecisionRequest) -> bool {
     false
 }
 
+fn is_self_dup_slot(e: &Engine, seat: SeatId, slot_idx: u8) -> bool {
+    let st = &e.state;
+    let Some(slot) = st.seats[seat.index()].uncontrolled.get(slot_idx as usize) else {
+        return false;
+    };
+    slot.card != zvtes::state::CREATED
+        && (slot.card as usize) < zvtes::crypt::CRYPT.len()
+        && st.controls_copy(seat, slot.card)
+}
+
+fn mode_adds_uncontrolled_blood(md: &cards::ModeDef) -> bool {
+    md.effects.iter().any(|ef| {
+        matches!(
+            ef,
+            Effect::BloodToUncontrolledTarget(_)
+                | Effect::PoolToUncontrolledTarget(_)
+                | Effect::HostBloodToUncontrolledTarget(_)
+                | Effect::MoveBloodXToUncontrolledTarget
+                | Effect::CountersToUncontrolledTarget
+                | Effect::CountersXToUncontrolledTarget
+                | Effect::LockHeldForUncontrolledBloodX(_)
+                | Effect::LockHeldToUncontrolledX(_)
+                | Effect::OwnReadyOfClanBloodToUncontrolledTarget(_)
+        )
+    })
+}
+
+fn ability_unc_invest_is_paid(md: &cards::ModeDef) -> bool {
+    md.effects.iter().any(|ef| {
+        matches!(
+            ef,
+            Effect::PoolToUncontrolledTarget(_)
+                | Effect::HostBloodToUncontrolledTarget(_)
+                | Effect::DeclareAction(_)
+                | Effect::LockActor
+                | Effect::LockHost
+                | Effect::BurnSelf
+                | Effect::BurnPool(_)
+        )
+    })
+}
+
+fn has_dup_only_uncontrolled_investment(e: &Engine, req: &DecisionRequest) -> bool {
+    let st = &e.state;
+    let me = req.seat;
+    if req.window == WindowLabel::InfluenceTransfers {
+        let mut saw_dup = false;
+        let mut saw_fresh = false;
+        for o in &req.options {
+            if let Choice::Transfer { slot } = *o {
+                if is_self_dup_slot(e, me, slot) {
+                    saw_dup = true;
+                } else {
+                    saw_fresh = true;
+                }
+            }
+        }
+        if saw_dup && !saw_fresh {
+            return true;
+        }
+    }
+    let mut keys: Vec<(u32, bool, bool)> = Vec::new();
+    for o in &req.options {
+        let (key, slot) = match *o {
+            Choice::Play {
+                card,
+                mode,
+                target: Target::Uncontrolled(slot),
+                ..
+            } => {
+                let Some((_, md)) = play_mode(e, me, card, mode) else {
+                    continue;
+                };
+                if !mode_adds_uncontrolled_blood(md) {
+                    continue;
+                }
+                ((u32::from(card) << 8) | u32::from(mode), slot)
+            }
+            Choice::UseAbility {
+                source,
+                ability,
+                target: Target::Uncontrolled(slot),
+                ..
+            } => {
+                let md = source.mode(st, ability);
+                if !mode_adds_uncontrolled_blood(md) || !ability_unc_invest_is_paid(md) {
+                    continue;
+                }
+                let src_id = match source {
+                    AbilitySource::Card(c) => (1u32 << 24) | (c.0 << 8) | u32::from(ability),
+                    AbilitySource::Vampire(m) => (2u32 << 24) | (m.0 << 8) | u32::from(ability),
+                };
+                (src_id, slot)
+            }
+            _ => continue,
+        };
+        let dup = is_self_dup_slot(e, me, slot);
+        if let Some(entry) = keys.iter_mut().find(|k| k.0 == key) {
+            entry.1 |= dup;
+            entry.2 |= !dup;
+        } else {
+            keys.push((key, dup, !dup));
+        }
+    }
+    keys.iter()
+        .any(|&(_, saw_dup, saw_fresh)| saw_dup && !saw_fresh)
+}
+
 /// Option `i` of `req` is a rare high-leverage human decision upweighted in BC
 /// (symmetrically across play and pass where diagnostic audits found BC bias).
 pub fn is_rare_action(e: &Engine, req: &DecisionRequest, i: usize) -> bool {
@@ -293,6 +401,22 @@ pub fn is_rare_action(e: &Engine, req: &DecisionRequest, i: usize) -> bool {
             .iter()
             .any(|opt| matches!(opt, Choice::DrawCrypt))
     {
+        return true;
+    }
+    // Symmetric `DiscardPhase` Event plays.
+    if req.window == WindowLabel::DiscardPhase
+        && req.options.iter().any(|opt| match *opt {
+            Choice::Play { card, .. } => zvtes::library::LIBRARY
+                [e.playable_card(req.seat, card) as usize]
+                .types
+                .contains(&zvtes::library::CardType::Event),
+            _ => false,
+        })
+    {
+        return true;
+    }
+    // Symmetric dup-only uncontrolled investments (`Transfer` & paid plays).
+    if has_dup_only_uncontrolled_investment(e, req) {
         return true;
     }
     // Symmetric `ActionWouldBeSuccessful` vampire-ability decisions.
@@ -435,13 +559,15 @@ mod tests {
                             action: ActionKind::Bleed,
                             ..
                         } if req.window == WindowLabel::MinionPhase
-                            && !has_both_polarity_targets(&e, &req) =>
+                            && !has_both_polarity_targets(&e, &req)
+                            && !has_dup_only_uncontrolled_investment(&e, &req) =>
                         {
                             assert!(!rare)
                         }
                         Choice::Pass
                             if req.window == WindowLabel::MinionPhase
-                                && !has_both_polarity_targets(&e, &req) =>
+                                && !has_both_polarity_targets(&e, &req)
+                                && !has_dup_only_uncontrolled_investment(&e, &req) =>
                         {
                             assert!(!rare)
                         }
@@ -728,5 +854,127 @@ mod tests {
         );
         assert!(is_rare_action(&ep, &req_pol, 1));
         assert!(is_rare_action(&ep, &req_pol, 2));
+
+        // 5. DiscardPhase Event play tags both Play and Pass symmetrically.
+        let mut e_ev = Engine::bare(2);
+        e_ev.add_minion(SeatId(0), find_card("Anson"), 6, false);
+        e_ev.state.seats[0].hand = vec![find_library("Bitter and Sweet Story, The")].into();
+        let req_ev = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::DiscardPhase,
+            vec![
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: None,
+                    target: Target::None,
+                },
+                Choice::Pass,
+            ],
+        );
+        assert!(is_rare_action(&e_ev, &req_ev, 0));
+        assert!(is_rare_action(&e_ev, &req_ev, 1));
+        let req_disc = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::DiscardPhase,
+            vec![Choice::Discard(0), Choice::Pass],
+        );
+        assert!(!is_rare_action(&e_ev, &req_disc, 0));
+
+        // 6. Dup-only Transfer and paid uncontrolled plays tag symmetrically;
+        //    both-legal offers and free location abilities stay untagged.
+        let mut e_dup = Engine::bare(2);
+        let anson_id = find_card("Anson");
+        let arika_id = find_card("Arika");
+        e_dup.add_minion(SeatId(0), anson_id, 6, false);
+        e_dup.state.seats[0].uncontrolled = vec![zvtes::state::UncontrolledSlot {
+            card: anson_id,
+            copy: zvtes::copies::Untracked(zvtes::copies::CopyId::NONE),
+            counters: 0,
+            banished: None,
+        }];
+        let req_dup_tx = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::InfluenceTransfers,
+            vec![Choice::Transfer { slot: 0 }, Choice::Pass],
+        );
+        assert!(is_rare_action(&e_dup, &req_dup_tx, 0));
+        assert!(is_rare_action(&e_dup, &req_dup_tx, 1));
+        e_dup.state.seats[0].hand = vec![find_library("Zillah's Valley")].into();
+        let req_dup_play = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::MasterPhase,
+            vec![
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: None,
+                    target: Target::Uncontrolled(0),
+                },
+                Choice::Pass,
+            ],
+        );
+        assert!(is_rare_action(&e_dup, &req_dup_play, 0));
+        assert!(is_rare_action(&e_dup, &req_dup_play, 1));
+        let free_loc = zvtes::state::CardId(e_dup.state.cards.len() as u32);
+        e_dup.state.cards.push(zvtes::state::CardInPlay::entering(
+            find_library("Powerbase: Montreal"),
+            zvtes::copies::CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        ));
+        let req_free = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::InfluenceTransfers,
+            vec![
+                Choice::UseAbility {
+                    source: AbilitySource::Card(free_loc),
+                    ability: 0,
+                    actor: None,
+                    target: Target::Uncontrolled(0),
+                },
+                Choice::Pass,
+            ],
+        );
+        assert!(!is_rare_action(&e_dup, &req_free, 0));
+        e_dup.state.seats[0]
+            .uncontrolled
+            .push(zvtes::state::UncontrolledSlot {
+                card: arika_id,
+                copy: zvtes::copies::Untracked(zvtes::copies::CopyId::NONE),
+                counters: 0,
+                banished: None,
+            });
+        let req_both_tx = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::InfluenceTransfers,
+            vec![
+                Choice::Transfer { slot: 0 },
+                Choice::Transfer { slot: 1 },
+                Choice::Pass,
+            ],
+        );
+        assert!(!is_rare_action(&e_dup, &req_both_tx, 0));
+        let req_both_play = DecisionRequest::new(
+            SeatId(0),
+            WindowLabel::MasterPhase,
+            vec![
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: None,
+                    target: Target::Uncontrolled(0),
+                },
+                Choice::Play {
+                    card: 0,
+                    mode: 0,
+                    actor: None,
+                    target: Target::Uncontrolled(1),
+                },
+                Choice::Pass,
+            ],
+        );
+        assert!(!is_rare_action(&e_dup, &req_both_play, 0));
     }
 }

@@ -643,8 +643,10 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   `SEAT_CTX_LEN = 73`) and `V8` (collapsed `p24` version: asymmetric
   `tok_ptr_a`/`tok_ptr_b`, pre-trunk `host_agg`, AST target polarity +
   `OPT_F = 32`, scalar magnitudes + controller upkeep `MECH_DIM = 117`,
-  `seat_unlock_drain` `SEAT_CTX_LEN = 74`, and tactical free-slot features;
-  `obs_mech[108..]` and `seat_ctx[73]` zeroed for `V7` for exact step-0
+  `seat_unlock_drain` `SEAT_CTX_LEN = 74`, un-aliased `UnlockInfernal`
+  (`choice_kinds = 67`, `token_types = 78`), live pool-cost/card pointers on
+  `BurnPool`/`PayToCancel`/`PayContest`, `Withdraw` history, and tactical
+  free-slot features; `V8`-only columns/rows zeroed for `V7` for exact step-0
   warm-start from `served-p23`).
 
 **Training** (`crates/py`: `zvtes_py.GamePool`, `replay`, `schema`,
@@ -803,9 +805,13 @@ stays offered and legal, rules-qa 17.4)
   Permanent (owner, 2026-11-09: no longer to be relaxed).
 - **Chores** (`zvtes_policy::chores`; owner, 2026-10-08: "options a human is
   allowed to forget, but it's never good to do so"): Pass masked when the
-  Edge's pool or a hunting ground's free blood is offered; with the Sabbat
-  slices, the optional effects the rulings call never worse (Fever Pitch,
-  Cursed Abattoir's counter). No measurable strength lost.
+  Edge's pool or a hunting ground's free blood is offered; optional effects
+  rulings call never worse (Fever Pitch, Cursed Abattoir's counter); and
+  strictly-dominated plays withheld whenever another option exists (own
+  nightmare counter, same-cost strictly inferior modes, futile 0-blood torpor
+  rescues, full-blood pure `BloodToTarget` abilities, voluntary immediate or
+  same-phase mandatory lethal pool burns, and same-turn same-slot `+1/-1`
+  influence reversals without a transfer trigger). No measurable strength lost.
 - **Served temperature (`zvtes_policy::profiles::NETWORK`)**: temperature `0.5`
   on raw un-nudged logits (`0.5` against `1` is worth ~`+0.17 VP` a seat).
   Legacy additive logit `Nudges` (`opt_bias`) were retired in `p22` and deleted

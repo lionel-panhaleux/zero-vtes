@@ -660,6 +660,67 @@ impl Engine {
         (pool, blood)
     }
 
+    /// Minimum post-discount pool cost of `Choice::TakeFrom { card, .. }`
+    /// under the current search interrupt (`0` for non-pool-paying searches).
+    pub fn take_from_pool_cost(&self, seat: SeatId, card: u16) -> i32 {
+        let min_after_discounts = |minion: MinionId, mode: u8, pool: i32, blood: u8| {
+            let ctx = crate::cards::PlayCtx::new(
+                seat,
+                card,
+                mode,
+                Some(minion),
+                crate::cards::Target::None,
+                0,
+            );
+            let sources = self.cost_sources(&ctx);
+            let offs = self.discount_offs(seat, sources);
+            self.reduced(pool, blood, (offs.0, offs.1, &offs.2)).0
+        };
+        match self.interrupt() {
+            Some(crate::draws::Interrupt::AllySearch {
+                minion, recruit, ..
+            }) => {
+                let bits = if recruit {
+                    self.recruit_versions(seat, minion, card).unwrap_or(0)
+                } else {
+                    1
+                };
+                (0..16u8)
+                    .filter(|&m| (bits >> m) & 1 != 0)
+                    .map(|m| {
+                        let (pool, blood) =
+                            self.searched_ally_cost(seat, minion, card, recruit.then_some(m));
+                        min_after_discounts(minion, m, pool, blood)
+                    })
+                    .min()
+                    .unwrap_or(0)
+            }
+            Some(crate::draws::Interrupt::RetainerSearch {
+                minion,
+                filter,
+                off,
+                hand,
+                ..
+            }) => {
+                let bits = self
+                    .searched_retainers(seat, minion, filter, off, hand)
+                    .into_iter()
+                    .find(|&(_, k, _)| k == card)
+                    .map_or(1, |(_, _, v)| v);
+                (0..16u8)
+                    .filter(|&m| (bits >> m) & 1 != 0)
+                    .map(|m| {
+                        let (mut pool, mut blood) = self.employ_cost(seat, minion, card, m);
+                        crate::plays::reduce(&mut pool, &mut blood, off);
+                        min_after_discounts(minion, m, pool, blood)
+                    })
+                    .min()
+                    .unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+
     pub(super) fn may_put_found_on(
         &self,
         seat: SeatId,

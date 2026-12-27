@@ -147,7 +147,7 @@ impl Engine {
 
     /// Prey seat paying `item`'s contest for the active Methuselah, read
     /// at payment time.
-    pub(crate) fn contest_paid_by_prey(&self, item: Contest) -> Option<crate::ids::SeatId> {
+    pub fn contest_paid_by_prey(&self, item: Contest) -> Option<crate::ids::SeatId> {
         let st = &self.state;
         let s = st.active;
         st.in_play_layers()
@@ -274,7 +274,7 @@ impl Engine {
 
     /// Vampires whose blood may pay `m`'s contest when `m`'s controller
     /// has an uncontested `ContestPaidWithBlood` vampire.
-    pub(crate) fn contest_blood_sources(&self, m: MinionId) -> Vec<MinionId> {
+    pub fn contest_blood_sources(&self, m: MinionId) -> Vec<MinionId> {
         let st = &self.state;
         let s = st.minions[m.index()].owner;
         if !st.minions[m.index()].is_vampire() {

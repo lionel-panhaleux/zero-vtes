@@ -1531,3 +1531,181 @@ fn card_playable_by_seat_handles_masters_events_traits_combo_and_torpor() {
     e.add_minion(SeatId(0), find_card("François \"Warden\" Loehr"), 3, false);
     assert!(card_playable_by_seat(&e.state, SeatId(0), champion, true));
 }
+
+#[test]
+fn v8_unaliases_unlock_infernal_and_populates_pool_burn_pointers() {
+    use zvtes::copies::{CopyId, Untracked};
+    use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
+    use zvtes::game::{Contest, Event};
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library, CardId, CardInPlay, UncontrolledSlot};
+    use zvtes_env::obs::{
+        K_UNLOCK_INFERNAL, N_CHOICE_KINDS, N_TOKEN_TYPES, T_ACTION_CARD, T_EVENT, V_LIBRARY,
+    };
+
+    assert_eq!(N_CHOICE_KINDS, 67);
+    assert_eq!(K_UNLOCK_INFERNAL, 66);
+    assert_eq!(T_ACTION_CARD, 76);
+    assert_eq!(N_TOKEN_TYPES, 78);
+
+    // 1. UnlockInfernal un-aliased to kind 66 + O_N=0.1 on V8, kept at kind 52
+    //    on V7; history event maps to 77 (keeping T_ACTION_CARD=76 aligned);
+    //    Choice::Withdraw event emitted on V8 and skipped on V7.
+    let mut e = Engine::bare(2);
+    let cybele = e.add_minion(SeatId(0), find_card("Cybele"), 10, false);
+    e.state.minions[cybele.index()].locked = true;
+    e.state.seats[0].uncontrolled = vec![UncontrolledSlot {
+        card: find_card("Anson"),
+        copy: Untracked(CopyId::NONE),
+        counters: 0,
+        banished: None,
+    }];
+    e.history.push_back(Event {
+        seat: SeatId(0),
+        turn: 1,
+        choice: Choice::UnlockInfernal { minion: cybele },
+        card: None,
+    });
+    e.history.push_back(Event {
+        seat: SeatId(0),
+        turn: 1,
+        choice: Choice::Withdraw { slot: 0 },
+        card: None,
+    });
+    let req_inf = DecisionRequest::new(
+        SeatId(0),
+        WindowLabel::UnlockAbilities,
+        vec![Choice::UnlockInfernal { minion: cybele }, Choice::Pass],
+    );
+    let o7 = encode(&e, &req_inf, Version::V7);
+    let o8 = encode(&e, &req_inf, Version::V8);
+    assert_eq!(o7.opt_ids[0][0], 52);
+    assert_eq!(o7.opt_f[0][0], 0.0);
+    assert_eq!(o8.opt_ids[0][0], K_UNLOCK_INFERNAL);
+    assert!((o8.opt_f[0][0] - 0.1).abs() < 1e-6);
+    assert!(o7.tok_ids.iter().any(|t| t[0] == T_EVENT + 52));
+    assert!(!o7.tok_ids.iter().any(|t| t[0] == T_EVENT + 36));
+    let ev7_idx = o7
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_EVENT + 52)
+        .unwrap();
+    // Filtering Withdraw before enumerating preserves V7 E_AGE (= 1/HISTORY).
+    assert!(
+        (o7.tok_f[ev7_idx][6] - 1.0 / zvtes::game::HISTORY as f32).abs() < 1e-6,
+        "V7 E_AGE unaffected by hidden Withdraw event"
+    );
+    assert!(o8.tok_ids.iter().any(|t| t[0] == 77));
+    assert!(o8.tok_ids.iter().any(|t| t[0] == T_EVENT + 36));
+    assert!(!o8.tok_ids.iter().any(|t| t[0] == T_ACTION_CARD));
+
+    // 2. PayContest populates pool cost on V8 and stays 0 on V7.
+    let loc = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::entering(
+        find_library("Dreams of the Sphinx"),
+        CopyId::NONE,
+        SeatId(0),
+        None,
+        0,
+    ));
+    let req_c = DecisionRequest::new(
+        SeatId(0),
+        WindowLabel::UnlockAbilities,
+        vec![
+            Choice::PayContest(Contest::Library(loc)),
+            Choice::YieldContest(Contest::Library(loc)),
+        ],
+    );
+    let c7 = encode(&e, &req_c, Version::V7);
+    let c8 = encode(&e, &req_c, Version::V8);
+    assert_eq!(c7.opt_f[0][0], 0.0);
+    assert!((c8.opt_f[0][0] - 0.1).abs() < 1e-6);
+
+    // 3. BurnPool under Spectral Servitor RiderTerms populates pool cost and
+    //    card pointer/vocab on V8, zeroed on V7.
+    let mut e_ss = Engine::bare(2);
+    e_ss.add_minion(SeatId(0), find_card("Anson"), 6, false);
+    e_ss.add_minion(SeatId(1), find_card("Arika"), 6, false);
+    let ally = e_ss.add_ally_version(SeatId(0), find_library("Spectral Servitor"), 1);
+    let ally_card = CardId(
+        e_ss.state
+            .cards
+            .iter()
+            .position(|c| c.body == Some(ally))
+            .expect("ally card") as u32,
+    );
+    let mut saw_burn_pool = false;
+    for _ in 0..80 {
+        let zvtes::game::Step::Decision(req) = e_ss.run() else {
+            break;
+        };
+        if req.window == WindowLabel::RiderTerms && req.options.contains(&Choice::BurnPool) {
+            let bi = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::BurnPool)
+                .unwrap();
+            let b7 = encode(&e_ss, &req, Version::V7);
+            let b8 = encode(&e_ss, &req, Version::V8);
+            assert_eq!(&b7.opt_ids[bi][..5], &[10, 0, 0, 0, 0]);
+            assert_eq!(b7.opt_f[bi][0], 0.0);
+            assert_eq!(b8.opt_ids[bi][0], 10);
+            assert_eq!(
+                b8.opt_ids[bi][1],
+                V_LIBRARY + find_library("Spectral Servitor") as i32
+            );
+            assert!(b8.opt_ids[bi][2] > 0, "points to in-play card token");
+            assert!((b8.opt_f[bi][0] - 0.1).abs() < 1e-6);
+            saw_burn_pool = true;
+            break;
+        }
+        let idx = req
+            .options
+            .iter()
+            .position(|c| *c == Choice::ResolveRider { card: ally_card.0 })
+            .or_else(|| req.options.iter().position(|c| *c == Choice::Pass))
+            .unwrap_or(0);
+        e_ss.choose(idx);
+    }
+    assert!(saw_burn_pool, "encoded Spectral Servitor BurnPool");
+
+    // 4. PayToCancel under Personal Involvement populates pool cost and card
+    //    vocab on V8, zeroed on V7.
+    let mut e_pc = Engine::bare(2);
+    e_pc.state.seats[0].pool = 10;
+    e_pc.state.seats[1].pool = 5;
+    e_pc.state.seats[0].hand = vec![find_library("Personal Involvement")].into();
+    let mut saw_cancel = false;
+    for _ in 0..40 {
+        let zvtes::game::Step::Decision(req) = e_pc.run() else {
+            break;
+        };
+        if req.seat == SeatId(1) && req.options.contains(&Choice::PayToCancel) {
+            let ci = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::PayToCancel)
+                .unwrap();
+            let p7 = encode(&e_pc, &req, Version::V7);
+            let p8 = encode(&e_pc, &req, Version::V8);
+            assert_eq!(&p7.opt_ids[ci][..5], &[44, 0, 0, 0, 0]);
+            assert_eq!(p7.opt_f[ci][0], 0.0);
+            assert_eq!(p8.opt_ids[ci][0], 44);
+            assert_eq!(
+                p8.opt_ids[ci][1],
+                V_LIBRARY + find_library("Personal Involvement") as i32
+            );
+            assert!((p8.opt_f[ci][0] - 0.2).abs() < 1e-6);
+            saw_cancel = true;
+            break;
+        }
+        let idx = req
+            .options
+            .iter()
+            .position(|c| matches!(c, Choice::Play { card: 0, .. }))
+            .or_else(|| req.options.iter().position(|c| *c == Choice::Pass))
+            .unwrap_or(0);
+        e_pc.choose(idx);
+    }
+    assert!(saw_cancel, "encoded Personal Involvement PayToCancel");
+}

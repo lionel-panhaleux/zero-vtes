@@ -44,9 +44,21 @@ pub const T_EVENT: i32 = 10;
 /// A card revealed to all (`Engine::reveals`): the event type of no
 /// choice kind (kinds are 1-based), so the type table keeps its rows.
 pub const T_REVEAL: i32 = T_EVENT;
-/// Public action card in flight (docs/bot-v2.md §7.3).
+/// Public action card in flight (docs/bot-v2.md §7.3). Kept at 76 so `V7`
+/// (`served-p23`) `token_type` rows remain aligned; choice kinds >= 66 map past
+/// `T_ACTION_CARD` via `event_token_type`.
 pub const T_ACTION_CARD: i32 = 76;
-const _: () = assert!(T_ACTION_CARD >= T_EVENT + N_CHOICE_KINDS as i32);
+pub const N_TOKEN_TYPES: i32 = T_ACTION_CARD + 1 + (N_CHOICE_KINDS as i32 - 66);
+const _: () = assert!(T_ACTION_CARD == T_EVENT + 66);
+
+fn event_token_type(kind: i32) -> i32 {
+    let raw = T_EVENT + kind;
+    if raw >= T_ACTION_CARD {
+        raw + 1
+    } else {
+        raw
+    }
+}
 
 /// The encoding's version: what a network was trained to read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -91,6 +103,7 @@ pub const K_PLAY: i32 = 5;
 pub const K_USE_ABILITY: i32 = 6;
 pub const K_TAKE_ACTION: i32 = 22;
 pub const K_DECLARE_BLOCK: i32 = 23;
+pub const K_UNLOCK_INFERNAL: i32 = 66;
 
 // Token feature offsets.
 const F_REL: usize = 0; // relative seat one-hot (the seat, or the controller)
@@ -1019,10 +1032,15 @@ fn encode_as(
     }
     // The last public choices, oldest first: each as the option it was,
     // pointing at the tokens it named that are still here.
-    let n = e.history.len();
+    let visible: Vec<&zvtes::game::Event> = e
+        .history
+        .iter()
+        .filter(|ev| v >= Version::V8 || !matches!(ev.choice, Choice::Withdraw { .. }))
+        .collect();
+    let n = visible.len();
     let mut evix = ix.clone();
     evix.hand.clear();
-    for (k, ev) in e.history.iter().enumerate() {
+    for (k, ev) in visible.into_iter().enumerate() {
         evix.slots.clone_from(&ix.seat_slots[ev.seat.index()]);
         let (ids, of) = option(e, ev.seat, &evix, &clans, &ev.choice, ev.card, v, true, 0);
         let mut f = [0.0; TOK_F];
@@ -1051,7 +1069,7 @@ fn encode_as(
             let a = if ids[3] != 0 { ids[3] } else { ids[2] };
             (a, ids[4])
         };
-        push(&mut o, [T_EVENT + ids[0], ids[1], a, b], f);
+        push(&mut o, [event_token_type(ids[0]), ids[1], a, b], f);
     }
     // The cards revealed to all, oldest first: whose, how far back.
     let n = e.reveals.len();
@@ -1256,7 +1274,7 @@ fn encode_as(
 
 /// Choice variant ids (`opt_ids[0]`) are 1-based: `N_CHOICE_KINDS` counts the
 /// padding 0.
-pub const N_CHOICE_KINDS: usize = 66;
+pub const N_CHOICE_KINDS: usize = 67;
 
 /// `choice` as `viewer` would be offered it; `played`: the card its hand
 /// index named, for a past choice (`Event::card`).
@@ -1286,18 +1304,18 @@ fn option(
         Choice::Pass => [1, 0, 0, 0, 0],
         Choice::BurnEdge => [2, 0, 0, 0, 0],
         Choice::PayContest(c) | Choice::YieldContest(c) => {
-            let k = if matches!(choice, Choice::PayContest(_)) {
-                3
-            } else {
-                4
-            };
-            let (v, p, title) = match c {
+            let is_pay = matches!(choice, Choice::PayContest(_));
+            let k = if is_pay { 3 } else { 4 };
+            let (vocab, p, title) = match c {
                 Contest::Card(m) => (minion_v(m), ix.minion(m), false),
                 Contest::Title(m) => (minion_v(m), ix.minion(m), true),
                 Contest::Library(id) => (card_v(id.0), ix.card(id), false),
             };
+            if is_pay && !is_event && v >= Version::V8 {
+                n(crate::context::contest_cost(e, c));
+            }
             f[O_TITLE] = flag(title);
-            [k, v, p, 0, 0]
+            [k, vocab, p, 0, 0]
         }
         Choice::Play {
             card,
@@ -1338,7 +1356,24 @@ fn option(
         Choice::ResolveRider { card } => [7, card_v(card), ix.card(CardId(card)), 0, 0],
         Choice::ResolvePrinted { minion } => [8, minion_v(minion), ix.minion(minion), 0, 0],
         Choice::BurnInPlay { card } => [9, card_v(card), ix.card(CardId(card)), 0, 0],
-        Choice::BurnPool => [10, 0, 0, 0, 0],
+        Choice::BurnPool => {
+            if !is_event && v >= Version::V8 {
+                let (cost, card, minion, lib) = crate::context::burn_pool_info(e);
+                n(cost);
+                let (vocab, ptr) = if let Some(c) = card {
+                    (card_v(c.0), ix.card(c))
+                } else if let Some(m) = minion {
+                    (lib.map_or_else(|| minion_v(m), library_id), ix.minion(m))
+                } else if let Some(l) = lib {
+                    (library_id(l), 0)
+                } else {
+                    (0, 0)
+                };
+                [10, vocab, ptr, 0, 0]
+            } else {
+                [10, 0, 0, 0, 0]
+            }
+        }
         Choice::BurnBloodFrom { minion } => [11, minion_v(minion), ix.minion(minion), 0, 0],
         Choice::SetX(x) => {
             n(x);
@@ -1440,7 +1475,22 @@ fn option(
         Choice::UsePress => [41, 0, 0, 0, 0],
         Choice::UsePrevent => [42, 0, 0, 0, 0],
         Choice::PayBlockToll => [43, 0, 0, 0, 0],
-        Choice::PayToCancel => [44, 0, 0, 0, 0],
+        Choice::PayToCancel => {
+            if !is_event && v >= Version::V8 {
+                let (cost, card, lib) = crate::context::pay_to_cancel_info(e);
+                n(cost);
+                let (vocab, ptr) = if let Some(c) = card {
+                    (card_v(c.0), ix.card(c))
+                } else if let Some(l) = lib {
+                    (library_id(l), 0)
+                } else {
+                    (0, 0)
+                };
+                [44, vocab, ptr, 0, 0]
+            } else {
+                [44, 0, 0, 0, 0]
+            }
+        }
         Choice::StrikeCombatEnds => [45, 0, 0, 0, 0],
         Choice::RoundStrike { at } => match at {
             Some(c) => [46, card_v(c.0), ix.card(c), 0, 0],
@@ -1454,9 +1504,14 @@ fn option(
             [50, library_id(card), 0, 0, 0]
         }
         Choice::BurnBloodForIntercept { minion } => [51, minion_v(minion), ix.minion(minion), 0, 0],
-        // A paid unlock, as UnlockForBlood (no schema change).
-        Choice::UnlockForBlood { minion } | Choice::UnlockInfernal { minion } => {
-            [52, minion_v(minion), ix.minion(minion), 0, 0]
+        Choice::UnlockForBlood { minion } => [52, minion_v(minion), ix.minion(minion), 0, 0],
+        Choice::UnlockInfernal { minion } => {
+            if v >= Version::V8 {
+                n(1);
+                [K_UNLOCK_INFERNAL, minion_v(minion), ix.minion(minion), 0, 0]
+            } else {
+                [52, minion_v(minion), ix.minion(minion), 0, 0]
+            }
         }
         // CancelCombat folded into 53, no schema change: never offered
         // beside ContinueAction (an interrupt of its own).
@@ -1816,7 +1871,7 @@ pub fn schema_json() -> String {
          \"k_take_action\": {K_TAKE_ACTION}, \"k_declare_block\": {K_DECLARE_BLOCK}, \
          \"o_red_list\": {O_RED_LIST}, \"m_rush_combat\": {}, \
          \"m_w_action_declare\": {}}}",
-        T_ACTION_CARD + 1,
+        N_TOKEN_TYPES,
         crate::context::SLOTS,
         crate::context::SEAT_CTX_LEN,
         crate::mech::MECH_DIM,

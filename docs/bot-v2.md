@@ -631,7 +631,7 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   `served-p23` with verified `0.00e+00` step-0 warm-start equivalence from
   `runs/served-p23.safetensors` and `<= 2e-4` Rust/Python `.zvp` parity.
 - **`V8` representation (`TOK_F = 72`, `OPT_F = 32`, `SEAT_CTX_LEN = 74`,
-  `MECH_DIM = 117`)**:
+  `MECH_DIM = 117`, `choice_kinds = 67`, `token_types = 78`)**:
   - Asymmetric `tok_ptr_a` / `tok_ptr_b` projections and zero-init pre-trunk
     `host_agg` (`T_CARD -> host T_MINION` mean pool).
   - Free-slot tactical cues: combat side and attachment count
@@ -639,9 +639,14 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
     `M8_HUNTS_TO_TORPOR`, `C8_ALIVE_SEATS`, `C8_OWN_TURN`,
     `R8_VIEWER_VOTED_FOR`/`AGAINST`, `DrawCrypt` `ptr_a -> T_SEAT[0]` with
     `O8_EMPTY_UNC`/`O8_STRANDED_CRYPT`, `O7_BLOCK_REACHES`/`MARGIN` on wake
-    options, `UseAbility` event-source fix, tightened `H6_PLAYABLE_READY`, and
+    options, `UseAbility` event-source fix, tightened `H6_PLAYABLE_READY`,
     `SEAT_CTX[73]` `seat_unlock_drain` (evaluating `r.requires` per seat to
-    avoid false positives on conditional unlock riders).
+    avoid false positives on conditional unlock riders), `Choice::Withdraw`
+    recorded in `public_choice()` (skipped on `V7`), un-aliased
+    `Choice::UnlockInfernal` (`K_UNLOCK_INFERNAL = 66`, `O_N = 0.1`, event
+    token type `77` keeping `T_ACTION_CARD = 76` aligned for `V7`), and live
+    `O_N` pool-cost + card/minion pointers on `Choice::BurnPool`,
+    `Choice::PayToCancel`, and `Choice::PayContest`.
   - Pure-AST `mech.rs` columns (`108..117`): target polarity
     (`M_TARGET_BENEFICIAL`, `M_TARGET_HOSTILE`, inspecting attached permanent
     riders/abilities while skipping curse-escape actions), matched in `OPT_F`
@@ -662,11 +667,13 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
     `critic_dist_align = 0.0`, keeping `GamePool` `time_limits = (60, 90)`):
     cut same-state `rel=0` GW bias `-5.56pp -> +0.30pp` and raised held-out
     human Q1/Q2 $R^2$ from `-0.019 / -0.098` to `+0.198 / +0.154`.
-  - Symmetric `habits::is_rare_action` (`bc_rare_weight = 3.0`, `12.4%` of BC):
-    tags both plays and passes across premature `Attempt` zero-stealth bleed
-    mods, `Open`/`Attempt` vs. `Declined` pure bleed reductions, redundant late
-    or already-woken wakes, empty-uncontrolled `DrawCrypt`,
-    `ActionWouldBeSuccessful` vampire abilities, and both-polarity targets.
+  - Symmetric `habits::is_rare_action` (`bc_rare_weight = 3.0`): tags both
+    plays and passes across premature `Attempt` zero-stealth bleed mods,
+    `Open`/`Attempt` vs. `Declined` pure bleed reductions, redundant late or
+    already-woken wakes, empty-uncontrolled `DrawCrypt`, `DiscardPhase` Events,
+    dup-only `Choice::Transfer` / paid uncontrolled investments (excluding free
+    location abilities), `ActionWouldBeSuccessful` vampire abilities, and
+    both-polarity targets.
   - M6 200-iter `V8` bench verdict vs. `served-p23`: `p22-holdout` BC NLL
     `1.0747 -> 0.8080`, unseen `humanset` `67.6% -> 72.8%` (`<1%` collapse
     `3.5% -> 0.8%`), `2v2` `1.062 VP / 46.9% GW`, `+0.10 ms/dec` CPU overhead.
@@ -714,7 +721,15 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   - `crates/policy/src/chores.rs`: `is_dominated_play` withholds same-cost
     strictly inferior discipline modes (excluding bleed upgrades and paid-cost
     riders); `habits::is_futile_torpor_rescue` withholds own-turn 0-blood
-    unlocked *Pulled Fangs* rescues when no discount/gain applies.
+    unlocked *Pulled Fangs* rescues when no discount/gain applies;
+    `is_full_blood_ability` withholds pure `BloodToTarget` abilities onto
+    already full-blood controlled vampires (*The Coven*);
+    `is_voluntary_lethal_pool` withholds immediate or same-phase mandatory
+    lethal `UnlockInfernal` and optional immediate lethal `BurnPool` /
+    `PayToCancel` / `PayContest` / `TakeFrom` burns (*Spectral Servitor*,
+    contests, cancels, paid searches); `is_influence_oscillation` withholds
+    same-turn same-slot `+1/-1` `Transfer`/`Withdraw` reversals when no
+    `Modifier::CounterPerOwnTransfer` targets that slot.
   - `crates/env/src/politics.rs`: `vote_mask` enforces same-referendum vote
     consistency from `r.records` when `seat_favor == None` (keeping `Pass`
     open).
@@ -725,18 +740,8 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
   - `crates/policy/examples/play.rs`: `play xray` aligns target-polarity
     anomalies with `mech.rs` AST polarity.
 
-#### Open `p24` levers (measured on `served-p23`, not yet shipped)
+#### Deferred `p24` levers
 
-1. **Remaining strictly-dominated guardrails & `obs` un-aliasing**:
-   - Guard full-blood pure `BloodToTarget` abilities (*The Coven*, `40.4%`
-     all-full waste on `p23` vs. `0/37` humans), voluntary immediate/same-phase
-     lethal `UnlockInfernal` (`41–42%` `p23` vs. `0%` humans) and optional
-     lethal upkeep pool burns (`Spectral Servitor` `69%` CF self-oust), and
-     same-slot `+1/-1` influence oscillation (`6.4%` active turns `p23` vs.
-     `0.17%` humans; record `Choice::Withdraw` in `public_choice()`).
-   - Un-alias `Choice::UnlockInfernal` from `Choice::UnlockForBlood` (kind
-     `52`) and populate pool-cost/card pointers on `Choice::BurnPool`,
-     `Choice::PayToCancel`, and `Choice::PayContest`.
-2. **Deferred (`time_pressure` clock)**: wait until `zvtes-web` adds optional
-   game clocks; bridge via a coarse noisy `time_pressure ∈ [0, 1]` scalar on
-   50% timed / 50% untimed tables.
+- **`time_pressure` clock**: wait until `zvtes-web` adds optional game clocks;
+  bridge via a coarse noisy `time_pressure ∈ [0, 1]` scalar on 50% timed / 50%
+  untimed tables.
