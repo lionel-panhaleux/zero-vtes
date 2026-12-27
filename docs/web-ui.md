@@ -23,9 +23,10 @@ first-party World of Darkness web client backed by `engine.krcg.org`
     `Cabin` Regular (400) / Bold (700) / Italic.
 - **Viewport floor**: desktop-first (`1366x768` floor up to `1920x1080+`),
   defaulting to fullscreen on Start Table (`Play in fullscreen` preference)
-  with mouse plus keyboard shortcuts (`Space` Pass / fast-forward pacing,
-  `Z` Zoom Loupe card, `Backspace` Undo, `F` Fullscreen, `Shift+F` Feedback,
-  `Esc` or right-click cancel).
+  with mouse plus keyboard shortcuts (`Space` Pass / fast-forward pacing / step
+  one beat when paused, `P` Pause / Resume bot playback, `Z` Zoom Loupe card,
+  `Backspace` Undo, `F` Fullscreen, `Shift+F` Feedback, `Esc` or right-click
+  cancel).
 
 ## 2. Aesthetic direction and semantic tokens
 
@@ -454,23 +455,29 @@ Predator on RIGHT**.
   center seam so no mandatory window falls through to a generic prompt.
   Blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
   color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
-  Incoming opponent plays use relevance-aware pacing: bot-vs-bot plays zip
-  through (`~240–250ms` per card beat, `~85ms` for quick non-card steps, `0ms`
-  for self plays), while opponent plays, blocks, strikes, cancels, or
-  torpor/burn outcomes directly involving the viewer hold for `2s` on the
-  center-right stage with a `2px` auto-skip bar, hover-to-pause on the held
-  card and Loupe (and while zoomed), Loupe focus, and the single right-rail
-  `Skip ▶▶ [Space]` CTA (no separate micro-buttons on the held card or Hand
-  dock) — except when the next impulse already pauses on a viewer decision, in
-  which case the hold is skipped (or canceled immediately on arrival unless
-  zoomed) so the table only holds when it would otherwise fast-forward past
-  the play, while 0-decision block/combat outcomes involving the viewer
-  (`declare_block`, `action_blocked`, `block_fails`, `combat_begins`,
-  `strikes`, `torpor`, burn) preserve a brief readable beat (`1.2s` at
-  Normal speed) before moving on to a post-action/post-combat decision. All
-  opponent pacing delays scale via a compact `localStorage`-persisted
-  (`zvtes.web.playbackSpeed`) **Speed** selector (`Fast` `0.5×` / `Normal`
-  `1×` / `Slow` `1.75×`) in the right-rail footer.
+  Incoming opponent plays use relevance-aware pacing: at `Normal` (`1×`),
+  bot-vs-bot plays hold `750ms` per card/major beat and `250ms` per minor tick
+  (`0ms` for self plays), scaling to `Fast` (`1/3×`, `250ms` card / `83ms`
+  minor, with deep queue-backlog compression enabled only on `Fast`) and `Slow`
+  (`2×`, `1500ms` card / `500ms` minor), while opponent plays, blocks, strikes,
+  cancels, or torpor/burn outcomes directly involving the viewer hold for
+  `2400ms` at `Normal` (`800ms` Fast / `4800ms` Slow) on the center-right stage
+  with a `2px` auto-skip bar and Loupe focus — except when the next impulse
+  already pauses on a viewer decision, in which case the hold is skipped (or
+  canceled immediately on arrival unless paused or zoomed) so the table only
+  holds when it would otherwise fast-forward past the play, while 0-decision
+  block/combat outcomes involving the viewer (`declare_block`,
+  `action_blocked`, `block_fails`, `combat_begins`, `strikes`, `torpor`, burn)
+  preserve a readable beat (`1500ms` Normal / `500ms` Fast / `3000ms` Slow)
+  before moving on to a post-action/post-combat decision. Hovering the held
+  card, hovering the Loupe, or opening `Z` Zoom pauses **all** paced ticks
+  (bot-vs-bot and viewer-relevant alike); during pacing, the inactive `Undo`
+  slot becomes a manual `Pause` / `Resume` (`P`) toggle and the right-rail
+  primary CTA becomes `Skip ▶▶ [Space]` while playing (fast-forwarding queued
+  beats) or `Step ▶ [Space]` while paused (advancing one beat at a time), with
+  no separate micro-buttons on the held card or Hand dock. Speed persists in
+  `localStorage` (`zvtes.web.playbackSpeed`) via the compact **Speed** selector
+  in the right-rail footer.
 - **Compact flat smart-merged log**: sits directly beneath the Loupe, stays
   flat (no collapsible trees), drops empty phase headers, merges consecutive
   transfers + pool ticks into one line, attributes pool and non-strike blood
@@ -483,10 +490,11 @@ Predator on RIGHT**.
 - **Streamlined footer and dock HUD**:
   - Dedicated `Fullscreen` (`F`) button lives on the left edge of the Hand dock;
     the right-rail footer places `Turn · Phase` directly above the prominent
-    `Undo` (`Backspace`) and steel-blue **`Pass [Space]`** primary CTA (labeled
-    dynamically via `formatPassOption` — `End Turn` in optional `discard_phase`
-    alongside a `Discard phase — click a card to discard, or end turn` Stage
-    prompt while keeping 1-click discard, `Skip ▶▶` during pacing, or concrete
+    `Undo` (`Backspace`, switching to `Pause` / `Resume` `[P]` during pacing)
+    and steel-blue **`Pass [Space]`** primary CTA (labeled dynamically via
+    `formatPassOption` — `End Turn` in optional `discard_phase` alongside a
+    `Discard phase — click a card to discard, or end turn` Stage prompt while
+    keeping 1-click discard, `Skip ▶▶` / `Step ▶` during pacing, or concrete
     effects such as `Gain 1 pool` / `Keep him in play` on *Anarch Convert*
     entry), with the quiet **Smart pass** slider toggle (ON by default;
     auto-passes trivial windows — no phase-by-phase stop pips), compact

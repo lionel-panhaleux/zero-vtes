@@ -653,7 +653,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(entries[4]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.arika)).toBe(true)
   })
 
-  it('paces opponent plays (~240-250ms), quick opponent beats (~85ms), and keeps self plays at 0ms', () => {
+  it('paces opponent plays (750ms), minor opponent beats (250ms), and keeps self plays at 0ms', () => {
     expect(
       paceDelayForEvents(
         [{ kind: 'decided', decision: 1, window: 'master_phase', seat: 2, choice: { index: 1, kind: 'play', card: { id: CARD_IDS.dreams } } }],
@@ -665,13 +665,13 @@ describe('engine log formatting and deckbuilder link detection', () => {
         [{ kind: 'decided', decision: 1, window: 'master_phase', seat: 1, choice: { index: 1, kind: 'play', card: { id: CARD_IDS.dreams } } }],
         2,
       ),
-    ).toBe(250)
+    ).toBe(750)
     expect(
       paceDelayForEvents(
         [{ kind: 'decided', decision: 2, window: 'influence_transfers', seat: 1, choice: { index: 2, kind: 'transfer', slot: { seat: 1, slot: 0 } } }],
         2,
       ),
-    ).toBe(85)
+    ).toBe(250)
   })
 
   it('collects direct influence slot actions, binds draw_crypt/edge_pool to the table, and surfaces draw_library in globalOptions', () => {
@@ -3606,7 +3606,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       copies,
     )
     expect(botBeat.relevant).toBe(false)
-    expect(botBeat.delayMs).toBe(250)
+    expect(botBeat.delayMs).toBe(750)
 
     const selfTargetedView = {
       ...botVsBotView,
@@ -3635,7 +3635,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(relBeat.featured?.tag).toBe('PLAYED')
     expect(relBeat.featured?.cardId).toBe(CARD_IDS.govern)
 
-    // Opponent reactions played during viewer's own turn also hold 2s.
+    // Opponent reactions played during viewer's own turn also hold.
     const selfTurnView = {
       ...fx.view,
       active: 2,
@@ -7996,11 +7996,18 @@ describe('decision and search UX fixes (draw CTA, multi-zone take_from, continue
 describe('adjustable bot playback speed and 0-decision human block/combat beats', () => {
   it('scales opponent pacing delays across Fast / Normal / Slow and persists playback speed', () => {
     expect(scalePaceDelay(0, 'slow')).toBe(0)
+    expect(scalePaceDelay(750, 'fast')).toBe(250)
+    expect(scalePaceDelay(750, 'normal')).toBe(750)
+    expect(scalePaceDelay(750, 'slow')).toBe(1500)
     expect(scalePaceDelay(250, 'fast')).toBe(Math.round(250 * PLAYBACK_SPEED_MULTIPLIERS.fast))
     expect(scalePaceDelay(250, 'normal')).toBe(250)
-    expect(scalePaceDelay(250, 'slow')).toBe(Math.round(250 * PLAYBACK_SPEED_MULTIPLIERS.slow))
-    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'fast')).toBe(1000)
-    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'slow')).toBe(3500)
+    expect(scalePaceDelay(250, 'slow')).toBe(500)
+    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'fast')).toBe(800)
+    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'normal')).toBe(2400)
+    expect(scalePaceDelay(RELEVANT_HOLD_MS, 'slow')).toBe(4800)
+    expect(scalePaceDelay(ZERO_DECISION_BEAT_MS, 'fast')).toBe(500)
+    expect(scalePaceDelay(ZERO_DECISION_BEAT_MS, 'normal')).toBe(1500)
+    expect(scalePaceDelay(ZERO_DECISION_BEAT_MS, 'slow')).toBe(3000)
 
     const mem = new Map<string, string>()
     const storage = {
@@ -8061,7 +8068,7 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
         settings: { prompt_mode: 'smart', views: 'steps', hand_open: false },
       })
 
-      // Slow multiplier scales bot-vs-bot beats (250ms * 1.75 = 438ms).
+      // Slow multiplier scales bot-vs-bot beats (750ms * 2 = 1500ms).
       listeners.get('events')?.({
         type: 'events',
         events: [
@@ -8075,7 +8082,7 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
         ],
         view: botView,
       })
-      expect(ctrl.paceBeat?.durationMs).toBe(scalePaceDelay(250, 'slow'))
+      expect(ctrl.paceBeat?.durationMs).toBe(scalePaceDelay(750, 'slow'))
       vi.advanceTimersByTime(ctrl.paceBeat!.durationMs)
       expect(ctrl.paceBeat).toBeNull()
 
@@ -8134,7 +8141,7 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
         ],
       })
 
-      // Beat stays at ZERO_DECISION_BEAT_MS * fast (600ms) instead of 0ms.
+      // Beat stays at ZERO_DECISION_BEAT_MS * fast (500ms) instead of 0ms.
       const fastCap = scalePaceDelay(ZERO_DECISION_BEAT_MS, 'fast')
       expect(ctrl.pacing).toBe(true)
       expect(ctrl.paceBeat?.relevant).toBe(true)
@@ -8197,7 +8204,7 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
         events: [{ kind: 'turn', turn: fx.view.turn + 1, active: 0 }],
         view: idleView,
       })
-      vi.advanceTimersByTime(200)
+      vi.advanceTimersByTime(250)
       listeners.get('events')?.({
         type: 'events',
         events: [
@@ -8229,7 +8236,7 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
           { index: 1, kind: 'take_action', actor: selfCopy, action: 'bleed' },
         ],
       })
-      vi.advanceTimersByTime(250)
+      vi.advanceTimersByTime(750)
       expect(ctrl.pacing).toBe(true)
       expect(ctrl.paceBeat?.durationMs).toBe(ZERO_DECISION_BEAT_MS)
       expect(ctrl.decision?.decision).toBe(50)
@@ -8284,6 +8291,245 @@ describe('adjustable bot playback speed and 0-decision human block/combat beats'
     expect(html).toContain('>Fast<')
     expect(html).toContain('>Normal<')
     expect(html).toContain('>Slow<')
+    // Not pacing: Undo occupies the left slot and Pause is absent.
+    expect(html).toContain('>Undo<')
+    expect(html).not.toContain('pace-pause-btn')
+
+    // Playing during pacing: Pause [P] replaces Undo and Skip occupies Space.
+    ctrl.pacing = true
+    ctrl.paceBeat = {
+      id: 1,
+      durationMs: 750,
+      remainingMs: 750,
+      startedAt: Date.now(),
+      relevant: false,
+    }
+    const playingHtml = render(RightColumn, {
+      props: {
+        view: fx.view,
+        railWidth: 244,
+        onLeave() {},
+        controller: ctrl,
+      },
+    }).body
+    expect(playingHtml).toContain('pace-pause-btn')
+    expect(playingHtml).toContain('Pause')
+    expect(playingHtml).toContain('Skip ▶▶')
+    expect(playingHtml).not.toContain('>Undo<')
+
+    // Manually paused: Resume [P] and Step ▶ [Space] render in the footer.
+    ctrl.toggleManualPause()
+    const pausedHtml = render(RightColumn, {
+      props: {
+        view: fx.view,
+        railWidth: 244,
+        onLeave() {},
+        controller: ctrl,
+      },
+    }).body
+    expect(pausedHtml).toContain('aria-pressed="true"')
+    expect(pausedHtml).toContain('is-paused')
+    expect(pausedHtml).toContain('Resume')
+    expect(pausedHtml).toContain('Step ▶')
+    ctrl.disconnect()
+  })
+
+  it('disables backlog compression on Normal/Slow, holds Loupe/Zoom on bot-vs-bot ticks, and supports manual Pause/Resume/Step/Skip', () => {
+    vi.useFakeTimers()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const botView = { ...fx.view, active: 0, action: null, combat: null }
+      const selfCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+
+      const setupController = (speed: 'fast' | 'normal' | 'slow') => {
+        const ctrl = new GameController('http://127.0.0.1:0', null)
+        ctrl.setPlaybackSpeed(speed)
+        const listeners = new Map<string, (msg: unknown) => void>()
+        const fakeSession = {
+          state: 'open',
+          decision: null,
+          view: botView,
+          on(event: string, fn: (msg: unknown) => void) {
+            listeners.set(event, fn)
+            return () => listeners.delete(event)
+          },
+          close() {},
+        }
+        ctrl.attachSession(fakeSession as never)
+        listeners.get('joined')?.({
+          type: 'joined',
+          seat: 2,
+          view: botView,
+          settings: { prompt_mode: 'smart', views: 'steps', hand_open: false },
+        })
+        return { ctrl, listeners }
+      }
+
+      const botCardEvent = (decision: number) => ({
+        type: 'events',
+        events: [
+          {
+            kind: 'decided',
+            decision,
+            window: 'master_phase',
+            seat: 0,
+            choice: { index: 1, kind: 'play', card: { id: CARD_IDS.govern } },
+          },
+        ],
+        view: botView,
+      })
+
+      // 1. Backlog compression: disabled on Normal (750ms) and Slow (1500ms),
+      // enabled only on Fast (250ms -> 150ms when >16 frames queued).
+      for (const [speed, expected] of [
+        ['normal', 750],
+        ['slow', 1500],
+        ['fast', Math.round(750 * 0.6 * PLAYBACK_SPEED_MULTIPLIERS.fast)],
+      ] as const) {
+        const { ctrl, listeners } = setupController(speed)
+        for (let i = 0; i < 20; i++) {
+          listeners.get('events')?.(botCardEvent(100 + i))
+        }
+        // Advance past frame 1 so drainQueue sees the 19-frame backlog.
+        vi.advanceTimersByTime(ctrl.paceBeat!.durationMs)
+        expect(ctrl.paceBeat?.durationMs).toBe(expected)
+        ctrl.disconnect()
+      }
+
+      // 2. Loupe hover & Z-zoom pause bot-vs-bot ticks (relevant: false).
+      {
+        const { ctrl, listeners } = setupController('normal')
+        listeners.get('events')?.(botCardEvent(201))
+        listeners.get('events')?.(botCardEvent(202))
+        expect(ctrl.pacing).toBe(true)
+        expect(ctrl.paceBeat?.relevant).toBe(false)
+        const firstBeatId = ctrl.paceBeat!.id
+
+        vi.advanceTimersByTime(300)
+        ctrl.pausePacing('loupe')
+        expect(ctrl.pacePaused).toBe(true)
+        vi.advanceTimersByTime(5000)
+        expect(ctrl.paceBeat?.id).toBe(firstBeatId)
+
+        // Z-zoom composes with Loupe hover; leaving Loupe keeps zoom pause.
+        ctrl.openLoupeZoom({ cardId: CARD_IDS.govern })
+        ctrl.resumePacing('loupe')
+        expect(ctrl.pacePaused).toBe(true)
+        vi.advanceTimersByTime(5000)
+        expect(ctrl.paceBeat?.id).toBe(firstBeatId)
+
+        // Arriving player decision does not break active zoom pause.
+        listeners.get('decision')?.({
+          type: 'decision',
+          seq: 10,
+          decision: 210,
+          seat: 2,
+          window: 'minion_phase',
+          undo: false,
+          view: botView,
+          options: [
+            { index: 0, kind: 'pass' },
+            { index: 1, kind: 'take_action', actor: selfCopy, action: 'bleed' },
+          ],
+        })
+        expect(ctrl.pacePaused).toBe(true)
+        expect(ctrl.decision).toBeNull()
+
+        ctrl.closeLoupeZoom()
+        expect(ctrl.pacePaused).toBe(false)
+        vi.advanceTimersByTime(ctrl.paceBeat!.remainingMs)
+        // Second beat skips on player decision, landing cleanly.
+        expect(ctrl.pacing).toBe(false)
+        expect(ctrl.decision?.decision).toBe(210)
+        ctrl.disconnect()
+      }
+
+      // 3. Manual Pause/Resume/Step (Space paused) and Skip (playing).
+      {
+        const { ctrl, listeners } = setupController('normal')
+        listeners.get('events')?.(botCardEvent(301))
+        listeners.get('events')?.(botCardEvent(302))
+        listeners.get('events')?.(botCardEvent(303))
+        listeners.get('decision')?.({
+          type: 'decision',
+          seq: 11,
+          decision: 310,
+          seat: 2,
+          window: 'minion_phase',
+          undo: false,
+          view: botView,
+          options: [
+            { index: 0, kind: 'pass' },
+            { index: 1, kind: 'take_action', actor: selfCopy, action: 'bleed' },
+          ],
+        })
+
+        const id1 = ctrl.paceBeat!.id
+        ctrl.toggleManualPause()
+        expect(ctrl.paceManualPaused).toBe(true)
+        expect(ctrl.pacePaused).toBe(true)
+
+        vi.advanceTimersByTime(5000)
+        expect(ctrl.paceBeat?.id).toBe(id1)
+
+        // Space while manually paused steps one beat and stays paused.
+        ctrl.pass()
+        expect(ctrl.pacing).toBe(true)
+        expect(ctrl.paceManualPaused).toBe(true)
+        expect(ctrl.pacePaused).toBe(true)
+        const id2 = ctrl.paceBeat!.id
+        expect(id2).not.toBe(id1)
+        expect(ctrl.decision).toBeNull()
+
+        vi.advanceTimersByTime(5000)
+        expect(ctrl.paceBeat?.id).toBe(id2)
+
+        // Stepping past last paced beat reaches decision, clears pause.
+        ctrl.pass()
+        expect(ctrl.pacing).toBe(false)
+        expect(ctrl.paceManualPaused).toBe(false)
+        expect(ctrl.pacePaused).toBe(false)
+        expect(ctrl.decision?.decision).toBe(310)
+        ctrl.disconnect()
+      }
+
+      // 4. Resume + Space while playing fast-forwards bot-vs-bot beats.
+      {
+        const { ctrl, listeners } = setupController('normal')
+        listeners.get('events')?.(botCardEvent(401))
+        listeners.get('events')?.(botCardEvent(402))
+        listeners.get('events')?.(botCardEvent(403))
+        ctrl.toggleManualPause()
+        expect(ctrl.paceManualPaused).toBe(true)
+        ctrl.toggleManualPause()
+        expect(ctrl.paceManualPaused).toBe(false)
+        expect(ctrl.pacePaused).toBe(false)
+
+        ctrl.pass()
+        expect(ctrl.pacing).toBe(false)
+        expect(ctrl.paceBeat).toBeNull()
+        ctrl.disconnect()
+      }
+
+      // 5. Loupe hover active before a bot-vs-bot frame holds it immediately.
+      {
+        const { ctrl, listeners } = setupController('normal')
+        ctrl.pausePacing('loupe')
+        listeners.get('events')?.(botCardEvent(501))
+        expect(ctrl.pacing).toBe(true)
+        expect(ctrl.pacePaused).toBe(true)
+        const beatId = ctrl.paceBeat!.id
+        vi.advanceTimersByTime(5000)
+        expect(ctrl.paceBeat?.id).toBe(beatId)
+        ctrl.resumePacing('loupe')
+        expect(ctrl.pacePaused).toBe(false)
+        vi.advanceTimersByTime(750)
+        expect(ctrl.pacing).toBe(false)
+        ctrl.disconnect()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('surfaces stored cards on permanents and minions via quiet badge, Loupe summary, and ZonePopover respecting face-down visibility', () => {
@@ -9781,7 +10027,7 @@ describe('views: steps split scene-end cuts', () => {
       expect(ctrl.view?.action).toBeDefined()
       expect(ctrl.pacing).toBe(true)
 
-      vi.advanceTimersByTime(300)
+      vi.advanceTimersByTime(750)
       expect(ctrl.pacing).toBe(false)
       expect(ctrl.view?.action).toBeUndefined()
       expect(ctrl.view?.phase).toBe('influence')

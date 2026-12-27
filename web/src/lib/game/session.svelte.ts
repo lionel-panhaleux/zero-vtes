@@ -127,6 +127,7 @@ export class GameController {
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
   pacePaused = $state<boolean>(false)
+  paceManualPaused = $state<boolean>(false)
   paceSuspended = $state<boolean>(false)
   private pacePauseReasons = new Set<string>()
   private paceSuspendReasons = new Set<string>()
@@ -350,7 +351,7 @@ export class GameController {
     const upcoming = this.nextPlayerDecision(selfSeat)
     if (
       this.pacing &&
-      !this.pacePauseReasons.has('zoom') &&
+      !this.pacePaused &&
       !this.paceSuspended &&
       upcoming != null
     ) {
@@ -374,7 +375,7 @@ export class GameController {
             this.paceTimer = null
             this.paceBeat = null
             this.pacePaused = false
-            this.pacePauseReasons.clear()
+            this.pacePauseReasons.delete('hold')
             this.drainQueue()
           }, capMs)
         }
@@ -385,7 +386,7 @@ export class GameController {
         }
         this.paceBeat = null
         this.pacePaused = false
-        this.pacePauseReasons.clear()
+        this.pacePauseReasons.delete('hold')
       }
     }
     this.drainQueue()
@@ -516,13 +517,14 @@ export class GameController {
         }
         if (baseDelayMs > 0) {
           const queuedDelay =
-            !rawBeat.relevant && this.frameQueue.length > 16
+            this.playbackSpeed === 'fast' &&
+            !rawBeat.relevant &&
+            this.frameQueue.length > 16
               ? Math.round(baseDelayMs * 0.6)
               : baseDelayMs
           const delay = scalePaceDelay(queuedDelay, this.playbackSpeed)
           this.pacing = true
-          this.pacePaused = false
-          this.pacePauseReasons.clear()
+          this.pacePauseReasons.delete('hold')
           this.paceBeat = {
             id: this.nextPaceBeatId++,
             durationMs: delay,
@@ -534,11 +536,16 @@ export class GameController {
               : {}),
             ...(rawBeat.featured ? { featured: rawBeat.featured } : {}),
           }
+          if (this.pacePauseReasons.size > 0) {
+            this.pacePaused = true
+            return
+          }
+          this.pacePaused = false
           this.paceTimer = setTimeout(() => {
             this.paceTimer = null
             this.paceBeat = null
             this.pacePaused = false
-            this.pacePauseReasons.clear()
+            this.pacePauseReasons.delete('hold')
             this.drainQueue()
           }, delay)
           return
@@ -561,21 +568,25 @@ export class GameController {
 
     this.pacing = false
     this.pacePaused = false
-    this.pacePauseReasons.clear()
+    this.paceManualPaused = false
+    this.pacePauseReasons.delete('hold')
+    this.pacePauseReasons.delete('manual')
     this.paceBeat = null
   }
 
   pausePacing(reason: string = 'hold'): void {
-    if (!this.paceBeat?.relevant) return
+    if (reason === 'hold' && !this.paceBeat) return
     this.pacePauseReasons.add(reason)
+    if (!this.paceBeat) return
     if (this.pacePaused) return
     if (this.paceTimer != null) {
       clearTimeout(this.paceTimer)
       this.paceTimer = null
       const elapsed = Date.now() - this.paceBeat.startedAt
+      const floor = Math.min(200, this.paceBeat.remainingMs)
       this.paceBeat = {
         ...this.paceBeat,
-        remainingMs: Math.max(200, this.paceBeat.remainingMs - elapsed),
+        remainingMs: Math.max(floor, this.paceBeat.remainingMs - elapsed),
       }
     }
     this.pacePaused = true
@@ -583,7 +594,10 @@ export class GameController {
 
   resumePacing(reason: string = 'hold'): void {
     this.pacePauseReasons.delete(reason)
-    if (!this.paceBeat?.relevant || !this.pacePaused) return
+    if (reason === 'manual') {
+      this.paceManualPaused = false
+    }
+    if (!this.paceBeat || !this.pacePaused) return
     if (this.pacePauseReasons.size > 0) return
     this.pacePaused = false
     if (this.paceSuspended) return
@@ -593,9 +607,30 @@ export class GameController {
       this.paceTimer = null
       this.paceBeat = null
       this.pacePaused = false
-      this.pacePauseReasons.clear()
+      this.pacePauseReasons.delete('hold')
       this.drainQueue()
     }, rem)
+  }
+
+  toggleManualPause(): void {
+    if (!this.pacing) return
+    if (this.paceManualPaused) {
+      this.resumePacing('manual')
+    } else {
+      this.paceManualPaused = true
+      this.pausePacing('manual')
+    }
+  }
+
+  stepPaceBeat(): void {
+    if (this.paceTimer != null) {
+      clearTimeout(this.paceTimer)
+      this.paceTimer = null
+    }
+    this.paceBeat = null
+    this.pacePauseReasons.delete('hold')
+    this.pacePaused = false
+    this.drainQueue()
   }
 
   suspendPacing(reason: string): void {
@@ -627,7 +662,7 @@ export class GameController {
         this.paceTimer = null
         this.paceBeat = null
         this.pacePaused = false
-        this.pacePauseReasons.clear()
+        this.pacePauseReasons.delete('hold')
         this.drainQueue()
       }, rem)
       return
@@ -663,7 +698,9 @@ export class GameController {
     }
     this.paceBeat = null
     this.pacePaused = false
-    this.pacePauseReasons.clear()
+    this.paceManualPaused = false
+    this.pacePauseReasons.delete('hold')
+    this.pacePauseReasons.delete('manual')
     this.drainQueue()
   }
 
@@ -674,7 +711,9 @@ export class GameController {
     }
     this.paceBeat = null
     this.pacePaused = false
-    this.pacePauseReasons.clear()
+    this.paceManualPaused = false
+    this.pacePauseReasons.delete('hold')
+    this.pacePauseReasons.delete('manual')
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
@@ -733,6 +772,7 @@ export class GameController {
     this.frameQueue = []
     this.pacing = false
     this.pacePaused = false
+    this.paceManualPaused = false
     this.pacePauseReasons.clear()
     this.paceBeat = null
   }
@@ -938,7 +978,9 @@ export class GameController {
 
   pass(): void {
     if (this.pacing) {
-      if (this.paceBeat?.relevant) {
+      if (this.paceManualPaused) {
+        this.stepPaceBeat()
+      } else if (this.paceBeat?.relevant) {
         this.skipPaceBeat()
       } else {
         this.flushPacing()

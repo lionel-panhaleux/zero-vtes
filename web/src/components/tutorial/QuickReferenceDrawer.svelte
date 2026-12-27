@@ -191,6 +191,10 @@
               <span>{t('tutorial.quickRef.keySpace')}</span>
             </div>
             <div class="qr-key-row">
+              <kbd>{t('tutorial.quickRef.kbdP')}</kbd>
+              <span>{t('tutorial.quickRef.keyP')}</span>
+            </div>
+            <div class="qr-key-row">
               <kbd>{t('tutorial.quickRef.kbdZ')}</kbd>
               <span>{t('tutorial.quickRef.keyZ')}</span>
             </div>

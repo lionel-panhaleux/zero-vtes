@@ -176,17 +176,17 @@ export function tokenizeTextWithDiscs(text: string): LogToken[] {
   return out
 }
 
-export const RELEVANT_HOLD_MS = 2000
-export const ZERO_DECISION_BEAT_MS = 1200
+export const RELEVANT_HOLD_MS = 2400
+export const ZERO_DECISION_BEAT_MS = 1500
 
 export const PLAYBACK_SPEED_STORAGE_KEY = 'zvtes.web.playbackSpeed'
 export const PLAYBACK_SPEEDS = ['fast', 'normal', 'slow'] as const
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number]
 
 export const PLAYBACK_SPEED_MULTIPLIERS: Readonly<Record<PlaybackSpeed, number>> = {
-  fast: 0.5,
+  fast: 1 / 3,
   normal: 1,
-  slow: 1.75,
+  slow: 2,
 }
 
 export interface PlaybackSpeedStorageLike {
@@ -295,11 +295,6 @@ function viewInvolvesSeat(
   return false
 }
 
-/**
- * Compute pacing delay and optional featured stage card for an `events` frame.
- * Opponent plays that directly concern `selfSeat` hold for `RELEVANT_HOLD_MS`
- * (2s, auto-skipping with pause/skip controls); bot-vs-bot turns stay snappy.
- */
 export function paceForEvents(
   events: readonly Event[],
   selfSeat: number | null,
@@ -536,44 +531,44 @@ export function paceDelayForEvents(
     switch (ev.kind) {
       case 'decided':
         if (ev.seat !== selfSeat && ev.choice.kind !== 'pass') {
-          delay = Math.max(delay, ev.choice.kind === 'play' ? 250 : 85)
+          delay = Math.max(delay, ev.choice.kind === 'play' ? 750 : 250)
         }
         break
       case 'action_starts':
       case 'enters_play':
       case 'canceled':
         if (ev.seat !== selfSeat) {
-          delay = Math.max(delay, 240)
+          delay = Math.max(delay, 750)
         }
         break
       case 'action_blocked':
       case 'combat_begins':
       case 'block_fails':
-        delay = Math.max(delay, 240)
+        delay = Math.max(delay, 750)
         break
       case 'torpor':
         if (ev.enters) {
-          delay = Math.max(delay, 240)
+          delay = Math.max(delay, 750)
         }
         break
       case 'leaves_play':
         if (ev.minion != null && ev.to === 'ash_heap' && !ev.effect) {
-          delay = Math.max(delay, 240)
+          delay = Math.max(delay, 750)
         }
         break
       case 'strikes':
       case 'referendum_ends':
       case 'ousted':
-        delay = Math.max(delay, 250)
+        delay = Math.max(delay, 750)
         break
       case 'turn':
         if (ev.active !== selfSeat) {
-          delay = Math.max(delay, 90)
+          delay = Math.max(delay, 250)
         }
         break
       case 'edge':
         if (ev.seat !== selfSeat) {
-          delay = Math.max(delay, 85)
+          delay = Math.max(delay, 250)
         }
         break
       default:

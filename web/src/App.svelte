@@ -163,16 +163,23 @@
     }
 
     if (ev.key === ' ' && !ev.repeat) {
-      if (controller.pacing) {
-        ev.preventDefault()
-        if (controller.paceBeat?.relevant) {
-          controller.skipPaceBeat()
-        } else {
-          controller.flushPacing()
-        }
-      } else if (controller.interaction.passOption) {
+      if (controller.pacing || controller.interaction.passOption) {
         ev.preventDefault()
         controller.pass()
+      }
+      return
+    }
+
+    if (
+      (ev.key === 'p' || ev.key === 'P') &&
+      !ev.repeat &&
+      !ev.metaKey &&
+      !ev.ctrlKey &&
+      !ev.altKey
+    ) {
+      if (controller.pacing) {
+        ev.preventDefault()
+        controller.toggleManualPause()
       }
       return
     }

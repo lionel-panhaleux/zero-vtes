@@ -404,16 +404,32 @@
       <span class="phase-badge">{phaseLabel}</span>
     </div>
 
-    <div class="footer-actions">
-      <button
-        type="button"
-        class="undo-btn"
-        disabled={!canUndo}
-        title={t('footer.undoTitle')}
-        onclick={() => controller.undo()}
-      >
-        {t('footer.undo')}
-      </button>
+    <div class="footer-actions" class:is-pacing={controller.pacing}>
+      {#if controller.pacing}
+        <button
+          type="button"
+          class="undo-btn pace-pause-btn"
+          class:is-paused={controller.paceManualPaused}
+          aria-pressed={controller.paceManualPaused}
+          title={controller.paceManualPaused ? t('footer.resumeTitle') : t('footer.pauseTitle')}
+          onclick={() => controller.toggleManualPause()}
+        >
+          <span class="pause-btn-label">
+            {controller.paceManualPaused ? t('footer.resume') : t('footer.pause')}
+          </span>
+          <kbd>{t('tutorial.quickRef.kbdP')}</kbd>
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="undo-btn"
+          disabled={!canUndo}
+          title={t('footer.undoTitle')}
+          onclick={() => controller.undo()}
+        >
+          {t('footer.undo')}
+        </button>
+      {/if}
       <button
         type="button"
         class="pass-btn"
@@ -421,11 +437,19 @@
         class:is-ready={canPass || controller.pacing}
         disabled={!canPass && !controller.pacing}
         title={controller.pacing
-          ? t('footer.skipTitle')
+          ? controller.paceManualPaused
+            ? t('footer.stepTitle')
+            : t('footer.skipTitle')
           : t('footer.passTitle', { label: passLabel })}
         onclick={() => controller.pass()}
       >
-        <span class="pass-btn-label">{controller.pacing ? t('footer.skip') : passLabel}</span>
+        <span class="pass-btn-label">
+          {controller.pacing
+            ? controller.paceManualPaused
+              ? t('footer.step')
+              : t('footer.skip')
+            : passLabel}
+        </span>
         <kbd>{t('key.space')}</kbd>
       </button>
     </div>
@@ -1209,10 +1233,41 @@
     gap: 6px;
   }
 
+  .footer-actions.is-pacing {
+    grid-template-columns: minmax(76px, auto) 1fr;
+  }
+
   .undo-btn {
     min-height: 40px;
     padding: 8px 6px;
     font-size: 12px;
+    font-weight: 600;
+  }
+
+  .pace-pause-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 7px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .pace-pause-btn.is-paused {
+    border-color: var(--accent-border);
+    background: rgba(55, 102, 125, 0.28);
+    color: var(--ink-primary);
+  }
+
+  .pace-pause-btn kbd {
+    flex-shrink: 0;
+    font-family: inherit;
+    font-size: 9.5px;
+    padding: 1px 4px;
+    border-radius: 2px;
+    background: rgba(10, 9, 10, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     font-weight: 600;
   }
 
