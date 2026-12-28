@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Stage 4 (Bot v2 `d24` -> `p24`) launcher (`docs/bot-v2.md` §7.7).
-# Tuned for local Apple Silicon M6 (`games=512, mb=512, budget=32M`, measured
-# 257.2 smp/s at 5.34 GB peak Metal) with Linux CUDA auto-tuning kept for
+# Tuned for local Apple Silicon M6 (`games=1024, mb=1024, budget=64M`,
+# ~12 GB peak Metal, ~249 smp/s) with Linux CUDA auto-tuning kept for
 # high-bandwidth GPUs (`L40S`/`5090`/`H100`):
-#   Phase 4A (`d24`): 30 iters warm-start cross-obs (`obs=7 -> obs=8`)
-#                     distillation from `served-p23` with `combat_gate=true`,
-#                     soft-capped teacher logits (`teacher_logit_cap=10`),
-#                     bounded student logits (`logit_cap=15`, `z_loss=1e-4`),
-#                     perspective-randomized HL-Gauss Critic sidecar
-#                     (`sidecar_human_rate=0.10`, `critic_dist_align=0.0`),
-#                     and `T_SEAT` aux sidecar.
-#   Phase 4B (`p24`): 1,200 iters full-pool `NashPG` PPO (`d=256, L=4, obs=8`,
+#   Phase 4A (`d24`): warm-start cross-obs (`obs=7 -> obs=8`) distillation
+#                     from `served-p23` (`combat_gate=true`, already-capped
+#                     teacher `teacher_logit_cap=0.0`, bounded student logits
+#                     `logit_cap=15`, `z_loss=1e-4`, perspective-randomized
+#                     HL-Gauss Critic sidecar `sidecar_human_rate=0.10`,
+#                     `critic_dist_align=0.0`, and `T_SEAT` aux sidecar),
+#                     handing off final `d24/model.safetensors`.
+#   Phase 4B (`p24`): full-pool `NashPG` PPO (`d=256, L=4, obs=8`,
 #                     `combat_gate=true`, `lam_turn=0.94`, linear `gw_weight=5`,
 #                     `sidecar_human_rate=0.10`, `critic_dist_align=0.0`,
 #                     frozen `served-p23` + punishing habits + rolling snapshots,
@@ -160,22 +160,25 @@ WEAK_RATE="${WEAK_RATE:-0.20}"
 WEAK_MATCHUP_DECKS="${WEAK_MATCHUP_DECKS:-55,133,51,47,100,132,102,36,41,98,72,44,79}"
 WEAK_MATCHUP_RATE="${WEAK_MATCHUP_RATE:-0.50}"
 
-# served-p23 is at iter 2350: d24 runs 30 warm-start iters (2351..2380),
-# p24 runs 1200 full-pool PPO iters (2381..3580).
-D24_ITERS="${D24_ITERS:-2380}"
+# served-p23 is at iter 2350 (already soft-capped at logit_cap=15, so keep
+# teacher_logit_cap=0.0). On M6 (`1024/1024`), d24 runs 60 iters (~850k
+# samples, matching d23) and p24 runs 2,000 iters (~28.5M samples) at lr=7e-5;
+# on Linux CUDA (`2048/2048`), d24 runs 30 iters and p24 runs 1,200 at 1e-4.
 D24_LR="${D24_LR:-0.0001}"
 D24_LR_FINAL="${D24_LR_FINAL:-0.3}"
-P24_ITERS="${P24_ITERS:-3580}"
-P24_LR="${P24_LR:-0.0001}"
+D24_TEACHER_LOGIT_CAP="${D24_TEACHER_LOGIT_CAP:-0.0}"
 P24_LR_FINAL="${P24_LR_FINAL:-0.3}"
 P24_BC_COEF="${P24_BC_COEF:-0.015}"
 P24_BC_COEF_FINAL="${P24_BC_COEF_FINAL:-0.3333}"
 
 if [ "$(uname -s)" = "Darwin" ]; then
-  GAMES="${GAMES:-512}"
-  MINIBATCH="${MINIBATCH:-512}"
-  ATTENTION_BUDGET="${ATTENTION_BUDGET:-32000000}"
+  GAMES="${GAMES:-1024}"
+  MINIBATCH="${MINIBATCH:-1024}"
+  ATTENTION_BUDGET="${ATTENTION_BUDGET:-64000000}"
   EVAL_GAMES="${EVAL_GAMES:-128}"
+  D24_ITERS="${D24_ITERS:-2410}"
+  P24_ITERS="${P24_ITERS:-4410}"
+  P24_LR="${P24_LR:-0.00007}"
 else
   VRAM_MB=0
   if command -v nvidia-smi >/dev/null 2>&1; then
@@ -189,6 +192,9 @@ else
     ATTENTION_BUDGET="${ATTENTION_BUDGET:-64000000}"
   fi
   EVAL_GAMES="${EVAL_GAMES:-256}"
+  D24_ITERS="${D24_ITERS:-2380}"
+  P24_ITERS="${P24_ITERS:-3580}"
+  P24_LR="${P24_LR:-0.0001}"
 fi
 
 COMMON_ARGS=(
@@ -305,21 +311,21 @@ if [ "$P24_ONLY" -eq 0 ]; then
   D24_RESUME="$TEACHER"
   if [ -f runs/d24/model.safetensors ] && [ "$DRY_RUN" -eq 0 ]; then
     D24_CUR="$("${PY_CMD[@]}" -c "import json, mlx.core as mx; _, m = mx.load('runs/d24/model.safetensors', return_metadata=True); print(json.loads(m.get('meta', '{}')).get('iteration', 0))" 2>/dev/null || echo 0)"
-    if [ "$D24_CUR" -ge "$D24_ITERS" ] && [ -f runs/d24/best.safetensors ]; then
+    if [ "$D24_CUR" -ge "$D24_ITERS" ]; then
       D24_DONE=1
     elif [ "$D24_CUR" -gt 2350 ]; then
       D24_RESUME="runs/d24/model.safetensors"
     fi
   fi
   if [ "$D24_DONE" -eq 1 ]; then
-    echo "runs/d24/best.safetensors already at iter ${D24_CUR}/${D24_ITERS}; skipping Phase 4A (d24)."
+    echo "runs/d24/model.safetensors already at iter ${D24_CUR}/${D24_ITERS}; skipping Phase 4A (d24)."
   else
     echo "=== Phase 4A: d24 warm-start distillation (obs=7 -> obs=8, combat_gate=true, resume=${D24_RESUME}, target iter ${D24_ITERS}) ==="
     run_cmd "${PY_CMD[@]}" -m train.ppo \
       --out runs/d24 \
       --resume "$D24_RESUME" \
       --teacher "$TEACHER" \
-      --teacher-logit-cap 10.0 \
+      --teacher-logit-cap "$D24_TEACHER_LOGIT_CAP" \
       --distill-coef 1.0 \
       --critic-warmup 0 \
       --lr "$D24_LR" \
@@ -335,10 +341,7 @@ if [ "$D24_ONLY" -eq 0 ]; then
   if [ -f runs/p24/model.safetensors ]; then
     P24_RESUME="runs/p24/model.safetensors"
   else
-    P24_RESUME="runs/d24/best.safetensors"
-    if [ "$DRY_RUN" -eq 0 ] && [ ! -f "$P24_RESUME" ]; then
-      P24_RESUME="runs/d24/model.safetensors"
-    fi
+    P24_RESUME="runs/d24/model.safetensors"
   fi
   echo "=== Phase 4B: p24 full-pool NashPG PPO (resume=${P24_RESUME}, target iter ${P24_ITERS}) ==="
   run_cmd "${PY_CMD[@]}" -m train.ppo \

@@ -749,9 +749,13 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
     weights `8f34b993=4,51de4a97=3,c35682a6=2`, human-win starts
     `8f34b993,51de4a97`, frozen `served-p23` (`obs=7`) + punishing habits
     (`habit_seats=0.15`) + rolling learner snapshots (`hybrid_snapshots=true`),
-    `sidecar_human_rate=0.10`, `critic_dist_align=0.0`, and M6 geometry
-    `games=512, mb=512, budget=32M` (`d24` iters `2351..2380`, `p24` iters
-    `2381..3580`).
+    `sidecar_human_rate=0.10`, `critic_dist_align=0.0`, `teacher_logit_cap=0.0`
+    (since `served-p23` is already capped at `15`), and final-checkpoint
+    handoff (`runs/d24/model.safetensors`). On M6, `512/512` at `lr=1e-4` from
+    5-iter `d24@2355` ran noisy (`kl 0.035–0.040`, `clipfrac 0.21–0.24`) and
+    stalled below `p23` (`~0.62 VP`, PFSP `0.35–0.43` through iter `3230`); M6
+    defaults now use `games=1024, mb=1024, budget=64M`, `d24` 60 iters
+    (`2351..2410`), and `p24` 2,000 iters (`2411..4410`) at `lr=7e-5`.
 - **Strictly-dominated agent guardrails (zero per-card masks for non-dominated
   plays)**:
   - `crates/policy/src/chores.rs`: `is_dominated_play` withholds same-cost

@@ -1913,8 +1913,9 @@ def test_p24_holdouts_and_stage4_launcher_dry_run():
     assert len(ppo_cfgs) == 2, "dry-run emits Phase 4A (d24) and Phase 4B (p24)"
     d24, p24 = ppo_cfgs
     assert d24.obs == 8 and d24.combat_gate and d24.critic_dist_align == 0.0
-    assert d24.sidecar_human_rate == pytest.approx(0.10) and d24.teacher_logit_cap == pytest.approx(10.0)
+    assert d24.sidecar_human_rate == pytest.approx(0.10) and d24.teacher_logit_cap == pytest.approx(0.0)
     assert p24.obs == 8 and p24.combat_gate and p24.critic_dist_align == 0.0
+    assert p24.resume == "runs/d24/model.safetensors"
     assert p24.sidecar_human_rate == pytest.approx(0.10) and p24.hybrid_snapshots
     assert p24.bc_held_games == "@data/p22-holdout.txt,@data/p23-holdout.txt"
     assert p24.bc_opponent_weights == "8f34b993=4,51de4a97=3,c35682a6=2"
