@@ -24,3 +24,5 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
+
+- **Fix split-mode discipline blood discounts (*The Path of Paradox*, *Karavalanisha Vrana*, and siblings)**: map play mode through `cards::library_mode` in `GameState::unconditional_cost_off` so `ClanDisciplineBloodOff` and `HostDisciplineBloodOff` read the played printed line's discipline tags on multi-mode cards (*Fata Morgana*, *Sensory Deprivation*, *Mirror's Visage*, and non-identity `lines` cards); audit every printed-mode index and cost-reduction reader across engine/host/env and add a lint guard against raw `lib.modes` indexing. Done when regression tests cover both clan and host discipline discounts on split-mode cards (including `mode >= lib.modes.len()` and `lines[mode] != mode`), the lint check catches raw indexing, and `mise run test`, `mise run lint-check`, and `mise run stale` pass. Docs: none (restores existing spec §1.12.2 discount behavior with no rule, protocol, or UI change).
