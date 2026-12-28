@@ -1,5 +1,6 @@
-"""Tests for deploy/blue_green.py slot selection and nginx locations."""
+"""Tests for deploy/blue_green.py and deploy/ops.py helpers."""
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -9,7 +10,15 @@ DEPLOY_DIR = Path(__file__).resolve().parents[2] / "deploy"
 if str(DEPLOY_DIR) not in sys.path:
     sys.path.insert(0, str(DEPLOY_DIR))
 
-from blue_green import blue_green_locations, is_slot_busy, select_slots  # noqa: E402
+from blue_green import (  # noqa: E402
+    blue_green_locations,
+    health_check_command,
+    is_slot_busy,
+    parse_weights_digest,
+    resolve_weights_source,
+    select_slots,
+)
+import ops  # noqa: E402
 
 
 def test_is_slot_busy_covers_transitioning_systemd_states():
@@ -69,3 +78,88 @@ def test_blue_green_locations_serves_zvp_weights_only():
     assert cfg.count('X-Content-Type-Options    "nosniff" always;') == 2
     assert cfg.count('Access-Control-Allow-Origin "*" always;') == 2
     assert "safetensors" not in cfg
+
+
+def test_parse_weights_digest_handles_relative_and_absolute_targets():
+    h = "a" * 64
+    assert parse_weights_digest(f"{h}.zvp\n") == h
+    assert parse_weights_digest(f"/opt/zvtes/weights/{h}.zvp") == h
+    assert parse_weights_digest("") is None
+    assert parse_weights_digest("short.zvp") is None
+    assert parse_weights_digest(f"{h}.safetensors") is None
+    assert parse_weights_digest(f"{'A' * 64}.zvp") is None
+
+
+def test_resolve_weights_source_preserves_remote_when_unset(tmp_path):
+    h = "b" * 64
+    assert resolve_weights_source("", f"/opt/zvtes/weights/{h}.zvp", True) == (h, None, True)
+    assert resolve_weights_source(None, f"{h}.zvp", False) == (h, None, False)
+
+    with pytest.raises(RuntimeError, match="no served weights found"):
+        resolve_weights_source("", "", False)
+
+    zvp = tmp_path / "served-p23.zvp"
+    payload = b"dummy-zvp"
+    zvp.write_bytes(payload)
+    want = hashlib.sha256(payload).hexdigest()
+    assert resolve_weights_source(str(zvp), "", False) == (want, zvp, False)
+
+    decks = tmp_path / "served-p23.decks.json"
+    decks.write_text("{}")
+    assert resolve_weights_source(str(zvp), "", False) == (want, zvp, True)
+
+    with pytest.raises(FileNotFoundError, match="weights file not found"):
+        resolve_weights_source(str(tmp_path / "missing.zvp"), "", False)
+
+
+def test_health_check_command_dumps_logs_and_stops_failed_unit():
+    cmd = health_check_command("zvtes-b", 8041, attempts=20)
+    assert "http://127.0.0.1:8041/health" in cmd
+    assert "seq 1 20" in cmd
+    assert "systemctl status --no-pager zvtes-b.service >&2" in cmd
+    assert "journalctl -u zvtes-b.service -n 40 --no-pager >&2" in cmd
+    assert "systemctl stop zvtes-b.service" in cmd
+    assert "systemctl disable zvtes-b.service" in cmd
+    assert cmd.endswith("exit 1")
+
+    with pytest.raises(ValueError, match="invalid systemd unit name"):
+        health_check_command("zvtes-b; rm -rf /", 8041)
+    with pytest.raises(ValueError, match="positive"):
+        health_check_command("zvtes-b", 0)
+
+
+def test_ops_validation_and_remote_commands():
+    assert ops.validate_tag("v3.18.1") == "v3.18.1"
+    assert ops.validate_tag("v4.0.0-rc.1") == "v4.0.0-rc.1"
+    for bad in ("3.18.1", "v3.18", "v3.18.1;rm", ""):
+        with pytest.raises(ValueError, match="vX.Y.Z"):
+            ops.validate_tag(bad)
+
+    assert ops.validate_slot(None) is None
+    assert ops.validate_slot("") is None
+    assert ops.validate_slot("a") == "a"
+    assert ops.validate_slot("b") == "b"
+    with pytest.raises(ValueError, match="slot"):
+        ops.validate_slot("c")
+
+    with pytest.raises(ValueError, match="lines"):
+        ops.validate_lines(0)
+    with pytest.raises(ValueError, match="lines"):
+        ops.validate_lines(5000)
+
+    status_cmd = ops.status_remote_command()
+    assert "sudo cat /etc/zvtes/active-slot" in status_cmd
+    assert "/opt/zvtes/weights/latest.zvp" in status_cmd
+    assert ".env" not in status_cmd
+
+    explicit_logs = ops.logs_remote_command("b", 25)
+    assert explicit_logs == "sudo journalctl -u zvtes-b.service -n 25 --no-pager"
+
+    default_logs = ops.logs_remote_command(None, 50)
+    assert "sudo cat /etc/zvtes/active-slot" in default_logs
+    assert "journalctl -u zvtes-$slot.service -n 50 --no-pager" in default_logs
+
+    ssh_cmd = ops.ssh_command("true")
+    assert ssh_cmd[0] == "ssh"
+    assert "StrictHostKeyChecking=yes" in ssh_cmd
+    assert any(a.startswith("UserKnownHostsFile=") for a in ssh_cmd)

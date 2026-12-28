@@ -64,7 +64,10 @@ Prefer `mise run <target>` over raw shell chains:
 | `sweeps` | Run weekly deep fuzz and host sweeps on clean `main` |
 | `live-games` | Check `engine.krcg.org` for active 24h games (fails if any) |
 | `smoke-test` | Production smoke test against `https://engine.krcg.org` |
-| `deploy-server <tag>` | Blue-green draining deploy of release tag to `frankfurt` → `smoke-test` |
+| `deploy-server <tag> [weights]` | Blue-green draining deploy of release tag to `frankfurt` (keeps active weights if omitted) → `smoke-test` |
+| `release <tag> [weights]` | Tag clean `main`, push, wait for release binary, and run `deploy-server` |
+| `server-status` | Show `frankfurt` active slot, unit states, served weights, and live `/version` |
+| `server-logs [slot] [lines]` | Tail recent journal logs for a `zvtes` slot on `frankfurt` (defaults to active) |
 | `deploy` | Interactive `zvtes-server` deploy (`pyinfra ... --diff`) |
 | `deploy-web` | `web-build` → deploy `zvtes-web` (`-y`) to `zero.krcg.org` |
 
@@ -149,36 +152,46 @@ Pushes, tags, and deploys happen on the owner's word:
 - Push `main` fast-forward only, never forced.
 - Tag `vX.Y.Z` on `main`'s tip once checks are green on a clean `main`
   checkout. GitHub Actions builds the release binary on `v*` tags
-  (`.github/workflows/release.yml`), never compiling on `frankfurt`:
+  (`.github/workflows/release.yml`), never compiling on `frankfurt`. Run the
+  full tag → push → build-watch → deploy → smoke-test pipeline in one `mise`
+  target (`deploy/ops.py`), or deploy an already-built tag directly:
 
   ```sh
+  mise run release v<x.y.z> [runs/served-p<N>.zvp]
   mise run deploy-server v<x.y.z> [runs/served-p<N>.zvp]
   ```
 
 - `deploy-server` deploys `ZVTES_REPO=lionel-panhaleux/zero-vtes` at
-  `RELEASE_TAG=v<x.y.z>` (and sets `ZVTES_WEIGHTS` when the optional weights
-  path is passed, resolving it from the repo root) via `deploy/deploy.py -y`,
-  then runs `mise run smoke-test` (`node crates/server/tests/client.mjs
-  https://engine.krcg.org`).
+  `RELEASE_TAG=v<x.y.z>` via `deploy/deploy.py -y`, then runs `mise run
+  smoke-test` (`node crates/server/tests/client.mjs https://engine.krcg.org`).
+  When the optional weights path is omitted, `deploy/deploy.py` preserves the
+  weights already active at `/opt/zvtes/weights/latest.zvp` (and their
+  `<digest>.decks.json` when present) instead of reading any local default; a
+  fresh host with no served weights yet requires passing a `.zvp` path
+  explicitly.
 - **Blue-green (`a`/`b`) zero-downtime draining (`deploy/deploy.py`,
   `deploy/blue_green.py`)**: two systemd units (`zvtes-a` on `127.0.0.1:8040`
   with `ZVTES_ID_PREFIX=a-`, `zvtes-b` on `127.0.0.1:8041` with
   `ZVTES_ID_PREFIX=b-`, `Restart=on-failure`) share Postgres and
   `/opt/zvtes/weights/`. Each deploy targets the inactive slot (refusing only
-  if that slot is still draining from a prior deploy), verifies `/health`,
-  reloads nginx so new games and `/record` hit the new slot while
-  `(/v[0-9]+)?/games/{a,b}-.../(ws|claim)` stay pinned to their owning slot
-  (failing over to `@zvtes_active` on `502`/`503` for lazy Postgres resumes,
-  and to `@zvtes_other` on `503` when a paused game was resumed on the sibling
-  slot), updates `/etc/zvtes/active-slot`, disables the old unit, and sends
-  `SIGUSR1` (also triggerable remotely via authenticated `POST /admin/drain`)
-  so the old slot refuses new games and exits cleanly with code `0` once its
-  last live game finishes. `games::restore()` scopes startup recovery to each
-  slot's persisted `slot` column (falling back to `ZVTES_ID_PREFIX` for legacy
-  rows), and `SIGTERM`/`SIGINT` trigger graceful shutdown + store flush. On
-  first cutover off legacy single-unit `zvtes.service` (`:8040`), `deploy.py`
-  deploys onto slot `b` (`:8041`) while keeping legacy unprefixed hex games
-  routed to `:8040` until retired.
+  if that slot is still draining from a prior deploy), verifies `/health`
+  (printing `systemctl status` plus the last 40 journal lines and stopping +
+  disabling the failed slot automatically if startup fails, leaving the active
+  slot untouched), reloads nginx so new games and `/record` hit the new slot
+  while `(/v[0-9]+)?/games/{a,b}-.../(ws|claim)` stay pinned to their owning
+  slot (failing over to `@zvtes_active` on `502`/`503` for lazy Postgres
+  resumes, and to `@zvtes_other` on `503` when a paused game was resumed on
+  the sibling slot), updates `/etc/zvtes/active-slot`, disables the old unit,
+  and sends `SIGUSR1` (also triggerable remotely via authenticated
+  `POST /admin/drain`) so the old slot refuses new games and exits cleanly with
+  code `0` once its last live game finishes. Inspect live slots or logs
+  without raw SSH via `mise run server-status` and
+  `mise run server-logs [slot] [lines]`. `games::restore()` scopes startup
+  recovery to each slot's persisted `slot` column (falling back to
+  `ZVTES_ID_PREFIX` for legacy rows), and `SIGTERM`/`SIGINT` trigger graceful
+  shutdown + store flush. On first cutover off legacy single-unit
+  `zvtes.service` (`:8040`), `deploy.py` deploys onto slot `b` (`:8041`) while
+  keeping legacy unprefixed hex games routed to `:8040` until retired.
 - **Multi-major protocol routing (`/v3/`, `/v4/`, …)**: `zvtes-server` mounts
   every route (HTTP, WebSocket, `/docs`, `/openapi.json`, `/schema.json`,
   `/protocol.ts`) identically under `/v<major>/...` (derived from

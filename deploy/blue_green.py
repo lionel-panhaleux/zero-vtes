@@ -1,8 +1,14 @@
-"""Pure blue-green slot selection and nginx location helpers for deploy.py."""
+"""Pure blue-green slot selection, weights resolution, and nginx helpers for deploy.py."""
 
+import hashlib
+import re
+from pathlib import Path
 from typing import Literal
 
 Slot = Literal["a", "b"]
+
+_HEX64_ZVP = re.compile(r"^[0-9a-f]{64}\.zvp$")
+_UNIT_NAME = re.compile(r"^[a-z0-9-]+$")
 
 
 def select_slots(
@@ -41,6 +47,63 @@ ACTIVE_STATES = frozenset({"active", "activating", "deactivating", "reloading"})
 def is_slot_busy(systemd_state: str) -> bool:
     """True when a systemd unit is running or transitioning."""
     return systemd_state.strip() in ACTIVE_STATES
+
+
+def parse_weights_digest(symlink_target: str) -> str | None:
+    """Extract a 64-hex SHA-256 digest from a `latest.zvp` symlink target."""
+    name = Path(symlink_target.strip()).name
+    if not _HEX64_ZVP.match(name):
+        return None
+    return name[:-4]
+
+
+def resolve_weights_source(
+    env_weights: str | None,
+    remote_latest: str,
+    remote_has_decks: bool,
+) -> tuple[str, Path | None, bool]:
+    """Return `(digest, local_zvp_or_none, has_decks)` for `deploy.py`.
+
+    When `env_weights` is unset, preserves the host's currently active
+    `latest.zvp` instead of reading a stale local path; fails clearly on a
+    fresh host with no served weights yet.
+    """
+    explicit = (env_weights or "").strip()
+    if explicit:
+        path = Path(explicit)
+        if not path.is_file():
+            raise FileNotFoundError(f"weights file not found: {path}")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        has_decks = path.with_name(path.stem + ".decks.json").is_file()
+        return digest, path, has_decks
+
+    digest = parse_weights_digest(remote_latest)
+    if digest is None:
+        raise RuntimeError(
+            "no served weights found at /opt/zvtes/weights/latest.zvp; "
+            "pass a .zvp path or set ZVTES_WEIGHTS"
+        )
+    return digest, None, remote_has_decks
+
+
+def health_check_command(unit: str, port: int, attempts: int = 30) -> str:
+    """Shell command polling `/health`, dumping logs and stopping the unit on failure."""
+    if not _UNIT_NAME.match(unit):
+        raise ValueError(f"invalid systemd unit name: {unit!r}")
+    if port <= 0 or attempts <= 0:
+        raise ValueError(f"port and attempts must be positive: port={port}, attempts={attempts}")
+    return (
+        f"for i in $(seq 1 {attempts}); do "
+        f"curl -sf http://127.0.0.1:{port}/health >/dev/null && exit 0; "
+        "sleep 0.5; "
+        "done; "
+        f"echo '=== {unit} health check failed ===' >&2; "
+        f"systemctl status --no-pager {unit}.service >&2 || true; "
+        f"journalctl -u {unit}.service -n 40 --no-pager >&2 || true; "
+        f"systemctl stop {unit}.service || true; "
+        f"systemctl disable {unit}.service || true; "
+        "exit 1"
+    )
 
 
 def _proxy_directives(port: int, *, fallback: tuple[str, str] | None = None) -> str:

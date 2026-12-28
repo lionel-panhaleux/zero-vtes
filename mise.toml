@@ -275,10 +275,10 @@ description = "Run the production smoke test against https://engine.krcg.org"
 run = "node crates/server/tests/client.mjs https://engine.krcg.org"
 
 [tasks.deploy-server]
-description = "Deploy a GitHub release tag (and optional .zvp weights) to frankfurt via blue-green draining, and run the smoke test"
+description = "Deploy a GitHub release tag (preserving active weights unless a .zvp is passed) to frankfurt via blue-green draining, and run the smoke test"
 usage = '''
-arg "<tag>" help="Release tag to deploy (e.g. v3.13.2)"
-arg "[weights]" help="Optional .zvp weights path (repo-relative or absolute; ships matching .decks.json and .safetensors beside it)"
+arg "<tag>" help="Release tag to deploy (e.g. v3.18.1)"
+arg "[weights]" help="Optional .zvp weights path (defaults to weights already served on frankfurt)"
 '''
 depends_post = ["smoke-test"]
 run = '''
@@ -288,6 +288,36 @@ fi
 export ZVTES_REPO=lionel-panhaleux/zero-vtes
 export RELEASE_TAG="${usage_tag?}"
 cd deploy && uv run --group deploy pyinfra inventory.py deploy.py -y
+'''
+
+[tasks.release]
+description = "Tag clean main, push, wait for the release binary, and blue-green deploy to frankfurt"
+usage = '''
+arg "<tag>" help="Release tag (e.g. v3.18.2)"
+arg "[weights]" help="Optional .zvp weights path (defaults to weights already served on frankfurt)"
+flag "-m --message <message>" help="Annotated tag message (defaults to 'Release <tag>')"
+'''
+run = '''
+set -- "${usage_tag?}"
+if [ -n "${usage_weights:-}" ]; then set -- "$@" "${usage_weights}"; fi
+if [ -n "${usage_message:-}" ]; then set -- "$@" --message "${usage_message}"; fi
+python3 deploy/ops.py release "$@"
+'''
+
+[tasks.server-status]
+description = "Show frankfurt active slot, systemd unit states, served weights, and live /version"
+run = "python3 deploy/ops.py status"
+
+[tasks.server-logs]
+description = "Tail recent journal logs for a zvtes slot on frankfurt (defaults to active slot)"
+usage = '''
+arg "[slot]" help="Slot to inspect (a or b; defaults to active slot)"
+arg "[lines]" default="50" help="Number of journal lines"
+'''
+run = '''
+set -- --lines "${usage_lines:-50}"
+if [ -n "${usage_slot:-}" ]; then set -- "$@" --slot "${usage_slot}"; fi
+python3 deploy/ops.py logs "$@"
 '''
 
 [tasks.deploy]

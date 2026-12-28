@@ -5,20 +5,28 @@ IDs so deploys never drop live games or break in-flight replays.
 
     cd deploy && uv run --group deploy pyinfra inventory.py deploy.py --diff
 
-Environment: ZVTES_WEIGHTS (the .zvp to serve; default ../target/policy.zvp;
-its measure by deck, `<name>.decks.json` beside it, served too when there;
-its run's checkpoint, `<name>.pt` or `.safetensors` beside it, kept too),
-BUILD_DIR or ZVTES_REPO (+ RELEASE_TAG) for the binary.
+Environment: ZVTES_WEIGHTS (optional .zvp to serve; when unset, preserves
+the host's active /opt/zvtes/weights/latest.zvp; sibling `<name>.decks.json`
+and `<name>.safetensors`/`.pt` upload alongside it when present), BUILD_DIR or
+ZVTES_REPO (+ RELEASE_TAG) for the binary.
 """
 
-import hashlib
 import os
 from io import StringIO
 from pathlib import Path
 
 import jinja2
-from blue_green import Slot, blue_green_locations, is_slot_busy, select_slots
+from blue_green import (
+    Slot,
+    blue_green_locations,
+    health_check_command,
+    is_slot_busy,
+    parse_weights_digest,
+    resolve_weights_source,
+    select_slots,
+)
 from pyinfra import host
+from pyinfra.facts.files import File
 from pyinfra.facts.server import Command
 from pyinfra.operations import files, server, systemd
 from pyinfra.operations.util import any_changed
@@ -124,46 +132,55 @@ server.shell(
 )
 
 # Every weights file served is kept by its hash: a record names the hash,
-# and replays on it.
-weights = Path(os.environ.get("ZVTES_WEIGHTS", HERE.parent / "target/policy.zvp"))
-digest = hashlib.sha256(weights.read_bytes()).hexdigest()
-files.put(
-    name="Policy weights",
-    src=str(weights),
-    dest=f"{opt}/weights/{digest}.zvp",
-    user="root",
-    group=name,
-    mode="644",
-)
+# and replays on it. Omitting ZVTES_WEIGHTS preserves the host's active weights.
+env_weights = os.environ.get("ZVTES_WEIGHTS", "").strip()
+remote_latest = ""
+remote_has_decks = False
+if not env_weights:
+    remote_latest = (
+        host.get_fact(Command, f"readlink -e {opt}/weights/latest.zvp 2>/dev/null || true") or ""
+    ).strip()
+    remote_digest = parse_weights_digest(remote_latest)
+    if remote_digest is not None:
+        remote_has_decks = bool(
+            host.get_fact(File, path=f"{opt}/weights/{remote_digest}.decks.json")
+        )
 
-# The training line's measure of these weights by deck, beside them
-# (`runs/<run>/<export>.decks.json`): `GET /catalog/taught`.
-decks = weights.with_name(weights.stem + ".decks.json")
-decks_file = (
+digest, weights, has_decks = resolve_weights_source(env_weights, remote_latest, remote_has_decks)
+
+if weights is not None:
     files.put(
-        name="Weights' measure by deck",
-        src=str(decks),
-        dest=f"{opt}/weights/{digest}.decks.json",
+        name="Policy weights",
+        src=str(weights),
+        dest=f"{opt}/weights/{digest}.zvp",
         user="root",
         group=name,
         mode="644",
     )
-    if decks.exists()
-    else None
-)
-
-for ext in (".safetensors", ".pt"):
-    checkpoint = weights.with_suffix(ext)
-    if checkpoint.exists():
+    # The training line's measure of these weights by deck, beside them
+    # (`runs/<run>/<export>.decks.json`): `GET /catalog/taught`.
+    if has_decks:
+        decks = weights.with_name(weights.stem + ".decks.json")
         files.put(
-            name="Run checkpoint",
-            src=str(checkpoint),
-            dest=f"{opt}/weights/{digest}{ext}",
+            name="Weights' measure by deck",
+            src=str(decks),
+            dest=f"{opt}/weights/{digest}.decks.json",
             user="root",
             group=name,
             mode="644",
         )
-        break
+    for ext in (".safetensors", ".pt"):
+        checkpoint = weights.with_suffix(ext)
+        if checkpoint.exists():
+            files.put(
+                name="Run checkpoint",
+                src=str(checkpoint),
+                dest=f"{opt}/weights/{digest}{ext}",
+                user="root",
+                group=name,
+                mode="644",
+            )
+            break
 
 # The host's orphan scan skips a restic repo declared in repos.d
 # (server-setup OPERATIONS.md "Backup layout").
@@ -201,7 +218,7 @@ files.put(
                 # peer authentication over the unix socket, as the OS user
                 "ZVTES_DATABASE_URL": f"postgres:///{name}?host=/var/run/postgresql",
                 "ZVTES_POLICY": f"{opt}/weights/{digest}.zvp",
-                **({"ZVTES_DECKS": f"{opt}/weights/{digest}.decks.json"} if decks_file else {}),
+                **({"ZVTES_DECKS": f"{opt}/weights/{digest}.decks.json"} if has_decks else {}),
                 "ZVTES_ORIGINS": d.origins,
                 "ZVTES_ADMIN_SHA256": d.admin_sha256,
             }.items()
@@ -228,9 +245,7 @@ systemd.service(
 )
 server.shell(
     name=f"Wait for {target_unit} health",
-    commands=[
-        f"for i in $(seq 1 30); do curl -sf http://127.0.0.1:{target_port}/health >/dev/null && exit 0; sleep 0.5; done; exit 1"
-    ],
+    commands=[health_check_command(target_unit, target_port)],
 )
 
 files.link(
