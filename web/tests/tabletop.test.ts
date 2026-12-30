@@ -11273,3 +11273,297 @@ describe('own-torpor rescue affordance', () => {
     })
   })
 })
+
+describe('own-permanent pure-burn muting', () => {
+  it('mutes viewer-controlled pure burn_card permanents and stages confirmation while keeping beneficial and opponent burns bright', () => {
+    const { view: baseView } = buildFivePlayerChaosFixture()
+    const viewerSeat = baseView.viewer!
+    const oppSeat = baseView.seats.find((s) => s.seat !== viewerSeat)!.seat
+    const selfSeat = baseView.seats.find((s) => s.seat === viewerSeat)!
+    const readyA = selfSeat.ready[0]!
+    const readyB = selfSeat.ready[1]!
+    const readyACopy = readyA.card.copy!
+    const readyBCopy = readyB.card.copy!
+
+    const ownAnif = {
+      card: { id: 102124, name: 'Wasserschloss Anif, Austria', copy: 9101 },
+      controller: viewerSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+    const ownPath = {
+      card: { id: 101384, name: 'Path of Paradox, The', copy: 9102 },
+      controller: viewerSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+    const ownWiderView = {
+      card: { id: 102162, name: 'Wider View', copy: 9103 },
+      controller: viewerSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+    const oppCreeping = {
+      card: { id: 100446, name: 'Creeping Sabotage', copy: 9104 },
+      controller: oppSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+    const pentexOnOwn = {
+      card: { id: 101406, name: 'Pentex(TM) Subversion', copy: 9105 },
+      controller: oppSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+    const ownFrozenObject = {
+      card: { id: 100799, name: 'Frozen Object', copy: 9106 },
+      controller: viewerSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+    const ownMajorBoon = {
+      card: { id: 101149, name: 'Major Boon', copy: 9107 },
+      controller: viewerSeat,
+      locked: false,
+      counters: 0,
+      contested: false,
+    }
+
+    const view: TableView = {
+      ...baseView,
+      seats: baseView.seats.map((s) => {
+        if (s.seat === viewerSeat) {
+          return {
+            ...s,
+            ready: s.ready.map((m, i) =>
+              i === 0 ? { ...m, cards: [...m.cards, pentexOnOwn] } : m,
+            ),
+            in_play: [
+              ...s.in_play,
+              ownAnif,
+              ownPath,
+              ownWiderView,
+              ownFrozenObject,
+              ownMajorBoon,
+            ],
+          }
+        }
+        if (s.seat === oppSeat) {
+          return { ...s, in_play: [...s.in_play, oppCreeping] }
+        }
+        return s
+      }),
+    }
+
+    const burnOwnAnifOpt = {
+      index: 1,
+      kind: 'use_ability' as const,
+      card: ownAnif.card,
+      actor: readyACopy,
+      abilities: 3,
+      effects: [
+        { kind: 'action' as const, action: 'burn_card' as const },
+        { kind: 'burn' as const, on: 'card' as const, copy: ownAnif.card.copy },
+      ],
+    }
+    const burnOwnPathOpt = {
+      index: 2,
+      kind: 'use_ability' as const,
+      card: ownPath.card,
+      actor: readyACopy,
+      abilities: 1,
+      effects: [
+        { kind: 'action' as const, action: 'burn_card' as const },
+        { kind: 'burn' as const, on: 'card' as const, copy: ownPath.card.copy },
+        { kind: 'damage' as const, n: 1, on: 'acting' as const },
+      ],
+    }
+    const burnOwnWiderViewOpt = {
+      index: 3,
+      kind: 'use_ability' as const,
+      card: ownWiderView.card,
+      abilities: 2,
+      effects: [
+        { kind: 'transfers' as const, n: -4, cost: true },
+        { kind: 'burn' as const, on: 'card' as const, copy: ownWiderView.card.copy },
+        { kind: 'pool' as const, n: 2 },
+      ],
+    }
+    const burnOppCreepingOpt = {
+      index: 4,
+      kind: 'use_ability' as const,
+      card: oppCreeping.card,
+      actor: readyACopy,
+      abilities: 1,
+      effects: [
+        { kind: 'action' as const, action: 'burn_card' as const },
+        { kind: 'burn' as const, on: 'card' as const, copy: oppCreeping.card.copy },
+      ],
+    }
+    const burnPentexOpt = {
+      index: 5,
+      kind: 'use_ability' as const,
+      card: pentexOnOwn.card,
+      actor: readyBCopy,
+      abilities: 1,
+      effects: [
+        { kind: 'action' as const, action: 'burn_card' as const },
+        { kind: 'burn' as const, on: 'card' as const, copy: pentexOnOwn.card.copy },
+      ],
+    }
+    const frozenObjectOpt = {
+      index: 6,
+      kind: 'use_ability' as const,
+      card: ownFrozenObject.card,
+      abilities: 1,
+      effects: [
+        { kind: 'burn' as const, on: 'card' as const, copy: ownFrozenObject.card.copy },
+        { kind: 'damage' as const, n: 2, on: 'acting' as const },
+      ],
+    }
+    const majorBoonOpt = {
+      index: 7,
+      kind: 'use_ability' as const,
+      card: ownMajorBoon.card,
+      abilities: 1,
+      effects: [
+        { kind: 'burn' as const, on: 'card' as const, copy: ownMajorBoon.card.copy },
+      ],
+    }
+
+    const dec: Decision = {
+      decision: 120,
+      seat: viewerSeat,
+      window: 'minion_phase',
+      prompt: 'Choose an action',
+      undo: false,
+      view,
+      options: [
+        { index: 0, kind: 'pass' },
+        burnOwnAnifOpt,
+        burnOwnPathOpt,
+        burnOwnWiderViewOpt,
+        burnOppCreepingOpt,
+        burnPentexOpt,
+        frozenObjectOpt,
+        majorBoonOpt,
+      ],
+    }
+
+    const rest = computeInteraction(dec, view, {})
+
+    // Own pure burn_card self-burns get muted --rim-low-impact; beneficial
+    // self-burns (including non-burn_card Frozen Object and unmapped-effect
+    // Major Boon) and opponent/hostile attachment burns stay bright usable.
+    expect(getCardRim(ownAnif.card.copy, rest, view, dec)).toBe('low-impact')
+    expect(getCardRim(ownPath.card.copy, rest, view, dec)).toBe('low-impact')
+    expect(getCardRim(ownWiderView.card.copy, rest, view, dec)).toBe('usable')
+    expect(getCardRim(ownFrozenObject.card.copy, rest, view, dec)).toBe('usable')
+    expect(getCardRim(ownMajorBoon.card.copy, rest, view, dec)).toBe('usable')
+    expect(getCardRim(oppCreeping.card.copy, rest, view, dec)).toBe('usable')
+    expect(getCardRim(pentexOnOwn.card.copy, rest, view, dec)).toBe('usable')
+
+    // Own pure self-burn stages a confirmation pill instead of 1-click
+    // auto-submitting; confirming the pill submits the legal move.
+    const anifClick = clickBoardCopy(dec, ownAnif.card.copy, {}, rest, view)
+    expect(anifClick.kind).toBe('stage')
+    if (anifClick.kind !== 'stage') throw new Error('expected stage')
+    const anifStaged = computeInteraction(dec, view, anifClick.stage)
+    expect(anifStaged.step).toBe('mode')
+    expect(anifStaged.modePills).toHaveLength(1)
+    expect(
+      selectModePill(dec, anifStaged.modePills[0]!, anifClick.stage, anifStaged.renderedCopies),
+    ).toEqual({ kind: 'submit', option: burnOwnAnifOpt })
+
+    // Hover hint on own pure self-burn reflects low-impact staging, not
+    // 1-click submit.
+    expect(
+      getHoverActionHint(
+        { cardId: ownAnif.card.id, inPlay: ownAnif, hoverSource: 'board' },
+        dec,
+        view,
+        {},
+        rest,
+      ),
+    ).toMatchObject({ action: 'stage', tone: 'low-impact' })
+
+    // Beneficial own burn (Wider View), opponent permanent (Creeping Sabotage),
+    // and hostile attachment on own minion (Pentex) stay 1-click usable.
+    expect(clickBoardCopy(dec, ownWiderView.card.copy, {}, rest, view)).toEqual({
+      kind: 'submit',
+      option: burnOwnWiderViewOpt,
+    })
+    expect(clickBoardCopy(dec, ownFrozenObject.card.copy, {}, rest, view)).toEqual({
+      kind: 'submit',
+      option: frozenObjectOpt,
+    })
+    expect(clickBoardCopy(dec, ownMajorBoon.card.copy, {}, rest, view)).toEqual({
+      kind: 'submit',
+      option: majorBoonOpt,
+    })
+    expect(clickBoardCopy(dec, oppCreeping.card.copy, {}, rest, view)).toEqual({
+      kind: 'submit',
+      option: burnOppCreepingOpt,
+    })
+    expect(clickBoardCopy(dec, pentexOnOwn.card.copy, {}, rest, view)).toEqual({
+      kind: 'submit',
+      option: burnPentexOpt,
+    })
+
+    // With 2 ready minions able to burn own Anif, clicking picks actor then
+    // stages confirmation before submitting.
+    const burnOwnAnifByB = { ...burnOwnAnifOpt, index: 6, actor: readyBCopy }
+    const multiActorDec: Decision = {
+      ...dec,
+      options: [{ index: 0, kind: 'pass' }, burnOwnAnifOpt, burnOwnAnifByB],
+    }
+    const multiRest = computeInteraction(multiActorDec, view, {})
+    expect(getCardRim(ownAnif.card.copy, multiRest, view, multiActorDec)).toBe('low-impact')
+    const pickActor = clickBoardCopy(multiActorDec, ownAnif.card.copy, {}, multiRest, view)
+    expect(pickActor.kind).toBe('stage')
+    if (pickActor.kind !== 'stage') throw new Error('expected actor stage')
+    const actorInter = computeInteraction(multiActorDec, view, pickActor.stage)
+    expect(actorInter.step).toBe('actor')
+    const afterActor = clickBoardCopy(
+      multiActorDec,
+      readyBCopy,
+      pickActor.stage,
+      actorInter,
+      view,
+    )
+    expect(afterActor.kind).toBe('stage')
+    if (afterActor.kind !== 'stage') throw new Error('expected confirm stage')
+    const confirmInter = computeInteraction(multiActorDec, view, afterActor.stage)
+    expect(confirmInter.step).toBe('mode')
+    expect(
+      selectModePill(
+        multiActorDec,
+        confirmInter.modePills[0]!,
+        afterActor.stage,
+        confirmInter.renderedCopies,
+      ),
+    ).toEqual({ kind: 'submit', option: burnOwnAnifByB })
+
+    // If the same own permanent also offers a beneficial ability in the same
+    // window, it keeps its bright usable rim.
+    const anifGoodOpt = {
+      index: 7,
+      kind: 'use_ability' as const,
+      card: ownAnif.card,
+      abilities: 3,
+      effects: [{ kind: 'counters' as const, n: 1, on: 'card' as const, copy: ownAnif.card.copy }],
+    }
+    const mixedDec: Decision = {
+      ...dec,
+      options: [{ index: 0, kind: 'pass' }, burnOwnAnifOpt, anifGoodOpt],
+    }
+    const mixedRest = computeInteraction(mixedDec, view, {})
+    expect(getCardRim(ownAnif.card.copy, mixedRest, view, mixedDec)).toBe('usable')
+  })
+})

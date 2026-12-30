@@ -488,6 +488,56 @@ function collectOwnTorporCopies(
   return copies
 }
 
+function collectOwnInPlayCopies(
+  view: TableView | null,
+  seat: number | null | undefined,
+): Set<number> {
+  const copies = new Set<number>()
+  if (!view || seat == null) return copies
+  const s = view.seats.find((sv) => sv.seat === seat)
+  if (!s) return copies
+  for (const ip of s.in_play) {
+    if (ip.card.copy != null) copies.add(ip.card.copy)
+  }
+  return copies
+}
+
+function isOwnPermanentPureBurnOption(
+  opt: OptionView,
+  view: TableView | null,
+  seat?: number | null,
+  ownInPlayCopies?: Set<number>,
+): boolean {
+  if (opt.kind !== 'use_ability' || opt.target != null) return false
+  const boardCopy = isBoardCardOption(opt)
+  if (boardCopy == null) return false
+  const own = ownInPlayCopies ?? collectOwnInPlayCopies(view, seat ?? view?.viewer)
+  if (!own.has(boardCopy)) return false
+  const effects = opt.effects ?? []
+  if (!effects.some((e) => e.kind === 'action' && e.action === 'burn_card')) {
+    return false
+  }
+  let hasSelfBurn = false
+  for (const e of effects) {
+    if (
+      e.kind === 'burn' &&
+      !e.cost &&
+      !e.detail &&
+      (e.on == null || e.on === 'card') &&
+      (e.copy == null || e.copy === boardCopy)
+    ) {
+      hasSelfBurn = true
+      continue
+    }
+    if (e.cost) continue
+    if (e.kind === 'action' && e.action === 'burn_card') continue
+    if (e.kind === 'stealth') continue
+    if (e.kind === 'damage' && e.on === 'acting') continue
+    return false
+  }
+  return hasSelfBurn
+}
+
 function isEquipFromOption(opt: OptionView): boolean {
   return opt.kind === 'take_action' && opt.action === 'equip_from'
 }
@@ -3386,6 +3436,7 @@ export function computeInteraction(
   const readyCopies = collectReadyMinionCopies(view)
   const attachmentHosts = collectAttachmentHosts(view)
   const ownTorporCopies = collectOwnTorporCopies(view, decision?.seat)
+  const ownInPlayCopies = collectOwnInPlayCopies(view, decision?.seat)
   const usableSlots = new Set<string>()
   const usableSeats = new Set<number>()
   const candidateHandIds = new Set<number>()
@@ -3507,7 +3558,9 @@ export function computeInteraction(
   const globalOptions: OptionView[] = []
 
   for (const opt of nonPass) {
-    const isMeaningful = !opt.low_impact
+    const isMeaningful =
+      !opt.low_impact &&
+      !isOwnPermanentPureBurnOption(opt, view, decision.seat, ownInPlayCopies)
     if (isNonHandPlayOption(opt)) {
       if (!isNonHandPlayWindow && !isOptionalOwnAshPlay(opt)) {
         globalOptions.push(opt)
@@ -3819,7 +3872,13 @@ export function computeInteraction(
       (remaining.length === 1 &&
         (remaining[0]!.kind === 'hand_strike' ||
           candidateHandIds.size > 0 ||
-          shouldStageInferiorPlay(remaining[0]!, view))))
+          shouldStageInferiorPlay(remaining[0]!, view) ||
+          isOwnPermanentPureBurnOption(
+            remaining[0]!,
+            view,
+            decision.seat,
+            ownInPlayCopies,
+          ))))
   ) {
     step = 'mode'
     modePills = buildModePills(remaining, view, stage)
@@ -3983,15 +4042,17 @@ function finalizeNarrow(
     optionMatchesStage(o, nextStage, renderedCopies),
   )
   if (matches.length === 0) return { kind: 'noop' }
-  // Stage Hand Strike and single-option inferior plays (when actor holds
-  // superior) as an anchored pill instead of auto-submitting.
+  // Stage Hand Strike, single-option inferior plays (when actor holds
+  // superior), and own-permanent pure self-burns as anchored pills instead of
+  // 1-click auto-submitting.
   if (
     matches.length === 1 &&
     matches[0]!.kind !== 'name_card' &&
     matches[0]!.kind !== 'hand_strike' &&
     !(
       nextStage.modeKey == null &&
-      shouldStageInferiorPlay(matches[0]!, view ?? null)
+      (shouldStageInferiorPlay(matches[0]!, view ?? null) ||
+        isOwnPermanentPureBurnOption(matches[0]!, view ?? null, decision.seat))
     )
   ) {
     return { kind: 'submit', option: matches[0]! }
@@ -4091,6 +4152,7 @@ export function clickBoardCopy(
           target: { kind: 'card', copy: hostCopy },
         },
         rendered,
+        view,
       )
     }
   }
@@ -4099,6 +4161,7 @@ export function clickBoardCopy(
       decision,
       { ...currentStage, minionCopy: copy },
       rendered,
+      view,
     )
   }
 
@@ -4116,7 +4179,7 @@ export function clickBoardCopy(
         isHandCardOption(o) &&
         optionActorCopy(o) === copy,
     )
-  const direct = finalizeNarrow(decision, directStage, rendered)
+  const direct = finalizeNarrow(decision, directStage, rendered, view)
   if (direct.kind !== 'noop') {
     return hasPlayableHand ? { kind: 'stage', stage: directStage } : direct
   }
@@ -4151,12 +4214,14 @@ export function clickBoardCopy(
       decision,
       { cardCopy: onlyCopy, anchorCopy: copy },
       rendered,
+      view,
     )
   }
   return finalizeNarrow(
     decision,
     { minionCopy: copy, anchorCopy: copy },
     rendered,
+    view,
   )
 }
 

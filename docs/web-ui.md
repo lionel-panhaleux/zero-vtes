@@ -355,7 +355,15 @@ Predator on RIGHT**.
   unneeded stealth reductions, or out-of-moment wakes in `all` mode) render a
   subtle muted slate-steel rim (`--rim-low-impact`) while staying
   clickable/draggable, whereas cards with any meaningful option or choice cards
-  keep their full cyan/crimson/gold glow.
+  keep their full cyan/crimson/gold glow. Viewer-controlled permanents
+  (`SeatView.in_play`) whose only offered `use_ability` is a pure `burn_card`
+  self-burn action (`burn` on self with no positive gain, such as
+  *Wasserschloss Anif, Austria* and Paths) likewise render with
+  `--rim-low-impact` and stage an anchored confirmation pill instead of 1-click
+  auto-submitting while staying legal in both `smart` and `all` modes;
+  beneficial self-burns (*Wider View*, *Frozen Object*, *Major Boon*),
+  attachments (*Pentex(TM) Subversion*), and opponent-controlled permanents
+  (*Creeping Sabotage*) keep their bright usable rim.
   Blockers and block-capable minions glow crimson red (`--rim-block`) distinct
   from cyan usable actions and gold-amber targets. The Combat stage block
   displays the active combat step (`Before Range`, `Determine Range`, `Choose
