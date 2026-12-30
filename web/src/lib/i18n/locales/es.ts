@@ -136,10 +136,7 @@ export const es: Messages = {
   'deck.preview.cryptHeader': 'Cripta ({count})',
   'deck.preview.avgCap': 'media {avg}',
   'deck.preview.pinned': 'Fijada',
-  'deck.preview.previewingPinned': 'Vista previa · fijada',
-  'deck.preview.unpin': 'Desfijar',
   'deck.preview.hoverCard': 'Pasa el cursor sobre una carta para verla',
-  'deck.preview.hoverOrPin': 'Pasa el cursor para ver · haz clic para fijar',
   'deck.preview.capacity': 'Capacidad {n}',
   'deck.preview.capacityUnknown': 'Capacidad desconocida',
 

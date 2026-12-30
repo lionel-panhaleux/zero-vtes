@@ -139,10 +139,7 @@ export const en = {
   'deck.preview.cryptHeader': 'Crypt ({count})',
   'deck.preview.avgCap': 'avg {avg}',
   'deck.preview.pinned': 'Pinned',
-  'deck.preview.previewingPinned': 'Previewing · pinned',
-  'deck.preview.unpin': 'Unpin',
   'deck.preview.hoverCard': 'Hover a card to preview',
-  'deck.preview.hoverOrPin': 'Hover to preview · click to pin',
   'deck.preview.capacity': 'Capacity {n}',
   'deck.preview.capacityUnknown': 'Capacity unknown',
 

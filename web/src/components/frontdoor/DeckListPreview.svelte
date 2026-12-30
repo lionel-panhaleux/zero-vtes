@@ -3,6 +3,7 @@
   import {
     buildDeckPreview,
     resolveLoupeCardId,
+    togglePinnedCardId,
   } from '../../lib/game/decks'
   import { formatCardTypeGroup, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
@@ -43,7 +44,7 @@
   })
 
   function togglePin(cardId: number): void {
-    pinnedCardId = pinnedCardId === cardId ? null : cardId
+    pinnedCardId = togglePinnedCardId(pinnedCardId, cardId)
   }
 </script>
 
@@ -172,27 +173,6 @@
           <span>{t('deck.preview.hoverCard')}</span>
         </div>
       {/if}
-
-      <div class="loupe-bar">
-        {#if pinnedCardId != null}
-          <span class="loupe-status is-pinned">
-            {hoveredCardId != null && hoveredCardId !== pinnedCardId
-              ? t('deck.preview.previewingPinned')
-              : t('deck.preview.pinned')}
-          </span>
-          <button
-            type="button"
-            class="ghost unpin-btn"
-            onclick={() => {
-              pinnedCardId = null
-            }}
-          >
-            {t('deck.preview.unpin')}
-          </button>
-        {:else if activeCardId != null}
-          <span class="loupe-status">{t('deck.preview.hoverOrPin')}</span>
-        {/if}
-      </div>
     </div>
   </div>
 </div>
@@ -394,7 +374,6 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -409,34 +388,5 @@
     font-size: 12px;
     text-align: center;
     padding: 12px;
-  }
-
-  .loupe-bar {
-    width: 100%;
-    min-height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
-
-  .loupe-status {
-    font-size: 11px;
-    color: var(--ink-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .loupe-status.is-pinned {
-    color: var(--silver);
-    font-weight: 600;
-  }
-
-  .unpin-btn {
-    padding: 1px 7px;
-    font-size: 11px;
-    line-height: 1.4;
-    flex-shrink: 0;
   }
 </style>

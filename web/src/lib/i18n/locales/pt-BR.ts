@@ -137,10 +137,7 @@ export const ptBR: Messages = {
   'deck.preview.cryptHeader': 'Cripta ({count})',
   'deck.preview.avgCap': 'média {avg}',
   'deck.preview.pinned': 'Fixada',
-  'deck.preview.previewingPinned': 'Visualizando · fixada',
-  'deck.preview.unpin': 'Desafixar',
   'deck.preview.hoverCard': 'Passe o mouse em uma carta para visualizar',
-  'deck.preview.hoverOrPin': 'Passe o mouse para visualizar · clique para fixar',
   'deck.preview.capacity': 'Capacidade {n}',
   'deck.preview.capacityUnknown': 'Capacidade desconhecida',
 

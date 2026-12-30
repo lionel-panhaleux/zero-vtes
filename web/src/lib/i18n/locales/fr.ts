@@ -141,10 +141,7 @@ export const fr: Messages = {
   'deck.preview.cryptHeader': 'Crypte ({count})',
   'deck.preview.avgCap': 'moy. {avg}',
   'deck.preview.pinned': 'Épinglée',
-  'deck.preview.previewingPinned': 'Aperçu · épinglée',
-  'deck.preview.unpin': 'Détacher',
   'deck.preview.hoverCard': 'Survolez une carte pour la prévisualiser',
-  'deck.preview.hoverOrPin': 'Survolez pour prévisualiser · cliquez pour épingler',
   'deck.preview.capacity': 'Capacité {n}',
   'deck.preview.capacityUnknown': 'Capacité inconnue',
 

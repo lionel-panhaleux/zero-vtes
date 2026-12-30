@@ -592,6 +592,13 @@ export function resolveLoupeCardId(
   return defaultPreviewCardId(summary)
 }
 
+export function togglePinnedCardId(
+  pinnedCardId: number | null,
+  cardId: number,
+): number | null {
+  return pinnedCardId === cardId ? null : cardId
+}
+
 const V5_BEGINNER_PREFERRED_NAMES: readonly string[] = [
   'Ventrue (Fifth Edition)',
   'Malkavian (Fifth Edition)',

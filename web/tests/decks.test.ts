@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import type { CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
 import type { KrcgCard } from '@krcg/vtes-card/core'
+import DeckListPreview from '../src/components/frontdoor/DeckListPreview.svelte'
 import FrontDoor from '../src/components/frontdoor/FrontDoor.svelte'
 import { setLocale } from '../src/lib/i18n'
 import {
@@ -18,6 +19,7 @@ import {
   resolveLoupeCardId,
   saveSeatCountPref,
   SEAT_COUNT_PREF_KEY,
+  togglePinnedCardId,
   type FetchedDeckLink,
   type SavedDeckLink,
 } from '../src/lib/game/decks'
@@ -175,6 +177,30 @@ describe('decklist preview grouping, sorting, and counts', () => {
 
     const libOnly = buildDeckPreview({ '100001': 4, '100002': 2 }, lookup)
     expect(defaultPreviewCardId(libOnly)).toBe(100002)
+
+    // Click-to-pin and click-again-to-unpin toggle on card rows.
+    let pinned: number | null = null
+    pinned = togglePinnedCardId(pinned, 100005)
+    expect(pinned).toBe(100005)
+    expect(resolveLoupeCardId(deck, null, pinned)).toBe(100005)
+    pinned = togglePinnedCardId(pinned, 100001)
+    expect(pinned).toBe(100001)
+    pinned = togglePinnedCardId(pinned, 100001)
+    expect(pinned).toBeNull()
+    expect(resolveLoupeCardId(deck, null, pinned)).toBe(200001)
+  })
+
+  it('omits the redundant loupe status and Unpin bar in DeckListPreview while keeping pinnable card rows', () => {
+    const { body } = render(DeckListPreview, {
+      props: {
+        list: { '200001': 2, '100001': 4 },
+        title: 'Test Deck',
+      },
+    })
+    expect(body).not.toContain('loupe-bar')
+    expect(body).not.toContain('loupe-status')
+    expect(body).not.toContain('unpin-btn')
+    expect(body).toContain('aria-pressed="false"')
   })
 })
 
