@@ -1010,6 +1010,8 @@ export const ptBR: Messages = {
   'effect.role.losesTitle': 'Perde título',
   'effect.cost.blood': '-{n} custo de sangue',
   'effect.cost.generic': '-{n} custo',
+  'effect.cost.bloodAny': 'Reduzir custo de sangue',
+  'effect.cost.genericAny': 'Reduzir custo',
   'effect.endPhase.named': 'Encerrar fase de {phase}',
   'effect.endPhase.default': 'Encerrar fase',
   'effect.block.resigned': 'Desistir do bloqueio',

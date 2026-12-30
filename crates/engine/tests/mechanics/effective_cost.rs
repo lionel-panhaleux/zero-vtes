@@ -356,3 +356,242 @@ fn zoning_board_and_tara_read_effective_card_cost() {
         assert_eq!(blood(&e, ravnos), 1 + 3, "Magnum's 2 + CBC's 1");
     }
 }
+
+#[test]
+fn masochism_pays_freak_drive_on_zero_blood_vampire_including_canceled() {
+    // Vampire starts at 1 blood, bleeds, spends its last blood on Conditioning
+    // (now at 0 blood), then pays Freak Drive (1 blood) with Masochism's 1
+    // counter: counter is spent, vampire stays at 0 blood and unlocks (entering
+    // its mandatory hunt, paused at seat 1's block window).
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Ventrue", 0), 1, false);
+        superior(&mut e, a, "for");
+        superior(&mut e, a, "dom");
+        e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        let maso = in_play_mode(&mut e, 0, "Masochism", Some(a), 0);
+        e.state.cards[maso.index()].counters = 1;
+        hand(&mut e, 0, &["Conditioning", "Freak Drive"]);
+        pick(&mut e, bleed(a));
+        // Play Conditioning [dom] (1 blood) without Masochism so vampire hits
+        // 0 blood.
+        pick_when(&mut e, play(0, 0, a));
+        pick_when(&mut e, Choice::Pass);
+        // After resolution, 0-blood vampire plays Freak Drive (Masochism
+        // auto-pays).
+        pick_when(&mut e, play(0, 0, a));
+        let req = request(&mut e);
+        assert_eq!(req.window, WindowLabel::ActionBlock);
+        assert_eq!(blood(&e, a), 0);
+        assert_eq!(e.state.cards[maso.index()].counters, 0);
+        assert_eq!(
+            e.action().map(|act| (act.acting, act.kind)),
+            Some((a, ActionKind::Hunt))
+        );
+    }
+
+    // Same play canceled by Power of All (cost still paid, ANK 20260216):
+    // Masochism spends 1 counter instead of vampire blood; vampire stays at 0
+    // blood and locked.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Ventrue", 0), 1, false);
+        superior(&mut e, a, "for");
+        superior(&mut e, a, "dom");
+        e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+        let x1 = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        let x2 = e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+        e.state.minions[x1.index()].sect_override = Some(Sect::Anarch);
+        e.state.minions[x2.index()].sect_override = Some(Sect::Anarch);
+        let maso = in_play_mode(&mut e, 0, "Masochism", Some(a), 0);
+        e.state.cards[maso.index()].counters = 1;
+        hand(&mut e, 0, &["Conditioning", "Freak Drive"]);
+        hand(&mut e, 1, &["Power of All"]);
+        pick(&mut e, bleed(a));
+        pick_when(&mut e, play(0, 0, a));
+        pick_when(&mut e, Choice::Pass);
+        pick_when(&mut e, play(0, 0, a));
+        pick_when(&mut e, play(0, 0, x1));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, a), 0);
+        assert_eq!(e.state.cards[maso.index()].counters, 0);
+        assert!(e.state.minions[a.index()].locked);
+    }
+}
+
+#[test]
+fn fatuus_mastery_pays_chimerstry_modifier_including_canceled() {
+    // 1-blood vampire plays Fata Morgana ([CHI], 1 blood) using Fatuus
+    // Mastery's counter: counter is spent, vampire keeps its 1 blood, and
+    // bleed rises to 2.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Ravnos", 0), 1, false);
+        superior(&mut e, a, "chi");
+        e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, true);
+        let fatuus = in_play_mode(&mut e, 0, "Fatuus Mastery", Some(a), 1);
+        e.state.cards[fatuus.index()].counters = 1;
+        hand(&mut e, 0, &["Fata Morgana"]);
+        pick(&mut e, bleed(a));
+        pick_when(&mut e, play(0, 1, a));
+        pick_when(&mut e, Choice::ResolveRider { card: fatuus.0 });
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, a), 1);
+        assert_eq!(e.state.cards[fatuus.index()].counters, 0);
+        assert_eq!(pool(&e)[1], 8);
+    }
+
+    // Same play canceled by Power of All (cost paid): Fatuus Mastery spends
+    // its counter, vampire keeps its 1 blood, and bleed stays at 1.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Ravnos", 0), 1, false);
+        superior(&mut e, a, "chi");
+        e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+        let x1 = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        let x2 = e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+        e.state.minions[x1.index()].sect_override = Some(Sect::Anarch);
+        e.state.minions[x2.index()].sect_override = Some(Sect::Anarch);
+        let fatuus = in_play_mode(&mut e, 0, "Fatuus Mastery", Some(a), 1);
+        e.state.cards[fatuus.index()].counters = 1;
+        hand(&mut e, 0, &["Fata Morgana"]);
+        hand(&mut e, 1, &["Power of All"]);
+        pick(&mut e, bleed(a));
+        pick_when(&mut e, play(0, 1, a));
+        pick_when(&mut e, Choice::ResolveRider { card: fatuus.0 });
+        pick_when(&mut e, play(0, 0, x1));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, a), 1);
+        assert_eq!(e.state.cards[fatuus.index()].counters, 0);
+        assert_eq!(pool(&e)[1], 9);
+    }
+}
+
+#[test]
+fn sibling_counter_cost_sources_pay_and_respect_cancels() {
+    // Ravnos Carnival (Off::Counters, Taken::Kept): pays Sensory Deprivation's
+    // 3 blood cost on a 1-blood Ravnos (ResolveRider elides as sole option)
+    // and burns when emptied; action card canceled as played spends none.
+    {
+        let mut e = game(2);
+        let r = e.add_minion(SeatId(0), plain("Ravnos", 0), 1, false);
+        superior(&mut e, r, "chi");
+        e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+        let victim = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.state.minions[victim.index()].locked = true;
+        let carnival = in_play(&mut e, 0, "Ravnos Carnival", None);
+        e.state.cards[carnival.index()].counters = 3;
+        hand(&mut e, 0, &["Sensory Deprivation"]);
+        pick(&mut e, play_on(0, 3, r, Target::Minion(victim)));
+        pick_when(&mut e, set_x(3));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, r), 1);
+        assert!(!e.state.cards[carnival.index()].in_play);
+    }
+    {
+        let mut e = game(2);
+        let r = e.add_minion(SeatId(0), plain("Ravnos", 0), 1, false);
+        superior(&mut e, r, "chi");
+        e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+        let victim = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.state.minions[victim.index()].locked = true;
+        let carnival = in_play(&mut e, 0, "Ravnos Carnival", None);
+        e.state.cards[carnival.index()].counters = 3;
+        hand(&mut e, 0, &["Sensory Deprivation"]);
+        hand(&mut e, 1, &["Direct Intervention"]);
+        pick(&mut e, play_on(0, 3, r, Target::Minion(victim)));
+        pick_when(&mut e, set_x(3));
+        pick_when(&mut e, master_on(0, Target::None));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, r), 1);
+        assert_eq!(e.state.cards[carnival.index()].counters, 3);
+    }
+
+    // Ravnos Cache (Off::Counters, Taken::Lock): pays Concealed Weapon's
+    // .44 Magnum (2 pool) with 2 counters and locks; canceled as played never
+    // locks or spends counters (ANK 20230620).
+    for canceled in [false, true] {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let cache = in_play(&mut e, 0, "Ravnos Cache", None);
+        e.state.cards[cache.index()].counters = 2;
+        hand(&mut e, 0, &["Concealed Weapon", ".44 Magnum"]);
+        if canceled {
+            hand(&mut e, 1, &["Direct Intervention"]);
+        }
+        pick(&mut e, bleed(a));
+        pick_when(&mut e, Choice::DeclareBlock { minion: x });
+        pick_when(&mut e, play(0, 0, a));
+        pick_when(&mut e, Choice::ResolveRider { card: cache.0 });
+        pick_when(&mut e, set_x(2));
+        if canceled {
+            pick_when(&mut e, master_on(0, Target::None));
+        }
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(pool(&e)[0], 10);
+        assert_eq!(
+            e.state.cards[cache.index()].counters,
+            if canceled { 2 } else { 0 }
+        );
+        assert_eq!(e.state.cards[cache.index()].locked, !canceled);
+    }
+
+    // Investment (Alan Sovereign ADV): pays equipment pool cost with counters.
+    {
+        let mut e = game(2);
+        let alan_card = zvtes::crypt::CRYPT
+            .iter()
+            .position(|c| c.name == "Alan Sovereign" && c.adv)
+            .expect("Alan Sovereign (ADV)") as u16;
+        let alan = e.add_minion(SeatId(0), alan_card, 4, false);
+        e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, true);
+        let horde = in_play(&mut e, 0, "Secret Horde", None);
+        e.state.cards[horde.index()].counters = 2;
+        hand(&mut e, 0, &[".44 Magnum"]);
+        pick(&mut e, play(0, 0, alan));
+        pick_when(&mut e, Choice::ResolveRider { card: horde.0 });
+        pick_when(&mut e, set_x(2));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(pool(&e)[0], 10);
+        assert_eq!(e.state.cards[horde.index()].counters, 0);
+    }
+
+    // Hackerspace (Anarch equipment) and Trophy: Wealth (BearerEquip).
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.state.minions[a.index()].sect_override = Some(Sect::Anarch);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 0), 4, true);
+        let hs = in_play(&mut e, 0, "Hackerspace", None);
+        e.state.cards[hs.index()].counters = 2;
+        hand(&mut e, 0, &[".44 Magnum"]);
+        pick(&mut e, play(0, 0, a));
+        pick_when(&mut e, Choice::ResolveRider { card: hs.0 });
+        pick_when(&mut e, set_x(2));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(pool(&e)[0], 10);
+        assert_eq!(e.state.cards[hs.index()].counters, 0);
+    }
+
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 0), 4, true);
+        let wealth = in_play(&mut e, 0, "Trophy: Wealth", Some(a));
+        e.state.cards[wealth.index()].counters = 2;
+        hand(&mut e, 0, &[".44 Magnum"]);
+        pick(&mut e, play(0, 0, a));
+        pick_when(&mut e, Choice::ResolveRider { card: wealth.0 });
+        pick_when(&mut e, set_x(2));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(pool(&e)[0], 10);
+        assert!(!e.state.cards[wealth.index()].in_play);
+    }
+}

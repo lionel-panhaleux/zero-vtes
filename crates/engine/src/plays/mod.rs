@@ -290,6 +290,14 @@ pub(crate) fn played_disciplines(card: u16, mode: u8) -> &'static [&'static str]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CostTermOffer {
+    Blood(u8),
+    Cost(u8),
+    BuyMasterAction,
+    LocationBlood { minion: MinionId, pool: i32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostThen {
     Terms,
     /// Reductions ran after terms named the card they apply to.

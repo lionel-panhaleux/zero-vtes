@@ -1802,6 +1802,11 @@ function formatEffectPart(e: Effect, view: TableView | null): string | null {
       if (d === 'prince_loses_title') return t('effect.role.losesTitle')
       return null
     case 'cost':
+      if (a === 0) {
+        return d === 'blood'
+          ? t('effect.cost.bloodAny')
+          : t('effect.cost.genericAny')
+      }
       return d === 'blood'
         ? t('effect.cost.blood', { n: a })
         : t('effect.cost.generic', { n: a })

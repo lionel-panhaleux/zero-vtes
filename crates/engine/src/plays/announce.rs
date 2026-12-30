@@ -992,6 +992,55 @@ impl Engine {
             .map_or(0, |&(_, n)| n)
     }
 
+    pub fn cost_term_offer(&self, choice: &Choice) -> Option<CostTermOffer> {
+        let ctx = self.cost_terms()?;
+        match *choice {
+            Choice::ResolveRider { card } => {
+                let c = CardId(card);
+                let n = self.cost_source_max(ctx, c);
+                if n == 0 {
+                    return None;
+                }
+                use cards::CostSource as S;
+                match self.state.cost_source_of(c)? {
+                    S::Line
+                    | S::FocusBlood
+                    | S::HostBurnedForDiscipline(_)
+                    | S::Carnival(_)
+                    | S::HostCounters { .. } => Some(CostTermOffer::Blood(n)),
+                    S::Shard
+                    | S::Cache
+                    | S::SunsetStrip
+                    | S::LockPool(_)
+                    | S::Billionaire
+                    | S::HireRequiringClan { .. }
+                    | S::Investment
+                    | S::BearerEquip
+                    | S::Hackerspace => Some(CostTermOffer::Cost(n)),
+                }
+            }
+            Choice::ResolvePrinted { minion } => {
+                if self.location_lockers(ctx).contains(&minion) {
+                    Some(CostTermOffer::Cost(1))
+                } else if self.action_buyers(ctx).contains(&minion) {
+                    Some(CostTermOffer::BuyMasterAction)
+                } else if self.seat_reducers(ctx).contains(&minion) {
+                    Some(CostTermOffer::Cost(1))
+                } else if self.location_blood_lockers(ctx).contains(&minion) {
+                    Some(CostTermOffer::LocationBlood {
+                        minion,
+                        pool: self.play_cost(ctx).0,
+                    })
+                } else if self.once_off_available(ctx) && ctx.actor == Some(minion) {
+                    Some(CostTermOffer::Blood(1))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn cost_terms_request(
         &self,
         ctx: &PlayCtx,
@@ -3907,22 +3956,21 @@ impl Engine {
                 }
             }
         }
-        let (either, blood, _) = self.take_discounts(&ctx);
-        if *pool > 0 {
-            *pool = (*pool - either as i32).max(0);
-        } else {
-            *blood_off += either;
-        }
-        *blood_off += blood;
+        let (either, blood, counters) = self.take_discounts(&ctx);
+        let before = self.pre_discount_blood(&ctx).saturating_sub(*blood_off);
+        let (p, b, used) = self.reduced(*pool, before, (either, blood, &counters));
+        *pool = p;
+        *blood_off += before - b;
+        self.spend_counters(&used);
         if let Some(r) = ctx.blood_payer {
-            let before = cards::blood_cost(&self.state, ctx.card, ctx.x).saturating_sub(*blood_off);
+            let before = self.pre_discount_blood(&ctx).saturating_sub(*blood_off);
             let mut blood = before;
             if let Some(r) = self.blood_payment(Some(r), pool, &mut blood) {
                 self.state.lose_blood(r, 1);
                 *blood_off += before - blood;
             }
         }
-        let mut blood = cards::blood_cost(&self.state, ctx.card, ctx.x).saturating_sub(*blood_off);
+        let mut blood = self.pre_discount_blood(&ctx).saturating_sub(*blood_off);
         let before = blood;
         if self.reducer_off(&ctx, pool, &mut blood) {
             *blood_off += before - blood;
@@ -4000,17 +4048,25 @@ impl Engine {
         }
     }
 
+    fn pre_discount_blood(&self, ctx: &PlayCtx) -> u8 {
+        match ctx.actor {
+            Some(m) => {
+                let late = self.maneuver_strike_toll(ctx);
+                cards::blood_cost(&self.state, ctx.card, ctx.x)
+                    + self.reaction_surcharge(ctx.card, ctx.mode)
+                    + ctx.grant_surcharge
+                    + self.discipline_surcharge(m, ctx.card, ctx.mode, ctx.x)
+                    + self.combat_card_surcharge(m, ctx.card, ctx.mode, ctx.target)
+                    - late
+                    + self.printed_extra(ctx)
+            }
+            None => cards::blood_cost(&self.state, ctx.card, ctx.x),
+        }
+    }
+
     fn play_blood_due(&self, ctx: &PlayCtx, m: MinionId, blood_off: u8) -> u8 {
         let late = self.maneuver_strike_toll(ctx);
-        let blood = (cards::blood_cost(&self.state, ctx.card, ctx.x)
-            + self.reaction_surcharge(ctx.card, ctx.mode)
-            + ctx.grant_surcharge
-            + self.discipline_surcharge(m, ctx.card, ctx.mode, ctx.x)
-            + self.combat_card_surcharge(m, ctx.card, ctx.mode, ctx.target)
-            - late
-            + self.printed_extra(ctx))
-        .saturating_sub(blood_off)
-            + late;
+        let blood = self.pre_discount_blood(ctx).saturating_sub(blood_off) + late;
         self.blood_if_any(m, ctx.card, ctx.mode, blood)
     }
 

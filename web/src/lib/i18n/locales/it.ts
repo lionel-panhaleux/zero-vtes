@@ -1044,6 +1044,8 @@ export const it: Messages = {
   'effect.role.losesTitle': 'Perde il titolo',
   'effect.cost.blood': '-{n} costo sangue',
   'effect.cost.generic': '-{n} costo',
+  'effect.cost.bloodAny': 'Riduci costo sangue',
+  'effect.cost.genericAny': 'Riduci costo',
   'effect.endPhase.named': 'Termina fase {phase}',
   'effect.endPhase.default': 'Termina fase',
   'effect.block.resigned': 'Abbandona blocco',

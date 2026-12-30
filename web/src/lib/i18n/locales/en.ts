@@ -1041,6 +1041,8 @@ export const en = {
   'effect.role.losesTitle': 'Loses title',
   'effect.cost.blood': '-{n} blood cost',
   'effect.cost.generic': '-{n} cost',
+  'effect.cost.bloodAny': 'Reduce blood cost',
+  'effect.cost.genericAny': 'Reduce cost',
   'effect.endPhase.named': 'End {phase} phase',
   'effect.endPhase.default': 'End phase',
   'effect.block.resigned': 'Resign block',

@@ -119,7 +119,16 @@ fn base(
             "Burn 2 corruption counters from {} to unlock",
             minion(k.minion)
         ),
-        K::ResolveRider => format!("Resolve {}", in_play(true)?),
+        K::ResolveRider => {
+            let name = in_play(true)?;
+            let l = (window == Window::PlayTerms)
+                .then(|| label(&o.effects, n))
+                .filter(|s| !s.is_empty());
+            match l {
+                Some(l) => format!("{name}: {l}"),
+                None => format!("Resolve {name}"),
+            }
+        }
         // A card, a title or a library card contested.
         K::PayContest | K::YieldContest => {
             let what = match (&k.card, k.minion) {
@@ -242,7 +251,16 @@ fn base(
         K::TorporAfterResolution => "Go to torpor".into(),
         K::CommittedStrike => "Strike: the committed strike".into(),
         K::DrawLibrary => "Draw from the library".into(),
-        K::ResolvePrinted => format!("Resolve {}'s effect", minion(k.minion)),
+        K::ResolvePrinted => {
+            let who = minion(k.minion);
+            let l = (window == Window::PlayTerms)
+                .then(|| label(&o.effects, n))
+                .filter(|s| !s.is_empty());
+            match l {
+                Some(l) => format!("{who}: {l}"),
+                None => format!("Resolve {who}'s effect"),
+            }
+        }
         K::ContinueAction => "Continue the action as if unblocked".into(),
         K::GainStrength => match o
             .effects

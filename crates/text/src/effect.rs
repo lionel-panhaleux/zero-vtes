@@ -414,6 +414,8 @@ pub fn part(e: &Effect, names: &Names) -> Option<String> {
             _ => return None,
         },
         K::Block if d == Some("rider") => "block rider".into(),
+        K::Cost if a == 0 && d == Some("blood") => "reduce blood cost".into(),
+        K::Cost if a == 0 => "reduce cost".into(),
         K::Cost if d == Some("blood") => format!("-{a} blood cost"),
         K::Cost => format!("-{a} cost"),
         _ => return None,
@@ -483,5 +485,31 @@ mod tests {
             part(&e, &Names::new(&NoCards)).as_deref(),
             Some("put on the target")
         );
+    }
+
+    #[test]
+    fn cost_reduction_never_renders_minus_zero() {
+        let names = Names::new(&NoCards);
+        let bare = Effect::new(K::Cost);
+        assert_eq!(part(&bare, &names).as_deref(), Some("reduce cost"));
+        let bare_blood = Effect {
+            detail: Some("blood".into()),
+            ..Effect::new(K::Cost)
+        };
+        assert_eq!(
+            part(&bare_blood, &names).as_deref(),
+            Some("reduce blood cost")
+        );
+        let one_blood = Effect {
+            n: Some(-1),
+            detail: Some("blood".into()),
+            ..Effect::new(K::Cost)
+        };
+        assert_eq!(part(&one_blood, &names).as_deref(), Some("-1 blood cost"));
+        let two_any = Effect {
+            n: Some(-2),
+            ..Effect::new(K::Cost)
+        };
+        assert_eq!(part(&two_any, &names).as_deref(), Some("-2 cost"));
     }
 }

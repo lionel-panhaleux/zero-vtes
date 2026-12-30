@@ -5906,9 +5906,53 @@ describe('playtest defects and right-column order', () => {
       about: { detail: 'cost_reductions' },
       prompt: 'IGNORED SERVER PROMPT',
       view,
-      options: [{ index: 0, kind: 'pass', text: 'IGNORED OPT TEXT' }],
+      options: [
+        { index: 0, kind: 'pass', text: 'IGNORED OPT TEXT' },
+        {
+          index: 1,
+          kind: 'resolve_rider',
+          card: { id: 101186, copy: 701 },
+          effects: [{ kind: 'cost', n: -1, detail: 'blood' }],
+        },
+        {
+          index: 2,
+          kind: 'resolve_rider',
+          card: { id: 102244, copy: 702 },
+          effects: [{ kind: 'cost', n: -2 }],
+        },
+        {
+          index: 3,
+          kind: 'resolve_rider',
+          card: { id: 101186, copy: 703 },
+          effects: [{ kind: 'cost' }],
+        },
+        {
+          index: 4,
+          kind: 'resolve_rider',
+          card: { id: 101186, copy: 704 },
+          effects: [{ kind: 'cost', detail: 'blood' }],
+        },
+      ],
     }
     expect(formatPassOption(costRedDec.options[0]!, view, costRedDec).label).toBe('No reduction')
+    expect(
+      formatCompactOption(costRedDec.options[1]!, view, { decision: costRedDec }).label,
+    ).toContain('-1 blood cost')
+    expect(
+      formatCompactOption(costRedDec.options[2]!, view, { decision: costRedDec }).label,
+    ).toContain('-2 cost')
+    expect(
+      formatCompactOption(costRedDec.options[3]!, view, { decision: costRedDec }).label,
+    ).toContain('Reduce cost')
+    expect(
+      formatCompactOption(costRedDec.options[3]!, view, { decision: costRedDec }).label,
+    ).not.toContain('-0')
+    expect(
+      formatCompactOption(costRedDec.options[4]!, view, { decision: costRedDec }).label,
+    ).toContain('Reduce blood cost')
+    expect(
+      formatCompactOption(costRedDec.options[4]!, view, { decision: costRedDec }).label,
+    ).not.toContain('-0')
 
     const playTermsDec: Decision = {
       decision: 21,

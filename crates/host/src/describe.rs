@@ -1030,7 +1030,42 @@ fn effects_of(
             if req.window == zvtes::decision::WindowLabel::PlayTerms
                 && e.cost_terms().is_some() =>
         {
-            vec![Effect::new(EffectKind::Cost)]
+            match e.cost_term_offer(choice) {
+                Some(zvtes::plays::CostTermOffer::Blood(n)) => vec![Effect {
+                    n: Some(-(n as i32)),
+                    detail: Some("blood".into()),
+                    ..Effect::new(EffectKind::Cost)
+                }],
+                Some(zvtes::plays::CostTermOffer::Cost(n)) => vec![Effect {
+                    n: Some(-(n as i32)),
+                    ..Effect::new(EffectKind::Cost)
+                }],
+                Some(zvtes::plays::CostTermOffer::BuyMasterAction) => vec![
+                    Effect {
+                        n: Some(-1),
+                        cost: true,
+                        ..Effect::new(EffectKind::Pool)
+                    },
+                    Effect {
+                        n: Some(1),
+                        detail: Some("master_phase".into()),
+                        ..Effect::new(EffectKind::Action)
+                    },
+                ],
+                Some(zvtes::plays::CostTermOffer::LocationBlood { minion, pool }) => vec![
+                    Effect {
+                        n: Some(-pool),
+                        copy: Some(x.minion(minion)),
+                        cost: true,
+                        ..Effect::new(EffectKind::Blood)
+                    },
+                    Effect {
+                        n: Some(-pool),
+                        ..Effect::new(EffectKind::Cost)
+                    },
+                ],
+                None => vec![Effect::new(EffectKind::Cost)],
+            }
         }
         // Discard-phase unlock grant (with or without blood cost).
         Choice::UnlockForBlood { minion }

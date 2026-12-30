@@ -691,6 +691,64 @@ fn ravnos_carnival_tells_the_counters_used_for_a_play() {
     assert_eq!(text(o), "2 counter(s)");
 }
 
+#[test]
+fn cost_reductions_tell_real_amounts_and_kinds() {
+    let mut e = game(3);
+    let v = e.add_minion(SeatId(0), plain("Ventrue", 0), 2, false);
+    e.state.minions[v.index()]
+        .gained_levels
+        .extend(["for", "for"]);
+    e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, true);
+    e.state.seats[0].has_edge = true;
+    let maso = put(&mut e, "Masochism", 0, Some(v));
+    e.state.cards[maso.index()].counters = 2;
+    let shard = put(&mut e, "Shard, London, The", 0, None);
+    hand(&mut e, 0, &["Freak Drive"]);
+    let req = drive(
+        &mut e,
+        move |e, c| {
+            matches!(c, Choice::TakeAction { minion, action: zvtes::decision::ActionKind::Bleed, .. } if *minion == v)
+                || (plays(e, c, 0, "Freak Drive")
+                    && matches!(c, Choice::Play { actor: Some(x), .. } if *x == v))
+        },
+        |e, _| e.cost_terms().is_some() && e.cost_terms_source().is_none(),
+    );
+    let d = told(&e, &req);
+    assert_eq!(
+        d.about.as_ref().and_then(|a| a.detail.as_deref()),
+        Some("cost_reductions")
+    );
+    let maso_opt = d
+        .options
+        .iter()
+        .find(|o| o.key.card.as_ref().and_then(|c| c.id) == Some(card_id("Masochism")))
+        .expect("Masochism cost reduction option");
+    assert_eq!(maso_opt.effects.len(), 1);
+    assert_eq!(
+        maso_opt.effects[0].kind,
+        zvtes_api::option::EffectKind::Cost
+    );
+    assert_eq!(maso_opt.effects[0].n, Some(-1));
+    assert_eq!(maso_opt.effects[0].detail.as_deref(), Some("blood"));
+    assert_eq!(text(maso_opt), "Masochism: -1 blood cost");
+
+    let shard_opt = d
+        .options
+        .iter()
+        .find(|o| o.key.card.as_ref().and_then(|c| c.id) == Some(card_id("Shard, London, The")))
+        .expect("Shard, London, The cost reduction option");
+    assert_eq!(shard_opt.effects.len(), 1);
+    assert_eq!(
+        shard_opt.effects[0].kind,
+        zvtes_api::option::EffectKind::Cost
+    );
+    assert_eq!(shard_opt.effects[0].n, Some(-2));
+    assert_eq!(shard_opt.effects[0].detail, None);
+    assert_eq!(text(shard_opt), "The Shard, London: -2 cost");
+    let _ = shard;
+}
+
 /// The effects `count_of` reads, and the rider effects `rider_payment`
 /// reads.
 fn counted(f: &E) -> bool {
