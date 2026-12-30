@@ -595,3 +595,204 @@ fn sibling_counter_cost_sources_pay_and_respect_cancels() {
         assert!(!e.state.cards[wealth.index()].in_play);
     }
 }
+
+#[test]
+fn split_mode_discipline_blood_discounts_read_played_line() {
+    // Both ClanDisciplineBloodOff (The Path of Paradox) and
+    // HostDisciplineBloodOff (Karavalanisha Vrana) map split-mode play indices
+    // through `cards::library_mode` (spec §1.12.2):
+    // - Fata Morgana mode 2 (`lines: &[0, 1, 1]`, mode >= lib.modes.len()):
+    //   [CHI] 1 -> 0 blood.
+    // - Mirror's Visage mode 2 (`lines: &[0, 1, 1]`, mode >= lib.modes.len()):
+    //   [CHI] 1 -> 0 blood.
+    // - Sensory Deprivation mode 1 (`lines[1] == 0 != 1`, [chi]) and mode 3
+    //   (`lines[3] == 1`, mode >= lib.modes.len(), [CHI]): 3 -> 2 blood.
+    for discount in ["Path of Paradox, The", "Karavalanisha Vrana"] {
+        // Fata Morgana mode 2 (stealth + bleed, [CHI]): 0 blood on a 1-blood
+        // Ravnos.
+        {
+            let mut e = game(2);
+            let r = e.add_minion(SeatId(0), plain("Ravnos", 0), 1, false);
+            superior(&mut e, r, "chi");
+            e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+            let x = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+            let host = (discount == "Karavalanisha Vrana").then_some(r);
+            in_play(&mut e, 0, discount, host);
+            assert_eq!(
+                e.state
+                    .effective_card_cost(SeatId(0), Some(r), find_library("Fata Morgana"), 2),
+                (0, 0),
+                "{discount} on Fata Morgana mode 2"
+            );
+            hand(&mut e, 0, &["Fata Morgana"]);
+            pick(&mut e, bleed(r));
+            pick_when(&mut e, Choice::DeclareBlock { minion: x });
+            pick_when(&mut e, play(0, 2, r));
+            until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+            assert_eq!(
+                blood(&e, r),
+                1,
+                "{discount} discounts Fata Morgana mode 2 to 0"
+            );
+            assert_eq!(pool(&e)[1], 8, "bleed +1 resolved unblocked");
+        }
+
+        // Mirror's Visage mode 2 (directed +2 stealth, [CHI]): 0 blood on a
+        // 1-blood Ravnos.
+        {
+            let mut e = game(2);
+            let r = e.add_minion(SeatId(0), plain("Ravnos", 0), 1, false);
+            superior(&mut e, r, "chi");
+            e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+            let x = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+            let host = (discount == "Karavalanisha Vrana").then_some(r);
+            in_play(&mut e, 0, discount, host);
+            assert_eq!(
+                e.state
+                    .effective_card_cost(SeatId(0), Some(r), find_library("Mirror's Visage"), 2),
+                (0, 0),
+                "{discount} on Mirror's Visage mode 2"
+            );
+            hand(&mut e, 0, &["Mirror's Visage"]);
+            pick(&mut e, bleed(r));
+            pick_when(&mut e, Choice::DeclareBlock { minion: x });
+            pick_when(&mut e, play(0, 2, r));
+            until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+            assert_eq!(
+                blood(&e, r),
+                1,
+                "{discount} discounts Mirror's Visage mode 2 to 0"
+            );
+            assert_eq!(pool(&e)[1], 9, "bleed resolved unblocked");
+        }
+
+        // Sensory Deprivation (3 blood -> 2 blood): mode 3 (vampire target,
+        // `mode >= lib.modes.len()`, [CHI]) and mode 1 (ally target,
+        // `lines[1] == 0 != 1`, [chi]) are payable by a 2-blood Ravnos only
+        // with the discount.
+        for (mode, ally) in [(3, false), (1, true)] {
+            let mut e = game(2);
+            let r = e.add_minion(SeatId(0), plain("Ravnos", 0), 2, false);
+            superior(&mut e, r, "chi");
+            e.add_minion(SeatId(0), plain("Ravnos", 1), 4, false);
+            let target = if ally {
+                let a = e.add_ally(SeatId(1), find_library("Carlton Van Wyk"));
+                e.state.minions[a.index()].locked = true;
+                a
+            } else {
+                let v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+                e.state.minions[v.index()].locked = true;
+                v
+            };
+            let host = (discount == "Karavalanisha Vrana").then_some(r);
+            in_play(&mut e, 0, discount, host);
+            assert_eq!(
+                e.state.effective_card_cost(
+                    SeatId(0),
+                    Some(r),
+                    find_library("Sensory Deprivation"),
+                    mode
+                ),
+                (0, 2),
+                "{discount} on Sensory Deprivation mode {mode}"
+            );
+            hand(&mut e, 0, &["Sensory Deprivation"]);
+            pick(&mut e, play_on(0, mode, r, Target::Minion(target)));
+            until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+            assert_eq!(
+                blood(&e, r),
+                0,
+                "{discount} discounts Sensory Deprivation mode {mode} from 3 to 2"
+            );
+            assert!(
+                e.state
+                    .cards
+                    .iter()
+                    .any(|c| c.in_play && c.host == Some(target)),
+                "Sensory Deprivation mode {mode} resolved onto target"
+            );
+        }
+    }
+
+    // Non-identity `lines[mode] != mode` where `mode < lib.modes.len()` has
+    // different Discipline tags at `lib.modes[mode]` vs
+    // `lib.modes[lines[mode]]`:
+    // 1. Steely Tenacity (`lines: &[0, 0, 1, 2]`, tags: [ani], [dom], [qui],
+    //    1 blood) under The Path of Blood (Banu Haqim -1 blood on [qui]):
+    //    - mode 2 (`lines[2] == 1`, [dom]) gets no [qui] discount (1 blood);
+    //    - mode 3 (`lines[3] == 2`, [qui], mode >= len) gets it (0 blood).
+    {
+        let mut e = game(2);
+        let bh = e.add_minion(SeatId(0), plain("Banu Haqim", 0), 4, false);
+        e.state.minions[bh.index()].sect_override = Some(Sect::Anarch);
+        superior(&mut e, bh, "dom");
+        superior(&mut e, bh, "qui");
+        e.add_minion(SeatId(0), plain("Banu Haqim", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, true);
+        in_play(&mut e, 0, "Path of Blood, The", None);
+        let st = find_library("Steely Tenacity");
+        assert_eq!(
+            e.state.effective_card_cost(SeatId(0), Some(bh), st, 2),
+            (0, 1),
+            "Steely Tenacity mode 2 is [dom], not [qui]"
+        );
+        assert_eq!(
+            e.state.effective_card_cost(SeatId(0), Some(bh), st, 3),
+            (0, 0),
+            "Steely Tenacity mode 3 is [qui] and gets The Path of Blood discount"
+        );
+        // Play mode 2 ([dom]) and mode 3 ([qui]) in real play to verify actual
+        // blood spent.
+        hand(&mut e, 0, &["Steely Tenacity"]);
+        pick(&mut e, play(0, 2, bh));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, bh), 3, "mode 2 ([dom]) paid 1 blood");
+    }
+    {
+        let mut e = game(2);
+        let bh = e.add_minion(SeatId(0), plain("Banu Haqim", 0), 4, false);
+        e.state.minions[bh.index()].sect_override = Some(Sect::Anarch);
+        superior(&mut e, bh, "qui");
+        superior(&mut e, bh, "pre");
+        e.add_minion(SeatId(0), plain("Banu Haqim", 1), 4, false);
+        let v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.state.minions[v.index()].locked = true;
+        in_play(&mut e, 0, "Path of Blood, The", None);
+        hand(&mut e, 0, &["Steely Tenacity", "Majesty"]);
+        pick(&mut e, play_on(0, 3, bh, Target::Minion(v)));
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        assert_eq!(blood(&e, bh), 4, "mode 3 ([qui]) discounted to 0 blood");
+    }
+
+    // 2. Shattering Crescendo (`lines: &[0, 0, 1, 2]`, tags: [pro], [mel],
+    //    [MEL], 1 blood) under The Path of the Feral Heart (Gangrel antitribu
+    //    -1 blood on [pro]): mode 1 (`lines[1] == 0 != 1`, [pro], while raw
+    //    `lib.modes[1]` is [mel]) MUST get the [pro] discount (0 blood).
+    {
+        let mut e = game(2);
+        let ga = e.add_minion(SeatId(0), plain("Gangrel antitribu", 0), 4, false);
+        superior(&mut e, ga, "pro");
+        e.add_minion(SeatId(0), plain("Gangrel antitribu", 1), 4, false);
+        let v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, true);
+        let retainer = in_play(&mut e, 1, "Raven Spy", Some(v));
+        in_play(&mut e, 0, "Path of the Feral Heart, The", None);
+        assert_eq!(
+            e.state.effective_card_cost(
+                SeatId(0),
+                Some(ga),
+                find_library("Shattering Crescendo"),
+                1
+            ),
+            (0, 0),
+            "Shattering Crescendo mode 1 is [pro] via lines[1]=0"
+        );
+        hand(&mut e, 0, &["Shattering Crescendo"]);
+        pick(&mut e, play_on(0, 1, ga, Target::Card(retainer)));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            blood(&e, ga),
+            4,
+            "Shattering Crescendo mode 1 discounted to 0"
+        );
+    }
+}

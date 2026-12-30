@@ -2123,3 +2123,235 @@ fn every_declared_window_is_dispatched() {
         missing_abilities.join("\n")
     );
 }
+
+fn find_raw_library_mode_indexes(src: &str) -> Vec<(usize, String)> {
+    let code = strip_line_comments(production_slice(src));
+    let bytes = code.as_bytes();
+    let mut found = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = code[pos..].find(".modes") {
+        let dot = pos + rel;
+        let after_modes = dot + ".modes".len();
+        if bytes
+            .get(after_modes)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        {
+            pos = after_modes;
+            continue;
+        }
+        let ws = code[after_modes..]
+            .find(|c: char| !c.is_whitespace())
+            .map_or(code.len(), |i| after_modes + i);
+        let arg = if bytes.get(ws) == Some(&b'[') {
+            balanced_block(&code, ws, b'[', b']')
+        } else if code[ws..].starts_with(".get(") {
+            balanced_block(&code, ws + 4, b'(', b')')
+        } else {
+            None
+        };
+        let Some(arg) = arg else {
+            pos = after_modes;
+            continue;
+        };
+
+        let fn_start = [code[..dot].rfind("\nfn "), code[..dot].rfind(" fn ")]
+            .into_iter()
+            .flatten()
+            .max()
+            .unwrap_or(0);
+        let scope = &code[fn_start..dot];
+
+        let before = code[..dot].trim_end();
+        let is_library_card = if before.ends_with(']') {
+            let mut depth = 0usize;
+            let mut open = None;
+            for (i, b) in before.as_bytes().iter().enumerate().rev() {
+                match b {
+                    b']' => depth += 1,
+                    b'[' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            open = Some(i);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            open.is_some_and(|i| before[..i].trim_end().ends_with("LIBRARY"))
+        } else {
+            let ident_start = before
+                .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .map_or(0, |i| i + 1);
+            let ident = &before[ident_start..];
+            let let_pat = format!("let {ident} = ");
+            let bound_by_let = scope.rsplit_once(&let_pat).map(|(_, tail)| {
+                let rhs = tail.trim_start();
+                rhs.starts_with("&LIBRARY[")
+                    || rhs.starts_with("&crate::library::LIBRARY[")
+                    || rhs.starts_with("&zvtes::library::LIBRARY[")
+            });
+            let bound_by_param = scope.contains(&format!("{ident}: &LibraryCard"))
+                || scope.contains(&format!("{ident}: &crate::library::LibraryCard"))
+                || scope.contains(&format!("{ident}: &zvtes::library::LibraryCard"));
+            let bound_by_loop = scope.split("for ").skip(1).any(|tail| {
+                tail.split_once(" in ").is_some_and(|(pat, iter)| {
+                    let iter = iter.trim_start();
+                    let is_lib_iter = iter.starts_with("LIBRARY.iter()")
+                        || iter.starts_with("crate::library::LIBRARY.iter()")
+                        || iter.starts_with("zvtes::library::LIBRARY.iter()");
+                    is_lib_iter
+                        && pat
+                            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                            .any(|w| w == ident)
+                })
+            });
+            !ident.is_empty() && bound_by_let.unwrap_or(bound_by_param || bound_by_loop)
+        };
+
+        if is_library_card {
+            let trimmed = arg.trim();
+            let is_ident = !trimmed.is_empty()
+                && trimmed
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_');
+            let mapped = trimmed.contains("library_mode(")
+                || (is_ident && {
+                    let via_let =
+                        scope
+                            .rsplit_once(&format!("let {trimmed} = "))
+                            .is_some_and(|(_, tail)| {
+                                tail.split(';')
+                                    .next()
+                                    .is_some_and(|rhs| rhs.contains("library_mode("))
+                            });
+                    let via_and_then = scope
+                        .rsplit_once(&format!(".and_then(|{trimmed}|"))
+                        .is_some_and(|(chain, _)| {
+                            let recv = chain.trim_end();
+                            let stmt = recv.rsplit_once(';').map_or(recv, |(_, e)| e);
+                            let expr = stmt.rsplit_once('=').map_or(stmt, |(_, e)| e).trim();
+                            expr.contains("library_mode(")
+                                || (!expr.is_empty()
+                                    && expr.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                    && scope.rsplit_once(&format!("let {expr} = ")).is_some_and(
+                                        |(_, tail)| {
+                                            tail.split(';')
+                                                .next()
+                                                .is_some_and(|rhs| rhs.contains("library_mode("))
+                                        },
+                                    ))
+                        });
+                    via_let || via_and_then
+                });
+            if !mapped {
+                let line = code[..dot].bytes().filter(|&b| b == b'\n').count() + 1;
+                found.push((line, trimmed.to_string()));
+            }
+        }
+        pos = after_modes;
+    }
+    found
+}
+
+/// Every `LibraryCard::modes` index in production code must map the play mode
+/// through `cards::library_mode` so split-mode cards (`CardDef::lines`) read
+/// their played printed line's Discipline tags (spec §1.12.2).
+#[test]
+fn library_modes_indexed_through_library_mode() {
+    // Self-check: catches raw indexing across direct, `let`, loop, and `impl`
+    // method forms while accepting `library_mode`-mapped indices.
+    assert_eq!(
+        find_raw_library_mode_indexes(
+            "fn f(card: u16, mode: u8) { let lib = &LIBRARY[card as usize]; \
+             let _ = lib.modes.get(mode as usize); }"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        find_raw_library_mode_indexes(
+            "fn f(card: u16, mode: u8) { let _ = LIBRARY[card as usize].modes[mode as usize]; }"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        find_raw_library_mode_indexes(
+            "fn helper(card: u16, m: usize) { let m = cards::library_mode(card, m); let _ = m; }\n\
+             impl S {\n\
+                 fn method(&self, card: u16, m: usize) { \
+                     let def = &LIBRARY[card as usize]; let _ = def.modes.get(m); \
+                 }\n\
+             }"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        find_raw_library_mode_indexes(
+            "fn f(mode: Option<usize>) { for (cid, card) in LIBRARY.iter().enumerate() { \
+             let _ = cards::library_mode(cid as u16, 0); \
+             let _ = mode.and_then(|m| card.modes.get(m)); } }"
+        )
+        .len(),
+        1
+    );
+    assert!(find_raw_library_mode_indexes(
+        "fn f(card: u16, mode: u8) { let lib = &LIBRARY[card as usize]; \
+         let _ = lib.modes.get(cards::library_mode(card, mode as usize)); }"
+    )
+    .is_empty());
+    assert!(find_raw_library_mode_indexes(
+        "fn f(card: u16, mode: u8) { let printed = Some(cards::library_mode(card, mode as usize)); \
+         let _ = printed.and_then(|m| LIBRARY[card as usize].modes.get(m)); }"
+    )
+    .is_empty());
+
+    let roots = [
+        ("", concat!(env!("CARGO_MANIFEST_DIR"), "/src")),
+        ("env/", concat!(env!("CARGO_MANIFEST_DIR"), "/../env/src")),
+        ("host/", concat!(env!("CARGO_MANIFEST_DIR"), "/../host/src")),
+        (
+            "policy/",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../policy/src"),
+        ),
+    ];
+    let mut found = Vec::new();
+    for (prefix, root) in roots {
+        let mut dirs = vec![std::path::PathBuf::from(root)];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                let rel = format!(
+                    "{prefix}{}",
+                    path.strip_prefix(root).unwrap().to_string_lossy()
+                );
+                let skip_files = ["crypt.rs", "library.rs", "twda.rs", "decks.rs"];
+                let skip_dirs = ["cards/defs/", "cards/vampires/"];
+                if !rel.ends_with(".rs")
+                    || skip_files.contains(&rel.as_str())
+                    || skip_dirs.iter().any(|d| rel.starts_with(d))
+                {
+                    continue;
+                }
+                let src = std::fs::read_to_string(&path).unwrap();
+                for (line, arg) in find_raw_library_mode_indexes(&src) {
+                    found.push(format!(
+                        "{rel}:{line}: raw LibraryCard::modes index `{arg}`"
+                    ));
+                }
+            }
+        }
+    }
+    found.sort();
+    assert!(
+        found.is_empty(),
+        "raw LibraryCard::modes indexing (map play mode through cards::library_mode):\n{}",
+        found.join("\n")
+    );
+}

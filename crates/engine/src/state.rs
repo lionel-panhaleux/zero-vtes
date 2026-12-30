@@ -4312,14 +4312,13 @@ impl GameState {
             ..PrintedCtx::default()
         };
         let n = |stat| self.printed_mod(m, stat, ctx).max(0) as u8;
-        let lib = &LIBRARY[card as usize];
         let clan_off = cards::lookup(card)
             .and_then(|d| d.cheaper_for)
             .filter(|(clan, _)| self.minions[m.index()].clan() == Some(*clan))
             .map_or(0, |(_, n)| n);
         // Discipline-specific discount applies only to played mode on matching
         // clan (spec §1.12.2).
-        let tags = lib.modes.get(mode as usize).map_or(&[][..], |md| md.tags);
+        let tags = crate::plays::played_disciplines(card, mode);
         let clan = self.minions[m.index()].clan();
         let path_off: u8 = self
             .in_play_layers()
@@ -4345,10 +4344,7 @@ impl GameState {
                 _ => 0,
             })
             .sum();
-        let any_discipline = lib
-            .modes
-            .get(cards::library_mode(card, mode as usize))
-            .is_some_and(|md| md.tags.iter().any(|t| cards::is_discipline(t)));
+        let any_discipline = tags.iter().any(|t| cards::is_discipline(t));
         let lasting_off: u8 = if any_discipline {
             self.minions[m.index()]
                 .timed
