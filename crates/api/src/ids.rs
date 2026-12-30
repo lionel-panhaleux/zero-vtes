@@ -71,8 +71,8 @@ ids!(
         PlayTerms,
         /// Choices a mandatory rider needs as it resolves.
         RiderTerms,
-        /// The end of one of the active Methuselah's phases: the other
-        /// seats' untimed effects.
+        /// Phase-end or between-actions impulse rotation for untimed and
+        /// mandatory effects.
         PhaseImpulse,
         /// A card's as-played window: cancels (and wakes, in an action).
         CardAsPlayed,

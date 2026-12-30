@@ -2149,7 +2149,7 @@ fuzz_tests! {
             "rider:Judgment: Camarilla Segregation",
             "rider:Khabar: Glory",
         ],
-        seeds: 60,
+        seeds: 160,
         ..BASE
     };
     /// Slice 11w: the pool's masters, wave 1.
@@ -3402,7 +3402,7 @@ fuzz_tests! {
                 ],
             );
         },
-        seeds: 90,
+        seeds: 170,
         ..BASE
     };
     /// Legacy cards for TWDA decks, round 7 (slice 16s), steps 6–11: the
@@ -3855,7 +3855,7 @@ fuzz_tests! {
             }
             per_seat(e, |c| c.clan == "Banu Haqim", 4);
         },
-        seeds: 60,
+        seeds: 120,
         ..BASE
     };
     /// Legacy cards for TWDA decks, round 10 (slice 16v): the referendums
@@ -5139,7 +5139,7 @@ fuzz_tests! {
             per_seat(e, |c| has(c, "pro") && has(c, "ser"), 4);
             per_seat(e, |c| has(c, "pot") || has(c, "dai"), 4);
         },
-        seeds: 60,
+        seeds: 310,
         ..BASE
     };
     /// Legacy cards, round 18 (slice 16ad): the vampires.
@@ -7073,7 +7073,7 @@ fuzz_tests! {
                 seat.hand.push(zvtes::state::find_library("Resurrection"));
             }
         },
-        seeds: 340,
+        seeds: 630,
         ..BASE
     };
     /// Round 33 (Kindred Most Wanted, Tenth Anniversary): the combat cards,
@@ -7693,7 +7693,7 @@ fuzz_tests! {
             per_seat(e, |c| c.black_hand, 4);
             per_seat(e, |c| c.seraph, 4);
         },
-        seeds: 300,
+        seeds: 470,
         ..BASE
     };
     /// Round 34 (Black Hand, Camarilla Edition): the actions, the masters, the
@@ -7985,7 +7985,7 @@ fuzz_tests! {
                 });
             }
         },
-        seeds: 300,
+        seeds: 510,
         ..BASE
     };
     /// Round 35 (Bloodlines, Final Nights): the combat cards, the allies,
@@ -8357,7 +8357,7 @@ fuzz_tests! {
             hand.take(0);
             hand.push(zvtes::state::find_library(".44 Magnum"));
         },
-        seeds: 300,
+        seeds: 740,
         ..BASE
     };
     /// Round 35 (Bloodlines, Final Nights): the actions and the masters, on

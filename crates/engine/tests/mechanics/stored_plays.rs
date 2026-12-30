@@ -974,3 +974,95 @@ fn agaitas_removed_prey_card_and_as_played_window_replacement() {
         "no leaked AsPlayedWindow hold after room-capped prey replacement"
     );
 }
+
+/// A card stored via `StoreSearch` (`Mokolé Blood`) remembers its owner
+/// (`LSJ 20050322`): when another Methuselah takes the equipment and plays a
+/// stored card off it, the card goes to its owner's ash heap, not the player's;
+/// and an explicit `stored_owner: None` falls back to the equipment's owner.
+#[test]
+fn played_stored_card_on_stolen_equipment_goes_to_owners_ash_heap() {
+    // 1. Go through real `StoreSearch` on Mokolé Blood (never setting
+    //    `stored_owner` by hand), move the equipment to Seat 1's Ministry
+    //    vampire, and play the stored card off it.
+    {
+        let mut e = bare_game(2);
+        let s0 = e.add_minion(SeatId(0), plain("Ministry", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Ministry", 1), 4, false);
+        let min1 = e.add_minion(SeatId(1), plain("Ministry", 2), 4, false);
+        e.state.minions[min1.index()]
+            .gained_levels
+            .extend(["ser", "ser"]);
+        e.add_minion(SeatId(1), plain("Ministry", 3), 4, false);
+        let truth = find_library("Truth of a Thousand Lies");
+        e.state.seats[0].library.put(truth, CopyId(901));
+        e.state.seats[0]
+            .library
+            .put(find_library("Blood Doll"), CopyId(902));
+        hand(&mut e, 0, &["Mokolé Blood"]);
+        fill_hand(&mut e, 0);
+        pick(&mut e, play(0, 0, s0));
+        pick_when(&mut e, Choice::FindCard(truth));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let mokole = e
+            .state
+            .cards
+            .iter()
+            .enumerate()
+            .find_map(|(i, c)| {
+                (c.in_play && c.card == find_library("Mokolé Blood"))
+                    .then_some(zvtes::state::CardId(i as u32))
+            })
+            .expect("Mokolé Blood in play");
+        assert_eq!(e.state.cards[mokole.index()].stored_owner, Some(SeatId(0)));
+        // Move Seat 0's Mokolé Blood onto Seat 1's Ministry vampire.
+        e.state.set_host(mokole, min1);
+        to_minion_phase(&mut e, SeatId(1));
+        pick(&mut e, bleed(min1));
+        let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+        let play_truth = req
+            .options
+            .iter()
+            .copied()
+            .find(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == min1))
+            .expect("Truth of a Thousand Lies offered from Mokolé Blood");
+        pick(&mut e, play_truth);
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(
+            e.state.seats[0].ash.contains(&truth),
+            "stored card goes to its owner's (seat 0's) ash heap"
+        );
+        assert!(
+            !e.state.seats[1].ash.contains(&truth),
+            "stored card must not enter seat 1's ash heap"
+        );
+    }
+
+    // 2. Fallback when `stored_owner` is `None`: `played_card_owner` still
+    //    returns the storage card's owner (`c.owner`), not the stealer.
+    {
+        let mut e = bare_game(2);
+        let _s0 = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, true);
+        let min1 = e.add_minion(SeatId(1), plain("Ministry", 0), 4, false);
+        e.state.minions[min1.index()]
+            .gained_levels
+            .extend(["ser", "ser"]);
+        e.add_minion(SeatId(1), plain("Ministry", 1), 4, false);
+        let truth = find_library("Truth of a Thousand Lies");
+        let mokole = in_play(&mut e, 0, "Mokolé Blood", Some(min1));
+        e.state.cards[mokole.index()].stored.put(truth, CopyId(902));
+        assert_eq!(e.state.cards[mokole.index()].stored_owner, None);
+        to_minion_phase(&mut e, SeatId(1));
+        pick(&mut e, bleed(min1));
+        let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+        let play_truth = req
+            .options
+            .iter()
+            .copied()
+            .find(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == min1))
+            .expect("Truth of a Thousand Lies offered from Mokolé Blood");
+        pick(&mut e, play_truth);
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(e.state.seats[0].ash.contains(&truth));
+        assert!(!e.state.seats[1].ash.contains(&truth));
+    }
+}

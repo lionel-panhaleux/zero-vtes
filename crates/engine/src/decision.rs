@@ -301,8 +301,8 @@ pub enum WindowLabel {
     PlayTerms,
     /// Choices needed as a mandatory rider resolves.
     RiderTerms,
-    /// Phase-end impulse rotation across non-active seats for untimed/mandatory
-    /// effects, returning to active after each (rules-qa 7.9).
+    /// Phase-end (rules-qa 7.9) or between-actions (ANK 20210608; spec §2.1.3)
+    /// impulse rotation for untimed/mandatory effects.
     PhaseImpulse,
     /// As-played window: cancels (and wakes during an action) only (rules-qa
     /// 2.4).

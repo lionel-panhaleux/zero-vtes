@@ -36,7 +36,7 @@ Conventions:
 
 **6.6** `"During X, do Y"` in card text means once per X per copy (`Blood Doll` once per master phase, `Vessel` once per unlock phase; swept in `79.1`, contrasted with `79.3` `Maris Streck`).
 
-**7.9** Every phase of the active Methuselah's turn ends on an impulse rotation over the other seats: their mandatory phase-end effects first (`The Coven`, `LSJ 20100723`), then untimed abilities; a use returns the impulse to the active Methuselah.
+**7.9** Every phase of the active Methuselah's turn ends on an impulse rotation over the other seats: their mandatory phase-end effects first (`The Coven`, `LSJ 20100723`), then untimed abilities; a use returns the impulse to the active Methuselah. Between minion-phase actions, a separate impulse rotation runs clockwise from the active Methuselah before the next action (`ANK 20210608`, `spec §2.1.3`; `Enkil Cog` stays phase-end only, `49.6`).
 
 ## Batch 13–21 — Engine invariants, legal no-ops, card placement
 

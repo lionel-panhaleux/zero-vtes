@@ -213,6 +213,7 @@ impl Engine {
                 break;
             };
             self.state.cards[id.index()].stored.put(top, copy);
+            self.state.cards[id.index()].stored_owner = Some(s);
         }
     }
 

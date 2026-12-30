@@ -8425,7 +8425,7 @@
           "const": "rider_terms"
         },
         {
-          "description": "The end of one of the active Methuselah's phases: the other\nseats' untimed effects.",
+          "description": "Phase-end or between-actions impulse rotation for untimed and\nmandatory effects.",
           "type": "string",
           "const": "phase_impulse"
         },

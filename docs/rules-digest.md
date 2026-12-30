@@ -203,7 +203,8 @@ Discipline.
 - Active/acting Methuselah holds impulse first; any play resets impulse to
   them; consecutive passes by all seats close the window (`advanced rules
   §2.1.1`). Every turn phase ends on an impulse rotation over other seats (3.7,
-  7.9).
+  7.9), and a between-actions impulse rotation opens after each minion-phase
+  action before the next action (`ANK 20210608`, `advanced rules §2.1.3`).
 - Engine window vocabulary (2.3): `CARD_AS_PLAYED` admits only true wakes (in
   an action) and cancellations, with no draws (2.4, 96.4, 110.1); untimed
   combat cards use `COMBAT_UNTIMED` with effect-derived deadlines (2.2);

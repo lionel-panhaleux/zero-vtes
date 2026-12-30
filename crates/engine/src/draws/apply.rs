@@ -1248,6 +1248,7 @@ impl Engine {
                     .expect("in the ash heap");
                 let (_, copy) = ash.take(i);
                 self.state.cards[on.index()].stored.put(card, copy);
+                self.state.cards[on.index()].stored_owner = Some(seat);
             }
             (
                 Interrupt::StoreOwnHand {
@@ -2250,6 +2251,7 @@ impl Engine {
                     .expect("found card in the library");
                 let (_, copy) = library.take(k);
                 self.state.cards[card.index()].stored.put(found, copy);
+                self.state.cards[card.index()].stored_owner = Some(s);
                 self.interrupts[0] = Interrupt::StoreSearch {
                     seat: s,
                     card,
@@ -2281,6 +2283,7 @@ impl Engine {
                     .expect("found card in its zone");
                 let (_, copy) = pile.take(k);
                 self.state.cards[card.index()].stored.put(found, copy);
+                self.state.cards[card.index()].stored_owner = Some(s);
                 if hand {
                     self.replace(s, 1, None);
                 }
@@ -3599,6 +3602,7 @@ impl Engine {
                     .expect("in the ash heap");
                 let (_, copy) = ash.take(i);
                 self.state.cards[store.index()].stored.put(card, copy);
+                self.state.cards[store.index()].stored_owner = Some(seat);
             }
             (Interrupt::MayBottomTop { seat, n, .. }, Choice::ResolveRider { .. }) => {
                 self.interrupts.remove(0);

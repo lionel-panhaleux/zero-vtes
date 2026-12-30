@@ -1594,48 +1594,51 @@ impl Engine {
         }
     }
 
-    /// End-of-phase impulse round (rules-qa 7.9): mandatory effects before
-    /// Pass, then untimed abilities.
+    /// Phase-end (rules-qa 7.9) or between-actions (ANK 20210608; spec §2.1.3)
+    /// impulse round: mandatory effects before Pass, then untimed abilities.
     pub(crate) fn phase_rotation_request(
         &self,
         resume: &Flow,
         window: &OrderedWindow,
+        closing: bool,
     ) -> Option<DecisionRequest> {
         let seat = window.current()?;
         let mut options = Vec::new();
         let pending = match resume {
-            Flow::Discard => self.discard_pending(seat),
+            Flow::Discard if closing => self.discard_pending(seat),
             _ => Vec::new(),
         };
         if pending.is_empty() {
             options.push(Choice::Pass);
             options.extend(self.any_impulse_options(seat));
-            if matches!(resume, Flow::Discard) {
-                options.extend(self.ability_options(seat, Window::OthersDiscardPhase));
-            }
-            if matches!(resume, Flow::Influence { .. }) {
-                options.extend(self.ability_options(seat, Window::OthersInfluencePhase));
-            }
-            // End-of-minion-phase action offers (rules-qa 49.6) when actor can
-            // act.
-            if matches!(resume, Flow::MinionPhase) {
-                options.extend(
-                    self.ability_options(seat, Window::OthersMinionPhaseEnd)
-                        .into_iter()
-                        .filter(|o| match *o {
-                            Choice::UseAbility {
-                                source: AbilitySource::Vampire(_),
-                                ..
-                            } => true,
-                            Choice::UseAbility { source, actor, .. } => {
-                                let m = actor
-                                    .or(self.state.cards[source.card().index()].host)
-                                    .expect("the vampire to act");
-                                self.action_options(seat, Some(m)).len() > 1
-                            }
-                            _ => true,
-                        }),
-                );
+            if closing {
+                if matches!(resume, Flow::Discard) {
+                    options.extend(self.ability_options(seat, Window::OthersDiscardPhase));
+                }
+                if matches!(resume, Flow::Influence { .. }) {
+                    options.extend(self.ability_options(seat, Window::OthersInfluencePhase));
+                }
+                // End-of-minion-phase action offers (rules-qa 49.6) when actor
+                // can act.
+                if matches!(resume, Flow::MinionPhase) {
+                    options.extend(
+                        self.ability_options(seat, Window::OthersMinionPhaseEnd)
+                            .into_iter()
+                            .filter(|o| match *o {
+                                Choice::UseAbility {
+                                    source: AbilitySource::Vampire(_),
+                                    ..
+                                } => true,
+                                Choice::UseAbility { source, actor, .. } => {
+                                    let m = actor
+                                        .or(self.state.cards[source.card().index()].host)
+                                        .expect("the vampire to act");
+                                    self.action_options(seat, Some(m)).len() > 1
+                                }
+                                _ => true,
+                            }),
+                    );
+                }
             }
         } else {
             options.extend(pending.iter().map(|c| Choice::ResolveRider { card: c.0 }));
@@ -1651,20 +1654,33 @@ impl Engine {
         &mut self,
         resume: Box<Flow>,
         mut window: OrderedWindow,
+        closing: bool,
         choice: &Choice,
     ) {
         match choice {
             Choice::Pass => {
                 window.pass();
                 if window.is_closed() {
-                    self.close_phase(*resume);
+                    if closing {
+                        self.close_phase(*resume);
+                    } else {
+                        self.flow = *resume;
+                    }
                 } else {
-                    self.flow = Flow::PhaseRotation { resume, window };
+                    self.flow = Flow::PhaseRotation {
+                        resume,
+                        window,
+                        closing,
+                    };
                 }
             }
             Choice::ResolveRider { card } => {
                 self.resolve_discard_rider(CardId(*card));
-                self.flow = Flow::PhaseRotation { resume, window };
+                self.flow = Flow::PhaseRotation {
+                    resume,
+                    window,
+                    closing,
+                };
             }
             Choice::UseAbility {
                 source,
@@ -1672,12 +1688,24 @@ impl Engine {
                 actor,
                 target,
             } => {
-                // Playing an effect returns impulse to active seat's phase.
+                // Playing an effect resets impulse to the active seat.
                 let seat = window.current().expect("impulse holder");
-                let phase = *resume;
-                self.flow = phase.clone();
-                if !self.use_ability(seat, *source, *ability, *actor, *target, phase.clone()) {
-                    self.flow = phase;
+                let back = if closing {
+                    *resume
+                } else {
+                    Flow::PhaseRotation {
+                        resume,
+                        window: OrderedWindow::new(self.state.clockwise_from(self.state.active)),
+                        closing: false,
+                    }
+                };
+                self.flow = back.clone();
+                if !self.use_ability(seat, *source, *ability, *actor, *target, back.clone()) {
+                    if closing {
+                        self.flow = back;
+                    } else {
+                        self.open_between_actions();
+                    }
                 }
             }
             Choice::Play {
@@ -1687,9 +1715,17 @@ impl Engine {
                 target,
             } => {
                 let seat = window.current().expect("impulse holder");
-                let phase = *resume;
-                self.flow = phase.clone();
-                self.announce_play(seat, *card, *mode, *actor, *target, phase);
+                let back = if closing {
+                    *resume
+                } else {
+                    Flow::PhaseRotation {
+                        resume,
+                        window: OrderedWindow::new(self.state.clockwise_from(self.state.active)),
+                        closing: false,
+                    }
+                };
+                self.flow = back.clone();
+                self.announce_play(seat, *card, *mode, *actor, *target, back);
             }
             other => unreachable!("illegal phase-rotation choice {other:?}"),
         }

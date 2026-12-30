@@ -184,7 +184,9 @@ hosts a window.
   discard phases are first-class offer windows (master plays and abilities with
   cancel sub-windows; discard-or-event as the discard phase action). Each of the
   active Methuselah's phases ends on an impulse rotation over the other seats
-  (`Flow::PhaseRotation`, rules-qa 7.9). Unlock-phase ordering: §10.7.
+  (`Flow::PhaseRotation`, rules-qa 7.9), and a between-actions impulse rotation
+  opens clockwise from the active Methuselah after each minion-phase action
+  (`ANK 20210608`, spec §2.1.3). Unlock-phase ordering: §10.7.
   **Contest upkeep factoring**: each Methuselah settles *their side* of each
   contest during *their own* unlock phase, so no cross-player simultaneity
   exists; two of their own vampires claiming one title (rules-qa 3.1) are

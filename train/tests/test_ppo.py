@@ -424,6 +424,11 @@ def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path
         "reason": {"type": "last_standing"},
         "turns": 10,
     }
+    base_imputed = {
+        d["decision"]
+        for d in zvtes_py.replay_decisions(json.dumps(rec), 8)["decisions"]
+        if d["imputed"]
+    }
     target = next(
         i for i, e in enumerate(rec["entries"])
         if e.get("type") == "decision"
@@ -437,8 +442,10 @@ def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path
     ed = zvtes_py.replay_decisions(edited_text, 8)
     assert "stopped" not in ed and "over" in ed
     imputed = [d for d in ed["decisions"] if d["imputed"]]
-    assert len(imputed) == 1 and imputed[0]["entry"] is None and imputed[0]["chosen"] is not None
-    assert imputed[0]["seat"] == human and len(imputed[0]["options"]) > 1
+    added = [d for d in imputed if d["decision"] not in base_imputed]
+    assert len(imputed) == len(base_imputed) + 1
+    assert all(d["entry"] is None and d["chosen"] is not None for d in imputed)
+    assert len(added) == 1 and added[0]["seat"] == human and len(added[0]["options"]) > 1
     expected_bc = sum(
         1 for d in ed["decisions"]
         if d["chosen"] is not None and not d["imputed"] and d["seat"] == human and len(d["options"]) > 1

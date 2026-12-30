@@ -4838,7 +4838,8 @@ impl Engine {
         self.last_outcome = self.action.as_ref().and_then(|a| a.outcome);
         self.drop_action();
         if self.state.living() > 1 {
-            self.flow = Flow::MinionPhase;
+            // Between-actions impulse rotation (ANK 20210608; spec §2.1.3).
+            self.open_between_actions();
         } else {
             self.flow = Flow::GameOver;
         }

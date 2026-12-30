@@ -595,6 +595,24 @@ impl Reader<'_> {
                 self.next += 1;
             }
         }
+        // Pre-2.4.0 records (`window: None`) predate the between-actions
+        // `PhaseImpulse` window (ANK 20210608); impute Pass without consuming
+        // a recorded decision.
+        if e.is_between_actions()
+            && self
+                .replay
+                .decisions
+                .get(self.next)
+                .is_some_and(|d| d.window.is_none())
+        {
+            if let Some(pass) = req.options.iter().position(|o| *o == Choice::Pass) {
+                return Some(Ok(Picked {
+                    option: pass,
+                    imputed: true,
+                    taken: None,
+                }));
+            }
+        }
         let saved_next = self.next;
         let saved_deferred = self.deferred.clone();
         self.reordered(e, req);
@@ -611,6 +629,34 @@ impl Reader<'_> {
                             imputed: true,
                             taken: None,
                         }));
+                    }
+                    // Gone window's passes immediately ahead of the new
+                    // between-actions PhaseImpulse (e.g. collapsed
+                    // ActionAfterCombat).
+                    let tail = &self.replay.decisions[saved_next..];
+                    if e.is_between_actions() {
+                        if let Some(w) = d.window {
+                            let gone = tail
+                                .iter()
+                                .take_while(|r| {
+                                    r.window == Some(w)
+                                        && r.choice.kind == zvtes_api::ids::OptionKind::Pass
+                                })
+                                .count();
+                            if gone > 0 {
+                                if let Some(target) = tail.get(gone) {
+                                    if let Some(pass) = impute_pass(e, req, target) {
+                                        self.next = saved_next + gone;
+                                        self.deferred = saved_deferred;
+                                        return Some(Ok(Picked {
+                                            option: pass,
+                                            imputed: true,
+                                            taken: None,
+                                        }));
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 return Some(Err(why));

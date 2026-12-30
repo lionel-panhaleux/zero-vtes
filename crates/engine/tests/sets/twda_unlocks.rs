@@ -711,7 +711,8 @@ fn heidelberg_castle_waits_for_the_action_to_end() {
     let mut seen = Vec::new();
     loop {
         let req = request(&mut e);
-        if req.window == WindowLabel::MinionPhase {
+        if e.action().is_none() {
+            assert_eq!(req.window, WindowLabel::PhaseImpulse);
             assert!(req.options.contains(&heidelberg(castle, b)));
             break;
         }
@@ -724,19 +725,115 @@ fn heidelberg_castle_waits_for_the_action_to_end() {
 }
 
 // Heidelberg Castle [ANK 20210608] "Can be used between two actions during
-// another Methuselah's turn": as seat 1's minion phase ends, seat 0 can lock
-// it.
+// another Methuselah's turn": seat 1 takes Action 1 with V1, then strictly
+// before Action 2 (V2) seat 0 gets PhaseImpulse and uses Heidelberg Castle to
+// move blood; empty between-actions rotations elide straight to MinionPhase,
+// and Enkil Cog stays phase-end only (rules-qa 49.6).
 #[test]
 fn heidelberg_castle_is_used_on_another_methuselahs_turn() {
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), plain("Brujah", 0), 3, false);
-    e.add_minion(SeatId(0), plain("Brujah", 1), 3, false);
-    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let b = e.add_minion(SeatId(0), plain("Brujah", 1), 1, false);
+    let v1 = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let v2 = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    let _v3 = e.add_minion(SeatId(1), plain("Ventrue", 2), 4, false);
     let castle = in_play(&mut e, 0, "Heidelberg Castle, Germany", None);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(a));
     to_minion_phase(&mut e, SeatId(1));
-    let req = offering(&mut e, heidelberg(castle, a));
-    assert_eq!(req.seat, SeatId(0));
+    // Seat 1 takes Action 1 (bleed with v1); seat 0 declines to block.
+    pick(&mut e, bleed(v1));
+    pick_when(&mut e, Choice::Pass);
+    // Strictly between Action 1 and Action 2: seat 0 gets PhaseImpulse for
+    // Heidelberg Castle, NOT Enkil Cog.
+    let req = expect(&mut e, SeatId(0), WindowLabel::PhaseImpulse);
     assert_eq!(e.state.active, SeatId(1));
+    assert!(e.is_between_actions());
+    assert!(req.options.contains(&heidelberg(castle, a)));
+    assert!(
+        !req.options.iter().any(|o| matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                ..
+            } if *c == cog
+        )),
+        "Enkil Cog must wait for minion-phase end (rules-qa 49.6)"
+    );
+    pick(&mut e, heidelberg(castle, a));
+    pick_when(&mut e, set_x(1));
+    pick_when(&mut e, set_x(0));
+    // Impulse returns to seat 1's MinionPhase with v2 ready for Action 2.
+    let req = expect(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, a), 2);
+    assert_eq!(blood(&e, b), 2);
+    assert!(e.state.cards[castle.index()].locked);
+    assert!(req.options.contains(&bleed(v2)));
+    // Action 2 (now that Heidelberg Castle is locked and no AnyImpulse option
+    // remains): between-actions rotation elides straight to MinionPhase.
+    pick(&mut e, bleed(v2));
+    pick_when(&mut e, Choice::Pass);
+    let next = request(&mut e);
+    assert_eq!(next.seat, SeatId(1));
+    assert_eq!(next.window, WindowLabel::MinionPhase);
+    // Passing out of MinionPhase then offers Enkil Cog at phase-end impulse.
+    pick(&mut e, Choice::Pass);
+    let end_req = expect(&mut e, SeatId(0), WindowLabel::PhaseImpulse);
+    assert!(!e.is_between_actions());
+    assert!(end_req.options.iter().any(|o| matches!(
+        o,
+        Choice::UseAbility {
+            source: AbilitySource::Card(c),
+            ..
+        } if *c == cog
+    )));
+}
+
+// A non-active seat ousting itself during the between-actions PhaseImpulse
+// (Unity paying its last 1 pool) is pruned from the rotation: no request or
+// elided Pass is ever emitted for the ousted seat, and remaining seats still
+// get impulse before returning to the active seat's MinionPhase.
+#[test]
+fn between_actions_oust_prunes_ousted_seat_from_phase_rotation() {
+    let mut e = game(3);
+    let a1 = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    let a2 = e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, true);
+    let c1 = e.add_minion(SeatId(2), plain("Toreador", 0), 4, false);
+    let _c2 = e.add_minion(SeatId(2), plain("Toreador", 1), 2, false);
+    let unity = in_play(&mut e, 1, "Unity", None);
+    let castle = in_play(&mut e, 2, "Heidelberg Castle, Germany", None);
+    // Seat 1 survives a 1-bleed with 1 pool left, then burns it on Unity.
+    e.state.seats[1].pool = 2;
+    e.elided_passes = Some(Vec::new());
+    pick(&mut e, bleed(a1));
+    let req = until(&mut e, SeatId(1), WindowLabel::PhaseImpulse);
+    assert!(e.is_between_actions());
+    let use_unity = Choice::UseAbility {
+        source: AbilitySource::Card(unity),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    assert!(req.options.contains(&use_unity));
+    e.elided_passes.as_mut().unwrap().clear();
+    pick(&mut e, use_unity);
+    // Seat 1 is ousted; next decision goes to Seat 2's PhaseImpulse with no
+    // elided Pass recorded for ousted Seat 1.
+    let req2 = expect(&mut e, SeatId(2), WindowLabel::PhaseImpulse);
+    assert!(e.state.seats[1].ousted);
+    assert!(e.is_between_actions());
+    assert!(req2.options.contains(&heidelberg(castle, c1)));
+    assert!(
+        !e.elided_passes
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|&(s, _)| s == SeatId(1)),
+        "ousted seat 1 must never receive an elided Pass"
+    );
+    pick(&mut e, Choice::Pass);
+    let min_req = expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(min_req.options.contains(&bleed(a2)));
 }
 
 // ---- Anarch Convert -------------------------------------------------------------------

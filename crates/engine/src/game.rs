@@ -108,11 +108,13 @@ pub(crate) enum Flow {
         heap: Option<SeatId>,
         resume: Box<Flow>,
     },
-    /// Impulse rotation closing an active phase (rules-qa 7.9); returns to
-    /// `resume`.
+    /// Impulse rotation (`WindowLabel::PhaseImpulse`): closes `resume` when
+    /// `closing` (rules-qa 7.9), or rotates between minion-phase actions
+    /// before resuming `Flow::MinionPhase` (ANK 20210608; spec §2.1.3).
     PhaseRotation {
         resume: Box<Flow>,
         window: OrderedWindow,
+        closing: bool,
     },
     /// Mandatory rider choices: `left` units for active seat, then `resume`.
     RiderTerms {
@@ -2280,7 +2282,11 @@ impl Engine {
                 giver,
                 picked,
             } => Some(self.action_terms_request(*minion, *giver, picked)),
-            Flow::PhaseRotation { resume, window } => self.phase_rotation_request(resume, window),
+            Flow::PhaseRotation {
+                resume,
+                window,
+                closing,
+            } => self.phase_rotation_request(resume, window, *closing),
             Flow::Abilities {
                 window,
                 pending,
@@ -2319,7 +2325,15 @@ impl Engine {
         let flow = std::mem::replace(&mut self.flow, Flow::GameOver);
         match flow {
             Flow::AsPlayed { stack, resume } => self.as_played_advance(stack, resume),
-            Flow::PhaseRotation { resume, .. } => self.close_phase(*resume),
+            Flow::PhaseRotation {
+                resume, closing, ..
+            } => {
+                if closing {
+                    self.close_phase(*resume);
+                } else {
+                    self.flow = *resume;
+                }
+            }
             Flow::Abilities { window, .. } => {
                 debug_assert!(window.is_closed());
                 self.start_master_phase();
@@ -2643,9 +2657,14 @@ impl Engine {
             (Flow::RiderTerms { card, left, resume }, c) => {
                 self.rider_terms_apply(card, left, resume, c)
             }
-            (Flow::PhaseRotation { resume, window }, c) => {
-                self.phase_rotation_apply(resume, window, c)
-            }
+            (
+                Flow::PhaseRotation {
+                    resume,
+                    window,
+                    closing,
+                },
+                c,
+            ) => self.phase_rotation_apply(resume, window, closing, c),
             (
                 Flow::Abilities {
                     window,
@@ -4187,10 +4206,13 @@ impl Engine {
             return;
         }
         c.in_play = false;
-        let (owner, card, copy) = (c.owner, c.card, *c.copy);
+        let (owner, card, copy, stored_to) =
+            (c.owner, c.card, *c.copy, c.stored_owner.unwrap_or(c.owner));
         let stored = std::mem::take(&mut c.stored);
+        if !self.state.seats[stored_to.index()].ousted {
+            self.state.seats[stored_to.index()].to_ash_all(stored);
+        }
         let seat = &mut self.state.seats[owner.index()];
-        seat.to_ash_all(stored);
         if seat.ousted {
             seat.removed.put(card, copy);
         } else {
@@ -4211,7 +4233,26 @@ impl Engine {
         self.flow = Flow::PhaseRotation {
             resume: Box::new(phase),
             window,
+            closing: true,
         };
+    }
+
+    /// Between-actions impulse rotation in the minion phase (ANK 20210608;
+    /// spec §2.1.3): active seat first, resuming `Flow::MinionPhase` on pass.
+    pub(crate) fn open_between_actions(&mut self) {
+        self.flow = Flow::PhaseRotation {
+            resume: Box::new(Flow::MinionPhase),
+            window: OrderedWindow::new(self.state.clockwise_from(self.state.active)),
+            closing: false,
+        };
+    }
+
+    pub(crate) fn phase_rotation_closing(&self) -> bool {
+        matches!(self.flow, Flow::PhaseRotation { closing: true, .. })
+    }
+
+    pub fn is_between_actions(&self) -> bool {
+        matches!(self.flow, Flow::PhaseRotation { closing: false, .. })
     }
 
     /// Mandatory influence-phase effects resolved before passing (owner,
@@ -4406,6 +4447,7 @@ impl Engine {
                     self.flow = Flow::PhaseRotation {
                         resume: Box::new(Flow::Influence { left }),
                         window: OrderedWindow::after(vec![a], a),
+                        closing: true,
                     };
                 } else {
                     self.end_influence();
@@ -5150,6 +5192,22 @@ impl Engine {
 
     /// Rulebook "Ending the Game": remove all cards controlled by `s`.
     fn remove_seat(&mut self, s: SeatId) {
+        fn remove_from_flow(flow: &mut Flow, s: SeatId) {
+            match flow {
+                Flow::PhaseRotation { resume, window, .. } => {
+                    window.remove(s);
+                    remove_from_flow(resume, s);
+                }
+                Flow::Abilities { window, .. } => window.remove(s),
+                Flow::PlayTerms { resume, .. }
+                | Flow::CostTerms { resume, .. }
+                | Flow::AsPlayed { resume, .. }
+                | Flow::AbilityTerms { resume, .. }
+                | Flow::RiderTerms { resume, .. } => remove_from_flow(resume, s),
+                _ => {}
+            }
+        }
+        remove_from_flow(&mut self.flow, s);
         if let Some(c) = self.combat.as_mut() {
             c.ring.retain(|&o| o != s);
             c.window.remove(s);
@@ -5230,9 +5288,9 @@ impl Engine {
                     }
                 }
                 let stored = std::mem::take(&mut self.state.cards[id.index()].stored);
-                match self.state.cards[id.index()].stored_owner {
-                    Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
-                    _ => {}
+                let stored_owner = self.state.cards[id.index()].stored_owner.unwrap_or(owner);
+                if stored_owner != s {
+                    self.state.seats[stored_owner.index()].to_ash_all(stored);
                 }
             }
         }
@@ -5243,9 +5301,9 @@ impl Engine {
                 self.state.seats[owner.index()].removed.put(card, copy);
             }
             let stored = std::mem::take(&mut self.state.cards[id.index()].stored);
-            match self.state.cards[id.index()].stored_owner {
-                Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
-                _ => {}
+            let stored_owner = self.state.cards[id.index()].stored_owner.unwrap_or(owner);
+            if stored_owner != s {
+                self.state.seats[stored_owner.index()].to_ash_all(stored);
             }
             self.remove_ghouls_of(id);
         }
@@ -5307,9 +5365,9 @@ impl Engine {
                 // Another seat's stored cards burn to owner's ash heap (owner,
                 // 2026-09-06; spec §6.5.2).
                 let stored = std::mem::take(&mut self.state.cards[ci].stored);
-                match self.state.cards[ci].stored_owner {
-                    Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
-                    _ => {}
+                let stored_owner = self.state.cards[ci].stored_owner.unwrap_or(owner);
+                if stored_owner != s {
+                    self.state.seats[stored_owner.index()].to_ash_all(stored);
                 }
                 // Also remove ghouls controlled by other seats.
                 self.remove_ghouls_of(id);

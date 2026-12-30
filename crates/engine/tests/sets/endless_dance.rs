@@ -695,26 +695,33 @@ fn the_louvre_locks_a_toreador_blocker_and_with_paris_any_minion() {
 }
 
 // [ANK 20210608] The Louvre "Can be used at any time, even between two
-// actions, during another Methuselah's turn": seat 1, active, passes the
-// impulse (declaring the end of its minion phase); seat 0 locks its
-// Toreador; the impulse returns to seat 1, whose phase goes on
-// (rules-qa 7.9).
+// actions, during another Methuselah's turn": seat 1 takes Action 1 with
+// Brujah; strictly before Action 2, seat 0 receives PhaseImpulse and locks
+// seat 1's Toreador; impulse returns to seat 1's MinionPhase where the
+// Toreador can no longer act while seat 1's remaining vampire still can.
 #[test]
 fn the_louvre_is_used_between_two_actions_of_another_methuselah() {
     let mut e = game(3);
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let actor1 = e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
     let toreador = e.add_minion(SeatId(1), find_card("Diana Iadanza"), 4, false);
-    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    let actor3 = e.add_minion(SeatId(1), plain("Brujah", 3), 4, false);
     e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
     let louvre = in_play(&mut e, 0, "Louvre, Paris, The", None);
     e.state.active = SeatId(1);
     let lock = use_at(louvre, 0, None, Target::Minion(toreador));
-    pick(&mut e, Choice::Pass);
-    pick_when(&mut e, lock);
+    // Seat 1 takes Action 1 (bleed with actor1); pass through action windows.
+    pick(&mut e, bleed(actor1));
+    // Strictly between Action 1 and Action 2, seat 0 locks Diana Iadanza.
+    let req = until(&mut e, SeatId(0), WindowLabel::PhaseImpulse);
+    assert!(e.is_between_actions());
+    assert!(req.options.contains(&lock));
+    pick(&mut e, lock);
+    // Impulse returns to seat 1's MinionPhase; Diana is locked, actor3 acts.
     let req = expect(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert!(e.state.minions[toreador.index()].locked);
     assert!(!req.options.contains(&bleed(toreador)));
-    assert!(req.options.len() > 1, "the phase goes on: another action");
+    assert!(req.options.contains(&bleed(actor3)));
 }
 
 // "Choose one or more Methuselahs. Successful referendum means each chosen

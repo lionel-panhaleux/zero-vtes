@@ -81,7 +81,9 @@ impl Engine {
             WindowLabel::PhaseImpulse => {
                 let any = match &self.flow {
                     Flow::PhaseRotation {
-                        resume: box_resume, ..
+                        resume: box_resume,
+                        closing: true,
+                        ..
                     } if matches!(**box_resume, Flow::Discard) => {
                         self.discard_pending(seat).is_empty()
                     }

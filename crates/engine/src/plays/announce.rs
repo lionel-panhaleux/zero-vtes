@@ -3856,7 +3856,10 @@ impl Engine {
             return o;
         }
         from.filter(|&f| !crate::state::virtual_source(f))
-            .and_then(|f| self.state.cards[f.index()].stored_owner)
+            .map(|f| {
+                let c = &self.state.cards[f.index()];
+                c.stored_owner.unwrap_or(c.owner)
+            })
             .unwrap_or(seat)
     }
 

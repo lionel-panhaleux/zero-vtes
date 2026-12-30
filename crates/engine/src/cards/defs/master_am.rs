@@ -2191,10 +2191,9 @@ pub static FEAR_OF_MEKHET: CardDef = CardDef {
 /// "Unique location. You can lock this location to lock a Toreador. If you
 /// control the Prince of Paris, you can lock this location to lock a
 /// minion. Minions can steal this location as a Ⓓ action." (Toreador.) Its
-/// controller's, holding the impulse: any time, between two actions of
-/// another's turn too, as the active Methuselah passes it (ANK 20210608;
-/// rules-qa 7.9); a minion attempting to block locked by it fails its
-/// block (LSJ 20010702).
+/// controller's, holding the impulse: any time, including the between-actions
+/// impulse rotation on another's turn (ANK 20210608; spec §2.1.3); a minion
+/// attempting to block locked by it fails its block (LSJ 20010702).
 pub static THE_LOUVRE: CardDef = CardDef {
     name: "Louvre, Paris, The",
     modes: &[LOCATION],

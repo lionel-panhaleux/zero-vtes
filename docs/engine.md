@@ -597,7 +597,11 @@ not here; grep those directories to find card tenants of a primitive.
 - Master: one MPA plus trifles/bonuses; out-of-turn masters consume the next
   MPA (`Seat::out_of_turn`, spec §6.7.1).
 - Minion: `Engine::dues` enforces mandatory hunts and mandatory actions before
-  phase end; passing to end the minion phase opens `Enkil Cog` (rules-qa 49.6).
+  phase end; after each action finishes (`Engine::end_action`), a
+  between-actions `PhaseImpulse` rotation (`Flow::PhaseRotation { closing:
+  false }`, `ANK 20210608`, spec §2.1.3) runs clockwise from the active seat
+  (elided when empty) before returning to `Flow::MinionPhase`; passing to end
+  the minion phase opens `Enkil Cog` (`closing: true`, rules-qa 49.6).
 - Influence: transfers (`influence::transfers_for_turn`, reading `Format`) and
   Sabbat path following (rules-qa 49.7, 129.1).
 - Discard: one discard-phase action (plus bonuses) and at most one event per
@@ -934,16 +938,19 @@ CryptAlly}`.
   (`Window::AnyImpulse` abilities and plays outside their natural moments —
   another Methuselah's `Master` `PhaseImpulse` for `Effect::LockTarget` /
   `Effect::ToggleLockTarget` targeting a ready unlocked minion of the active
-  seat (`ANK 20210608`), predator's `Discard` `PhaseImpulse` for unlimited
-  self-locking recurring resources and non-unlocking `NotOwnTurn` hand plays,
-  own `UnlockAbilities` for draw/hand-size or cycling, own
-  `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
-  `ActionBlock` for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking
-  an unwoken blocker on a matching attempt (`LSJ 20010702`), action windows
-  for `ActionUnderway` or minion-unlocking options (`wake_moment ||
-  wake_in_action` in `ActionBlock`, `wake_in_action` in `ActionBlocksDeclined`,
-  `wake_moment` elsewhere), and non-damage-resolution combat windows
-  (`CombatBeforeStrikes`, `CombatPress`, `CombatEndOfRound`) for
+  seat (`ANK 20210608`), another Methuselah's between-actions `Minion`
+  `PhaseImpulse` (`!closing`) for those active-minion locks or
+  `Requirement::NoActionUnderway` abilities while the active seat still has a
+  ready unlocked minion (`ANK 20210608`, spec §2.1.3), predator's `Discard`
+  `PhaseImpulse` for unlimited self-locking recurring resources and
+  non-unlocking `NotOwnTurn` hand plays, own `UnlockAbilities` for
+  draw/hand-size or cycling, own `MinionPhase`/`MasterPhase` for phase-scoped
+  or unlock options, `ActionBlock` for `Effect::LockTarget` /
+  `Effect::ToggleLockTarget` locking an unwoken blocker on a matching attempt
+  (`LSJ 20010702`), action windows for `ActionUnderway` or minion-unlocking
+  options (`wake_moment || wake_in_action` in `ActionBlock`, `wake_in_action`
+  in `ActionBlocksDeclined`, `wake_moment` elsewhere), and non-damage-resolution
+  combat windows (`CombatBeforeStrikes`, `CombatPress`, `CombatEndOfRound`) for
   `Effect::BloodToTarget` / `Effect::BloodToTargetToStart` targeting a hurt
   combatant — kept whenever another option pauses), `UnneededDenial`
   (pure `AttemptingIntercept(<0)` while `intercept < stealth`, exempting

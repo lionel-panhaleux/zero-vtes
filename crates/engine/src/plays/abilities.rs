@@ -2506,7 +2506,14 @@ impl Engine {
             let s = &mut self.state.seats[seat.index()];
             let (c, copy) = s.hand.take(i as usize);
             if store {
+                let owner = self
+                    .state
+                    .foreign
+                    .iter()
+                    .find(|(f, _)| f.0 == copy && copy != crate::copies::CopyId::NONE)
+                    .map_or(seat, |&(_, o)| o);
                 self.state.cards[source.card().index()].stored.put(c, copy);
+                self.state.cards[source.card().index()].stored_owner = Some(owner);
             } else if let (true, AbilitySource::Vampire(m)) = (on_host, source) {
                 self.state.minions[m.index()].stored.0.put(c, copy);
             } else {

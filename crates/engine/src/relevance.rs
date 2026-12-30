@@ -964,6 +964,24 @@ impl Engine {
                         v.owner == st.active && v.ready() && !v.locked
                     })
             }
+            // Between minion-phase actions (ANK 20210608; spec §2.1.3):
+            // active-minion locks or `NoActionUnderway` before next action.
+            WindowLabel::PhaseImpulse
+                if self.phase() == Phase::Minion
+                    && st.active != req.seat
+                    && !self.phase_rotation_closing() =>
+            {
+                let locks_active = locks_target
+                    && target_minion.is_some_and(|m| {
+                        let v = &st.minions[m.index()];
+                        v.owner == st.active && v.ready() && !v.locked
+                    });
+                let between_only = mode.requires.contains(&Requirement::NoActionUnderway)
+                    && st
+                        .minions_of(st.active)
+                        .any(|m| st.minions[m.index()].ready() && !st.minions[m.index()].locked);
+                locks_active || between_only
+            }
             WindowLabel::PhaseImpulse
                 if self.phase() == Phase::Discard && st.active == st.predator(req.seat) =>
             {

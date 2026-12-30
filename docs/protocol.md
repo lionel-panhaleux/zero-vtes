@@ -710,7 +710,10 @@ any time by `settings`:
   anti-aggravated options before strikes are chosen (hand cards stay offered
   once at `combat_before_resolution` for cycling, in-play anti-aggravated
   abilities only when aggravated damage is incoming); `AnyImpulse` options
-  outside their natural moments when nothing else pauses; and legal no-op
+  outside their natural moments when nothing else pauses (between minion-phase
+  actions on another Methuselah's turn, `phase_impulse` pauses non-active seats
+  for active-minion locks and `NoActionUnderway` abilities while the active seat
+  still has a ready unlocked minion, `ANK 20210608`); and legal no-op
   abilities — while `declare_block` declines always stay prompted.
   A decision left with `pass` alone — or a zero-effect mandatory phase trigger
   (such as 0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no

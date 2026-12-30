@@ -3693,3 +3693,124 @@ fn intercept_reachable_routes_abilities_through_shared_gates() {
         );
     }
 }
+
+/// Between minion-phase actions on another Methuselah's turn (ANK 20210608;
+/// spec §2.1.3), Smart Pass pauses non-active seats for `NoActionUnderway`
+/// abilities (`Heidelberg Castle, Germany`) and active-minion locks (`The
+/// Louvre, Paris`) while the active seat still has a ready unlocked minion,
+/// and auto-passes siblings (`Dreams of the Sphinx`, `The Coven`), active's
+/// own between-actions impulse, and when active has no unlocked minion left.
+#[test]
+fn between_actions_phase_impulse_smart_pass_for_heidelberg_louvre_and_siblings() {
+    // 1. Active seat 0 bleeds with v1 while Toreador v2 stays ready unlocked.
+    //    Seat 0's own Dreams auto-passes at PhaseImpulse; seat 1's Heidelberg
+    //    Castle and Louvre(v2) are Relevant, while Dreams and Coven stay
+    //    OutOfMomentAnyTime.
+    {
+        let mut e = Engine::bare(2);
+        let v1 = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let v2 = e.add_minion(SeatId(0), find_card("Diana Iadanza"), 4, false);
+        let b1 = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let _b2 = e.add_minion(SeatId(1), plain("Ventrue", 1), 2, false);
+        let dreams0 = in_play(&mut e, 0, "Dreams of the Sphinx", None);
+        let castle = in_play(&mut e, 1, "Heidelberg Castle, Germany", None);
+        let louvre = in_play(&mut e, 1, "Louvre, Paris, The", None);
+        let coven = in_play(&mut e, 1, "Coven, The", None);
+        pick(&mut e, bleed(v1));
+        // Active seat 0's between-actions PhaseImpulse auto-passes.
+        let req0 = until(&mut e, SeatId(0), WindowLabel::PhaseImpulse);
+        assert!(e.is_between_actions());
+        let d0_idx = req0
+            .options
+            .iter()
+            .position(|o| matches!(o, Choice::UseAbility { source: AbilitySource::Card(c), .. } if *c == dreams0))
+            .expect("seat 0 Dreams offered");
+        let pass0 = req0
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap();
+        assert_eq!(
+            e.classify_option(&req0, d0_idx),
+            OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+        );
+        assert_eq!(e.smart_filter(&req0), SmartDecision::AutoTake(pass0));
+        e.choose(pass0);
+        // Non-active seat 1's between-actions PhaseImpulse pauses for
+        // Heidelberg Castle and Louvre(v2), not Coven.
+        let req1 = expect(&mut e, SeatId(1), WindowLabel::PhaseImpulse);
+        assert!(e.is_between_actions());
+        let castle_idx = req1
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::UseAbility {
+                    source: AbilitySource::Card(castle),
+                    ability: 0,
+                    actor: None,
+                    target: Target::Minion(b1),
+                }
+            })
+            .expect("Heidelberg Castle offered");
+        let louvre_idx = req1
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::UseAbility {
+                    source: AbilitySource::Card(louvre),
+                    ability: 0,
+                    actor: None,
+                    target: Target::Minion(v2),
+                }
+            })
+            .expect("Louvre targeting active unlocked Toreador offered");
+        let coven_idx = req1
+            .options
+            .iter()
+            .position(|o| matches!(o, Choice::UseAbility { source: AbilitySource::Card(c), .. } if *c == coven))
+            .expect("Coven offered");
+        assert_eq!(
+            e.classify_option(&req1, castle_idx),
+            OptionRelevance::Relevant
+        );
+        assert_eq!(
+            e.classify_option(&req1, louvre_idx),
+            OptionRelevance::Relevant
+        );
+        assert_eq!(
+            e.classify_option(&req1, coven_idx),
+            OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+        );
+        assert!(matches!(e.smart_filter(&req1), SmartDecision::Ask(_)));
+    }
+
+    // 2. When active seat 0 has no ready unlocked minion left after Action 1,
+    //    seat 1's Heidelberg Castle stays OutOfMomentAnyTime (auto-passes).
+    {
+        let mut e = Engine::bare(2);
+        let v1 = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let b1 = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let _b2 = e.add_minion(SeatId(1), plain("Ventrue", 1), 2, false);
+        let castle = in_play(&mut e, 1, "Heidelberg Castle, Germany", None);
+        pick(&mut e, bleed(v1));
+        let req = until(&mut e, SeatId(1), WindowLabel::PhaseImpulse);
+        let castle_idx = req
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::UseAbility {
+                    source: AbilitySource::Card(castle),
+                    ability: 0,
+                    actor: None,
+                    target: Target::Minion(b1),
+                }
+            })
+            .expect("Heidelberg Castle offered");
+        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+        assert_eq!(
+            e.classify_option(&req, castle_idx),
+            OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+        );
+        assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+    }
+}

@@ -4226,7 +4226,7 @@ impl Engine {
                 self.next_turn();
             }
         } else {
-            self.flow = Flow::MinionPhase;
+            self.open_between_actions();
         }
     }
 
