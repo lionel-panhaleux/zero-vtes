@@ -9,9 +9,10 @@ const inFlight = new Map<string, Promise<ParsedSvg | null>>()
 /** Tightened viewBox stripping the 11.4% outer margin from KRCG `-10 0 1010 1000` SVGs. */
 export const TIGHT_SQUARE_VIEWBOX = '84 86 832 832'
 export const POWER_SQUARE_VIEWBOX = '52 50 896 896'
+export const ADV_VIEWBOX = '190 -15 620 990'
 const DEFAULT_KRCG_VIEWBOX = '-10 0 1010 1000'
 
-export type TightenMode = boolean | 'power'
+export type TightenMode = boolean | 'power' | 'adv'
 
 export function extractSvgMarkup(
   raw: string,
@@ -26,13 +27,21 @@ export function extractSvgMarkup(
   let viewBox = originalVb
   if (originalVb.trim() === DEFAULT_KRCG_VIEWBOX) {
     if (tightenSquare === 'power') viewBox = POWER_SQUARE_VIEWBOX
+    else if (tightenSquare === 'adv') viewBox = ADV_VIEWBOX
     else if (tightenSquare) viewBox = TIGHT_SQUARE_VIEWBOX
   }
   return { viewBox, inner }
 }
 
 function cacheKey(url: string, tightenSquare: TightenMode): string {
-  const prefix = tightenSquare === 'power' ? 'P' : tightenSquare ? 'T' : 'F'
+  const prefix =
+    tightenSquare === 'power'
+      ? 'P'
+      : tightenSquare === 'adv'
+        ? 'A'
+        : tightenSquare
+          ? 'T'
+          : 'F'
   return `${prefix}:${url}`
 }
 

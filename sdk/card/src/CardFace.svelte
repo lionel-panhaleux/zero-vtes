@@ -355,7 +355,9 @@
         >
           <span class="title-text" bind:this={titleTextEl}>{localized.name}</span>
           {#if resolved.advanced}
-            <span class="adv-tag" bind:this={advTagEl}>ADV</span>
+            <span class="adv-icon" bind:this={advTagEl}>
+              <SvgIcon kind="adv" halo={true} size="100%" title="Advanced" {assets} />
+            </span>
           {/if}
         </div>
 
@@ -580,7 +582,13 @@
 
               {#if resolved.burn_option}
                 <div class="lib-icon-item">
-                  <SvgIcon kind="burn" size="100%" title="Burn option" {assets} />
+                  <SvgIcon
+                    kind="burn"
+                    backed={true}
+                    size="100%"
+                    title="Burn option"
+                    {assets}
+                  />
                 </div>
               {/if}
             </div>
@@ -836,15 +844,18 @@
     text-overflow: ellipsis;
   }
 
-  .adv-tag {
-    font-family: var(--vtes-font-body, var(--font-body, 'Cabin', system-ui, sans-serif));
-    font-size: 4.2cqw;
-    font-weight: 700;
-    padding: 0.4cqw 1.4cqw;
-    border-radius: 2px;
-    background: rgba(168, 28, 40, 0.9);
-    color: #fff;
+  .adv-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.5cqw;
+    height: 7.2cqw;
     flex-shrink: 0;
+  }
+
+  .vtes-card-face.is-miniature .adv-icon {
+    width: 5.0cqw;
+    height: 8.0cqw;
   }
 
   .crypt-clan {

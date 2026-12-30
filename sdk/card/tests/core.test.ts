@@ -11,6 +11,7 @@ import {
   createCardAssets,
   DEFAULT_CARD_ASSETS,
   disciplineSvgUrl,
+  ADV_VIEWBOX,
   extractSvgMarkup,
   findCardByName,
   formatSectLabel,
@@ -502,10 +503,11 @@ describe('@krcg/vtes-card/core text, disciplines, i18n, and svgCache', () => {
     ).toEqual([])
   })
 
-  it('tightens default KRCG SVG viewBox for square and power icons', () => {
+  it('tightens default KRCG SVG viewBox for square, power, and adv icons', () => {
     const raw = '<svg viewBox="-10 0 1010 1000"><path d="M0 0"/></svg>'
     expect(extractSvgMarkup(raw, true)?.viewBox).toBe(TIGHT_SQUARE_VIEWBOX)
     expect(extractSvgMarkup(raw, 'power')?.viewBox).toBe(POWER_SQUARE_VIEWBOX)
+    expect(extractSvgMarkup(raw, 'adv')?.viewBox).toBe(ADV_VIEWBOX)
     expect(extractSvgMarkup(raw, false)?.viewBox).toBe('-10 0 1010 1000')
   })
 

@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearCardCatalog, clearSvgCache, setCardCatalog, type KrcgCard } from '../src/element'
+import {
+  ADV_VIEWBOX,
+  clearCardCatalog,
+  clearSvgCache,
+  setCardCatalog,
+  TIGHT_SQUARE_VIEWBOX,
+  type KrcgCard,
+} from '../src/element'
 
 const THEO_BELL: KrcgCard = {
   id: 201362,
@@ -316,5 +323,77 @@ describe('<vtes-card> custom element', () => {
     expect(sShadow.querySelector('.para-mode-active')).toBeNull()
     expect(sShadow.querySelector('.para-mode-inactive')).toBeNull()
     expect(sShadow.querySelector('.live-stat-override')).toBeNull()
+  })
+
+  it('renders the KRCG adv SVG icon instead of literal ADV text and keeps sibling symbol icons legible', async () => {
+    const fetchMock = vi.mocked(globalThis.fetch)
+    const advVamp: KrcgCard = {
+      ...THEO_BELL,
+      id: 201363,
+      advanced: true,
+      text: 'Advanced, Camarilla: Theo may enter combat as a (D) action.\n[MERGED] +1 strength.',
+    }
+    const burnCard: KrcgCard = {
+      ...AID_FROM_BATS,
+      id: 100999,
+      printed_name: 'Burn Option Test',
+      burn_option: true,
+    }
+
+    const vampEl = document.createElement('vtes-card') as HTMLElement & { card: KrcgCard | null }
+    vampEl.setAttribute('width', '244')
+    vampEl.card = advVamp
+    document.body.appendChild(vampEl)
+
+    await vi.waitFor(() => {
+      expect(vampEl.shadowRoot?.querySelector('.adv-icon svg')).not.toBeNull()
+    })
+
+    const vShadow = vampEl.shadowRoot!
+    expect(vShadow.querySelector('.adv-tag')).toBeNull()
+    expect(vShadow.querySelector('.card-title')?.textContent?.trim()).toBe('Theo Bell')
+    const advWrap = vShadow.querySelector('.adv-icon .icon-wrap')
+    expect(advWrap?.classList.contains('adv-halo')).toBe(true)
+    expect(advWrap?.getAttribute('title')).toBe('Advanced')
+    expect(vShadow.querySelector('.adv-icon svg')?.getAttribute('viewBox')).toBe(ADV_VIEWBOX)
+    expect(vShadow.querySelector('.adv-icon .adv-halo-group')).not.toBeNull()
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('/svg/icon/adv.svg')),
+    ).toBe(true)
+
+    // Directed (D) pins dark ink over its white circle; [MERGED] loads
+    // merged.svg.
+    const directed = vShadow.querySelector('.icon-directed')
+    expect(directed).not.toBeNull()
+    expect(directed?.querySelector('circle[fill="#ffffff"]')).not.toBeNull()
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('/svg/icon/merged.svg')),
+    ).toBe(true)
+
+    // Miniature advanced vampires also render the SVG icon with no literal ADV
+    // text.
+    vampEl.setAttribute('width', '120')
+    await tick()
+    expect(vShadow.querySelector('.vtes-card-face')?.classList.contains('is-miniature')).toBe(true)
+    expect(vShadow.querySelector('.adv-icon svg')).not.toBeNull()
+    expect(vShadow.querySelector('.card-title')?.textContent?.trim()).toBe('Theo Bell')
+
+    // Burn option renders backed square with tightened viewBox matching
+    // disciplines.
+    const burnEl = document.createElement('vtes-card') as HTMLElement & { card: KrcgCard | null }
+    burnEl.setAttribute('width', '244')
+    burnEl.card = burnCard
+    document.body.appendChild(burnEl)
+
+    await vi.waitFor(() => {
+      expect(burnEl.shadowRoot?.querySelector('.lib-mid-col [title="Burn option"] svg')).not.toBeNull()
+    })
+
+    const burnWrap = burnEl.shadowRoot!.querySelector('.lib-mid-col [title="Burn option"]')
+    expect(burnWrap?.classList.contains('backed-square')).toBe(true)
+    expect(burnWrap?.querySelector('svg')?.getAttribute('viewBox')).toBe(TIGHT_SQUARE_VIEWBOX)
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('/svg/icon/burn.svg')),
+    ).toBe(true)
   })
 })

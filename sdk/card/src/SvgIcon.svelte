@@ -58,7 +58,9 @@
 
   let isVirtue = $derived(kind === 'disc' && isImbuedVirtue(code))
   let isSquareGlyph = $derived(
-    !isVirtue && !isFlight && ((kind === 'disc' && !superior) || kind === 'type'),
+    !isVirtue &&
+      !isFlight &&
+      ((kind === 'disc' && !superior) || kind === 'type' || kind === 'burn'),
   )
   let isDiamondGlyph = $derived(!isVirtue && !isFlight && superior && kind === 'disc')
   let specialTypeImg = $derived(
@@ -85,10 +87,27 @@
   let tightenSquare = $derived.by((): TightenMode => {
     // power.svg spans 82.5..917.5 (vs action's 113..887); use 54..946.
     if (kind === 'type' && code === 'Power') return 'power'
+    if (kind === 'adv') return 'adv'
     return (
-      (kind === 'disc' && !superior && !isVirtue && !isFlight) || kind === 'type'
+      (kind === 'disc' && !superior && !isVirtue && !isFlight) ||
+      kind === 'type' ||
+      kind === 'burn'
     )
   })
+
+  let defaultTitle = $derived(
+    isFlight
+      ? 'Flight'
+      : kind === 'directed'
+        ? 'Directed action'
+        : kind === 'adv'
+          ? 'Advanced'
+          : kind === 'burn'
+            ? 'Burn option'
+            : kind === 'merged'
+              ? 'Merged'
+              : code,
+  )
 
   let parsed = $state<ParsedSvg | null>(null)
 
@@ -152,11 +171,12 @@
     class:inline-square={!backed && isSquareGlyph}
     class:backed-diamond={backed && isDiamondGlyph}
     class:inline-diamond={!backed && isDiamondGlyph}
+    class:icon-directed={kind === 'directed'}
     class:clan-halo={halo && (kind === 'clan' || kind === 'path')}
+    class:adv-halo={halo && kind === 'adv'}
     style:width={size}
     style:height={size}
-    title={title ||
-      (isFlight ? 'Flight' : kind === 'directed' ? 'Directed action' : code)}
+    title={title || defaultTitle}
   >
     <svg viewBox={parsed.viewBox} class="icon-svg" aria-hidden="true">
       {#if kind === 'directed'}
@@ -174,6 +194,13 @@
         <g
           class="clan-halo-group"
           style="color: #0b0a0c; stroke: #ffffff; stroke-width: 110; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke fill;"
+        >
+          {@html parsed.inner}
+        </g>
+      {:else if halo && kind === 'adv'}
+        <g
+          class="adv-halo-group"
+          style="color: #faf7f2; stroke: #0b0a0c; stroke-width: 80; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke fill;"
         >
           {@html parsed.inner}
         </g>
@@ -288,8 +315,17 @@
     color: #0b0a0c;
   }
 
+  .icon-directed {
+    color: #0b0a0c;
+  }
+
   .clan-halo {
     color: #0b0a0c;
+  }
+
+  .adv-halo {
+    color: #faf7f2;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95));
   }
 
   .icon-fallback {

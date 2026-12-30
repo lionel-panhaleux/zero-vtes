@@ -95,13 +95,18 @@ stays sharp at any scale:
    - **Disciplines, Imbued virtues, and card types**: load
      `static.krcg.org/svg/{disc,icon}/` strictly within the left marble column
      (`1.4%..12.8%`, clear of the `14.5%` vertical silver bar). Tighten
-     `viewBox` on `inf` discipline and square card-type SVGs from
-     `-10 0 1010 1000` to `84 86 832 832` (`52 50 896 896` for `power.svg`).
-     Render Imbued virtues inside round white circles, superior disciplines with
-     generous white diamond borders, no type icon on Master cards, stacked
-     Action icons and printed titles (`RECRUIT ACTION`, `EQUIP ACTION`,
-     `EMPLOY ACTION`, `POLITICAL ACTION` + `1 Vote`, `POWER ACTION`, `MODIFIER`,
-     etc., localized via `libraryTypeGroupsForCard(card, lang)` when
+     `viewBox` on `inf` discipline, square card-type, and Burn Option
+     (`svg/icon/burn.svg`, white-backed square) SVGs from `-10 0 1010 1000` to
+     `84 86 832 832` (`52 50 896 896` for `power.svg`), and tighten the
+     Advanced title symbol (`svg/icon/adv.svg`, rendered beside advanced
+     vampire names in `.card-title` with bone-white fill and dark vector halo
+     across full and miniature sizes so title auto-fit stays intact) to
+     `190 -15 620 990`. Render Imbued virtues inside round white circles,
+     superior disciplines with generous white diamond borders, no type icon on
+     Master cards, stacked Action icons and printed titles (`RECRUIT ACTION`,
+     `EQUIP ACTION`, `EMPLOY ACTION`, `POLITICAL ACTION` + `1 Vote`,
+     `POWER ACTION`, `MODIFIER`, etc., localized via
+     `libraryTypeGroupsForCard(card, lang)` when
      `resolvedCardTextLang(card, lang)` resolves a non-empty localized KRCG
      card text, falling back to English otherwise) directly under the type
      icon, and library discipline icons centered vertically on the left bar.
@@ -128,8 +133,10 @@ stays sharp at any scale:
      `[ACTION]`/`[COMBAT]`/`[REACTION]`/`[N CONVICTION]` tokens rendered as
      icons; left-aligned illustrator and right-aligned copyright footer in
      Loupe.
-   - **Directed `(D)` and Flight `[FLIGHT]` symbols**: official KRCG SVGs
-     (`svg/icon/directed.svg`, `svg/disc/inf/flight.svg`) — never hand-drawn
+   - **Directed `(D)`, Merged `[MERGED]`, and Flight `[FLIGHT]` symbols**:
+     official KRCG SVGs (`svg/icon/directed.svg` with dark ink pinned over its
+     white circle backing on both parchment and dark UI surfaces,
+     `svg/icon/merged.svg`, `svg/disc/inf/flight.svg`) — never hand-drawn
      replacements.
    - **Inline discipline icons**: crisp white square (`inf`), white circle
      (Imbued virtues), or white diamond (`sup`) backing aligned to cap height.
