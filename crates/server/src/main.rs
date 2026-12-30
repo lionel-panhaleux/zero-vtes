@@ -334,6 +334,7 @@ fn api_routes(docs_target: String) -> Router<Shared> {
         )
         .route("/cards", get(cards))
         .route("/decks/check", post(check_deck))
+        .route("/feedback/replies", post(feedback_replies))
         .route("/games", post(create))
         .route("/games/{id}/claim", post(claim))
         .route("/games/{id}/ws", any(socket))
@@ -341,6 +342,7 @@ fn api_routes(docs_target: String) -> Router<Shared> {
         .route("/admin/games", get(admin_games))
         .route("/admin/games/{id}/record", get(admin_record))
         .route("/admin/feedback", get(admin_feedback))
+        .route("/admin/feedback/{id}/reply", post(admin_feedback_reply))
         .route("/admin/drain", post(admin_drain))
 }
 
@@ -725,6 +727,28 @@ async fn admin_games(
     }
 }
 
+const MAX_FEEDBACK_RECEIPTS: usize = 64;
+const MAX_FEEDBACK_REPLY_CHARS: usize = 4_000;
+
+/// Public batch lookup of operator replies for per-report receipt tokens.
+/// Tokens ride in the JSON request body so they stay out of URLs/access logs.
+async fn feedback_replies(
+    State(app): State<Shared>,
+    Json(req): Json<zvtes_api::FeedbackRepliesRequest>,
+) -> Response {
+    if req.receipts.len() > MAX_FEEDBACK_RECEIPTS {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("at most {MAX_FEEDBACK_RECEIPTS} receipts per request"),
+        )
+            .into_response();
+    }
+    match app.records.feedback_replies(&req.receipts).await {
+        Ok(replies) => Json(zvtes_api::FeedbackRepliesResponse { replies }).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct FeedbackSince {
     /// Unix ms.
@@ -745,6 +769,44 @@ async fn admin_feedback(
     match app.records.feedback(q.since, limit).await {
         Ok(f) => Json(f).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ReplyRequest {
+    reply: String,
+}
+
+/// Persists an operator reply to a player feedback report outside
+/// `game_entries`.
+async fn admin_feedback_reply(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<ReplyRequest>,
+) -> Response {
+    if !admin(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let Some((game, n)) = store::parse_feedback_id(&id) else {
+        return (StatusCode::BAD_REQUEST, "invalid feedback id").into_response();
+    };
+    let reply = body.reply.trim();
+    if reply.is_empty() || reply.chars().count() > MAX_FEEDBACK_REPLY_CHARS {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("reply: 1 to {MAX_FEEDBACK_REPLY_CHARS} characters"),
+        )
+            .into_response();
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_millis() as u64;
+    match app.records.reply_feedback(game, n, reply, now).await {
+        Ok(posted) => Json(posted).into_response(),
+        Err(store::ReplyError::NotFound) => StatusCode::NOT_FOUND.into_response(),
+        Err(store::ReplyError::Store(e)) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
     }
 }
 
@@ -1886,6 +1948,272 @@ mod tests {
         )
         .await;
         assert_eq!(drain_st, StatusCode::UNAUTHORIZED);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn feedback_receipt_reply_and_batch_lookup_flow() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "zvtes-feedback-http-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let admin_secret = "reply-admin-secret";
+        let records = store::Store::open(None, dir.clone()).await;
+        let (store_tx, store_rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(records.clone().run(store_rx));
+        let app = Arc::new(App {
+            config: Config {
+                origins: None,
+                max_games: 16,
+                per_hour: 100,
+                idle: Duration::from_secs(60),
+                time_limit: 200,
+                rate: 20,
+                rate_window: Duration::from_secs(1),
+                admin: Some(store::hash(admin_secret)),
+            },
+            games: Games::default(),
+            policy: None,
+            taught: None,
+            bot_pool: deal::pool(None),
+            meta_pool: deal::meta_pool(None),
+            two_player_pool: deal::two_player_pool(),
+            store: store_tx,
+            records,
+            created: Mutex::new(HashMap::new()),
+            resuming: Mutex::new(HashMap::new()),
+        });
+        let router = build_router(app.clone());
+        let send = |req: Request<Body>| {
+            let r = router.clone();
+            async move {
+                let res = r.oneshot(req).await.unwrap();
+                let status = res.status();
+                let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (status, body)
+            }
+        };
+
+        let (_, deck) = zvtes_host::catalog().into_iter().next().unwrap();
+        let spec = GameSpec {
+            seats: (0..4)
+                .map(|i| zvtes_api::SeatSpec {
+                    name: format!("S{i}"),
+                    deck: deck.clone(),
+                    player: if i == 0 {
+                        zvtes_api::Player::Human {
+                            settings: Default::default(),
+                        }
+                    } else {
+                        zvtes_api::Player::Bot {
+                            profile: "aggro_bleed".into(),
+                        }
+                    },
+                })
+                .collect(),
+            seed: None,
+            time_limit: Some(20),
+            spectator_delay: None,
+            client: None,
+            bot_pool: None,
+        };
+        let peer: SocketAddr = "127.0.0.1:12345".parse().unwrap();
+        let mut create_req = Request::post("/v3/games")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::to_vec(&spec).unwrap()))
+            .unwrap();
+        create_req.extensions_mut().insert(ConnectInfo(peer));
+        let (st, body) = send(create_req).await;
+        assert_eq!(st, StatusCode::OK);
+        let created: zvtes_api::message::CreatedGame = serde_json::from_slice(&body).unwrap();
+
+        let h = app.games.get(&created.game).unwrap();
+        let (seat, token) = h
+            .claim(&created.game, &created.seats[0].claim, &app.store)
+            .unwrap();
+        let conn = h.join_seat(&store::hash(&token)).unwrap();
+        h.jobs
+            .send(Job::Join {
+                seat,
+                mine: conn.mine,
+                push: conn.push_tx,
+                input: In {
+                    id: Some(1),
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+
+        let (rtx, rrx) = oneshot::channel();
+        h.jobs
+            .send(Job::Command {
+                seat,
+                input: In {
+                    id: Some(2),
+                    command: Command::Feedback {
+                        text: "Card rim felt noisy".into(),
+                    },
+                },
+                reply: Some(rtx),
+            })
+            .unwrap();
+        let outs = rrx.await.unwrap();
+        let (decision, receipt) = outs
+            .iter()
+            .find_map(|o| match &o.message {
+                zvtes_api::Message::Noted { decision, receipt } => {
+                    Some((*decision, receipt.clone()))
+                }
+                _ => None,
+            })
+            .expect("noted message");
+        let receipt = receipt.expect("128-bit receipt token");
+        assert_eq!(receipt.len(), 32);
+        assert!(receipt
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+
+        // Flush store writes before querying HTTP endpoints.
+        let (ftx, frx) = oneshot::channel();
+        app.store.send(store::Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+
+        let auth = format!("Bearer {admin_secret}");
+        let (st, body) = send(
+            Request::get("/v3/admin/feedback")
+                .header(header::AUTHORIZATION, &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        let rows: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+        assert_eq!(rows.len(), 1);
+        let fid = rows[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(rows[0]["game"].as_str(), Some(created.game.as_str()));
+        assert_eq!(rows[0]["has_receipt"].as_bool(), Some(true));
+        assert!(rows[0].get("reply").is_none());
+
+        // Public batch lookup before reply returns empty list.
+        let lookup_body = serde_json::to_vec(&zvtes_api::FeedbackRepliesRequest {
+            receipts: vec![receipt.clone(), "deadbeef".into()],
+        })
+        .unwrap();
+        let (st, body) = send(
+            Request::post("/v3/feedback/replies")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(lookup_body.clone()))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        let empty: zvtes_api::FeedbackRepliesResponse = serde_json::from_slice(&body).unwrap();
+        assert!(empty.replies.is_empty());
+
+        // Auth / validation / 404 checks on admin reply endpoint.
+        let reply_path = format!("/v3/admin/feedback/{fid}/reply");
+        let (st, _) = send(
+            Request::post(&reply_path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"reply":"thanks"}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+        let (st, _) = send(
+            Request::post(&reply_path)
+                .header(header::AUTHORIZATION, &auth)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"reply":"   "}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+
+        let (st, _) = send(
+            Request::post("/v3/admin/feedback/no-such-game:0/reply")
+                .header(header::AUTHORIZATION, &auth)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"reply":"hi"}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+
+        // Valid admin reply returns 200 and surfaces via POST /feedback/replies
+        // on both unprefixed and /v3 routes.
+        let (st, body) = send(
+            Request::post(&reply_path)
+                .header(header::AUTHORIZATION, &auth)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"reply":"Muted pure self-burns in 3.19."}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        let posted: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(posted["id"].as_str(), Some(fid.as_str()));
+        assert_eq!(posted["has_receipt"].as_bool(), Some(true));
+
+        for path in ["/feedback/replies", "/v3/feedback/replies"] {
+            let (st, body) = send(
+                Request::post(path)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(lookup_body.clone()))
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(st, StatusCode::OK, "{path}");
+            let res: zvtes_api::FeedbackRepliesResponse = serde_json::from_slice(&body).unwrap();
+            assert_eq!(res.replies.len(), 1);
+            assert_eq!(res.replies[0].receipt, receipt);
+            assert_eq!(res.replies[0].reply, "Muted pure self-burns in 3.19.");
+            assert_eq!(res.replies[0].decision, decision);
+        }
+
+        // Batch cap enforced (>64 receipts -> 400).
+        let too_many = serde_json::to_vec(&zvtes_api::FeedbackRepliesRequest {
+            receipts: (0..65).map(|i| format!("{i:032x}")).collect(),
+        })
+        .unwrap();
+        let (st, _) = send(
+            Request::post("/v3/feedback/replies")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(too_many))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+
+        // Admin record never leaks receipt or reply text.
+        let (st, body) = send(
+            Request::get(format!("/v3/admin/games/{}/record", created.game))
+                .header(header::AUTHORIZATION, &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        let rec_text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(rec_text.contains("Card rim felt noisy"));
+        assert!(!rec_text.contains(&receipt));
+        assert!(!rec_text.contains("Muted pure self-burns"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

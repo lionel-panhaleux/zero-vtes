@@ -409,7 +409,13 @@ fn feedback_is_recorded_at_its_decision() {
             },
         },
     );
-    assert_eq!(outs[0].message, Message::Noted { decision: d });
+    assert_eq!(
+        outs[0].message,
+        Message::Noted {
+            decision: d,
+            receipt: None,
+        }
+    );
     assert_eq!(outs[0].reply_to, Some(9), "noted answers its command");
     assert!(matches!(
         g.record().entries.last(),

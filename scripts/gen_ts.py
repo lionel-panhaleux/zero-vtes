@@ -14,7 +14,18 @@ import json
 import os
 import sys
 
-ROOTS = ["In", "Out", "GameSpec", "CreatedGame", "ClaimRequest", "ClaimResponse", "SpecError", "GameRecord"]
+ROOTS = [
+    "In",
+    "Out",
+    "GameSpec",
+    "CreatedGame",
+    "ClaimRequest",
+    "ClaimResponse",
+    "FeedbackRepliesRequest",
+    "FeedbackRepliesResponse",
+    "SpecError",
+    "GameRecord",
+]
 
 
 def doc(s, indent=""):

@@ -47,6 +47,10 @@ pub enum Message {
     /// The seat's `feedback`, recorded at this decision.
     Noted {
         decision: DecisionNo,
+        /// Per-report 128-bit hex receipt token for polling
+        /// `POST /feedback/replies` anonymously; absent in offline hosts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        receipt: Option<String>,
     },
     /// An interactive seat connected or disconnected (docs/protocol.md §5).
     Presence {
@@ -133,6 +137,36 @@ pub struct ClaimResponse {
     pub game: String,
     pub seat: Seat,
     pub token: String,
+}
+
+/// Request body for `POST /feedback/replies`: per-report receipt tokens from
+/// `noted` (sent in the request body so tokens stay out of access logs).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FeedbackRepliesRequest {
+    pub receipts: Vec<String>,
+}
+
+/// One operator reply returned by `POST /feedback/replies`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FeedbackReply {
+    /// Matching per-report `receipt` token from the request.
+    pub receipt: String,
+    /// Operator reply text.
+    pub reply: String,
+    /// When the reply was posted (Unix ms).
+    pub replied_at: u64,
+    /// Decision number the original feedback report was recorded at.
+    pub decision: DecisionNo,
+}
+
+/// Response to `POST /feedback/replies`: operator replies matching any
+/// submitted receipts (unknown or unreplied receipts are omitted).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FeedbackRepliesResponse {
+    pub replies: Vec<FeedbackReply>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

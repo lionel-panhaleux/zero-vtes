@@ -24,6 +24,14 @@
     type BotSupertype,
     type SavedDeckLink,
   } from '../../lib/game/decks'
+  import {
+    activeReceiptTokens,
+    dismissFeedbackReply,
+    loadFeedbackReceipts,
+    mergeUnreadFeedbackReplies,
+    type StoredFeedbackReceipt,
+    type UnreadFeedbackReply,
+  } from '../../lib/game/feedback'
   import type { GameController } from '../../lib/game/session.svelte'
   import { t } from '../../lib/i18n'
   import LocaleSelector from '../common/LocaleSelector.svelte'
@@ -37,9 +45,16 @@
     updateAvailable?: boolean
     onReloadUpdate?: () => void
     onGameStarted: () => void
+    initialFeedbackReplies?: UnreadFeedbackReply[]
   }
 
-  let { controller, updateAvailable = false, onReloadUpdate, onGameStarted }: Props = $props()
+  let {
+    controller,
+    updateAvailable = false,
+    onReloadUpdate,
+    onGameStarted,
+    initialFeedbackReplies,
+  }: Props = $props()
 
   let seatCount = $state<4 | 5>(loadSeatCountPref())
   function setSeatCount(next: 4 | 5): void {
@@ -83,6 +98,37 @@
   let starting = $state(false)
   let startError = $state<string | null>(null)
   let presetNotice = $state<string | null>(null)
+  let storedReceipts = $state<StoredFeedbackReceipt[]>([])
+  let fetchedReplies = $state<UnreadFeedbackReply[] | null>(null)
+  let unreadReplies = $derived(fetchedReplies ?? initialFeedbackReplies ?? [])
+
+  function handleDismissReply(item: UnreadFeedbackReply): void {
+    storedReceipts = dismissFeedbackReply(
+      storedReceipts,
+      item.receipt,
+      item.repliedAt,
+    )
+    fetchedReplies = unreadReplies.filter((r) => r.receipt !== item.receipt)
+  }
+
+  $effect(() => {
+    if (initialFeedbackReplies !== undefined) return
+    let active = true
+    const loaded = loadFeedbackReceipts()
+    storedReceipts = loaded
+    const tokens = activeReceiptTokens(loaded)
+    if (tokens.length === 0) return
+    void controller.client
+      .feedbackReplies(tokens)
+      .then((replies) => {
+        if (!active) return
+        fetchedReplies = mergeUnreadFeedbackReplies(storedReceipts, replies)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  })
   let canApplyBeginnerPreset = $derived(
     !loadingCatalog && buildV5BeginnerPreset(catalogDecks, 4) != null,
   )
@@ -544,6 +590,36 @@
       <div class="alert-bar">{catalogError}</div>
     {/if}
 
+    {#if unreadReplies.length > 0}
+      <section
+        class="reply-notice"
+        role="status"
+        aria-label={t('frontdoor.feedbackReply.aria')}
+      >
+        {#each unreadReplies as item (item.receipt)}
+          <div class="reply-notice-row">
+            <div class="reply-notice-body">
+              <span class="reply-badge">{t('frontdoor.feedbackReply.badge')}</span>
+              {#if item.excerpt}
+                <span class="reply-excerpt">
+                  {t('frontdoor.feedbackReply.quote', { excerpt: item.excerpt })}
+                </span>
+              {/if}
+              <span class="reply-text">{item.reply}</span>
+            </div>
+            <button
+              type="button"
+              class="ghost reply-dismiss"
+              aria-label={t('ui.dismiss')}
+              onclick={() => handleDismissReply(item)}
+            >
+              ×
+            </button>
+          </div>
+        {/each}
+      </section>
+    {/if}
+
     <FirstVisitPrompt
       {canApplyBeginnerPreset}
       onApplyBeginnerPreset={applyBeginnerPreset}
@@ -986,6 +1062,58 @@
     border: 1px solid var(--crimson);
     border-radius: 3px;
     color: #f4d0d4;
+  }
+
+  .reply-notice {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--bg-rail);
+    border: 1px solid var(--accent-border);
+    border-radius: 3px;
+  }
+
+  .reply-notice-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .reply-notice-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    min-width: 0;
+  }
+
+  .reply-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--silver);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+  }
+
+  .reply-excerpt {
+    color: var(--ink-muted);
+    font-style: italic;
+  }
+
+  .reply-text {
+    color: var(--ink-primary);
+  }
+
+  .reply-dismiss {
+    padding: 0 6px;
+    font-size: 14px;
+    line-height: 1.2;
+    flex-shrink: 0;
   }
 
   .preset-bar {

@@ -60,6 +60,9 @@ export const ptBR: Messages = {
   'feedback.sendReport': 'Enviar Relato',
 
   'frontdoor.updateAvailable': 'Atualização disponível — Recarregar',
+  'frontdoor.feedbackReply.aria': 'Resposta ao seu relato',
+  'frontdoor.feedbackReply.badge': 'Resposta ao seu relato',
+  'frontdoor.feedbackReply.quote': '“{excerpt}”',
   'frontdoor.tableSizeAria': 'Tamanho da mesa',
   'frontdoor.playersCount': '{n} Jogadores',
   'frontdoor.yourDeck': 'Seu Baralho',

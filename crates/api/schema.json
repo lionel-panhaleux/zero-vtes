@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.18.0",
+  "version": "3.19.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -3883,6 +3883,70 @@
         }
       ]
     },
+    "FeedbackRepliesRequest": {
+      "title": "FeedbackRepliesRequest",
+      "description": "Request body for `POST /feedback/replies`: per-report receipt tokens from\n`noted` (sent in the request body so tokens stay out of access logs).",
+      "type": "object",
+      "properties": {
+        "receipts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "receipts"
+      ]
+    },
+    "FeedbackRepliesResponse": {
+      "title": "FeedbackRepliesResponse",
+      "description": "Response to `POST /feedback/replies`: operator replies matching any\nsubmitted receipts (unknown or unreplied receipts are omitted).",
+      "type": "object",
+      "properties": {
+        "replies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeedbackReply"
+          }
+        }
+      },
+      "required": [
+        "replies"
+      ]
+    },
+    "FeedbackReply": {
+      "description": "One operator reply returned by `POST /feedback/replies`.",
+      "type": "object",
+      "properties": {
+        "decision": {
+          "description": "Decision number the original feedback report was recorded at.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "receipt": {
+          "description": "Matching per-report `receipt` token from the request.",
+          "type": "string"
+        },
+        "replied_at": {
+          "description": "When the reply was posted (Unix ms).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "reply": {
+          "description": "Operator reply text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "receipt",
+        "reply",
+        "replied_at",
+        "decision"
+      ]
+    },
     "GameRecord": {
       "title": "GameRecord",
       "type": "object",
@@ -5212,6 +5276,13 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
+            },
+            "receipt": {
+              "description": "Per-report 128-bit hex receipt token for polling\n`POST /feedback/replies` anonymously; absent in offline hosts.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "type": {
               "type": "string",

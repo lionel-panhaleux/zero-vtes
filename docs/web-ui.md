@@ -555,6 +555,14 @@ Predator on RIGHT**.
   unpins a card on click.
 - **Primary action and footer**: steel-blue **Start Table** CTA plus a quiet
   Dark Pack and 2-year anonymous recording notice.
+- **Anonymous feedback replies (`web/src/lib/game/feedback.ts`)**: submitting
+  in-game feedback (`FeedbackModal.svelte`) stores the server's per-report
+  128-bit `receipt` token locally (`zvtes.web.feedbackReceipts`, no accounts or
+  cross-game user IDs). On Front Door mount, if active receipts exist, the
+  client polls `POST /feedback/replies` (tokens in the request body) and
+  renders unread operator replies strictly as a compact, dismissible Front Door
+  notice strip (zero network calls and zero chrome when none exist, across all
+  five locales).
 - **New-build update check (`web/src/lib/updateCheck.ts`)**: `web-build`
   stamps a deterministic bundle hash into `index.html`
   (`<meta name="zvtes-build">`) and `version.json`. The client polls

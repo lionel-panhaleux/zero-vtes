@@ -37,6 +37,13 @@ pub enum Put {
         from: usize,
         entries: Vec<Entry>,
     },
+    /// Hashed per-report receipt token for feedback entry `(game, n)`, stored
+    /// outside `game_entries` so game records never expose receipts.
+    FeedbackReceipt {
+        game: String,
+        n: usize,
+        receipt_hash: String,
+    },
     /// The game ended: its record whole (result, end time).
     End { game: String, record: GameRecord },
     /// A paused (`idle_timeout` / `server_restart`) game was lazily resumed:
@@ -89,15 +96,51 @@ pub struct Summary {
     pub entries: u64,
 }
 
-/// A player's feedback as the admin's list shows it: the game, its engine,
-/// when (Unix ms), the decision it is about, the text.
+/// A player's feedback as the admin's list shows it: its stable id
+/// (`{game}:{n}`), game, engine, when (Unix ms), decision, text, receipt
+/// availability, and any operator reply.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Feedback {
+    pub id: String,
     pub game: String,
     pub engine: String,
     pub at: u64,
     pub decision: u64,
     pub text: String,
+    pub has_receipt: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replied_at: Option<u64>,
+}
+
+/// Confirmation returned by `POST /admin/feedback/{id}/reply`.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct FeedbackReplyPosted {
+    pub id: String,
+    pub game: String,
+    pub decision: u64,
+    pub reply: String,
+    pub replied_at: u64,
+    pub has_receipt: bool,
+}
+
+#[derive(Debug)]
+pub enum ReplyError {
+    NotFound,
+    Store(String),
+}
+
+pub fn parse_feedback_id(id: &str) -> Option<(&str, usize)> {
+    let (game, n) = id.rsplit_once(':')?;
+    if game.is_empty() {
+        return None;
+    }
+    let n = n.parse::<usize>().ok()?;
+    if i32::try_from(n).is_err() {
+        return None;
+    }
+    Some((game, n))
 }
 
 #[derive(Clone)]
@@ -133,6 +176,16 @@ create table if not exists game_tokens (
     token_hash text not null,
     primary key (game, token_hash)
 );
+create table if not exists feedback_replies (
+    game text not null references games(id) on delete cascade,
+    n integer not null,
+    receipt_hash text unique,
+    reply text,
+    replied_at timestamptz,
+    primary key (game, n)
+);
+create index if not exists feedback_replies_receipt_hash
+    on feedback_replies (receipt_hash) where receipt_hash is not null;
 create index if not exists games_started on games (started);
 ";
 
@@ -170,6 +223,17 @@ impl Store {
     async fn write(&self, w: Put) -> Result<(), String> {
         match self {
             Store::Files(dir) => {
+                if let Put::FeedbackReceipt {
+                    game,
+                    n,
+                    receipt_hash,
+                } = &w
+                {
+                    return append_file_reply_line(
+                        dir,
+                        &json(&("receipt", game, n, receipt_hash)),
+                    );
+                }
                 let (game, line) = match &w {
                     Put::Start {
                         game,
@@ -189,7 +253,9 @@ impl Store {
                     } => (game, json(&("entries", from, entries))),
                     Put::End { game, record } => (game, json(&("end", record))),
                     Put::Reopen { game, slot } => (game, json(&("reopen", slot))),
-                    Put::Flush(_) => unreachable!("handled in Store::run"),
+                    Put::FeedbackReceipt { .. } | Put::Flush(_) => {
+                        unreachable!("handled above")
+                    }
                 };
                 let mut f = std::fs::OpenOptions::new()
                     .create(true)
@@ -256,6 +322,23 @@ impl Store {
                     }
                     tx.commit().await.map_err(|e| e.to_string())
                 }
+                Put::FeedbackReceipt {
+                    game,
+                    n,
+                    receipt_hash,
+                } => sqlx::query(
+                    "insert into feedback_replies (game, n, receipt_hash)
+                     values ($1, $2, $3)
+                     on conflict (game, n) do update
+                     set receipt_hash = coalesce(feedback_replies.receipt_hash, excluded.receipt_hash)",
+                )
+                .bind(&game)
+                .bind(n as i32)
+                .bind(&receipt_hash)
+                .execute(pool)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
                 Put::End { game, record } => {
                     let ended = record.ended.unwrap_or(record.started);
                     end_row(pool, &game, ended, value(&record.result)).await
@@ -451,12 +534,28 @@ impl Store {
     pub async fn feedback(&self, since: Option<u64>, limit: i64) -> Result<Vec<Feedback>, String> {
         let out = match self {
             Store::Postgres(pool) => {
-                let rows: Vec<(String, String, f64, i64, String)> = sqlx::query_as(
-                    "select g.id, g.engine,
+                type FeedbackRow = (
+                    String,
+                    i32,
+                    String,
+                    f64,
+                    i64,
+                    String,
+                    bool,
+                    Option<String>,
+                    Option<f64>,
+                );
+                let rows: Vec<FeedbackRow> = sqlx::query_as(
+                    "select g.id, e.n, g.engine,
                             extract(epoch from g.started)::double precision * 1000
                                 + (e.entry->>'at')::double precision as at,
-                            (e.entry->>'decision')::bigint, e.entry->>'text'
-                     from game_entries e join games g on g.id = e.game
+                            (e.entry->>'decision')::bigint, e.entry->>'text',
+                            r.receipt_hash is not null,
+                            r.reply,
+                            extract(epoch from r.replied_at)::double precision * 1000
+                     from game_entries e
+                     join games g on g.id = e.game
+                     left join feedback_replies r on r.game = e.game and r.n = e.n
                      where e.entry->>'type' = 'feedback'
                        and ($1::double precision is null
                             or extract(epoch from g.started)::double precision * 1000
@@ -470,31 +569,41 @@ impl Store {
                 .map_err(|e| e.to_string())?;
                 rows.into_iter()
                     .map(|r| Feedback {
+                        id: format!("{}:{}", r.0, r.1),
                         game: r.0,
-                        engine: r.1,
-                        at: r.2 as u64,
-                        decision: r.3 as u64,
-                        text: r.4,
+                        engine: r.2,
+                        at: r.3 as u64,
+                        decision: r.4 as u64,
+                        text: r.5,
+                        has_receipt: r.6,
+                        reply: r.7,
+                        replied_at: r.8.map(|ms| ms as u64),
                     })
                     .collect()
             }
-            Store::Files(_) => {
+            Store::Files(dir) => {
+                let replies = read_file_replies(dir);
                 let mut out = Vec::new();
                 for g in self.list(None, None, i64::MAX).await? {
                     let Some(r) = self.record(&g.id, None).await else {
                         continue;
                     };
-                    for e in &r.entries {
+                    for (n, e) in r.entries.iter().enumerate() {
                         if let Entry::Feedback {
                             at, decision, text, ..
                         } = e
                         {
+                            let meta = replies.get(&(g.id.clone(), n));
                             out.push(Feedback {
+                                id: format!("{}:{n}", g.id),
                                 game: g.id.clone(),
                                 engine: r.engine.clone(),
                                 at: r.started + at,
                                 decision: *decision,
                                 text: text.clone(),
+                                has_receipt: meta.is_some_and(|m| m.receipt_hash.is_some()),
+                                reply: meta.and_then(|m| m.reply.clone()),
+                                replied_at: meta.and_then(|m| m.replied_at),
                             });
                         }
                     }
@@ -506,6 +615,160 @@ impl Store {
             }
         };
         Ok(out)
+    }
+
+    /// Persists an operator reply for feedback entry `(game, n)` outside
+    /// `game_entries`.
+    pub async fn reply_feedback(
+        &self,
+        game: &str,
+        n: usize,
+        reply: &str,
+        replied_at: u64,
+    ) -> Result<FeedbackReplyPosted, ReplyError> {
+        match self {
+            Store::Postgres(pool) => {
+                let row: Option<(i64,)> = sqlx::query_as(
+                    "select (entry->>'decision')::bigint
+                     from game_entries
+                     where game = $1 and n = $2 and entry->>'type' = 'feedback'",
+                )
+                .bind(game)
+                .bind(n as i32)
+                .fetch_optional(pool)
+                .await
+                .map_err(|e| ReplyError::Store(e.to_string()))?;
+                let Some((decision,)) = row else {
+                    return Err(ReplyError::NotFound);
+                };
+                let (has_receipt,): (bool,) = sqlx::query_as(
+                    "insert into feedback_replies (game, n, reply, replied_at)
+                     values ($1, $2, $3, to_timestamp($4::double precision / 1000))
+                     on conflict (game, n) do update
+                     set reply = excluded.reply, replied_at = excluded.replied_at
+                     returning receipt_hash is not null",
+                )
+                .bind(game)
+                .bind(n as i32)
+                .bind(reply)
+                .bind(replied_at as f64)
+                .fetch_one(pool)
+                .await
+                .map_err(|e| ReplyError::Store(e.to_string()))?;
+                Ok(FeedbackReplyPosted {
+                    id: format!("{game}:{n}"),
+                    game: game.into(),
+                    decision: decision as u64,
+                    reply: reply.into(),
+                    replied_at,
+                    has_receipt,
+                })
+            }
+            Store::Files(dir) => {
+                let Some(record) = self.record(game, None).await else {
+                    return Err(ReplyError::NotFound);
+                };
+                let Some(Entry::Feedback { decision, .. }) = record.entries.get(n) else {
+                    return Err(ReplyError::NotFound);
+                };
+                append_file_reply_line(dir, &json(&("reply", game, n, reply, replied_at)))
+                    .map_err(ReplyError::Store)?;
+                let replies = read_file_replies(dir);
+                let has_receipt = replies
+                    .get(&(game.to_string(), n))
+                    .is_some_and(|m| m.receipt_hash.is_some());
+                Ok(FeedbackReplyPosted {
+                    id: format!("{game}:{n}"),
+                    game: game.into(),
+                    decision: *decision,
+                    reply: reply.into(),
+                    replied_at,
+                    has_receipt,
+                })
+            }
+        }
+    }
+
+    /// Batch lookup of operator replies for the caller's per-report `receipts`.
+    /// Unknown or unreplied receipts are omitted; raw receipts are never
+    /// persisted.
+    pub async fn feedback_replies(
+        &self,
+        receipts: &[String],
+    ) -> Result<Vec<zvtes_api::FeedbackReply>, String> {
+        let mut by_hash = BTreeMap::<String, String>::new();
+        for tok in receipts {
+            let trimmed = tok.trim();
+            if trimmed.is_empty() || trimmed.len() > 128 {
+                continue;
+            }
+            by_hash
+                .entry(hash(trimmed))
+                .or_insert_with(|| trimmed.to_string());
+        }
+        if by_hash.is_empty() {
+            return Ok(Vec::new());
+        }
+        match self {
+            Store::Postgres(pool) => {
+                let hashes: Vec<String> = by_hash.keys().cloned().collect();
+                let rows: Vec<(String, String, f64, i64)> = sqlx::query_as(
+                    "select r.receipt_hash, r.reply,
+                            extract(epoch from r.replied_at)::double precision * 1000 as replied_at,
+                            (e.entry->>'decision')::bigint
+                     from feedback_replies r
+                     join game_entries e on e.game = r.game and e.n = r.n
+                     where r.receipt_hash = any($1)
+                       and r.reply is not null
+                       and r.replied_at is not null
+                     order by r.replied_at asc",
+                )
+                .bind(&hashes)
+                .fetch_all(pool)
+                .await
+                .map_err(|e| e.to_string())?;
+                Ok(rows
+                    .into_iter()
+                    .filter_map(|(rh, reply, replied_at, decision)| {
+                        let receipt = by_hash.get(&rh)?.clone();
+                        Some(zvtes_api::FeedbackReply {
+                            receipt,
+                            reply,
+                            replied_at: replied_at as u64,
+                            decision: decision as u64,
+                        })
+                    })
+                    .collect())
+            }
+            Store::Files(dir) => {
+                let replies = read_file_replies(dir);
+                let mut out = Vec::new();
+                for ((game, n), meta) in replies {
+                    let (Some(rh), Some(reply), Some(replied_at)) =
+                        (meta.receipt_hash, meta.reply, meta.replied_at)
+                    else {
+                        continue;
+                    };
+                    let Some(receipt) = by_hash.get(&rh) else {
+                        continue;
+                    };
+                    let Some(record) = self.record(&game, None).await else {
+                        continue;
+                    };
+                    let Some(Entry::Feedback { decision, .. }) = record.entries.get(n) else {
+                        continue;
+                    };
+                    out.push(zvtes_api::FeedbackReply {
+                        receipt: receipt.clone(),
+                        reply,
+                        replied_at,
+                        decision: *decision,
+                    });
+                }
+                out.sort_by_key(|r| r.replied_at);
+                Ok(out)
+            }
+        }
     }
 
     /// The games still going: run at startup, before any game is live.
@@ -742,6 +1005,55 @@ fn read_file_slot(path: &std::path::Path) -> Option<String> {
     slot
 }
 
+#[derive(Default)]
+struct FileFeedbackReply {
+    receipt_hash: Option<String>,
+    reply: Option<String>,
+    replied_at: Option<u64>,
+}
+
+const FILE_REPLIES_NAME: &str = "feedback_replies.ndjson";
+
+fn append_file_reply_line(dir: &std::path::Path, line: &str) -> Result<(), String> {
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(FILE_REPLIES_NAME))
+        .map_err(|e| e.to_string())?;
+    writeln!(f, "{line}").map_err(|e| e.to_string())
+}
+
+fn read_file_replies(dir: &std::path::Path) -> BTreeMap<(String, usize), FileFeedbackReply> {
+    let mut out = BTreeMap::<(String, usize), FileFeedbackReply>::new();
+    let Ok(text) = std::fs::read_to_string(dir.join(FILE_REPLIES_NAME)) else {
+        return out;
+    };
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        let (Some(game), Some(n)) = (v[1].as_str(), v[2].as_u64()) else {
+            continue;
+        };
+        let entry = out.entry((game.to_string(), n as usize)).or_default();
+        match v[0].as_str() {
+            Some("receipt") => {
+                if entry.receipt_hash.is_none() {
+                    entry.receipt_hash = v[3].as_str().map(str::to_string);
+                }
+            }
+            Some("reply") => {
+                if let (Some(reply), Some(at)) = (v[3].as_str(), v[4].as_u64()) {
+                    entry.reply = Some(reply.to_string());
+                    entry.replied_at = Some(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// A token's SHA-256: what the store keeps of it.
 pub fn hash(token: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -880,11 +1192,14 @@ mod tests {
         assert_eq!(end_lost(store).await, (0, vec![]));
     }
 
-    /// Feedback stored with its game's entries is listed with the game, its
-    /// engine, when and the decision, oldest first, from `since`.
+    /// Feedback stored with its game's entries is listed with its stable id,
+    /// game, engine, when, decision, receipt availability, and operator reply,
+    /// oldest first, from `since`; replies stay out of `game_entries` and are
+    /// fetched in batch by per-report receipt token.
     async fn feedback_listed(store: &Store, id: impl Fn(&str) -> String) {
         let mut record = corpus("zero-vtes-replay-2026-10-04T12-09-51-567Z.json");
         record.started = 1_000_000;
+        let first_n = record.entries.len();
         for (at, decision, text) in [(5_000, 12, "a"), (9_000, 40, "b")] {
             record.entries.push(Entry::Feedback {
                 seat: 0,
@@ -893,18 +1208,98 @@ mod tests {
                 text: text.into(),
             });
         }
-        start(store, &id("fed"), record.clone()).await;
+        let gid = id("fed");
+        start(store, &gid, record.clone()).await;
+
+        let tok_a = "0123456789abcdef0123456789abcdef";
+        let tok_b = "fedcba9876543210fedcba9876543210";
+        store
+            .write(Put::FeedbackReceipt {
+                game: gid.clone(),
+                n: first_n,
+                receipt_hash: hash(tok_a),
+            })
+            .await
+            .unwrap();
+        store
+            .write(Put::FeedbackReceipt {
+                game: gid.clone(),
+                n: first_n + 1,
+                receipt_hash: hash(tok_b),
+            })
+            .await
+            .unwrap();
+
         let all = store.feedback(None, 100).await.unwrap();
-        let ours: Vec<_> = all.iter().filter(|f| f.game == id("fed")).collect();
+        let ours: Vec<_> = all.iter().filter(|f| f.game == gid).collect();
         assert_eq!(ours.len(), 2);
+        assert_eq!(ours[0].id, format!("{gid}:{first_n}"));
+        assert_eq!(ours[1].id, format!("{gid}:{}", first_n + 1));
+        assert!(ours[0].has_receipt && ours[1].has_receipt);
+        assert_eq!(ours[0].reply, None);
         assert_eq!(
             (ours[0].at, ours[0].decision, ours[0].text.as_str()),
             (1_005_000, 12, "a")
         );
         assert_eq!(ours[0].engine, record.engine);
         let later = store.feedback(Some(1_006_000), 100).await.unwrap();
-        assert!(later.iter().any(|f| f.game == id("fed") && f.text == "b"));
-        assert!(!later.iter().any(|f| f.game == id("fed") && f.text == "a"));
+        assert!(later.iter().any(|f| f.game == gid && f.text == "b"));
+        assert!(!later.iter().any(|f| f.game == gid && f.text == "a"));
+
+        // Before any reply is posted, batch lookup returns nothing.
+        assert!(store
+            .feedback_replies(&[tok_a.into(), tok_b.into(), "unknown".into()])
+            .await
+            .unwrap()
+            .is_empty());
+
+        // Non-feedback entry returns NotFound; IDs past i32::MAX are rejected.
+        assert!(matches!(
+            store.reply_feedback(&gid, 0, "nope", 2_000_000).await,
+            Err(ReplyError::NotFound)
+        ));
+        assert_eq!(
+            parse_feedback_id(&format!("{gid}:{}", i32::MAX)),
+            Some((gid.as_str(), i32::MAX as usize))
+        );
+        assert_eq!(
+            parse_feedback_id(&format!("{gid}:{}", (i32::MAX as u64) + 1)),
+            None
+        );
+
+        // Posting a reply surfaces in admin feedback and batch receipt lookup,
+        // while leaving unreplied and unknown receipts omitted.
+        let posted = store
+            .reply_feedback(&gid, first_n, "Fixed in main!", 2_000_000)
+            .await
+            .unwrap();
+        assert_eq!(posted.id, format!("{gid}:{first_n}"));
+        assert_eq!(posted.decision, 12);
+        assert!(posted.has_receipt);
+        let updated = store.feedback(None, 100).await.unwrap();
+        let row_a = updated.iter().find(|f| f.id == posted.id).unwrap();
+        assert_eq!(row_a.reply.as_deref(), Some("Fixed in main!"));
+        assert_eq!(row_a.replied_at, Some(2_000_000));
+
+        let replies = store
+            .feedback_replies(&[tok_a.into(), tok_b.into(), "unknown".into()])
+            .await
+            .unwrap();
+        assert_eq!(
+            replies,
+            vec![zvtes_api::FeedbackReply {
+                receipt: tok_a.into(),
+                reply: "Fixed in main!".into(),
+                replied_at: 2_000_000,
+                decision: 12,
+            }]
+        );
+
+        // Replies and receipts never leak into GameRecord / game_entries.
+        let stored_rec = store.record(&gid, None).await.unwrap();
+        let serialized = serde_json::to_string(&stored_rec).unwrap();
+        assert!(!serialized.contains(tok_a));
+        assert!(!serialized.contains("Fixed in main!"));
     }
 
     #[tokio::test]

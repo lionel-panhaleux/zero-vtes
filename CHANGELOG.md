@@ -7,6 +7,23 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.19.0
+
+Additive anonymous per-report operator replies to player feedback (no field or
+id removed):
+
+- Add optional `receipt` (128-bit lowercase hex per-report token, omitted by
+  offline hosts) to `Message::Noted` (`Out[noted].receipt`), stored as a
+  SHA-256 hash outside `game_entries` so game records never expose receipts or
+  operator replies.
+- Add `POST /feedback/replies` (`FeedbackRepliesRequest` /
+  `FeedbackRepliesResponse` / `FeedbackReply`) for anonymous batch reply lookup
+  by per-report receipt tokens in the JSON request body (capped at 64 receipts,
+  unknown/unreplied omitted).
+- Extend operator `GET /admin/feedback` rows with `id` (`{game}:{n}`),
+  `has_receipt`, and optional `reply` / `replied_at`, and add
+  `POST /admin/feedback/{id}/reply`.
+
 ## 3.18.0
 
 Additive public clarity diagnostics on decisions, views, and events (no field

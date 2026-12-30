@@ -30,8 +30,9 @@ pub use command::{Command, In};
 pub use event::{Event, EventKind};
 pub use ids::*;
 pub use message::{
-    ClaimRequest, ClaimResponse, CreatedGame, Decision, EndReason, Error, Joined, Message, Out,
-    Over, PlayView, SeatClaim, SeatInfo, SpecError, UnplayableCard,
+    ClaimRequest, ClaimResponse, CreatedGame, Decision, EndReason, Error, FeedbackRepliesRequest,
+    FeedbackRepliesResponse, FeedbackReply, Joined, Message, Out, Over, PlayView, SeatClaim,
+    SeatInfo, SpecError, UnplayableCard,
 };
 pub use option::{ChoiceKey, OptionView};
 pub use record::GameRecord;
@@ -44,7 +45,7 @@ pub use view::{ActiveEffectView, StatPart, TableView};
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "3.18.0";
+pub const PROTOCOL_VERSION: &str = "3.19.0";
 
 /// Major URL path prefix derived from [`PROTOCOL_VERSION`] (e.g. `"/v3"`).
 pub fn protocol_prefix() -> String {
@@ -87,6 +88,14 @@ pub mod schema {
             ("CreatedGame", schema_for!(crate::CreatedGame)),
             ("ClaimRequest", schema_for!(crate::ClaimRequest)),
             ("ClaimResponse", schema_for!(crate::ClaimResponse)),
+            (
+                "FeedbackRepliesRequest",
+                schema_for!(crate::FeedbackRepliesRequest),
+            ),
+            (
+                "FeedbackRepliesResponse",
+                schema_for!(crate::FeedbackRepliesResponse),
+            ),
             ("SpecError", schema_for!(crate::SpecError)),
             ("GameRecord", schema_for!(crate::GameRecord)),
             ("CatalogDeck", schema_for!(crate::CatalogDeck)),

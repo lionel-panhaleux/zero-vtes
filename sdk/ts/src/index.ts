@@ -12,6 +12,7 @@ export {
 export {
     ZvtesSession,
     type ConnectionState,
+    type FeedbackNoted,
     type SessionEventMap,
     type SessionEventName,
     type SessionListener,

@@ -60,6 +60,9 @@ export const es: Messages = {
   'feedback.sendReport': 'Enviar informe',
 
   'frontdoor.updateAvailable': 'Actualización disponible — Recargar',
+  'frontdoor.feedbackReply.aria': 'Respuesta a tu informe',
+  'frontdoor.feedbackReply.badge': 'Respuesta a tu informe',
+  'frontdoor.feedbackReply.quote': '«{excerpt}»',
   'frontdoor.tableSizeAria': 'Tamaño de la mesa',
   'frontdoor.playersCount': '{n} jugadores',
   'frontdoor.yourDeck': 'Tu mazo',

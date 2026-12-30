@@ -65,6 +65,9 @@ export const fr: Messages = {
 
   // Front Door & Deck Picker & Deck Preview
   'frontdoor.updateAvailable': 'Mise à jour disponible — Recharger',
+  'frontdoor.feedbackReply.aria': 'Réponse à votre signalement',
+  'frontdoor.feedbackReply.badge': 'Réponse à votre signalement',
+  'frontdoor.feedbackReply.quote': '« {excerpt} »',
   'frontdoor.tableSizeAria': 'Taille de la table',
   'frontdoor.playersCount': '{n} joueurs',
   'frontdoor.yourDeck': 'Votre deck',

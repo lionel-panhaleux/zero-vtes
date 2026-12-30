@@ -17,6 +17,7 @@ import {
 } from '@krcg/zvtes-client'
 import { CLIENT_TAG, ENGINE_SERVER_URL } from '../config'
 import { getLocale, t } from '../i18n'
+import { formatFeedbackExcerpt, saveFeedbackReceipt } from './feedback'
 import {
   clickBoardCopy,
   clickHandCard,
@@ -1037,8 +1038,16 @@ export class GameController {
       this.feedbackOpen = false
       return
     }
-    const dec = await this.session.feedback(trimmed)
-    this.feedbackNotice = t('feedback.noted', { decision: dec })
+    const noted = await this.session.feedbackWithReceipt(trimmed)
+    if (noted.receipt) {
+      saveFeedbackReceipt({
+        receipt: noted.receipt,
+        sentAt: Date.now(),
+        decision: noted.decision,
+        excerpt: formatFeedbackExcerpt(trimmed),
+      })
+    }
+    this.feedbackNotice = t('feedback.noted', { decision: noted.decision })
     this.feedbackOpen = false
     setTimeout(() => {
       this.feedbackNotice = null

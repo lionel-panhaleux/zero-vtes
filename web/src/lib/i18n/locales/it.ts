@@ -65,6 +65,9 @@ export const it: Messages = {
 
   // Front Door & Deck Picker & Deck Preview
   'frontdoor.updateAvailable': 'Aggiornamento disponibile — Ricarica',
+  'frontdoor.feedbackReply.aria': 'Risposta alla tua segnalazione',
+  'frontdoor.feedbackReply.badge': 'Risposta alla tua segnalazione',
+  'frontdoor.feedbackReply.quote': '«{excerpt}»',
   'frontdoor.tableSizeAria': 'Dimensione del tavolo',
   'frontdoor.playersCount': '{n} Giocatori',
   'frontdoor.yourDeck': 'Il tuo mazzo',

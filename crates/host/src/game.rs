@@ -1645,7 +1645,23 @@ impl Game {
             decision,
             text: text.into(),
         });
-        Message::Noted { decision }
+        Message::Noted {
+            decision,
+            receipt: None,
+        }
+    }
+
+    /// Attaches a server-minted feedback receipt token to a viewer's buffered
+    /// `Noted` frame so reconnect replay keeps it without storing it in
+    /// `GameRecord`.
+    pub fn attach_feedback_receipt(&mut self, seat: Seat, seq: u64, receipt: String) {
+        if let Some(v) = self.viewers.get_mut(&seat) {
+            if let Some(out) = v.sent.iter_mut().rev().find(|o| o.seq == seq) {
+                if let Message::Noted { receipt: r, .. } = &mut out.message {
+                    *r = Some(receipt);
+                }
+            }
+        }
     }
 
     fn join(

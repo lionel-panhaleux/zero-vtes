@@ -9,6 +9,9 @@ import {
     type CreatedGame,
     type DeckCheckResult,
     type DeckList,
+    type FeedbackRepliesRequest,
+    type FeedbackRepliesResponse,
+    type FeedbackReply,
     type GameRecord,
     type GameSpec,
     type SpecError,
@@ -140,6 +143,32 @@ export class ZvtesClient {
             }
         }
         throw new HttpError(res.status, text)
+    }
+
+    /**
+     * `POST /feedback/replies`: batch-fetches operator replies for per-report
+     * `receipt` tokens returned in `noted` messages (tokens ride in the JSON
+     * body so they stay out of access logs).
+     */
+    async feedbackReplies(
+        receipts: readonly string[],
+        signal?: AbortSignal,
+    ): Promise<FeedbackReply[]> {
+        if (receipts.length === 0) {
+            return []
+        }
+        const body: FeedbackRepliesRequest = { receipts: [...receipts] }
+        const res = await this.fetchImpl(`${this.baseUrl}/feedback/replies`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+            signal,
+        })
+        if (!res.ok) {
+            throw new HttpError(res.status, await res.text())
+        }
+        const parsed = (await res.json()) as FeedbackRepliesResponse
+        return parsed.replies
     }
 
     /** `POST /games`: deals a game and returns one-time seat claims. */

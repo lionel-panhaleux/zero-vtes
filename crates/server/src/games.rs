@@ -13,9 +13,9 @@ use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
     oneshot, watch, Notify,
 };
-use zvtes_api::message::{CreatedGame, SeatClaim, SpecError};
+use zvtes_api::message::{CreatedGame, Message, SeatClaim, SpecError};
 use zvtes_api::record::{Entry, GameRecord};
-use zvtes_api::{GameSpec, In, Out, Seat};
+use zvtes_api::{Command, GameSpec, In, Out, Seat};
 use zvtes_host::{Game, Recipient, SystemClock};
 use zvtes_policy::profiles::{Profiles, Served};
 
@@ -695,20 +695,58 @@ fn run(
                 }
             }
             Ok(Job::Command { seat, input, reply }) => {
+                let is_feedback = matches!(input.command, Command::Feedback { .. });
+                let mut minted: Option<(u64, String)> = None;
+                let stamp = |outs: &mut [Out], minted: &mut Option<(u64, String)>| {
+                    if !is_feedback {
+                        return;
+                    }
+                    for out in outs.iter_mut() {
+                        if let Message::Noted { receipt, .. } = &mut out.message {
+                            if receipt.is_none() {
+                                let tok = random_hex::<16>();
+                                *receipt = Some(tok.clone());
+                                *minted = Some((out.seq, tok));
+                            }
+                        }
+                    }
+                };
                 if let Some(reply) = reply {
                     let mut mine = Vec::new();
                     game.handle_streaming(seat, input, |mut delivery| {
-                        if let Some(outs) = delivery.remove(&Recipient::Seat(seat)) {
+                        if let Some(mut outs) = delivery.remove(&Recipient::Seat(seat)) {
+                            stamp(&mut outs, &mut minted);
                             mine.extend(outs);
                         }
                         deliver(delivery, seats, spectator_tx);
                     });
                     let _ = reply.send(mine);
                 } else {
-                    game.handle_streaming(seat, input, |delivery| {
+                    game.handle_streaming(seat, input, |mut delivery| {
+                        if let Some(outs) = delivery.get_mut(&Recipient::Seat(seat)) {
+                            stamp(outs, &mut minted);
+                        }
                         deliver(delivery, seats, spectator_tx);
                     });
                 }
+                flush(game, store, &mut flushed, &mut ended);
+                if let Some((seq, tok)) = minted {
+                    game.attach_feedback_receipt(seat, seq, tok.clone());
+                    if let Some(n) = game
+                        .record()
+                        .entries
+                        .iter()
+                        .rposition(|e| matches!(e, Entry::Feedback { .. }))
+                    {
+                        let _ = store.send(Put::FeedbackReceipt {
+                            game: game.id().into(),
+                            n,
+                            receipt_hash: crate::store::hash(&tok),
+                        });
+                    }
+                }
+                registry.mark_over(over, game.is_over());
+                continue;
             }
             Ok(Job::SpectatorJoin { after, reply }) => {
                 let _ = reply.send(game.spectator_join(after));

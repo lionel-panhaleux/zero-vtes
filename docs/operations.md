@@ -60,7 +60,8 @@ Prefer `mise run <target>` over raw shell chains:
 | `play` | Interactive playtest and post-game X-ray CLI against served bots (`crates/policy/examples/play.rs`) |
 | `fetch-games` | Fetch finished online game records from `engine.krcg.org` into `data/server-records` |
 | `harvest` | Run daily online game harvest (fetch + reports) on clean `main` |
-| `feedback [days]` | Fetch recent non-smoke player feedback from `engine.krcg.org` (default 7d) |
+| `feedback [days]` | Fetch recent non-smoke player feedback with IDs and reply state from `engine.krcg.org` (default 7d) |
+| `feedback-reply <id> <reply>` | Post an anonymous operator reply to feedback `<id>` on `engine.krcg.org` |
 | `sweeps` | Run weekly deep fuzz and host sweeps on clean `main` |
 | `live-games` | Check `engine.krcg.org` for active 24h games (fails if any) |
 | `smoke-test` | Production smoke test against `https://engine.krcg.org` |

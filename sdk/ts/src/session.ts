@@ -95,8 +95,13 @@ const RECOVERABLE_DECISION_ERRORS = new Set([
     'malformed',
 ])
 
+export interface FeedbackNoted {
+    decision: number
+    receipt: string | null
+}
+
 interface PendingFeedback {
-    resolve: (decision: number) => void
+    resolve: (noted: FeedbackNoted) => void
     reject: (error: globalThis.Error) => void
     timer: ReturnType<typeof setTimeout>
 }
@@ -403,6 +408,14 @@ export class ZvtesSession implements AsyncIterable<Out> {
      * `noted` (`docs/protocol.md` §4). Valid even after `over`.
      */
     feedback(text: string): Promise<number> {
+        return this.feedbackWithReceipt(text).then(n => n.decision)
+    }
+
+    /**
+     * Sends `feedback` and resolves with both the echoed `decision` and the
+     * server's anonymous per-report `receipt` token (`docs/protocol.md` §4, §5).
+     */
+    feedbackWithReceipt(text: string): Promise<FeedbackNoted> {
         if (!this.ws || this.ws.readyState !== this.WebSocketImpl.OPEN) {
             return Promise.reject(
                 new ZvtesError('Cannot send feedback: socket is not open'),
@@ -412,7 +425,7 @@ export class ZvtesSession implements AsyncIterable<Out> {
         const envelope: In = { id, type: 'feedback', text }
         const wire = JSON.stringify(envelope)
         const ws = this.ws
-        return new Promise<number>((resolve, reject) => {
+        return new Promise<FeedbackNoted>((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.pendingFeedback.delete(id)
                 this.dropPendingById(id)
@@ -813,7 +826,10 @@ export class ZvtesSession implements AsyncIterable<Out> {
             if (msg.type === 'noted') {
                 this.emit('message', msg)
                 this.emit('noted', msg)
-                pending.resolve(msg.decision)
+                pending.resolve({
+                    decision: msg.decision,
+                    receipt: msg.receipt ?? null,
+                })
                 return
             }
             if (msg.type === 'error') {

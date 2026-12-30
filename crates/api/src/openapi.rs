@@ -195,6 +195,29 @@ fn check_deck() -> Value {
     })
 }
 
+fn feedback_replies() -> Value {
+    json!({
+        "tags": ["Server"],
+        "summary": "Check operator replies to feedback reports",
+        "description": "Batch-fetches operator replies for per-report `receipt` tokens \
+            returned in `noted` messages. Tokens are sent in the JSON body (never the URL \
+            or query string) so they stay out of access logs. Unknown or unreplied receipts \
+            are silently omitted; at most 64 receipts per request.",
+        "operationId": "feedbackReplies",
+        "requestBody": {
+            "required": true,
+            "content": {"application/json": {
+                "schema": model("FeedbackRepliesRequest"),
+                "example": {"receipts": ["0123456789abcdef0123456789abcdef"]},
+            }},
+        },
+        "responses": {
+            "200": ok("Operator replies for any replied receipts.", model("FeedbackRepliesResponse")),
+            "400": plain("Too many receipts in one batch (maximum 64)."),
+        },
+    })
+}
+
 fn create() -> Value {
     json!({
         "tags": ["Games"],
@@ -461,6 +484,7 @@ pub fn json() -> String {
             "/catalog/taught": {"get": taught()},
             "/cards": {"get": cards()},
             "/decks/check": {"post": check_deck()},
+            "/feedback/replies": {"post": feedback_replies()},
             "/health": {"get": {
                 "tags": ["Server"],
                 "summary": "Health",

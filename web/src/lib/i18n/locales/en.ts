@@ -63,6 +63,9 @@ export const en = {
 
   // Front Door & Deck Picker & Deck Preview
   'frontdoor.updateAvailable': 'Update available — Reload',
+  'frontdoor.feedbackReply.aria': 'Reply to your feedback report',
+  'frontdoor.feedbackReply.badge': 'Reply to your report',
+  'frontdoor.feedbackReply.quote': '“{excerpt}”',
   'frontdoor.tableSizeAria': 'Table size',
   'frontdoor.playersCount': '{n} Players',
   'frontdoor.yourDeck': 'Your Deck',

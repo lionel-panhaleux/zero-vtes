@@ -225,7 +225,7 @@ description = "Run daily online game harvest (fetch finished records and rebuild
 run = "python3 scripts/harvest.py"
 
 [tasks.feedback]
-description = "Fetch recent player feedback from engine.krcg.org (default last 7 days; pass days after --)"
+description = "Fetch recent player feedback with IDs and reply state from engine.krcg.org (default last 7 days; pass days after --)"
 usage = '''
 arg "[days]" default="7" help="Lookback window in days"
 '''
@@ -244,7 +244,37 @@ real = [r for r in rows if not r.get("text", "").startswith("client.mjs")]
 print(f"feedback_last_{int(days)}d={len(real)} (skipped_smoke={len(rows) - len(real)})")
 for r in real:
     ts = datetime.datetime.fromtimestamp(r["at"] / 1000, tz=datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
-    print(f"{ts} | {r['game']} | eng={r['engine']} | d={r['decision']} | {r['text']!r}")
+    fid = r.get("id", f"{r['game']}:?")
+    state = "replied" if r.get("reply") else ("open" if r.get("has_receipt") else "legacy")
+    line = f"{ts} | {fid} | [{state}] | eng={r['engine']} | d={r['decision']} | {r['text']!r}"
+    if r.get("reply"):
+        line += f" -> {r['reply']!r}"
+    print(line)
+PY
+"""
+
+[tasks.feedback-reply]
+description = "Post an anonymous operator reply to a player feedback report on engine.krcg.org"
+usage = '''
+arg "<id>" help="Feedback id from mise run feedback (e.g. <game>:<n>)"
+arg "<reply>" help="Reply text shown to the anonymous reporter on the Front Door"
+'''
+run = """
+python3 - "${usage_id?}" "${usage_reply?}" <<'PY'
+import json, pathlib, sys, urllib.parse, urllib.request
+fid, reply = sys.argv[1], sys.argv[2]
+tok = pathlib.Path.home().joinpath(".config/zvtes/admin_token").read_text().strip()
+body = json.dumps({"reply": reply}).encode()
+url = f"https://engine.krcg.org/admin/feedback/{urllib.parse.quote(fid, safe=':')}/reply"
+req = urllib.request.Request(
+    url,
+    data=body,
+    method="POST",
+    headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+)
+res = json.load(urllib.request.urlopen(req, timeout=15))
+rcpt = "deliverable" if res.get("has_receipt") else "stored (legacy report without receipt)"
+print(f"replied {res['id']} ({rcpt}): {res['reply']!r}")
 PY
 """
 

@@ -1,6 +1,6 @@
-/* zvtes protocol 3.18.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.19.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.18.0'
+export const PROTOCOL_VERSION = '3.19.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -133,6 +133,11 @@ type OutError = {
 /** The seat's `feedback`, recorded at this decision. */
 type OutNoted = {
     decision: number
+    /**
+     * Per-report 128-bit hex receipt token for polling
+     * `POST /feedback/replies` anonymously; absent in offline hosts.
+     */
+    receipt?: string | null
     type: 'noted'
 }
 
@@ -220,6 +225,22 @@ export type ClaimResponse = {
     game: string
     seat: number
     token: string
+}
+
+/**
+ * Request body for `POST /feedback/replies`: per-report receipt tokens from
+ * `noted` (sent in the request body so tokens stay out of access logs).
+ */
+export type FeedbackRepliesRequest = {
+    receipts: string[]
+}
+
+/**
+ * Response to `POST /feedback/replies`: operator replies matching any
+ * submitted receipts (unknown or unreplied receipts are omitted).
+ */
+export type FeedbackRepliesResponse = {
+    replies: FeedbackReply[]
 }
 
 type SpecErrorSeats = {
@@ -1733,6 +1754,18 @@ export type ExpectedWindow =
     | 'as_played'
     | 'reaction'
     | 'unknown'
+
+/** One operator reply returned by `POST /feedback/replies`. */
+export type FeedbackReply = {
+    /** Decision number the original feedback report was recorded at. */
+    decision: number
+    /** Matching per-report `receipt` token from the request. */
+    receipt: string
+    /** When the reply was posted (Unix ms). */
+    replied_at: number
+    /** Operator reply text. */
+    reply: string
+}
 
 export type GameResult = {
     /**

@@ -379,9 +379,17 @@ describe('@krcg/zvtes-client integration', () => {
         assert.equal(didUndo, true, 'expected at least one undoable decision')
         assert.ok(notedMid !== null)
 
-        // Feedback remains valid after game over (docs/protocol.md §4).
-        const notedAfter = await session.feedback('post-game sdk feedback')
-        assert.ok(notedAfter >= notedMid)
+        // Feedback remains valid after game over (docs/protocol.md §4) and
+        // returns an anonymous per-report receipt for operator reply lookup.
+        const notedAfter = await session.feedbackWithReceipt(
+            'post-game sdk feedback',
+        )
+        assert.ok(notedAfter.decision >= notedMid)
+        assert.ok(
+            notedAfter.receipt !== null &&
+                /^[0-9a-f]{32}$/.test(notedAfter.receipt),
+            `expected 32-char hex receipt, got ${notedAfter.receipt}`,
+        )
 
         session.close()
 
@@ -390,6 +398,53 @@ describe('@krcg/zvtes-client integration', () => {
         assert.notEqual(record.spec.seed, askedSeed)
         const feedbacks = record.entries.filter(e => e.type === 'feedback')
         assert.equal(feedbacks.length, 2)
+        assert.equal(JSON.stringify(record).includes(notedAfter.receipt), false)
+
+        // Batch reply lookup via sdk/ts: empty before reply, returns reply
+        // after operator posts via POST /admin/feedback/{id}/reply.
+        assert.deepEqual(await client.feedbackReplies([]), [])
+        assert.deepEqual(
+            await client.feedbackReplies([notedAfter.receipt, 'unknown']),
+            [],
+        )
+        const adminListRes = await fetch(`${client.baseUrl}/admin/feedback`, {
+            headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+        })
+        assert.equal(adminListRes.status, 200)
+        const adminList = (await adminListRes.json()) as Array<{
+            id: string
+            game: string
+            text: string
+            has_receipt: boolean
+            reply?: string
+        }>
+        const postRow = adminList.find(
+            r => r.game === created.game && r.text === 'post-game sdk feedback',
+        )
+        assert.ok(postRow !== undefined && postRow.has_receipt === true)
+
+        const postReplyRes = await fetch(
+            `${client.baseUrl}/admin/feedback/${encodeURIComponent(postRow.id)}/reply`,
+            {
+                method: 'POST',
+                headers: {
+                    authorization: `Bearer ${ADMIN_TOKEN}`,
+                    'content-type': 'application/json',
+                },
+                body: JSON.stringify({ reply: 'Thanks — fixed on main.' }),
+            },
+        )
+        assert.equal(postReplyRes.status, 200)
+
+        const replies = await client.feedbackReplies([
+            notedAfter.receipt,
+            'unknown',
+        ])
+        assert.equal(replies.length, 1)
+        assert.equal(replies[0]!.receipt, notedAfter.receipt)
+        assert.equal(replies[0]!.reply, 'Thanks — fixed on main.')
+        assert.equal(replies[0]!.decision, notedAfter.decision)
+        assert.ok(replies[0]!.replied_at > 0)
 
         const specRecord = await client.gameRecord(
             created.game,
