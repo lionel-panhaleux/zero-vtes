@@ -1939,7 +1939,6 @@ impl Engine {
                     {
                         self.start_combat(f, blocker);
                         let c = self.combat.as_mut().expect("the framed combat");
-                        c.held_at_block.clear();
                         if statue {
                             c.burn_allies_at_end.push(f);
                             if press {
@@ -1979,16 +1978,11 @@ impl Engine {
                 {
                     self.state.minions[blocker.index()].locked = true;
                     self.start_combat(s, blocker);
-                    let c = self.combat.as_mut().expect("the stand-in's combat");
-                    c.held_at_block.clear();
                 } else if let Some(slave) = a.slave {
                     let acting = a.acting;
                     self.state.minions[acting.index()].locked = false;
+                    // Not the blocked minion's combat (ANK 20200115).
                     self.start_combat(slave, blocker);
-                    // Not the blocked minion's combat: "when blocking" holds
-                    // clear (ANK 20200115).
-                    let c = self.combat.as_mut().expect("the slave's combat");
-                    c.held_at_block.clear();
                 } else {
                     if !a.stand_in_asked {
                         a.stand_in_asked = true;
@@ -2056,9 +2050,10 @@ impl Engine {
                     } else {
                         Vec::new()
                     };
-                    self.start_combat(acting, fighter);
-                    if !resulting {
-                        self.combat.as_mut().expect("combat").held_at_block.clear();
+                    if resulting {
+                        self.start_block_combat(acting, fighter);
+                    } else {
+                        self.start_combat(acting, fighter);
                     }
                     // Self-caused life burn on combat start (LSJ 20090922,
                     // ANK 20181022).

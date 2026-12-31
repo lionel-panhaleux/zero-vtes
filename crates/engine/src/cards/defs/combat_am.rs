@@ -4633,7 +4633,7 @@ pub static BACKSTAB: CardDef = CardDef {
         combat(
             &[Window::CombatUntimed],
             &[
-                Requirement::ActorHasBlocked,
+                Requirement::ActorBlockedThisCombat,
                 Requirement::ActorVampire,
                 Requirement::FirstRound,
             ],
@@ -4642,7 +4642,7 @@ pub static BACKSTAB: CardDef = CardDef {
         combat(
             &[Window::CombatUntimed, Window::CombatAdditionalStrike],
             &[
-                Requirement::ActorHasBlocked,
+                Requirement::ActorBlockedThisCombat,
                 Requirement::ActorVampire,
                 Requirement::FirstRound,
             ],

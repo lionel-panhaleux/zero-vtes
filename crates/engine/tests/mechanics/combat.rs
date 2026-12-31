@@ -1953,3 +1953,515 @@ fn first_strike_hand_landed_survives_deferred_environmental_pass() {
         "6 - 1 foe hand - 1 deferred Carrion Crows"
     );
 }
+
+// [LSJ 20050129] Michael diCarlo's range-setting ability applies only to the
+// initial combat resulting from his successful enter-combat action — never in
+// follow-up combats (Psyche!, Blissful Agony [VAL], Illusions of the Kindred,
+// Coordinate Attacks), and still applies if his rush was blocked, continued
+// via Form of Mist [PRO], and then succeeded.
+#[test]
+fn michael_dicarlo_only_sets_range_in_initial_action_success_combat() {
+    let michael_use = |m: MinionId| Choice::UseAbility {
+        source: AbilitySource::Vampire(m),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+
+    // 1. Psyche! follow-up combat after a successful rush: offered in combat 1,
+    // never offered in combat 2.
+    {
+        let mut e = Engine::bare(2);
+        let m = e.add_minion(SeatId(0), find_card("Michael diCarlo"), 5, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush", "Psyche!"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(m),
+                target: Target::Minion(x),
+            },
+        );
+        pick(&mut e, Choice::Pass); // x declines block
+        let req = expect(&mut e, SeatId(0), WindowLabel::CombatBeforeRange);
+        assert!(req.options.contains(&michael_use(m)));
+        pick(&mut e, michael_use(m));
+        assert_eq!(
+            e.combat().expect("combat 1").range,
+            zvtes::combat::Range::Long
+        );
+        // End of round: play Psyche! [CEL].
+        pick_when(&mut e, play(0, 1, m));
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, michael_use(m));
+        // Combat 1 at long (0 damage); combat 2 at close (1 damage each).
+        assert_eq!((blood(&e, m), blood(&e, x)), (4, 4));
+    }
+
+    // 2. Blissful Agony [VAL] redirected combat after a successful rush.
+    {
+        let mut e = Engine::bare(2);
+        let m = e.add_minion(SeatId(0), find_card("Michael diCarlo"), 5, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        e.state.minions[x.index()].gained_levels = vec!["val", "val"];
+        let y = e.add_minion(SeatId(1), plain("Gangrel", 0), 5, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush"]);
+        hand(&mut e, 1, &["Blissful Agony"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(m),
+                target: Target::Minion(x),
+            },
+        );
+        pick(&mut e, Choice::Pass);
+        // Pass Michael's range-set in combat 1 so Blissful Agony [VAL]
+        // redirects to y at close range.
+        expect(&mut e, SeatId(0), WindowLabel::CombatBeforeRange);
+        pick(&mut e, Choice::Pass);
+        pick_when(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 2,
+                actor: Some(x),
+                target: Target::Minion(y),
+            },
+        );
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, michael_use(m));
+        assert_eq!(blood(&e, y), 4, "redirected combat against y was fought");
+    }
+
+    // 3. Illusions of the Kindred follow-up combat after a successful rush.
+    {
+        let mut e = Engine::bare(2);
+        let m = e.add_minion(SeatId(0), find_card("Michael diCarlo"), 5, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        e.state.minions[x.index()].gained_levels = vec!["chi", "chi"];
+        e.state.seats[1].crypt.push(plain("Gangrel", 0));
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush"]);
+        hand(&mut e, 1, &["Illusions of the Kindred"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(m),
+                target: Target::Minion(x),
+            },
+        );
+        pick(&mut e, Choice::Pass);
+        expect(&mut e, SeatId(0), WindowLabel::CombatBeforeRange);
+        pick(&mut e, Choice::Pass);
+        pick_when(&mut e, play(0, 1, x)); // Illusions [CHI]
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, michael_use(m));
+        assert_eq!(
+            blood(&e, m),
+            4,
+            "Illusions ended combat 1, illusion struck m in combat 2"
+        );
+    }
+
+    // 4. Coordinate Attacks follow-up combat after a successful rush.
+    {
+        let mut e = Engine::bare(2);
+        let m = e.add_minion(SeatId(0), find_card("Michael diCarlo"), 5, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let ilse = e.add_minion(SeatId(1), find_card("Ilse"), 5, false);
+        let karl = e.add_minion(SeatId(1), find_card("Karl"), 5, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush"]);
+        hand(&mut e, 1, &["Coordinate Attacks"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(m),
+                target: Target::Minion(ilse),
+            },
+        );
+        pick(&mut e, Choice::Pass);
+        expect(&mut e, SeatId(0), WindowLabel::CombatBeforeRange);
+        pick(&mut e, Choice::Pass);
+        pick_when(&mut e, play(0, 0, karl));
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, michael_use(m));
+        assert_eq!(blood(&e, karl), 4, "Coordinate Attacks combat was fought");
+    }
+
+    // 5. Blocked rush continued with Form of Mist [PRO] -> succeeds -> Michael
+    // IS offered his ability in the resulting action-success combat.
+    {
+        let mut e = Engine::bare(2);
+        let m = e.add_minion(SeatId(0), find_card("Michael diCarlo"), 5, false);
+        e.state.minions[m.index()].gained_levels = vec!["pro", "pro"];
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        let z = e.add_minion(SeatId(1), plain("Gangrel", 0), 5, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush", "Form of Mist"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(m),
+                target: Target::Minion(x),
+            },
+        );
+        pick(&mut e, block(z));
+        // Not offered in the block combat; play Form of Mist [PRO] to
+        // continue.
+        let req = expect(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        assert!(!req.options.contains(&michael_use(m)));
+        pick(&mut e, play(0, 1, m));
+        pick_when(&mut e, Choice::ContinueAction);
+        // x declines block; rush succeeds into an ActionSuccess combat.
+        let req = until(&mut e, SeatId(0), WindowLabel::CombatBeforeRange);
+        assert!(
+            req.options.contains(&michael_use(m)),
+            "continued rush enters ActionSuccess combat"
+        );
+        pick(&mut e, michael_use(m));
+        assert_eq!(
+            e.combat().expect("rush combat").range,
+            zvtes::combat::Range::Long
+        );
+    }
+}
+
+// Erick "Shophet125" Franco's conviction gain applies only to the initial
+// combat of his enter-combat action, not Psyche! or Blissful Agony follow-ups.
+#[test]
+fn erick_franco_cannot_gain_conviction_in_follow_up_combats() {
+    let erick_use = |m: MinionId| Choice::UseAbility {
+        source: AbilitySource::Vampire(m),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+
+    // 1. Psyche! follow-up combat.
+    {
+        let mut e = Engine::bare(2);
+        let erick = e.add_minion(
+            SeatId(0),
+            find_card("Erick \"Shophet125\" Franco"),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        e.state.minions[x.index()].gained_levels = vec!["cel", "cel"];
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush", "Second Sight", "Second Sight"]);
+        hand(&mut e, 1, &["Psyche!"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(erick),
+                target: Target::Minion(x),
+            },
+        );
+        pick(&mut e, Choice::Pass);
+        pick(&mut e, erick_use(erick));
+        pick(
+            &mut e,
+            Choice::TakeFrom {
+                zone: zvtes::decision::Zone::Hand,
+                card: find_library("Second Sight"),
+            },
+        );
+        pick_when(&mut e, play(0, 1, x)); // Psyche! [CEL]
+        never_offered_until(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            erick_use(erick),
+        );
+        assert_eq!(e.state.convictions(erick).len(), 1);
+    }
+
+    // 2. Coordinate Attacks follow-up combat with a second monster.
+    {
+        let mut e = Engine::bare(2);
+        let erick = e.add_minion(
+            SeatId(0),
+            find_card("Erick \"Shophet125\" Franco"),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let ilse = e.add_minion(SeatId(1), find_card("Ilse"), 5, false);
+        let karl = e.add_minion(SeatId(1), find_card("Karl"), 5, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Bum's Rush", "Second Sight", "Second Sight"]);
+        hand(&mut e, 1, &["Coordinate Attacks"]);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(erick),
+                target: Target::Minion(ilse),
+            },
+        );
+        pick(&mut e, Choice::Pass);
+        pick(&mut e, erick_use(erick));
+        pick(
+            &mut e,
+            Choice::TakeFrom {
+                zone: zvtes::decision::Zone::Hand,
+                card: find_library("Second Sight"),
+            },
+        );
+        pick_when(&mut e, play(0, 0, karl));
+        never_offered_until(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            erick_use(erick),
+        );
+        assert_eq!(e.state.convictions(erick).len(), 1);
+    }
+}
+
+// Backstab is usable only by the blocking vampire in the initial block combat,
+// not in a Psyche! or Hidden Lurker follow-up combat.
+#[test]
+fn backstab_is_not_offered_in_follow_up_combats() {
+    // 1. Psyche! follow-up combat after a block.
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+        e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        e.state.minions[x.index()].gained_levels = vec!["cel"];
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Psyche!"]);
+        hand(&mut e, 1, &["Backstab"]);
+        blocked_bleed(&mut e, a, x);
+        // Decline Backstab in initial block combat; a plays Psyche! [CEL].
+        pick_when(&mut e, play(0, 1, a));
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, x));
+        assert_eq!(blood(&e, x), 3, "both combats fought without Backstab");
+    }
+
+    // 2. Hidden Lurker follow-up combat after a block.
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+        let l = e.add_minion(SeatId(0), vampire_with("obf", 0), 5, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        e.state.minions[x.index()].gained_levels = vec!["cel"];
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Hidden Lurker"]);
+        hand(&mut e, 1, &["Backstab"]);
+        blocked_bleed(&mut e, a, x);
+        pick_when(&mut e, play(0, 0, l)); // Hidden Lurker
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, x));
+        assert_eq!(
+            blood(&e, x),
+            3,
+            "block combat and Hidden Lurker combat fought"
+        );
+    }
+}
+
+// Block-origin combat abilities (Foresee, Phobia, The Spawning Pool, Padraic
+// Conroy, Jason, Haven Affinity + Sniper Rifle) apply only to the initial
+// block combat, not Psyche! follow-ups or slave replacement combats.
+#[test]
+fn block_origin_combat_abilities_do_not_leak_into_follow_up_combats() {
+    // 1. Foresee + Psyche!: offered in block combat, not in Psyche! combat.
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+        e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let x = e.add_minion(SeatId(1), find_card("Earl \"Shaka74\" Deams"), 4, false);
+        let foresee = in_play(&mut e, 1, "Foresee", Some(x));
+        in_play(&mut e, 1, "Second Sight", Some(x));
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Psyche!"]);
+        blocked_bleed(&mut e, a, x);
+        let fs_use = ability(foresee.0, 0);
+        let req = expect(&mut e, SeatId(1), WindowLabel::CombatBeforeRange);
+        assert!(req.options.contains(&fs_use));
+        pick(&mut e, Choice::Pass);
+        pick_when(&mut e, play(0, 1, a)); // Psyche! [CEL]
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, fs_use);
+    }
+
+    // 2. Phobia + Psyche!: offered in block combat, not in Psyche! combat.
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+        e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+        let phobia = in_play(&mut e, 1, "Phobia", Some(a));
+        e.state.cards[phobia.index()].counters = 5;
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Psyche!"]);
+        blocked_bleed(&mut e, a, x);
+        let ph_use = ability(phobia.0, 1);
+        let req = expect(&mut e, SeatId(1), WindowLabel::CombatBeforeRange);
+        assert!(req.options.contains(&ph_use));
+        pick(&mut e, Choice::Pass);
+        pick_when(&mut e, play(0, 1, a)); // Psyche! [CEL]
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, ph_use);
+    }
+
+    // 3. The Spawning Pool + Psyche!: round 2 of a Psyche! combat does not
+    // offer The Spawning Pool.
+    {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), fixture_vampire(|c| c.capacity >= 6, 0), 6, false);
+        e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let x = e.add_minion(SeatId(1), fixture_vampire(|c| c.capacity >= 6, 1), 6, false);
+        let pool_loc = in_play(&mut e, 1, "Spawning Pool, The", None);
+        e.state.cards[pool_loc.index()].counters = 2;
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Psyche!", "Psyche!"]);
+        blocked_bleed(&mut e, a, x);
+        // Round 1 of block combat: play Psyche! [CEL] to queue a new combat.
+        pick_when(&mut e, play(0, 1, a));
+        // Round 1 of Psyche! combat: press with second Psyche! [cel] to
+        // reach round 2.
+        pick_when(&mut e, play(0, 0, a));
+        let sp_use = ability(pool_loc.0, 1);
+        never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, sp_use);
+        assert_eq!(
+            blood(&e, a),
+            3,
+            "3 rounds of hand strikes, no Spawning Pool"
+        );
+    }
+
+    // 4. Padraic Conroy + Psyche!: discards once for the initial block combat,
+    // not again for the Psyche! follow-up combat.
+    {
+        let mut e = Engine::bare(2);
+        let older = fixture_vampire(|c| c.capacity >= 7, 0);
+        let a = e.add_minion(SeatId(0), older, 7, false);
+        e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let p = e.add_minion(SeatId(1), find_card("Padraic Conroy"), 4, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Psyche!"]);
+        hand(&mut e, 1, &["Fake Out", "Fake Out"]);
+        blocked_bleed(&mut e, a, p);
+        request(&mut e);
+        assert_eq!(e.state.seats[1].ash.len(), 1, "discarded once on block");
+        pick_when(&mut e, play(0, 1, a)); // Psyche! [CEL]
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.seats[1].ash.len(),
+            1,
+            "no second discard in Psyche!"
+        );
+    }
+
+    // 5. Jason, The World's Voice + Psyche!: blocker burns 1 blood after the
+    // initial block combat, not a second time after the Psyche! follow-up.
+    {
+        let mut e = Engine::bare(2);
+        let j = e.add_minion(SeatId(0), find_card("Jason, The World's Voice"), 6, false);
+        e.state.minions[j.index()].gained_levels = vec!["cel", "cel"];
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Psyche!"]);
+        pick_when(&mut e, bleed(j));
+        pick_when(&mut e, block(b));
+        pick_when(&mut e, play(0, 1, j)); // Psyche! [CEL]
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(
+            blood(&e, b),
+            6 - 1 - 1 - 1,
+            "two hand strikes plus one Jason burn (not two)"
+        );
+    }
+
+    // 6. Slave replacement combat (ANK 20200115): neither Haven Affinity
+    // (superior combat cards) nor Sniper Rifle (set range long) applies.
+    {
+        let mut e = Engine::bare(2);
+        let tremere = e.add_minion(SeatId(0), plain("Tremere", 0), 5, false);
+        let slave = e.add_minion(SeatId(0), find_card("Cedric"), 5, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let tzim = e.add_minion(SeatId(1), plain("Tzimisce", 0), 5, false);
+        e.state.minions[tzim.index()].gained_levels = vec!["vic"]; // basic only
+        let rifle = in_play(&mut e, 1, "Sniper Rifle", Some(tzim));
+        in_play(&mut e, 1, "Haven Affinity", Some(tzim));
+        e.state.turn = 4;
+        hand(&mut e, 1, &["Breath of the Dragon"]);
+        blocked_bleed(&mut e, tremere, tzim);
+        // Cedric (Tremere slave) takes the combat instead of the Tremere.
+        let take_combat = Choice::UseAbility {
+            source: AbilitySource::Vampire(slave),
+            ability: 1,
+            actor: None,
+            target: Target::None,
+        };
+        pick(&mut e, take_combat);
+        let rifle_set = ability(rifle.0, 1);
+        // Neither Sniper Rifle nor Breath of the Dragon [VIC] is offered.
+        never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+            *o == rifle_set || *o == play(0, 1, tzim)
+        });
+    }
+}
+
+// After-resolution block checks (CombatFromBlock for Hidden Lurker,
+// ActorHasBlocked for Cedric) still work after a block combat + Psyche! chain.
+#[test]
+fn after_resolution_block_checks_survive_psyche_follow_up() {
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+    let l = e.add_minion(SeatId(0), vampire_with("obf", 0), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let cedric = e.add_minion(SeatId(1), find_card("Cedric"), 5, false);
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Psyche!", "Hidden Lurker"]);
+    blocked_bleed(&mut e, a, cedric);
+    pick_when(&mut e, play(0, 1, a));
+    // After Psyche! combat ends, ActionAfterResolution still offers Hidden
+    // Lurker to seat 0 and Cedric's unlock to seat 1.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(
+        req.options.contains(&play(0, 0, l)),
+        "Hidden Lurker offered after Psyche! combat"
+    );
+    pick(&mut e, Choice::Pass);
+    let cedric_unlock = Choice::UseAbility {
+        source: AbilitySource::Vampire(cedric),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    assert!(
+        req.options.contains(&cedric_unlock),
+        "Cedric unlock offered after Psyche! combat"
+    );
+    pick(&mut e, cedric_unlock);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[cedric.index()].locked);
+}

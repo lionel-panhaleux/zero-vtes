@@ -413,7 +413,8 @@ pub enum Requirement {
     HostNameUnusedThisAction,
     /// Printed: action is not one to enter combat.
     ActionNotEnteringCombat,
-    /// Combat comes from action success, not a block.
+    /// Initial combat from action success, not a block or follow-up
+    /// (LSJ 20050129).
     CombatFromSuccess,
     HostControllerReadyImbuedAtLeast(u8),
     /// Locked ready host may react in another's action (LSJ 20070403).
@@ -1116,8 +1117,8 @@ pub enum Requirement {
     BlockerNotReady,
     /// No combatant declared a combat-ends strike this round (ANK 20211130).
     NoCombatEndsStrike,
-    /// After a block's combat, not one begun
-    /// by action resolution (RTR 19970630).
+    /// Initial combat from a block, or after-resolution following a block
+    /// combat (RTR 19970630, ANK 20200115).
     CombatFromBlock,
     /// No slave took the combat in acting minion's place (ANK 20200114).
     NoSlaveTookCombat,
@@ -1457,8 +1458,7 @@ pub enum Requirement {
     UsedWeaponThisRound,
     /// Actor is being burned in combat, not going to torpor.
     ActorBeingBurned,
-    /// Actor is the blocker of this combat
-    /// (`CombatCtx::blocker`).
+    /// Actor is the blocker of this combat (`CombatOrigin::Block`).
     ActorBlockedThisCombat,
     OpposingStrikingWithRangedWeapon,
     /// Own combatant has normal damage or lethal aggravated damage pending

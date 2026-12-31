@@ -457,7 +457,7 @@ pub static SNIPER_RIFLE: CardDef = CardDef {
             &[Window::CombatBeforeRange],
             Actor::Host,
             &[
-                Requirement::ActorHasBlocked,
+                Requirement::ActorBlockedThisCombat,
                 Requirement::FirstRound,
                 Requirement::SourceHeldWhenBlocking,
             ],

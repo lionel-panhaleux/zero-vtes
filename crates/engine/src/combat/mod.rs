@@ -18,7 +18,7 @@ pub(crate) use ctx::{
     destruction_pending, going_down, going_to_torpor, played_tags, requires_any,
     resolve_damage_healing, resolve_life_damage,
 };
-pub use ctx::{CombatCtx, CombatOutcome, Landed, ShelfReason, ShelvedDamage, Step};
+pub use ctx::{CombatCtx, CombatOrigin, CombatOutcome, Landed, ShelfReason, ShelvedDamage, Step};
 pub use side::{
     Bank, CombatNote, Damage, Held, PendingDamage, Range, ResolvedStrikes, Side, StrikeHit,
     StrikeState, StrikeUndo,

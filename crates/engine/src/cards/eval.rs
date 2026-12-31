@@ -1346,9 +1346,9 @@ pub(crate) fn holds_at(
         Requirement::OpponentJustLostToDamage => combat
             .zip(side)
             .is_some_and(|(c, i)| c.sides[1 - i].just_lost == 1),
-        Requirement::ActorBlockedThisCombat => {
-            combat.is_some_and(|c| c.blocker.is_some() && c.blocker == actor)
-        }
+        Requirement::ActorBlockedThisCombat => combat.is_some_and(|c| {
+            actor.is_some_and(|m| c.origin == crate::combat::CombatOrigin::Block(m))
+        }),
         Requirement::OpposingStrikingWithRangedWeapon => combat.zip(side).is_some_and(|(c, i)| {
             let o = &c.sides[1 - i];
             o.strike.is_some_and(|k| k.ranged())
@@ -2244,11 +2244,14 @@ pub(crate) fn holds_at(
             c.side_of(seat)
                 .is_some_and(|i| st.minions[c.sides[1 - i].minion.index()].ready())
         }),
-        Requirement::CombatFromBlock => action.is_some_and(|a| {
-            !a.blocked_by.is_empty() && !a.resolved && (combat.is_some() || a.last_combat.is_some())
-        }),
+        Requirement::CombatFromBlock => match combat {
+            Some(c) => matches!(c.origin, crate::combat::CombatOrigin::Block(_)),
+            None => action.is_some_and(|a| {
+                !a.blocked_by.is_empty() && !a.resolved && a.last_combat.is_some()
+            }),
+        },
         Requirement::CombatFromSuccess => {
-            combat.is_some() && action.is_some_and(|a| a.blocked_by.is_empty())
+            combat.is_some_and(|c| c.origin == crate::combat::CombatOrigin::ActionSuccess)
         }
         Requirement::TargetNotOfPredator => true, // target predicate
         Requirement::ActorNotSterile => actor.is_none_or(|m| !st.is_sterile(m)),
@@ -2624,11 +2627,8 @@ pub(crate) fn holds_at(
         Requirement::ControlsLockedInfernal => st
             .minions_of(seat)
             .any(|m| st.minions[m.index()].locked && st.is_infernal(m)),
-        Requirement::BlockCombatRound(n) => action.zip(combat).is_some_and(|(a, c)| {
-            let pair = [c.sides[0].minion, c.sides[1].minion];
-            c.round == n
-                && pair.contains(&a.acting)
-                && a.blocker().is_some_and(|b| pair.contains(&b))
+        Requirement::BlockCombatRound(n) => combat.is_some_and(|c| {
+            matches!(c.origin, crate::combat::CombatOrigin::Block(_)) && c.round == n
         }),
         Requirement::BlockerOwn => action.is_some_and(|a| {
             a.blocker().is_some_and(|b| {

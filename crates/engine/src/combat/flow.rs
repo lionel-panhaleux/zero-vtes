@@ -2,7 +2,7 @@
 
 use super::ctx::{first_round_vs, init_side, poll};
 use super::side::StrikeSnap;
-use super::{round_maneuver, Bank, CombatCtx, CombatNote, Held, Range, Side, Step};
+use super::{round_maneuver, Bank, CombatCtx, CombatNote, CombatOrigin, Held, Range, Side, Step};
 use crate::cards::{self, Effect, StrikeKind, Window};
 use crate::decision::{Choice, DecisionRequest, WindowLabel};
 use crate::game::{Engine, Flow};
@@ -14,20 +14,13 @@ use crate::state::CardId;
 use crate::window::OrderedWindow;
 
 impl Engine {
-    /// Block-initiated combat: `opposing` is only marked as a blocker if it
-    /// actually blocked (spec §2.1.1).
-    pub(crate) fn start_combat(&mut self, acting: MinionId, opposing: MinionId) {
-        self.begin_combat(acting, opposing, false);
-        let blocked = self.action.as_ref().is_some_and(|a| {
-            a.state == crate::actions::ActionState::Blocked(opposing) && a.blocker == Some(opposing)
-        });
-        if let Some(c) = self.combat.as_mut().filter(|_| blocked) {
-            c.blocker = Some(opposing);
-        }
+    /// Initial block-initiated combat between the acting minion and the actual
+    /// blocker (spec §2.1.1, ANK 20200115).
+    pub(crate) fn start_block_combat(&mut self, acting: MinionId, blocker: MinionId) {
+        self.begin_combat(acting, blocker, false, CombatOrigin::Block(blocker));
         // Triggered on combat start and kept even if the ally leaves play
         // (D33, spec §2.5.3).
-        if blocked
-            && self.state.minions[opposing.index()].is_ally()
+        if self.state.minions[blocker.index()].is_ally()
             && self.state.printed_mod(
                 acting,
                 crate::cards::Stat::AllyBlockerBurnsAtActionEnd,
@@ -35,27 +28,30 @@ impl Engine {
             ) > 0
         {
             if let Some(a) = self.action.as_mut() {
-                if !a.doomed_blockers.contains(&opposing) {
-                    a.doomed_blockers.push(opposing);
+                if !a.doomed_blockers.contains(&blocker) {
+                    a.doomed_blockers.push(blocker);
                 }
             }
         }
-        if blocked
-            && self
-                .state
-                .bears(opposing, crate::cards::Modifier::BlockerPlaysSuperiorCombat)
+        if self
+            .state
+            .bears(blocker, crate::cards::Modifier::BlockerPlaysSuperiorCombat)
         {
-            self.state.block_combatant.0 = Some(opposing);
+            self.state.block_combatant.0 = Some(blocker);
         }
     }
 
-    /// Combat started after action resolution: not a block combat, so
-    /// `held_at_block` is cleared (LSJ 20010813, ANK 20200115).
+    /// Follow-up, replacement, queued, or standalone combat (not an initial
+    /// block or action-success combat).
+    pub(crate) fn start_combat(&mut self, acting: MinionId, opposing: MinionId) {
+        self.begin_combat(acting, opposing, false, CombatOrigin::FollowUp);
+    }
+
+    /// Combat started after action resolution (LSJ 20010813, ANK 20200115).
     pub(crate) fn start_combat_after_resolution(&mut self, acting: MinionId, opposing: MinionId) {
-        self.begin_combat(acting, opposing, false);
+        self.begin_combat(acting, opposing, false, CombatOrigin::FollowUp);
         if let Some(c) = self.combat.as_mut() {
             c.after_resolution = true;
-            c.held_at_block.clear();
         }
     }
 
@@ -69,7 +65,7 @@ impl Engine {
         if self.release_held_oust() {
             return false;
         }
-        self.begin_combat(acting, opposing, true);
+        self.begin_combat(acting, opposing, true, CombatOrigin::ActionSuccess);
         true
     }
 
@@ -78,7 +74,9 @@ impl Engine {
         acting: MinionId,
         opposing: MinionId,
         at_resolution: bool,
+        origin: CombatOrigin,
     ) {
+        let is_block = matches!(origin, CombatOrigin::Block(_));
         let natural = [acting, opposing];
         let [first, second] = self.state.combat_order(acting, opposing);
         let start_blood = [first, second].map(|m| self.state.minions[m.index()].blood);
@@ -91,13 +89,13 @@ impl Engine {
         }
         // A minion with a pending combat stand-in runs entry riders only if
         // the swap is declined.
-        let stand_in = self.rush_stand_in(acting, opposing, at_resolution);
+        let stand_in = self.rush_stand_in(acting, opposing, origin);
         let entering: Vec<MinionId> = [acting, opposing]
             .into_iter()
             .filter(|&m| stand_in.is_none_or(|(_, _, _, replaced)| m != replaced))
             .collect();
         for &m in &entering {
-            self.printed_entry_riders(m);
+            self.printed_entry_riders(m, origin);
         }
         for &m in &entering {
             let on = |c: &crate::state::CardInPlay| c.by == Some(m);
@@ -126,7 +124,7 @@ impl Engine {
         for (i, s) in sides.iter_mut().enumerate() {
             let opponent = if i == 0 { second } else { first };
             init_side(st, self.action.as_ref(), s, opponent, true);
-            if !at_resolution && s.minion == acting {
+            if is_block && s.minion == acting {
                 if let Some(a) = self
                     .action
                     .as_mut()
@@ -138,11 +136,7 @@ impl Engine {
         }
         // Count the turn's first vampire block combat even if no modifier is
         // in play yet (LSJ 20050215).
-        let block_combat = !at_resolution
-            && self
-                .action
-                .as_ref()
-                .is_some_and(|a| a.acting == acting && a.blocker == Some(opposing))
+        let block_combat = is_block
             && st.minions[acting.index()].is_vampire()
             && st.minions[opposing.index()].is_vampire();
         if block_combat && st.vampire_block_combat_turn != Some(st.turn) {
@@ -160,10 +154,10 @@ impl Engine {
         let order = poll(&sides, &ring);
         self.state.combatants = Some([first, second]);
         let st = &self.state;
-        let held_at_block = if at_resolution {
-            Vec::new()
-        } else {
+        let held_at_block = if is_block {
             st.equipment_on(opposing)
+        } else {
+            Vec::new()
         };
         let anathema_seen = [
             self.state.minions[first.index()].blood,
@@ -189,6 +183,7 @@ impl Engine {
             window: OrderedWindow::new(order),
             held_at_block,
             at_resolution,
+            origin,
             contracts,
             ..Default::default()
         });
@@ -236,14 +231,15 @@ impl Engine {
         }
     }
 
-    fn printed_entry_riders(&mut self, m: MinionId) {
+    fn printed_entry_riders(&mut self, m: MinionId, origin: CombatOrigin) {
         let owner = self.state.minions[m.index()].owner;
         for r in self.printed_riders(m, crate::cards::Hook::HostEntersCombat, None) {
             if r.requires.contains(&crate::cards::Requirement::BlocksOlder)
-                && !self
-                    .action
-                    .as_ref()
-                    .is_some_and(|a| a.blocker == Some(m) && self.state.younger_than(m, a.acting))
+                && !(origin == CombatOrigin::Block(m)
+                    && self
+                        .action
+                        .as_ref()
+                        .is_some_and(|a| self.state.younger_than(m, a.acting)))
             {
                 continue;
             }
@@ -295,12 +291,12 @@ impl Engine {
         &self,
         acting: MinionId,
         opposing: MinionId,
-        at_resolution: bool,
+        origin: CombatOrigin,
     ) -> Option<(SeatId, CardId, MinionId, MinionId)> {
         let a = self.action.as_ref()?;
         // Block stand-ins are asked before combat begins so blocker riders
         // lapse while acting riders carry (ANK 20200714).
-        if !at_resolution && a.blocker == Some(opposing) {
+        if matches!(origin, CombatOrigin::Block(_)) {
             return None;
         }
         let replaced = if a.acting == acting {
@@ -383,10 +379,14 @@ impl Engine {
             return;
         };
         let entering = by.unwrap_or(replaced);
-        if let Some(o) = by {
+        let origin = if let Some(o) = by {
+            c.origin = CombatOrigin::FollowUp;
             self.swap_combatant(i, o);
-        }
-        self.printed_entry_riders(entering);
+            CombatOrigin::FollowUp
+        } else {
+            c.origin
+        };
+        self.printed_entry_riders(entering, origin);
         let burns = self.card_entry_riders(entering);
         let pair = self
             .combat

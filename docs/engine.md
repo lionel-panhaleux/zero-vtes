@@ -666,7 +666,20 @@ not here; grep those directories to find card tenants of a primitive.
 
 ### 6.7 Combat
 
-`combat/`: `CombatCtx`, `Side`, `Step`, `Damage`, `Held`.
+`combat/`: `CombatCtx`, `CombatOrigin`, `Side`, `Step`, `Damage`, `Held`.
+
+- `CombatCtx::origin` (`CombatOrigin::{Block(MinionId), ActionSuccess,
+  FollowUp}`) tracks what initiated the current combat separately from the
+  `at_resolution` action-lifecycle flag (`LSJ 20050129`, `LSJ 20010814`,
+  `ANK 20200115`, `ANK 20200714`): `"resulting combat"` effects and
+  block-origin combat requirements (`CombatFromSuccess`, `CombatFromBlock` in
+  combat windows, `ActorBlockedThisCombat`, `BlockCombatRound`, `BlocksOlder`,
+  `held_at_block`, and block-combat close triggers) apply only to the initial
+  `Block` or `ActionSuccess` combat and never to queued/replacement/follow-up
+  combats (`Psyche!`, `Blissful Agony`, `Illusions of the Kindred`, `Coordinate
+  Attacks`, `Hedonism`, `Hidden Lurker`, slave/stand-in combats), while
+  after-resolution block checks (`CombatFromBlock` with `combat: None`,
+  `ActorHasBlocked`) still read the action's block state.
 
 - Round steps: `BeforeRange` → `DetermineRange` (alternating maneuvers) →
   `BeforeStrikes` → `ChooseStrike` (acting first, followed by one aim decision,

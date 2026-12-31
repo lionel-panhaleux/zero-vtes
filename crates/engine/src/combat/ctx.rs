@@ -98,6 +98,18 @@ pub struct CombatOutcome {
     pub down: [bool; 2],
 }
 
+/// What initiated this combat (LSJ 20050129, LSJ 20010814, ANK 20200115).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CombatOrigin {
+    /// Initial combat resulting directly from a block by this minion.
+    Block(MinionId),
+    /// Initial combat resulting from an action succeeding at resolution.
+    ActionSuccess,
+    /// Queued, follow-up, replacement, or standalone combat.
+    #[default]
+    FollowUp,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct CombatCtx {
     /// `sides[0]` is the acting minion's, `sides[1]` the opponent's.
@@ -214,6 +226,8 @@ pub struct CombatCtx {
     /// Combat begun by a Ⓓ action at resolution (spec §4.1.2); after-combat
     /// leads to after-resolution (spec §3.7.5).
     pub at_resolution: bool,
+    /// Origin of this specific combat, distinct from `at_resolution` lifecycle.
+    pub origin: CombatOrigin,
     /// Combat begun after resolution; returns to after-resolution on close.
     pub after_resolution: bool,
     pub after_combat: Vec<Held>,
@@ -292,8 +306,6 @@ pub struct CombatCtx {
     /// Next round's range; first setter wins (PIB 20120214).
     pub next_round_range: Option<Range>,
     pub burn_allies_at_end: Vec<MinionId>,
-    /// Actual blocker if this combat began from a block.
-    pub blocker: Option<MinionId>,
     pub press_step_prevention: bool,
     /// `(seat, locked_brothers, last_asked_round)` for combatant swaps.
     pub free_fight: Vec<(SeatId, Vec<MinionId>, u8)>,

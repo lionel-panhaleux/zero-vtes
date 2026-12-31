@@ -28153,7 +28153,7 @@
           "const": "ActionNotEnteringCombat"
         },
         {
-          "description": "Combat comes from action success, not a block.",
+          "description": "Initial combat from action success, not a block or follow-up\n(LSJ 20050129).",
           "type": "string",
           "const": "CombatFromSuccess"
         },
@@ -30589,7 +30589,7 @@
           "const": "NoCombatEndsStrike"
         },
         {
-          "description": "After a block's combat, not one begun\nby action resolution (RTR 19970630).",
+          "description": "Initial combat from a block, or after-resolution following a block\ncombat (RTR 19970630, ANK 20200115).",
           "type": "string",
           "const": "CombatFromBlock"
         },
@@ -31723,7 +31723,7 @@
           "const": "ActorBeingBurned"
         },
         {
-          "description": "Actor is the blocker of this combat\n(`CombatCtx::blocker`).",
+          "description": "Actor is the blocker of this combat (`CombatOrigin::Block`).",
           "type": "string",
           "const": "ActorBlockedThisCombat"
         },

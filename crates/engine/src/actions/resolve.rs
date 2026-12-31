@@ -993,10 +993,6 @@ impl Engine {
             .expect("action context")
             .drop_continuations();
         self.start_combat(x, y);
-        self.state.block_combatant.0 = None;
-        if let Some(c) = self.combat.as_mut() {
-            c.blocker = None;
-        }
         self.combat.as_mut().expect("combat").queued = true;
         Some(q)
     }

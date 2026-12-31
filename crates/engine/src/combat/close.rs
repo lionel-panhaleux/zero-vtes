@@ -346,17 +346,15 @@ impl Engine {
                 (c.sides[0].minion, c.sides[1].minion),
                 (c.sides[1].minion, c.sides[0].minion),
             ];
+            let origin = c.origin;
             for (m, o) in pairs {
                 let n = self.state.printed_mod(
                     m,
                     cards::Stat::AfterCombatOpponentBurns,
                     crate::state::PrintedCtx::default(),
                 );
-                let jason = self.action.as_ref().is_some_and(|a| {
-                    a.acting == m
-                        && a.blocker == Some(o)
-                        && self.state.minions[o.index()].is_vampire()
-                });
+                let jason = origin == super::CombatOrigin::Block(o)
+                    && self.state.minions[o.index()].is_vampire();
                 let n = n + if jason {
                     self.state.printed_mod(
                         m,
@@ -379,10 +377,7 @@ impl Engine {
                 .iter()
                 .filter_map(|&(m, o)| {
                     let st = &self.state;
-                    let blocked = self
-                        .action
-                        .as_ref()
-                        .is_some_and(|a| a.acting == m && a.blocker == Some(o));
+                    let blocked = origin == super::CombatOrigin::Block(o);
                     let by = st
                         .borne(m)
                         .find(|l| l.modifier == cards::Modifier::BlockingVampireBurnedAfterCombat)?
@@ -1105,9 +1100,8 @@ impl Engine {
             } => {
                 self.state.minions[m.index()].locked = true;
                 let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
-                self.begin_combat(x, y, at_resolution);
+                self.begin_combat(x, y, at_resolution, super::CombatOrigin::FollowUp);
                 let n = self.combat.as_mut().expect("the new combat");
-                n.held_at_block.clear();
                 n.after_resolution = after_resolution;
                 n.queued = queued;
                 match bar {
@@ -1131,9 +1125,8 @@ impl Engine {
                 queued,
             } => {
                 let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
-                self.begin_combat(x, y, at_resolution);
+                self.begin_combat(x, y, at_resolution, super::CombatOrigin::FollowUp);
                 let n = self.combat.as_mut().expect("the new combat");
-                n.held_at_block.clear();
                 n.after_resolution = after_resolution;
                 n.queued = queued;
                 n.remove_at_end.push(m);
@@ -1145,17 +1138,16 @@ impl Engine {
                 after_resolution,
                 queued,
             } => {
-                self.begin_combat(opposing, m, at_resolution);
+                self.begin_combat(opposing, m, at_resolution, super::CombatOrigin::FollowUp);
                 let n = self.combat.as_mut().expect("the new combat");
-                n.held_at_block.clear();
                 n.after_resolution = after_resolution;
                 n.queued = queued;
             }
         }
     }
 
-    /// Queued follow-up combat is not a block, dropping block riders and
-    /// equipment (LSJ 20010813, LSJ 20010814).
+    /// Queued follow-up combat is not a block or action-success combat
+    /// (LSJ 20010813, LSJ 20010814, LSJ 20050129).
     pub(crate) fn begin_psyche_combat(&mut self, next: PsycheNext) {
         let [x, y] = next.pair;
         let ready = |m: MinionId| {
@@ -1169,9 +1161,8 @@ impl Engine {
             self.after_combat_ends(next.after_resolution, next.queued, yawp);
             return;
         }
-        self.begin_combat(x, y, next.at_resolution);
+        self.begin_combat(x, y, next.at_resolution, super::CombatOrigin::FollowUp);
         let n = self.combat.as_mut().expect("the new combat");
-        n.held_at_block.clear();
         n.after_resolution = next.after_resolution;
         n.queued = next.queued;
         n.yawp = next.yawp;
