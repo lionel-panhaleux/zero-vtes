@@ -24,13 +24,13 @@ sets enter incrementally via the `add-cards` skill.
 ## Sequencing: Open Beta live (`p22`+), post-v1 priorities
 
 **Open Beta is live** (`zero.krcg.org` backed by `engine.krcg.org` since `p22`
-began serving; now serving `p23`). Stage 2A v1 (4p/5p solo-vs-bots `zvtes-web`
-with the 4-layer VTES card compositor) and Stage 2B (`p21`–`p23`) are shipped.
+began serving; now serving `p24`). Stage 2A v1 (4p/5p solo-vs-bots `zvtes-web`
+with the 4-layer VTES card compositor) and Stage 2B (`p21`–`p24`) are shipped.
 Stage 1.1 (KISS & rulings audit) completed Pass 1 prior to `p23`, with a second
 pass worth scheduling once the current card/engine queue clears.
 
 Active short-term asks sit on [`../BOARD.md`](../BOARD.md) (player-reported
-rules/UI fixes and `p24` bot upgrades). Beyond that, **post-v1 priorities**
+rules/UI fixes and follow-on UX work). Beyond that, **post-v1 priorities**
 (in order, pulled onto `BOARD.md` via `/intake` when ready):
 
 1. **Player clarity & anti-misinterpretation (`zvtes-web` + additive `3.18.0`,

@@ -31,18 +31,17 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Read the day's report; send recurring bot weaknesses or replay
   surprises through `/intake`.
 
-## Daily — Served bot (`p23`) against humans
+## Daily — Served bot (`p24`) against humans
 
 - **When**: Daily after the harvest report updates, until a newer run replaces
-  `p23` (`8f34b9930352`) on `engine.krcg.org` (`p24` / `ab54fe4a8f5a` is
-  promoted locally, deploy held for the next release).
+  `p24` (`ab54fe4a8f5a`).
 - **Check**: Human win rate, VP per seat, game length / timeout rate against
-  `p23` beside `p22` (`51de4a97ba34`) in `data/server-records/reports/total.md`,
+  `p24` beside `p23` (`8f34b9930352`) in `data/server-records/reports/total.md`,
   and player feedback for passivity ([bot-v2](docs/bot-v2.md) §7.7).
-- **Fired**: If `p23` degrades beyond the report's small-sample mark, escalate
-  to the owner to consider rolling back to a pre-cleanup `v3.x` server release
-  paired with `runs/served-prev-2026-12-24-p22.zvp` (`obs=6`, dropped after
-  `p23`). Delete this item when a new checkpoint replaces `p23`.
+- **Fired**: If `p24` degrades beyond the report's small-sample mark, escalate
+  to the owner to consider rolling back weights to
+  `runs/served-prev-2026-12-31-p23.zvp` (`obs=7`, still supported). Delete this
+  item when a new checkpoint replaces `p24`.
 
 ## Daily — Player feedback and GitHub activity
 

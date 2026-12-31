@@ -1034,12 +1034,12 @@ numbers)
   result enters none of the first quarter's advantages.
 
 **Where the bots stand**. `p24` (`runs/served-p24.zvp`, `ab54fe4a8f5a`,
-`d=256, L=4`, `obs=8`, `combat_gate=true`, nudge-free) was promoted locally on
-2026-12-31 (`runs/served-prev-2026-12-31-p23.zvp` archived; deploy to
-`engine.krcg.org` held for the next release, where `p23` `8f34b9930352`
-remains live until cutover). Full Stage 1–4 Bot v2 architecture and
-measurements live in [`docs/bot-v2.md`](docs/bot-v2.md); live online play is
-monitored daily in `WATCH.md`.
+`d=256, L=4`, `obs=8`, `combat_gate=true`, nudge-free) has been served on
+`engine.krcg.org` since 2026-12-31 (`v3.20.0`,
+`runs/served-prev-2026-12-31-p23.zvp` archived). Full Stage 1–4 Bot v2
+architecture and measurements live in [`docs/bot-v2.md`](docs/bot-v2.md);
+human-vs-bot win rate, VP per seat, and passivity are monitored daily against
+`p23` (`8f34b9930352`) in `WATCH.md`.
 
 **The runs** (one entry a run, oldest first: its launch, the flags it changed,
 its numbers, what it settled; the last run's command in full, the next
@@ -1212,9 +1212,9 @@ starting from it; see the `training` skill)
   influence **`70% -> 52%`** (`69% -> 41%` with no ready minion), cross-rushes
   **`6% -> 3%`** (`60% / 10%` takedowns), empty bleeds `4.6% -> 3.5%` (`10.2%
   -> 4.9%` at `T=1.0`), Wider View waste `11–20% -> 0%`, futile blocks / own
-  nightmare `0%`. Promoted locally as `runs/served-p24.zvp` (`ab54fe4a8f5a`,
-  `22.44 MB`, `it-4350`; owner, 2026-12-31, deploy held for next release),
-  previous `runs/served-prev-2026-12-31-p23.zvp`.
+  nightmare `0%`. Promoted as `runs/served-p24.zvp` (`ab54fe4a8f5a`,
+  `22.44 MB`, `it-4350`, `v3.20.0`; owner, 2026-12-31), previous
+  `runs/served-prev-2026-12-31-p23.zvp`.
 
 ### 11.3 Open gaps
 
