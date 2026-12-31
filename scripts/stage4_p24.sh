@@ -338,7 +338,7 @@ if [ "$P24_ONLY" -eq 0 ]; then
 fi
 
 if [ "$D24_ONLY" -eq 0 ]; then
-  if [ -f runs/p24/model.safetensors ]; then
+  if [ -f runs/p24/model.safetensors ] && [ "$DRY_RUN" -eq 0 ]; then
     P24_RESUME="runs/p24/model.safetensors"
   else
     P24_RESUME="runs/d24/model.safetensors"
