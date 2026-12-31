@@ -393,6 +393,7 @@ export const ptBR: Messages = {
   'gameover.seatWins': 'Assento {seat} Venceu',
   'gameover.tableComplete': 'Mesa Concluída',
   'gameover.reasonTurn': '{reason} · Turno {turn}',
+  'gameover.reasonTurns': '{reason} · Seus turnos: {yourTurns} (turno {turn} da mesa)',
   'gameover.reportIssue': 'Relatar Problema',
   'gameover.newTable': 'Nova Mesa',
   'gameover.resumeTable': 'Retomar Mesa',

@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.19.0**. The types: the models of the [API
+Version **3.20.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -386,7 +386,8 @@ the previous one, never the engine's state.
   the prey still to the left), `active_effects`? (public active table, seat,
   minion, action, and combat effects and restrictions, updated via
   `active_effects` events).
-- `seats[]`: `name`, `pool`, `vp_halves`, `ousted` (out of the game: ousted,
+- `seats[]`: `name`, `pool`, `vp_halves`, `turns_taken` (number of turns this
+  seat has started so far, kept after oust), `ousted` (out of the game: ousted,
   or withdrawn), `withdrawing`? (a withdrawal announced, not broken),
   `withdrew`? (out by a withdrawal), `edge`, `shattered`? (the pool a
   shattered counter burns each unlock phase, Shatter the Gate), `prey`,
@@ -823,7 +824,7 @@ Additionally:
 | `decided` | `decision`, `seat`, `window`, `source`?, `purpose`? (as the decision tells them to its seat: the card whose terms or effect it chose, what an effect asked for), `choice` (an option, as the recipient may know it) |
 | `auto_passed` | `decision`, `seat`, `window` |
 | `undone` | `seat`, `to`: drop what was shown since decision `to` |
-| `turn` | `turn`, `active`: its unlock phase begun |
+| `turn` | `turn`, `active`: its unlock phase begun (increments `seats[active].turns_taken`) |
 | `turn_order` | `reversed`: the turn order reversed or restored (Reversal of Fortunes), the view's `turns_reversed` |
 | `phase` | `phase`: a phase begun (never `unlock`, its `turn`'s; never `over`, the `over` message's) |
 | `transfers` | `left`: the active seat's transfers left, as its influence phase begins and at each change |

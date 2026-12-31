@@ -106,6 +106,9 @@ pub struct SeatView {
     /// Victory points, in halves of a point (a survivor at the time limit
     /// scores 1 half).
     pub vp_halves: u32,
+    /// Number of turns this seat has started so far.
+    #[serde(default)]
+    pub turns_taken: u32,
     /// Out of the game: ousted, or withdrawn (`withdrew`).
     pub ousted: bool,
     /// A withdrawal announced and not broken (§1).

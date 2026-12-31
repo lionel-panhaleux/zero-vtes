@@ -478,6 +478,7 @@ impl Table {
                 v.active = *active;
                 v.phase = Phase::Unlock;
                 v.transfers = None;
+                v.seats[*active as usize].turns_taken += 1;
             }
             EventKind::Phase { phase } => {
                 v.phase = *phase;

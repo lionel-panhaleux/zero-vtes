@@ -2783,3 +2783,23 @@ fn clarity_unplayable_and_stat_breakdowns_match_wire_invariants() {
     assert!(seen_stealth_breakdown, "expected stealth breakdown in game");
     assert!(seen_bleed_breakdown, "expected bleed breakdown in game");
 }
+
+/// `SeatView::turns_taken` reflects each seat's own turns started and stays
+/// preserved on the view after a seat is ousted.
+#[test]
+fn seat_view_exposes_turns_taken_including_after_oust() {
+    let mut e = zvtes::game::Engine::bare(3);
+    e.state.seats[0].turns_taken = 4;
+    e.state.seats[1].turns_taken = 3;
+    e.state.seats[1].ousted = true;
+    e.state.seats[2].turns_taken = 0;
+
+    let mut v = zvtes_host::view::Viewer::new(Some(zvtes::ids::SeatId(0)));
+    let decks = zvtes_host::numbering::Decks::dealt(&e);
+    let names = vec!["A".into(), "B".into(), "C".into()];
+    let view = v.view(&e, &decks, &names);
+    assert_eq!(view.seats[0].turns_taken, 4);
+    assert_eq!(view.seats[1].turns_taken, 3);
+    assert!(view.seats[1].ousted);
+    assert_eq!(view.seats[2].turns_taken, 0);
+}

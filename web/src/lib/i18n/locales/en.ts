@@ -402,6 +402,7 @@ export const en = {
   'gameover.seatWins': 'Seat {seat} Wins',
   'gameover.tableComplete': 'Table Complete',
   'gameover.reasonTurn': '{reason} · Turn {turn}',
+  'gameover.reasonTurns': '{reason} · Your turns: {yourTurns} (table turn {turn})',
   'gameover.reportIssue': 'Report Issue',
   'gameover.newTable': 'New Table',
   'gameover.resumeTable': 'Resume Table',

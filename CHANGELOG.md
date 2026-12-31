@@ -7,6 +7,14 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.20.0
+
+Additive per-seat turn counter on `TableView` (no field or id removed):
+
+- Add `turns_taken` (`#[serde(default)]`, `u32`) to `SeatView` reporting how
+  many turns each seat has started so far (preserved after oust; incremented on
+  each `turn` event for `seats[active]`).
+
 ## 3.19.0
 
 Additive anonymous per-report operator replies to player feedback (no field or

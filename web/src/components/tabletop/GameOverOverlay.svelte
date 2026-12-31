@@ -15,6 +15,10 @@
 
   let isPaused = $derived(over.reason.type === 'idle_timeout' && onResume != null)
 
+  let selfTurns = $derived(
+    over.view.seats.find((s) => s.seat === selfSeat)?.turns_taken ?? null,
+  )
+
   let reasonText = $derived.by(() => {
     if (over.reason.type === 'abandoned') {
       return t('endReason.abandoned', { seat: seatLetter(over.reason.seat) })
@@ -36,7 +40,15 @@
       {/if}
     </h2>
     <div class="go-reason">
-      {t('gameover.reasonTurn', { reason: reasonText, turn: over.view.turn })}
+      {#if selfTurns != null}
+        {t('gameover.reasonTurns', {
+          reason: reasonText,
+          yourTurns: selfTurns,
+          turn: over.view.turn,
+        })}
+      {:else}
+        {t('gameover.reasonTurn', { reason: reasonText, turn: over.view.turn })}
+      {/if}
     </div>
 
     <div class="go-table">

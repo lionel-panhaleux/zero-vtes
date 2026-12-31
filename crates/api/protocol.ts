@@ -1,6 +1,6 @@
-/* zvtes protocol 3.19.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.20.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.19.0'
+export const PROTOCOL_VERSION = '3.20.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -2561,6 +2561,8 @@ export type SeatView = {
      * counters.
      */
     training?: InPlayView[]
+    /** Number of turns this seat has started so far. */
+    turns_taken?: number
     uncontrolled: SlotView[]
     /**
      * Victory points, in halves of a point (a survivor at the time limit

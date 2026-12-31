@@ -9,10 +9,12 @@ import type {
   EndReason,
   ExpectedWindow,
   MarkerKind,
+  OverMessage,
   Phase,
   Range,
   ReferendumOutcome,
   ReferendumStep,
+  SeatView,
   Sect,
   StatSourceKind,
   StrikeKind,
@@ -30,6 +32,7 @@ import { render } from 'svelte/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import Card from '../src/components/cards/Card.svelte'
 import LocaleSelector from '../src/components/common/LocaleSelector.svelte'
+import GameOverOverlay from '../src/components/tabletop/GameOverOverlay.svelte'
 import {
   ACTION_KIND_KEYS,
   ACTION_OUTCOME_KEYS,
@@ -92,6 +95,7 @@ import {
   normalizeLocaleTag,
   resolveLocaleTag,
   selectPluralCategory,
+  setLocale,
   t,
   tp,
   type LocaleStorageLike,
@@ -651,6 +655,99 @@ describe('Card.svelte lang forwarding and LocaleSelector UI', () => {
     expect(compact.body).toContain('is-compact')
     for (const short of ['EN', 'FR', 'ES', 'PT', 'IT']) {
       expect(compact.body).toContain(`>${short}<`)
+    }
+  })
+
+  it('renders GameOverOverlay with the player own turns taken across all five locales and falls back when absent', () => {
+    const makeSeat = (seat: number, name: string, turnsTaken?: number): SeatView => ({
+      seat,
+      name,
+      pool: seat === 1 ? 0 : 12,
+      vp_halves: seat === 0 ? 4 : 0,
+      ...(turnsTaken !== undefined ? { turns_taken: turnsTaken } : {}),
+      ousted: seat === 1,
+      edge: seat === 0,
+      prey: (seat + 1) % 4,
+      predator: (seat + 3) % 4,
+      crypt: [],
+      library: [],
+      hand: [],
+      ash_heap: [],
+      removed: [],
+      uncontrolled: [],
+      ready: [],
+      torpor: [],
+      in_play: [],
+      limbo: [],
+    })
+    const makeOver = (selfTurns?: number): OverMessage => ({
+      seq: 42,
+      type: 'over',
+      reason: { type: 'last_standing' },
+      winner: 0,
+      vp_halves: [4, 0, 0, 0],
+      view: {
+        viewer: 1,
+        decision: 42,
+        turn: 19,
+        active: 0,
+        phase: 'over',
+        seats: [
+          makeSeat(0, 'Bot A', 6),
+          makeSeat(1, 'You', selfTurns),
+          makeSeat(2, 'Bot C', 5),
+          makeSeat(3, 'Bot D', 4),
+        ],
+      },
+    })
+
+    const expected: Record<string, string> = {
+      en: 'Last Methuselah standing · Your turns: 4 (table turn 19)',
+      fr: 'Dernier Mathusalem en lice · Vos tours\u00a0: 4 (tour 19 de table)',
+      es: 'Último Matusalén en pie · Tus turnos: 4 (turno 19 de mesa)',
+      it: 'Ultimo Matusalemme rimasto · I tuoi turni: 4 (turno 19 del tavolo)',
+      'pt-BR': 'Último Matusalém sobrevivente · Seus turnos: 4 (turno 19 da mesa)',
+    }
+
+    try {
+      for (const [code, text] of Object.entries(expected)) {
+        setLocale(code as 'en' | 'fr' | 'es' | 'it' | 'pt-BR', { persist: false })
+        const html = render(GameOverOverlay, {
+          props: {
+            over: makeOver(4),
+            selfSeat: 1,
+            onReturnFrontDoor: () => {},
+            onReport: () => {},
+          },
+        }).body
+        expect(html).toContain(text)
+      }
+
+      // Zero turns taken (ousted before first turn) still renders explicitly.
+      setLocale('en', { persist: false })
+      const zeroHtml = render(GameOverOverlay, {
+        props: {
+          over: makeOver(0),
+          selfSeat: 1,
+          onReturnFrontDoor: () => {},
+          onReport: () => {},
+        },
+      }).body
+      expect(zeroHtml).toContain('Last Methuselah standing · Your turns: 0 (table turn 19)')
+
+      // Older payloads omitting turns_taken fall back to total table turn only.
+      const legacyHtml = render(GameOverOverlay, {
+        props: {
+          over: makeOver(undefined),
+          selfSeat: 1,
+          onReturnFrontDoor: () => {},
+          onReport: () => {},
+        },
+      }).body
+      expect(legacyHtml).toContain('Last Methuselah standing · Turn 19')
+      expect(legacyHtml).not.toContain('Your turns:')
+    } finally {
+      setLocale('en', { persist: false })
     }
   })
 })

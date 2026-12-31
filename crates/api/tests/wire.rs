@@ -556,3 +556,40 @@ fn card_as_played_play_view_round_trips() {
     );
     assert_eq!(serde_json::from_value::<PlayView>(sj).unwrap(), slot_play);
 }
+
+#[test]
+fn seat_view_turns_taken_round_trips_and_defaults_to_zero() {
+    use zvtes_api::view::SeatView;
+
+    let legacy = json!({
+        "seat": 2,
+        "name": "C",
+        "pool": 30,
+        "vp_halves": 0,
+        "ousted": false,
+        "edge": false,
+        "prey": 3,
+        "predator": 1,
+        "crypt": [],
+        "library": [],
+        "hand": [],
+        "ash_heap": [],
+        "removed": [],
+        "uncontrolled": [],
+        "ready": [],
+        "torpor": [],
+        "in_play": [],
+        "limbo": [],
+    });
+    let mut seat: SeatView = serde_json::from_value(legacy).unwrap();
+    assert_eq!(seat.turns_taken, 0);
+    assert_eq!(
+        serde_json::to_value(&seat).unwrap()["turns_taken"],
+        json!(0)
+    );
+
+    seat.turns_taken = 6;
+    let encoded = serde_json::to_value(&seat).unwrap();
+    assert_eq!(encoded["turns_taken"], json!(6));
+    assert_eq!(serde_json::from_value::<SeatView>(encoded).unwrap(), seat);
+}

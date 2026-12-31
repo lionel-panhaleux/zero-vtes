@@ -545,6 +545,7 @@ impl Build<'_> {
             name: self.names.get(s).cloned().unwrap_or_default(),
             pool: seat.pool,
             vp_halves: seat.half_vps,
+            turns_taken: seat.turns_taken,
             ousted: seat.ousted,
             withdrawing: seat.withdrawal == zvtes::state::Withdrawal::Announced,
             withdrew: seat.withdrew,

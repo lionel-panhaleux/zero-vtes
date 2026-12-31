@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Show the player's own turns taken on the end-of-game screen**: Expose each seat's already-tracked turns taken additively on the protocol view (3.x semver) and display the player's own turns taken on the game-over dialog across all five locales instead of only total table turns. Done when the additive schema/compat checks pass, the game-over overlay renders the player's turns taken in all five locales with tests, and `mise run test` plus `mise run lint-check` are clean. Docs: docs/protocol.md.

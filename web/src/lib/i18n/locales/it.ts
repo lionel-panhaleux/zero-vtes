@@ -404,6 +404,7 @@ export const it: Messages = {
   'gameover.seatWins': 'Vince il Posto {seat}',
   'gameover.tableComplete': 'Tavolo concluso',
   'gameover.reasonTurn': '{reason} · Turno {turn}',
+  'gameover.reasonTurns': '{reason} · I tuoi turni: {yourTurns} (turno {turn} del tavolo)',
   'gameover.reportIssue': 'Segnala problema',
   'gameover.newTable': 'Nuovo tavolo',
   'gameover.resumeTable': 'Riprendi tavolo',

@@ -393,6 +393,7 @@ export const es: Messages = {
   'gameover.seatWins': 'Gana el Asiento {seat}',
   'gameover.tableComplete': 'Mesa finalizada',
   'gameover.reasonTurn': '{reason} · Turno {turn}',
+  'gameover.reasonTurns': '{reason} · Tus turnos: {yourTurns} (turno {turn} de mesa)',
   'gameover.reportIssue': 'Informar de un problema',
   'gameover.newTable': 'Nueva mesa',
   'gameover.resumeTable': 'Reanudar mesa',
