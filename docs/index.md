@@ -28,7 +28,7 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
   and prior art (§1–2), card pool and decks (§3), decision-request engine and
   elision (§4), RL surface (§5), window census (§6), testing and fuzzing (§7),
   community surface (§8), performance (§9), modeling decisions (§10), and
-  `p1`–`p23` run ledger (§11).
+  `p1`–`p24` run ledger (§11).
 - [`engine.md`](engine.md) — the engine guide: dispatch, what is enforced vs.
   conventional, adding cards, comment policy (§5), and reference by mechanism
   (§6).

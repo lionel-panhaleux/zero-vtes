@@ -1033,13 +1033,13 @@ numbers)
   "more decisive", which the served temperature already cashes; the game's
   result enters none of the first quarter's advantages.
 
-**Where the bots stand**. `p23` (`runs/served-p23.zvp`, `8f34b9930352`,
-`d=256, L=4`, `obs=7`, nudge-free) has been served on `engine.krcg.org` since
-2026-12-24 after breaking through the `p10`–`p20` plateau via Bot v2
-(`p21`–`p23`, [`docs/bot-v2.md`](docs/bot-v2.md)). Human-vs-bot win rate, VP
-per seat, and passivity are monitored daily against `p22` (`51de4a97ba34`) in
-`WATCH.md`; `p24` representation and training prep (`obs=8`, `MECH_DIM=117`,
-debiased Critic) live in `docs/bot-v2.md` §7.7.
+**Where the bots stand**. `p24` (`runs/served-p24.zvp`, `ab54fe4a8f5a`,
+`d=256, L=4`, `obs=8`, `combat_gate=true`, nudge-free) was promoted locally on
+2026-12-31 (`runs/served-prev-2026-12-31-p23.zvp` archived; deploy to
+`engine.krcg.org` held for the next release, where `p23` `8f34b9930352`
+remains live until cutover). Full Stage 1–4 Bot v2 architecture and
+measurements live in [`docs/bot-v2.md`](docs/bot-v2.md); live online play is
+monitored daily in `WATCH.md`.
 
 **The runs** (one entry a run, oldest first: its launch, the flags it changed,
 its numbers, what it settled; the last run's command in full, the next
@@ -1179,6 +1179,42 @@ starting from it; see the `training` skill)
   TWDA empty bleeds `10.2%`, precons `1.2%` at `T=0.5`). Promoted as
   `runs/served-p23.zvp` (`8f34b9930352`, `21.87 MB`, `it-2350`; owner,
   2026-12-24), previous `runs/served-prev-2026-12-24-p22.zvp`.
+- **p24** (`runs/d24` + `runs/p24`, 2026-12-28 → 31, `328c8971`, MLX Metal
+  `bf16` on local Apple M6, `€0`; after an initial `512/512` `lr=1e-4` run
+  from 5-iter `d24@2355` stalled at `~0.62 VP` through iter `3230` and was
+  archived in `runs/p24-v1-512/`, relaunched at `games=1024, mb=1024,
+  budget=64M`: `d24` 60-iter `obs=7 -> obs=8` warm-start distilling
+  `served-p23` with `combat_gate=true`, `teacher_logit_cap=0.0`, handing off
+  final `d24/model.safetensors`, then `p24` 2,000 `NashPG` PPO iters `2411 →
+  4410` via `scripts/stage4_p24.sh` at `lr=7e-5 → 2.1e-5`,
+  `sidecar_human_rate=0.10`, `critic_dist_align=0.0`, locked `p22`+`p23`
+  holdouts, refreshed 38-deck weak pairing; `30.08M` PPO samples, `0` panics,
+  `25` truncations across `190,300` games, timeouts `9.8% -> 7.0%`): `it-4350`
+  (`best.safetensors`, `frozen_mean 2.365`) won the 6-checkpoint GPU playoff
+  (`256g`/format, `T=0.5`) vs `served-p23` at **`1.162` avg VP**: `1v3`
+  **`1.201 ± 0.182 VP` (`25.4% GW`)**, `1v4` **`1.104 ± 0.191 VP` (`21.9%
+  GW`)**, `2v2` **`1.180 ± 0.133 VP` (`55.5% GW`)**, TWDA `2v2` **`1.162 ±
+  0.127 VP` (`53.9% GW`)**; exact Rust `.zvp` `decks` vs 3× `served-p23`
+  (`64` seats, `--served`): **`1.305 ± 0.370 VP` (`29.7% ± 11.4% GW`)**;
+  126-deck TWDA VP share (`served-p24.decks.json`, 25g/deck): **`0.243`**
+  (`91/126 >= 0.15`, `16/126 < 0.10`; 38 weak decks `0.093 -> 0.123`, `13/38
+  >= 0.15`); `humanset` on locked unseen `data/p23-holdout.txt` (`7,503` dec):
+  **`66.1%`** (`-1.019` log-prob, **`2.7%`** `<1%` collapse) vs `served-p23`'s
+  `65.5%` (`-1.218`, `6.4%` `<1%`), and `data/p22-holdout.txt` (`4,738` dec):
+  `66.7%` (**`-0.957`**, **`2.2%`** `<1%`) vs `p23`'s `66.8%` (`-1.035`,
+  `3.5%`); `train.position` Critic $R^2$ (`512g` + 48 unseen holdouts):
+  held-out human Q1–Q4 **`0.506 / 0.511 / 0.591 / 0.777`**, exact perspective
+  bias **`-1.3pp`**, self-play Q4 **`0.754`** (`+0.057`); `waste` (`64g`,
+  `T=0.5` vs `p23` on same engine): precons turns `3,102 -> 2,479` (`-20%`),
+  A&B **`1.88 -> 2.18 ± 0.12`**, prey `R` **`-2.83 -> -3.70 ± 0.26`**, rush
+  takedowns **`42% -> 52%`**, cross-rushes `4% -> 2%`; TWDA turns `2,914 ->
+  2,553` (`-12%`), A&B `1.86 -> 2.06`, prey `R` `-3.22 -> -3.59`, idle
+  influence **`70% -> 52%`** (`69% -> 41%` with no ready minion), cross-rushes
+  **`6% -> 3%`** (`60% / 10%` takedowns), empty bleeds `4.6% -> 3.5%` (`10.2%
+  -> 4.9%` at `T=1.0`), Wider View waste `11–20% -> 0%`, futile blocks / own
+  nightmare `0%`. Promoted locally as `runs/served-p24.zvp` (`ab54fe4a8f5a`,
+  `22.44 MB`, `it-4350`; owner, 2026-12-31, deploy held for next release),
+  previous `runs/served-prev-2026-12-31-p23.zvp`.
 
 ### 11.3 Open gaps
 

@@ -34,7 +34,8 @@ dropped, and waiting is not exemption from that verdict.
 ## Daily — Served bot (`p23`) against humans
 
 - **When**: Daily after the harvest report updates, until a newer run replaces
-  `p23` (`8f34b9930352`).
+  `p23` (`8f34b9930352`) on `engine.krcg.org` (`p24` / `ab54fe4a8f5a` is
+  promoted locally, deploy held for the next release).
 - **Check**: Human win rate, VP per seat, game length / timeout rate against
   `p23` beside `p22` (`51de4a97ba34`) in `data/server-records/reports/total.md`,
   and player feedback for passivity ([bot-v2](docs/bot-v2.md) §7.7).
