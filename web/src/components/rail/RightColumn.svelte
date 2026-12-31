@@ -951,15 +951,26 @@
     border-color: rgba(122, 138, 150, 0.45);
   }
 
+  .loupe-action-hint.is-muted {
+    align-items: flex-start;
+  }
+
   .loupe-action-hint.is-muted .loupe-hint-tag {
     color: var(--ink-muted);
     background: rgba(255, 255, 255, 0.04);
     border-color: var(--border-subtle);
+    margin-top: 1px;
   }
 
   .loupe-action-hint.is-muted .loupe-hint-text {
     color: var(--ink-secondary);
     font-weight: 500;
+    white-space: normal;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 
   .loupe-hint-text {

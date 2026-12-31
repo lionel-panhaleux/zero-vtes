@@ -4325,6 +4325,148 @@ pub fn kind(c: &Choice) -> OptionKind {
     }
 }
 
+fn map_unplayable_reason(k: zvtes::explain::UnplayableKind) -> zvtes_api::ids::UnplayableReason {
+    use zvtes::explain::UnplayableKind as Uk;
+    use zvtes_api::ids::UnplayableReason as Ur;
+    match k {
+        Uk::WrongWindow => Ur::WrongWindow,
+        Uk::NoMasterPhaseAction => Ur::NoMasterPhaseAction,
+        Uk::MandatoryActionDue => Ur::MandatoryActionDue,
+        Uk::OutOfTurnLimit => Ur::OutOfTurnLimit,
+        Uk::UniqueInPlay => Ur::UniqueInPlay,
+        Uk::AlreadyPlayedGame => Ur::AlreadyPlayedGame,
+        Uk::AlreadyPlayedTurn => Ur::AlreadyPlayedTurn,
+        Uk::LimitedBleedUsed => Ur::LimitedBleedUsed,
+        Uk::Barred => Ur::Barred,
+        Uk::NoActor => Ur::NoActor,
+        Uk::MissingDiscipline => Ur::MissingDiscipline,
+        Uk::MissingRequirement => Ur::MissingRequirement,
+        Uk::InsufficientPool => Ur::InsufficientPool,
+        Uk::InsufficientBlood => Ur::InsufficientBlood,
+        Uk::InsufficientConvictions => Ur::InsufficientConvictions,
+        Uk::WrongCombatRange => Ur::WrongCombatRange,
+        Uk::NoPreventableDamage => Ur::NoPreventableDamage,
+        Uk::NotNeeded => Ur::NotNeeded,
+        Uk::NoTarget => Ur::NoTarget,
+        Uk::ConditionNotMet => Ur::ConditionNotMet,
+    }
+}
+
+fn map_unplayable_condition(
+    c: zvtes::explain::UnplayableCond,
+) -> zvtes_api::ids::UnplayableCondition {
+    use zvtes::explain::UnplayableCond as Ec;
+    use zvtes_api::ids::UnplayableCondition as Uc;
+    match c {
+        Ec::NotEnoughOtherMethuselahs => Uc::NotEnoughOtherMethuselahs,
+        Ec::NotEnoughMethuselahs => Uc::NotEnoughMethuselahs,
+        Ec::NoMethuselahMorePool => Uc::NoMethuselahMorePool,
+        Ec::NoMethuselahWithEdge => Uc::NoMethuselahWithEdge,
+        Ec::NoMethuselahWithoutHighCap => Uc::NoMethuselahWithoutHighCap,
+        Ec::NoMethuselahWithRecentVp => Uc::NoMethuselahWithRecentVp,
+        Ec::NoUnchosenMethuselah => Uc::NoUnchosenMethuselah,
+        Ec::NotEnoughEligibleMinions => Uc::NotEnoughEligibleMinions,
+        Ec::NotEnoughAshCards => Uc::NotEnoughAshCards,
+        Ec::NoEligibleCardInPlay => Uc::NoEligibleCardInPlay,
+        Ec::NoContestedCard => Uc::NoContestedCard,
+        Ec::CannotGainTitle => Uc::CannotGainTitle,
+        Ec::NoEquippableInHand => Uc::NoEquippableInHand,
+        Ec::NoEmployableInHand => Uc::NoEmployableInHand,
+        Ec::NeedTwoTargets => Uc::NeedTwoTargets,
+        Ec::NeedPairedClanTargets => Uc::NeedPairedClanTargets,
+        Ec::NoEligibleUncontrolled => Uc::NoEligibleUncontrolled,
+        Ec::NeedTwoUncontrolled => Uc::NeedTwoUncontrolled,
+        Ec::NoEligibleAshReferendum => Uc::NoEligibleAshReferendum,
+        Ec::NoYoungerClanVampire => Uc::NoYoungerClanVampire,
+        Ec::NoValidDestination => Uc::NoValidDestination,
+        Ec::NoEligibleVampireOfClan => Uc::NoEligibleVampireOfClan,
+        Ec::NotEnoughDiscardCards => Uc::NotEnoughDiscardCards,
+        Ec::NoMatchingAshCard => Uc::NoMatchingAshCard,
+        Ec::NoDisciplineToGain => Uc::NoDisciplineToGain,
+        Ec::NoUnlockedHolding => Uc::NoUnlockedHolding,
+        Ec::RequiresSect => Uc::RequiresSect,
+        Ec::RequiresTitle => Uc::RequiresTitle,
+        Ec::RequiresClan => Uc::RequiresClan,
+        Ec::RequiresNotClan => Uc::RequiresNotClan,
+        Ec::RequiresPath => Uc::RequiresPath,
+        Ec::RequiresVampire => Uc::RequiresVampire,
+        Ec::RequiresImbued => Uc::RequiresImbued,
+        Ec::RequiresAlly => Uc::RequiresAlly,
+        Ec::RequiresBlackHand => Uc::RequiresBlackHand,
+        Ec::RequiresInfernal => Uc::RequiresInfernal,
+        Ec::RequiresRedList => Uc::RequiresRedList,
+        Ec::RequiresCapacityAtLeast => Uc::RequiresCapacityAtLeast,
+        Ec::RequiresCapacityAtMost => Uc::RequiresCapacityAtMost,
+        Ec::RequiresUnlocked => Uc::RequiresUnlocked,
+        Ec::RequiresLocked => Uc::RequiresLocked,
+        Ec::RequiresReady => Uc::RequiresReady,
+        Ec::RequiresInTorpor => Uc::RequiresInTorpor,
+        Ec::RequiresEdge => Uc::RequiresEdge,
+        Ec::RequiresNoEdge => Uc::RequiresNoEdge,
+        Ec::RequiresNotOwnTurn => Uc::RequiresNotOwnTurn,
+        Ec::RequiresOwnTurn => Uc::RequiresOwnTurn,
+        Ec::RequiresControlSect => Uc::RequiresControlSect,
+        Ec::RequiresControlTitle => Uc::RequiresControlTitle,
+        Ec::RequiresControlClan => Uc::RequiresControlClan,
+        Ec::AlreadyHasCopy => Uc::AlreadyHasCopy,
+        Ec::RequiresCounters => Uc::RequiresCounters,
+        Ec::RequiresNoCounters => Uc::RequiresNoCounters,
+        Ec::RequiresLibraryCards => Uc::RequiresLibraryCards,
+        Ec::RequiresCryptCards => Uc::RequiresCryptCards,
+        Ec::RequiresGehennaInPlay => Uc::RequiresGehennaInPlay,
+        Ec::RequiresNoGehennaInPlay => Uc::RequiresNoGehennaInPlay,
+        Ec::RequiresHandCards => Uc::RequiresHandCards,
+        Ec::RequiresBleedAction => Uc::RequiresBleedAction,
+        Ec::RequiresNotBleedAction => Uc::RequiresNotBleedAction,
+        Ec::RequiresPoliticalAction => Uc::RequiresPoliticalAction,
+        Ec::RequiresHuntAction => Uc::RequiresHuntAction,
+        Ec::RequiresDirectedAction => Uc::RequiresDirectedAction,
+        Ec::RequiresDirectedAtYou => Uc::RequiresDirectedAtYou,
+        Ec::RequiresUndirectedAction => Uc::RequiresUndirectedAction,
+        Ec::RequiresActionByVampire => Uc::RequiresActionByVampire,
+        Ec::RequiresActionByYounger => Uc::RequiresActionByYounger,
+        Ec::RequiresNoBlockAttempt => Uc::RequiresNoBlockAttempt,
+        Ec::RequiresBlocksDeclined => Uc::RequiresBlocksDeclined,
+        Ec::RequiresNoVotesCast => Uc::RequiresNoVotesCast,
+        Ec::RequiresFirstRound => Uc::RequiresFirstRound,
+        Ec::RequiresNotFirstRound => Uc::RequiresNotFirstRound,
+        Ec::RequiresOpponentVampire => Uc::RequiresOpponentVampire,
+        Ec::RequiresOpponentAlly => Uc::RequiresOpponentAlly,
+        Ec::RequiresOpponentYounger => Uc::RequiresOpponentYounger,
+        Ec::RequiresDamagePending => Uc::RequiresDamagePending,
+        Ec::RequiresNoAimYet => Uc::RequiresNoAimYet,
+        Ec::RequiresCanAttemptBlock => Uc::RequiresCanAttemptBlock,
+        Ec::RequiresNoOptionalActionYet => Uc::RequiresNoOptionalActionYet,
+        Ec::RequiresPlayedCardMatch => Uc::RequiresPlayedCardMatch,
+        Ec::AlreadyPoliticalThisTurn => Uc::AlreadyPoliticalThisTurn,
+        Ec::AlreadyUsedAction => Uc::AlreadyUsedAction,
+        Ec::AlreadyUsedCombat => Uc::AlreadyUsedCombat,
+        Ec::AlreadyUsedPhase => Uc::AlreadyUsedPhase,
+        Ec::CardLocked => Uc::CardLocked,
+        Ec::CardContested => Uc::CardContested,
+        Ec::HostLocked => Uc::HostLocked,
+        Ec::HostNotReady => Uc::HostNotReady,
+        Ec::HostBelowCap => Uc::HostBelowCap,
+        Ec::AllyCannotPayBlood => Uc::AllyCannotPayBlood,
+        Ec::EnteredThisTurn => Uc::EnteredThisTurn,
+        Ec::StolenThisRound => Uc::StolenThisRound,
+        Ec::WeaponUnusable => Uc::WeaponUnusable,
+        Ec::EquipmentUnusable => Uc::EquipmentUnusable,
+        Ec::NoTargetMethuselah => Uc::NoTargetMethuselah,
+        Ec::NoTargetVampire => Uc::NoTargetVampire,
+        Ec::NoTargetAlly => Uc::NoTargetAlly,
+        Ec::NoTargetMinion => Uc::NoTargetMinion,
+        Ec::NoTargetInTorpor => Uc::NoTargetInTorpor,
+        Ec::NoTargetYounger => Uc::NoTargetYounger,
+        Ec::NoTargetOwnMinion => Uc::NoTargetOwnMinion,
+        Ec::NoTargetOpposingMinion => Uc::NoTargetOpposingMinion,
+        Ec::NoTargetCardInPlay => Uc::NoTargetCardInPlay,
+        Ec::NoTargetUncontrolled => Uc::NoTargetUncontrolled,
+        Ec::NoTargetUnlocked => Uc::NoTargetUnlocked,
+        Ec::NoTargetLocked => Uc::NoTargetLocked,
+    }
+}
+
 /// Public/viewer-known reasons why hand cards in `req.seat`'s hand are not
 /// offered in `shown` (checking Smart Pass filtering before engine gates).
 pub fn unplayable(
@@ -4332,7 +4474,7 @@ pub fn unplayable(
     req: &DecisionRequest,
     shown: &[usize],
 ) -> Vec<zvtes_api::message::UnplayableCard> {
-    use zvtes::explain::{ExpectedTiming as Et, UnplayableKind as Uk};
+    use zvtes::explain::ExpectedTiming as Et;
     use zvtes_api::ids::{ExpectedWindow as Ew, UnplayableReason as Ur};
 
     let seat = req.seat;
@@ -4385,36 +4527,17 @@ pub fn unplayable(
                 id,
                 reason: Ur::HiddenBySmartPass,
                 expected: None,
+                condition: None,
                 source: None,
                 detail: None,
+                n: None,
             });
             continue;
         }
         let diag = e.explain_unplayable_card(req, card);
         out.push(zvtes_api::message::UnplayableCard {
             id,
-            reason: match diag.reason {
-                Uk::WrongWindow => Ur::WrongWindow,
-                Uk::NoMasterPhaseAction => Ur::NoMasterPhaseAction,
-                Uk::MandatoryActionDue => Ur::MandatoryActionDue,
-                Uk::OutOfTurnLimit => Ur::OutOfTurnLimit,
-                Uk::UniqueInPlay => Ur::UniqueInPlay,
-                Uk::AlreadyPlayedGame => Ur::AlreadyPlayedGame,
-                Uk::AlreadyPlayedTurn => Ur::AlreadyPlayedTurn,
-                Uk::LimitedBleedUsed => Ur::LimitedBleedUsed,
-                Uk::Barred => Ur::Barred,
-                Uk::NoActor => Ur::NoActor,
-                Uk::MissingDiscipline => Ur::MissingDiscipline,
-                Uk::MissingRequirement => Ur::MissingRequirement,
-                Uk::InsufficientPool => Ur::InsufficientPool,
-                Uk::InsufficientBlood => Ur::InsufficientBlood,
-                Uk::InsufficientConvictions => Ur::InsufficientConvictions,
-                Uk::WrongCombatRange => Ur::WrongCombatRange,
-                Uk::NoPreventableDamage => Ur::NoPreventableDamage,
-                Uk::NotNeeded => Ur::NotNeeded,
-                Uk::NoTarget => Ur::NoTarget,
-                Uk::ConditionNotMet => Ur::ConditionNotMet,
-            },
+            reason: map_unplayable_reason(diag.reason),
             expected: diag.expected.map(|et| match et {
                 Et::MasterPhase => Ew::MasterPhase,
                 Et::MinionPhase => Ew::MinionPhase,
@@ -4429,9 +4552,244 @@ pub fn unplayable(
                 Et::AsPlayed => Ew::AsPlayed,
                 Et::Reaction => Ew::Reaction,
             }),
+            condition: diag.condition.map(map_unplayable_condition),
             source: diag.source.map(|s| LIBRARY[s as usize].id),
             detail: diag.detail,
+            n: diag.n,
         });
     }
+    out
+}
+
+/// Per-actor reasons why a hand card offered for another minion cannot be
+/// played by a staged candidate minion (`Decision::unplayable_by_actor`).
+pub fn unplayable_by_actor(
+    e: &Engine,
+    req: &DecisionRequest,
+    shown: &[usize],
+    names: &impl Names,
+) -> Vec<zvtes_api::message::UnplayableActorCard> {
+    use zvtes_api::ids::UnplayableReason as Ur;
+
+    let st = &e.state;
+    let seat = req.seat;
+    let hand = &st.seats[seat.index()].hand;
+    if hand.is_empty() {
+        return Vec::new();
+    }
+    let hand_len = hand.len();
+    let mut staged_minions: Vec<MinionId> = Vec::new();
+    let mut shown_play_cards: Vec<u16> = Vec::new();
+    let mut shown_pairs = std::collections::HashSet::new();
+    let mut legal_pairs = std::collections::HashSet::new();
+
+    for opt in &req.options {
+        if let Choice::Play {
+            card,
+            actor: Some(m),
+            ..
+        } = *opt
+        {
+            if (card as usize) < hand_len {
+                legal_pairs.insert((m, hand[card as usize]));
+            }
+        }
+    }
+
+    for &idx in shown {
+        let Some(opt) = req.options.get(idx) else {
+            continue;
+        };
+        let minion_opt = match *opt {
+            Choice::Play {
+                card,
+                actor: Some(m),
+                ..
+            } if (card as usize) < hand_len => {
+                let c = hand[card as usize];
+                if !shown_play_cards.contains(&c) {
+                    shown_play_cards.push(c);
+                }
+                shown_pairs.insert((m, c));
+                Some(m)
+            }
+            Choice::TakeAction { minion, .. }
+            | Choice::DeclareBlock { minion }
+            | Choice::UseAbility {
+                actor: Some(minion),
+                ..
+            } => Some(minion),
+            Choice::UseAbility {
+                source: zvtes::cards::AbilitySource::Vampire(minion),
+                actor: None,
+                ..
+            } => Some(minion),
+            Choice::UseAbility {
+                source: zvtes::cards::AbilitySource::Card(id),
+                actor: None,
+                ..
+            } => st.cards.get(id.index()).and_then(|c| c.bearer()),
+            _ => None,
+        };
+        if let Some(m) = minion_opt {
+            if st.minions.get(m.index()).is_some_and(|v| v.owner == seat)
+                && !staged_minions.contains(&m)
+            {
+                staged_minions.push(m);
+            }
+        }
+    }
+
+    if staged_minions.len() < 2 || shown_play_cards.is_empty() {
+        return Vec::new();
+    }
+
+    let mut out = Vec::new();
+    for &m in &staged_minions {
+        let Some(minion_copy_id) = names.copy(minion_copy(st, m.index())) else {
+            continue;
+        };
+        for &card in &shown_play_cards {
+            if shown_pairs.contains(&(m, card)) {
+                continue;
+            }
+            let id = LIBRARY[card as usize].id;
+            if legal_pairs.contains(&(m, card)) {
+                out.push(zvtes_api::message::UnplayableActorCard {
+                    minion: minion_copy_id,
+                    id,
+                    reason: Ur::HiddenBySmartPass,
+                    condition: None,
+                    source: None,
+                    detail: None,
+                    n: None,
+                });
+                continue;
+            }
+            let Some(diag) = e.explain_unplayable_for_actor(req, card, m) else {
+                continue;
+            };
+            out.push(zvtes_api::message::UnplayableActorCard {
+                minion: minion_copy_id,
+                id,
+                reason: map_unplayable_reason(diag.reason),
+                condition: diag.condition.map(map_unplayable_condition),
+                source: diag.source.map(|s| LIBRARY[s as usize].id),
+                detail: diag.detail,
+                n: diag.n,
+            });
+        }
+    }
+    out
+}
+
+/// Public/viewer-known reasons why own in-play cards or minions with active
+/// abilities in `req.window` cannot use them right now
+/// (`Decision::unplayable_in_play`).
+pub fn unplayable_in_play(
+    e: &Engine,
+    req: &DecisionRequest,
+    shown: &[usize],
+    names: &impl Names,
+) -> Vec<zvtes_api::message::UnplayableInPlay> {
+    use zvtes::cards::AbilitySource;
+    use zvtes_api::ids::UnplayableReason as Ur;
+
+    let st = &e.state;
+    let seat = req.seat;
+    let mut shown_sources = std::collections::HashSet::new();
+    for &idx in shown {
+        if let Some(Choice::UseAbility { source, .. }) = req.options.get(idx) {
+            shown_sources.insert(*source);
+        }
+    }
+    let mut legal_sources = std::collections::HashSet::new();
+    for opt in &req.options {
+        if let Choice::UseAbility { source, .. } = *opt {
+            legal_sources.insert(source);
+        }
+    }
+
+    let mut seen_copies = std::collections::HashSet::new();
+    let mut out = Vec::new();
+
+    for (ci, c) in st.cards.iter().enumerate() {
+        let id = CardId(ci as u32);
+        if !c.in_play || c.out_of_play || c.effect_only {
+            continue;
+        }
+        let source = AbilitySource::Card(id);
+        if shown_sources.contains(&source) {
+            continue;
+        }
+        let Some(copy_id) = names.copy(*c.copy) else {
+            continue;
+        };
+        if legal_sources.contains(&source) {
+            if seen_copies.insert(copy_id) {
+                out.push(zvtes_api::message::UnplayableInPlay {
+                    copy: copy_id,
+                    reason: Ur::HiddenBySmartPass,
+                    condition: None,
+                    source: None,
+                    detail: None,
+                    n: None,
+                });
+            }
+            continue;
+        }
+        if let Some(diag) = e.explain_in_play_card(req, id) {
+            if seen_copies.insert(copy_id) {
+                out.push(zvtes_api::message::UnplayableInPlay {
+                    copy: copy_id,
+                    reason: map_unplayable_reason(diag.reason),
+                    condition: diag.condition.map(map_unplayable_condition),
+                    source: diag.source.map(|s| LIBRARY[s as usize].id),
+                    detail: diag.detail,
+                    n: diag.n,
+                });
+            }
+        }
+    }
+
+    for (mi, v) in st.minions.iter().enumerate() {
+        if !v.present() || v.owner != seat {
+            continue;
+        }
+        let m = MinionId(mi as u32);
+        let source = AbilitySource::Vampire(m);
+        if shown_sources.contains(&source) {
+            continue;
+        }
+        let Some(copy_id) = names.copy(minion_copy(st, mi)) else {
+            continue;
+        };
+        if legal_sources.contains(&source) {
+            if seen_copies.insert(copy_id) {
+                out.push(zvtes_api::message::UnplayableInPlay {
+                    copy: copy_id,
+                    reason: Ur::HiddenBySmartPass,
+                    condition: None,
+                    source: None,
+                    detail: None,
+                    n: None,
+                });
+            }
+            continue;
+        }
+        if let Some(diag) = e.explain_in_play_minion(req, m) {
+            if seen_copies.insert(copy_id) {
+                out.push(zvtes_api::message::UnplayableInPlay {
+                    copy: copy_id,
+                    reason: map_unplayable_reason(diag.reason),
+                    condition: diag.condition.map(map_unplayable_condition),
+                    source: diag.source.map(|s| LIBRARY[s as usize].id),
+                    detail: diag.detail,
+                    n: diag.n,
+                });
+            }
+        }
+    }
+
     out
 }

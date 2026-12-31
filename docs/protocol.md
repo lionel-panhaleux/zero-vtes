@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.20.0**. The types: the models of the [API
+Version **3.21.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -299,7 +299,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 |---|---|
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision, a scene end (`action_ends`, `combat_ends`, `referendum_ends`), or the end (§9); `view` after a step, after a scene end when further events follow, or after the run before a decision the host takes, when `views` is `steps` (§8) |
-| `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `play`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `unplayable`?, `view`; `prompt` with `text` |
+| `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `play`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `unplayable`?, `unplayable_by_actor`?, `unplayable_in_play`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`); optional `receipt` (128-bit lowercase hex per-report token issued by the server for anonymous reply lookup via `POST /feedback/replies`, absent in offline hosts) |
 | `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
@@ -370,8 +370,14 @@ of Command); empty whenever `pass` is offered. `unplayable` lists public
 reasons why unplayable cards in the deciding seat's own hand are not offered
 (`wrong_window` with `expected`, `no_master_phase_action`,
 `mandatory_action_due`, `hidden_by_smart_pass`, `missing_discipline`, `barred`
-with public `source`, `insufficient_blood`, `not_needed`, `no_target`, …),
-never leaking hidden zones (§8).
+with public `source`, `insufficient_blood`, `not_needed`, `no_target`,
+`condition_not_met`, …, refined by structured `condition`
+(`UnplayableCondition`), optional tag `detail`, and numeric `n`),
+`unplayable_by_actor` gives the same structured reason per `(minion, id)` when
+a hand card offered for another minion cannot be played by a specific staged
+candidate minion, and `unplayable_in_play` gives the same structured reason per
+own in-play `copy` (card or minion) whose active ability is timed in the
+current window but cannot currently be used — never leaking hidden zones (§8).
 
 ## 6. The view
 

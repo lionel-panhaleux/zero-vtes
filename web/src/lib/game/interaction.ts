@@ -20,7 +20,11 @@ import type {
   Strike,
   TableView,
   Target,
+  UnplayableActorCard,
   UnplayableCard,
+  UnplayableCondition,
+  UnplayableInPlay,
+  UnplayableReason,
   VoteTotals,
   Window,
   ZoneRef,
@@ -45,14 +49,19 @@ import {
   ACTIVE_EFFECT_KIND_KEYS,
   COMBAT_WINDOW_KEYS,
   DISCIPLINE_KEYS,
+  CARD_TYPE_KEYS,
   DUE_KIND_KEYS,
   DUE_KIND_REQUIRED_KEYS,
+  TITLE_ID_KEYS,
+  UNPLAYABLE_CONDITION_KEYS,
   UNPLAYABLE_REASON_KEYS,
+  UNPLAYABLE_SUBTYPE_KEYS,
   formatActiveEffectScope,
   formatCardType,
   formatDiscipline,
   formatExpectedWindow,
   formatPhase,
+  formatSect,
   formatStatSourceKind,
   formatStrikeKind,
   formatValue,
@@ -4512,9 +4521,206 @@ function formatUnplayableDisciplineList(detail: string): string {
     .join(' / ')
 }
 
-export function formatUnplayableReason(entry: UnplayableCard): string {
-  if (entry.reason === 'wrong_window' && entry.expected) {
-    const win = formatExpectedWindow(entry.expected)
+export type UnplayableEntry =
+  | UnplayableCard
+  | UnplayableActorCard
+  | UnplayableInPlay
+  | {
+      reason: UnplayableReason
+      expected?: UnplayableCard['expected']
+      condition?: UnplayableCondition | null
+      source?: number | null
+      detail?: string | null
+      n?: number | null
+    }
+
+function formatDetailList(
+  detail: string | null | undefined,
+  kind: 'sect' | 'title' | 'clan' | 'path' | 'cardKind',
+): string | null {
+  if (!detail) return null
+  if (kind === 'path') {
+    const label = formatValue(detail)
+    return label || null
+  }
+  const parts = detail
+    .split('/')
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((part) => {
+      if (kind === 'sect') return formatSect(part) ?? part
+      if (kind === 'title') {
+        const key = TITLE_ID_KEYS[part.toLowerCase()]
+        return key ? t(key) : part.replace(/_/g, ' ')
+      }
+      if (kind === 'clan') return formatValue(part)
+      const subKey = UNPLAYABLE_SUBTYPE_KEYS[part.toLowerCase()]
+      if (subKey) return t(subKey)
+      const typeKey = CARD_TYPE_KEYS[part.toLowerCase()]
+      if (typeKey) return t(typeKey)
+      return formatCardType(part)
+    })
+    .filter(Boolean)
+  return parts.length > 0 ? parts.join(' / ') : null
+}
+
+function formatUnplayableCondition(entry: UnplayableEntry): string | null {
+  const cond = entry.condition
+  if (!cond || cond === 'unknown') return null
+  const n = entry.n ?? undefined
+
+  switch (cond) {
+    case 'not_enough_other_methuselahs':
+      return t('unplayable.cond.not_enough_other_methuselahs', { n: n ?? 2 })
+    case 'not_enough_methuselahs':
+      return t('unplayable.cond.not_enough_methuselahs', { n: n ?? 2 })
+    case 'no_methuselah_without_high_cap':
+      return t('unplayable.cond.no_methuselah_without_high_cap', { n: n ?? 0 })
+    case 'not_enough_eligible_minions':
+      return (n ?? 1) <= 1
+        ? t('unplayable.cond.no_eligible_minion')
+        : t('unplayable.cond.not_enough_eligible_minions', { n: n! })
+    case 'not_enough_ash_cards': {
+      const kind = formatDetailList(entry.detail, 'cardKind')
+      const count = n ?? 1
+      if (kind) {
+        return count > 1
+          ? t('unplayable.cond.not_enough_ash_cards_of_n', { n: count, kind })
+          : t('unplayable.cond.not_enough_ash_cards_of', { kind })
+      }
+      return count > 1
+        ? t('unplayable.cond.not_enough_ash_cards_n', { n: count })
+        : t('unplayable.cond.not_enough_ash_cards')
+    }
+    case 'no_eligible_card_in_play': {
+      const kind = formatDetailList(entry.detail, 'cardKind')
+      return kind
+        ? t('unplayable.cond.no_eligible_card_in_play_of', { kind })
+        : t('unplayable.cond.no_eligible_card_in_play')
+    }
+    case 'no_employable_in_hand': {
+      const kind = formatDetailList(entry.detail, 'cardKind')
+      return kind
+        ? t('unplayable.cond.no_employable_in_hand_of', { kind })
+        : t('unplayable.cond.no_employable_in_hand')
+    }
+    case 'no_eligible_vampire_of_clan': {
+      const clan = formatDetailList(entry.detail, 'clan')
+      return clan
+        ? t('unplayable.cond.no_eligible_vampire_of_clan', { clan })
+        : t('unplayable.cond.no_target_vampire')
+    }
+    case 'not_enough_discard_cards': {
+      const count = n ?? 1
+      return count > 1
+        ? t('unplayable.cond.not_enough_discard_cards_n', { n: count })
+        : t('unplayable.cond.not_enough_discard_cards')
+    }
+    case 'no_matching_ash_card': {
+      const kind = formatDetailList(entry.detail, 'cardKind')
+      return kind
+        ? t('unplayable.cond.no_matching_ash_card_of', { kind })
+        : t('unplayable.cond.no_matching_ash_card')
+    }
+    case 'requires_sect': {
+      const sect = formatDetailList(entry.detail, 'sect')
+      return sect
+        ? t('unplayable.cond.requires_sect', { sect })
+        : t('unplayable.missing_requirement')
+    }
+    case 'requires_title': {
+      const title = formatDetailList(entry.detail, 'title')
+      return title
+        ? t('unplayable.cond.requires_title_of', { title })
+        : t('unplayable.cond.requires_title')
+    }
+    case 'requires_clan': {
+      const clan = formatDetailList(entry.detail, 'clan')
+      return clan
+        ? t('unplayable.cond.requires_clan', { clan })
+        : t('unplayable.missing_requirement')
+    }
+    case 'requires_not_clan': {
+      const clan = formatDetailList(entry.detail, 'clan')
+      return clan
+        ? t('unplayable.cond.requires_not_clan', { clan })
+        : t('unplayable.missing_requirement')
+    }
+    case 'requires_path': {
+      const path = formatDetailList(entry.detail, 'path')
+      return path
+        ? t('unplayable.cond.requires_path', { path })
+        : t('unplayable.missing_requirement')
+    }
+    case 'requires_capacity_at_least':
+      return t('unplayable.cond.requires_capacity_at_least', { n: n ?? 1 })
+    case 'requires_capacity_at_most':
+      return t('unplayable.cond.requires_capacity_at_most', { n: n ?? 1 })
+    case 'requires_control_sect': {
+      const sect = formatDetailList(entry.detail, 'sect')
+      if (!sect) return t('unplayable.missing_requirement')
+      return (n ?? 1) > 1
+        ? t('unplayable.cond.requires_control_sect_n', { n: n!, sect })
+        : t('unplayable.cond.requires_control_sect', { sect })
+    }
+    case 'requires_control_title': {
+      const title = formatDetailList(entry.detail, 'title')
+      return title
+        ? t('unplayable.cond.requires_control_title_of', { title })
+        : t('unplayable.cond.requires_control_title')
+    }
+    case 'requires_control_clan': {
+      const clan = formatDetailList(entry.detail, 'clan')
+      if (!clan) return t('unplayable.missing_requirement')
+      return (n ?? 1) > 1
+        ? t('unplayable.cond.requires_control_clan_n', { n: n!, clan })
+        : t('unplayable.cond.requires_control_clan', { clan })
+    }
+    case 'already_has_copy':
+      return entry.source != null
+        ? t('unplayable.cond.already_has_copy_of', {
+            card: localizedCardName(entry.source),
+          })
+        : t('unplayable.cond.already_has_copy')
+    case 'requires_counters': {
+      const count = n ?? 1
+      return count > 1
+        ? t('unplayable.cond.requires_counters_n', { n: count })
+        : t('unplayable.cond.requires_counters')
+    }
+    case 'requires_library_cards': {
+      const count = n ?? 1
+      return count > 1
+        ? t('unplayable.cond.requires_library_cards_n', { n: count })
+        : t('unplayable.cond.requires_library_cards')
+    }
+    case 'requires_gehenna_in_play':
+      return (n ?? 1) > 1
+        ? t('unplayable.cond.requires_gehenna_in_play_n', { n: n! })
+        : t('unplayable.cond.requires_gehenna_in_play')
+    case 'requires_hand_cards':
+      return (n ?? 1) > 1
+        ? t('unplayable.cond.requires_hand_cards_n', { n: n! })
+        : t('unplayable.cond.requires_hand_cards')
+    case 'no_target_card_in_play': {
+      const kind = formatDetailList(entry.detail, 'cardKind')
+      return kind
+        ? t('unplayable.cond.no_target_card_in_play_of', { kind })
+        : t('unplayable.cond.no_target_card_in_play')
+    }
+    default: {
+      const key = UNPLAYABLE_CONDITION_KEYS[cond]
+      return key ? t(key) : null
+    }
+  }
+}
+
+export function formatUnplayableReason(entry: UnplayableEntry): string {
+  const condLabel = formatUnplayableCondition(entry)
+  if (condLabel) return condLabel
+  const expected = 'expected' in entry ? entry.expected : undefined
+  if (entry.reason === 'wrong_window' && expected) {
+    const win = formatExpectedWindow(expected)
     if (win) return t('unplayable.wrong_window_expected', { window: win })
   }
   if (entry.reason === 'barred' && entry.source != null) {
@@ -4989,7 +5195,23 @@ export function getHoverActionHint(
     const handIdx = hovered.handIdx ?? 0
     const rim = getHandCardRim(hovered.cardId, handIdx, highlights)
     if (rim !== 'usable' && rim !== 'low-impact' && rim !== 'candidate') {
-      if (rim === 'none' && !highlights.hasStage) {
+      if (rim === 'none') {
+        const stagedMinion =
+          stage.actorCopy ??
+          stage.minionCopy ??
+          (stage.cardId == null ? (stage.cardCopy ?? null) : null)
+        if (highlights.hasStage && stagedMinion != null) {
+          const actorBlocked = decision.unplayable_by_actor?.find(
+            (u) => u.minion === stagedMinion && u.id === hovered.cardId,
+          )
+          if (actorBlocked) {
+            return {
+              action: 'blocked',
+              label: formatUnplayableReason(actorBlocked),
+              tone: 'muted',
+            }
+          }
+        }
         const blocked = decision.unplayable?.find((u) => u.id === hovered.cardId)
         if (blocked) {
           return {
@@ -5068,7 +5290,19 @@ export function getHoverActionHint(
               o.minion === copy,
           )
         : []
-    if (!isCandidate && !isUsable && attachedFallback.length === 0) return null
+    if (!isCandidate && !isUsable && attachedFallback.length === 0) {
+      if (!highlights.hasStage) {
+        const blocked = decision.unplayable_in_play?.find((u) => u.copy === copy)
+        if (blocked) {
+          return {
+            action: 'blocked',
+            label: formatUnplayableReason(blocked),
+            tone: 'muted',
+          }
+        }
+      }
+      return null
+    }
     const result = clickBoardCopy(decision, copy, stage, highlights, view)
     if (result.kind === 'noop') return null
     const attachedCopies = attachedFallback

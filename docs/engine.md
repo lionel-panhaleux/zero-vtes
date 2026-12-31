@@ -1004,19 +1004,23 @@ CryptAlly}`.
 Read-only public diagnostics surfaced through `crates/host` and `crates/api`
 (`docs/protocol.md` §8 *Guidance vs. Advantage*; zero hidden-zone leakage):
 
-- **Unplayable hand-card reasons** (`Engine::explain_unplayable_card`): given a
-  `DecisionRequest` and a card currently in `req.seat`'s hand that has no
-  offered option, classifies why it cannot be played (`UnplayableKind` +
-  optional `ExpectedTiming`, public bar source card, or Discipline tag) by
-  calling the shared engine evaluators directly — `Engine::play_windows_for`
-  (shared with request builders), the structured `Result<(), GateReject>`
-  mode/actor gates in `plays/options.rs` (`play_mode_card_gates`,
-  `mode_common_gates`, `mode_actor_gates`, `play_extra_actor_gates`, shared
-  with `play_options_in` and `reaction_mode_playable`), `mode_req_holds`, and
-  `play_targets` / `play_target_terms_ok` / `play_target_affordable`.
-  `crates/host` (`describe::unplayable`) checks `HiddenBySmartPass` first when
-  Smart Pass hid a low-impact legal option, then falls back to
-  `explain_unplayable_card`.
+- **Unplayable hand-card and in-play ability reasons**
+  (`Engine::explain_unplayable_card`, `Engine::explain_unplayable_for_actor`,
+  `Engine::explain_in_play_card`, `Engine::explain_in_play_minion`): given a
+  `DecisionRequest`, classifies why a hand card (globally or for a specific
+  staged candidate minion) or an own in-play card/minion ability timed in the
+  current window cannot be used (`UnplayableKind` + optional `ExpectedTiming`,
+  structured `UnplayableCond`, public bar/copy source card, tag `detail`, or
+  numeric `n`) by calling the shared engine evaluators directly —
+  `Engine::play_windows_for`, `Engine::ability_windows_for`,
+  `ReferendumDef::infeasible_reason`, `play_target_terms_reject`, the
+  structured `Result<(), GateReject>` mode/actor gates in `plays/options.rs`,
+  `mode_req_holds`, and `ability_gate_check` / `ability_valid_targets` in
+  `plays/abilities.rs` (ordering shallower missing actor traits ahead of
+  downstream referendum/term failures). `crates/host` (`describe::unplayable`,
+  `describe::unplayable_by_actor`, `describe::unplayable_in_play`) checks
+  `HiddenBySmartPass` first when Smart Pass hid a low-impact legal option, then
+  falls back to `explain.rs`.
 - **Source-attributed stat breakdowns** (`bleed_breakdown`,
   `stealth_breakdown`, `intercept_breakdown`, `strike_breakdown`): delegate
   directly to zero-overhead `StatSink`-parameterized collectors in

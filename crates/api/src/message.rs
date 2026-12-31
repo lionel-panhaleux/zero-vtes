@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::event::Event;
 use crate::ids::{
-    CopyId, DecisionNo, DueKind, ExpectedWindow, KrcgId, Purpose, Seat, SeatKind, UnplayableReason,
-    Window,
+    CopyId, DecisionNo, DueKind, ExpectedWindow, KrcgId, Purpose, Seat, SeatKind,
+    UnplayableCondition, UnplayableReason, Window,
 };
 use crate::option::{Allocation, CardRef, Mode, OptionView, SlotRef, VoteTotals};
 use crate::spec::Settings;
@@ -211,6 +211,15 @@ pub struct Decision {
     /// in this decision (`docs/protocol.md` §8).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unplayable: Vec<UnplayableCard>,
+    /// Per-actor reasons why a hand card offered for another minion cannot be
+    /// played by a specific staged candidate minion (`docs/protocol.md` §8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unplayable_by_actor: Vec<UnplayableActorCard>,
+    /// Public/viewer-known reasons why an own in-play card or minion with an
+    /// active ability in this window cannot use it right now
+    /// (`docs/protocol.md` §8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unplayable_in_play: Vec<UnplayableInPlay>,
     pub view: TableView,
 }
 
@@ -223,12 +232,57 @@ pub struct UnplayableCard {
     pub reason: UnplayableReason,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected: Option<ExpectedWindow>,
-    /// Public source card causing a restriction (`reason == barred`).
+    /// Specific condition, requirement, term, or target failure refining
+    /// `reason`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<UnplayableCondition>,
+    /// Public source card causing a restriction (`reason == barred`, or an
+    /// already-present copy/host restriction).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<KrcgId>,
-    /// Discipline or requirement tag when relevant (e.g. `dom`, `OBL`).
+    /// Structured tag when relevant (Discipline `dom`/`OBL`, sect, titles,
+    /// clan, path, or card/target subtype).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Numeric parameter when relevant (minimum Methuselahs, capacity, blood,
+    /// counters, Gehenna count, etc.).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u8>,
+}
+
+/// Public reason why a hand card offered for another minion cannot be played
+/// by `minion` in this decision (`Decision::unplayable_by_actor`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UnplayableActorCard {
+    pub minion: CopyId,
+    pub id: KrcgId,
+    pub reason: UnplayableReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<UnplayableCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<KrcgId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u8>,
+}
+
+/// Public reason why an own in-play card or minion with an active ability in
+/// this window cannot use it right now (`Decision::unplayable_in_play`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UnplayableInPlay {
+    pub copy: CopyId,
+    pub reason: UnplayableReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<UnplayableCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<KrcgId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u8>,
 }
 
 /// What a minion phase waits for (`Decision::due`): the minion that must

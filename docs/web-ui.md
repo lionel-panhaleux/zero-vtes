@@ -264,11 +264,14 @@ Predator on RIGHT**.
   board card (minion, attachment, permanent, incapacitated imbued) or hand card
   (never log or ash heap hovers), distinguishing immediate 1-click auto-submit
   (`CLICK`) from multi-step options (`OPTIONS`) while keeping optional triggers
-  quiet in Stage (§2) — and displaying a muted `UNPLAYABLE` engine reason from
-  `Decision.unplayable` (including Smart Pass filtering) strictly on hover over
-  unplayable hand cards while those cards stay completely quiet and un-glowed
-  at rest; scrollable flat SVG Log directly underneath; contextual Stage
-  directly above the `Pass` footer.
+  quiet in Stage (§2) — and displaying a muted `UNPLAYABLE` engine reason
+  (wrapping cleanly up to 2 lines so specific condition text never clips) from
+  `Decision.unplayable`, `Decision.unplayable_by_actor` (when a minion is
+  staged), and `Decision.unplayable_in_play` (for own in-play cards or minions
+  with active abilities timed in the current window, including Smart Pass
+  filtering) strictly on hover while unavailable cards stay completely quiet
+  and un-glowed at rest; scrollable flat SVG Log directly underneath;
+  contextual Stage directly above the `Pass` footer.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
   and `name_card` autocomplete live predictably below the Log, directly above
@@ -577,12 +580,13 @@ Predator on RIGHT**.
 - **Player clarity & explanations (shipped, zero added chrome at rest)**:
   collapsed official KRCG rulings in `Z` Zoom, hoverable pool/blood log causes,
   factual rulebook timing tooltips on existing Stage step pills, engine-backed
-  `UnplayableReason` (strictly public/viewer-known facts, including Smart Pass)
-  on hover in the existing Loupe hint strip while unplayable cards stay quiet
-  at rest, live source-attributed Bleed/Stealth/Intercept/Strike breakdowns on
-  existing Stage badge hovers, and an in-game `Active Effects` tab inside the
-  existing `?` Quick Reference drawer (keeping footer controls lean with no
-  extra switches).
+  `UnplayableReason` + structured `UnplayableCondition` (strictly
+  public/viewer-known facts, including Smart Pass, staged-minion mismatches,
+  and blocked own in-play active abilities) on hover in the existing Loupe hint
+  strip while unplayable cards stay quiet at rest, live source-attributed
+  Bleed/Stealth/Intercept/Strike breakdowns on existing Stage badge hovers, and
+  an in-game `Active Effects` tab inside the existing `?` Quick Reference
+  drawer (keeping footer controls lean with no extra switches).
 - **Official formats — 2-player Open Test & Official V5** (no 3-player tables;
   3 humans add 1 bot for a 4p table): 2p FrontDoor/tabletop wired to VEKN's 2p
   catalog and card list, Official V5 format validation, and curated non-precon

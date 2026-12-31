@@ -22,6 +22,7 @@ import QuickReferenceDrawer from '../src/components/tutorial/QuickReferenceDrawe
 import ZonePopover from '../src/components/tabletop/ZonePopover.svelte'
 import { createTutorialStore } from '../src/lib/tutorial/index.svelte'
 import { GameController } from '../src/lib/game/session.svelte'
+import { setLocale } from '../src/lib/i18n'
 import {
   cardDisplayName,
   clearCardCatalog,
@@ -10716,7 +10717,169 @@ describe('player clarity Pass 1: log causes, Zoom Loupe rulings, and Stage step 
       expect(rcHtml.body).toContain('is-muted')
       expect(rcHtml.body).toContain('UNPLAYABLE')
       expect(rcHtml.body).toContain('Play during block attempts')
+
+      // Specific localized conditions (Camarilla's Iron Fist in a duel, Parity
+      // Shift with no richer Methuselah or missing Prince/Justicar), staged
+      // minion mismatch, and in-play blocked active ability.
+      const IRON_FIST = 100290
+      const PARITY_SHIFT = 101362
+      const BARRENS_COPY = 42
+      const stagedMinionCopy = fx.view.seats[0]!.ready[0]!.card.copy!
+      const richDecision: Decision = {
+        ...decision,
+        unplayable: [
+          {
+            id: IRON_FIST,
+            reason: 'condition_not_met',
+            condition: 'not_enough_other_methuselahs',
+            n: 2,
+          },
+          {
+            id: PARITY_SHIFT,
+            reason: 'condition_not_met',
+            condition: 'no_methuselah_more_pool',
+          },
+        ],
+        unplayable_by_actor: [
+          {
+            minion: stagedMinionCopy,
+            id: CARD_IDS.govern,
+            reason: 'missing_requirement',
+            condition: 'requires_title',
+            detail: 'prince/justicar',
+          },
+        ],
+        unplayable_in_play: [
+          {
+            copy: BARRENS_COPY,
+            reason: 'barred',
+            condition: 'card_locked',
+          },
+        ],
+      }
+
+      // Hovering Iron Fist & Parity Shift across all 5 locales.
+      const expectedByLocale: Record<string, [string, string, string]> = {
+        en: [
+          'Needs at least 2 other Methuselahs',
+          'No Methuselah has more pool than you',
+          'Requires Prince / Justicar',
+        ],
+        fr: [
+          'Requiert au moins 2 autres Mathusalems',
+          "Aucun Mathusalem n'a plus de réserve que vous",
+          'Requiert : Prince / Justicar',
+        ],
+        es: [
+          'Requiere al menos otros 2 Matusalenes',
+          'Ningún Matusalén tiene más reserva que tú',
+          'Requiere: Príncipe / Justicar',
+        ],
+        it: [
+          'Richiede almeno altri 2 Matusalemme',
+          'Nessun Matusalemme ha più risorse di te',
+          'Richiede: Principe / Conciliatore',
+        ],
+        'pt-BR': [
+          'Requer pelo menos outros 2 Matusaléns',
+          'Nenhum Matusalém tem mais recursos que você',
+          'Requer: Príncipe / Justicar',
+        ],
+      }
+      for (const [loc, [fistText, parityText, titleText]] of Object.entries(expectedByLocale)) {
+        setLocale(loc as 'en' | 'fr' | 'es' | 'it' | 'pt-BR', { persist: false })
+        expect(formatUnplayableReason(richDecision.unplayable![0]!)).toBe(fistText)
+        expect(formatUnplayableReason(richDecision.unplayable![1]!)).toBe(parityText)
+        expect(formatUnplayableReason(richDecision.unplayable_by_actor![0]!)).toBe(titleText)
+      }
+      setLocale('en', { persist: false })
+
+      // Staged-minion mismatch: clicking a ready minion sets `{ cardCopy,
+      // anchorCopy }`; hovering a hand card while that minion is staged
+      // surfaces `unplayable_by_actor`, and globally unplayable cards fall
+      // back to `decision.unplayable`.
+      const minionStage = { cardCopy: stagedMinionCopy, anchorCopy: stagedMinionCopy }
+      const stagedInter = computeInteraction(richDecision, fx.view, minionStage)
+      expect(
+        getHoverActionHint(
+          { cardId: CARD_IDS.govern, hoverSource: 'hand', handIdx: 0 },
+          richDecision,
+          fx.view,
+          minionStage,
+          stagedInter,
+        ),
+      ).toEqual({
+        action: 'blocked',
+        tone: 'muted',
+        label: 'Requires Prince / Justicar',
+      })
+      expect(
+        getHoverActionHint(
+          { cardId: IRON_FIST, hoverSource: 'hand', handIdx: 1 },
+          richDecision,
+          fx.view,
+          minionStage,
+          stagedInter,
+        ),
+      ).toEqual({
+        action: 'blocked',
+        tone: 'muted',
+        label: 'Needs at least 2 other Methuselahs',
+      })
+
+      // In-play blocked active ability surfaces on board hover (quiet at rest).
+      expect(
+        getHoverActionHint(
+          {
+            cardId: CARD_IDS.dreams,
+            hoverSource: 'board',
+            inPlay: {
+              card: { copy: BARRENS_COPY, id: CARD_IDS.dreams },
+              controller: 0,
+              locked: true,
+              contested: false,
+              counters: 0,
+              stored: [],
+            },
+          },
+          richDecision,
+          fx.view,
+          {},
+          inter,
+        ),
+      ).toEqual({
+        action: 'blocked',
+        tone: 'muted',
+        label: 'Card is locked',
+      })
+
+      // Singular vs plural counts and snake_case clan ids format cleanly.
+      expect(
+        formatUnplayableReason({
+          id: CARD_IDS.dreams,
+          reason: 'condition_not_met',
+          condition: 'not_enough_discard_cards',
+          n: 1,
+        }),
+      ).toBe('Needs a matching card in hand to discard')
+      expect(
+        formatUnplayableReason({
+          id: CARD_IDS.dreams,
+          reason: 'condition_not_met',
+          condition: 'not_enough_discard_cards',
+          n: 2,
+        }),
+      ).toBe('Needs 2 matching cards in hand to discard')
+      expect(
+        formatUnplayableReason({
+          id: CARD_IDS.dreams,
+          reason: 'missing_requirement',
+          condition: 'requires_clan',
+          detail: 'banu_haqim',
+        }),
+      ).toBe('Requires Banu Haqim')
     } finally {
+      setLocale('en', { persist: false })
       clearCardCatalog()
     }
   })

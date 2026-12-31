@@ -20,10 +20,11 @@ use crate::state::{
 use crate::window::OrderedWindow;
 
 mod abilities;
+pub(crate) use abilities::AbilityReject;
 mod announce;
 mod effects;
 mod options;
-pub(crate) use options::GateReject;
+pub(crate) use options::{GateReject, TermReject};
 mod replace;
 mod riders;
 

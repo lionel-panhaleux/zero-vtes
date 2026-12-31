@@ -1626,6 +1626,8 @@ mod tests {
             votes: None,
             prompt: None,
             unplayable: Vec::new(),
+            unplayable_by_actor: Vec::new(),
+            unplayable_in_play: Vec::new(),
             view: TableView {
                 viewer: Some(0),
                 decision: 1,

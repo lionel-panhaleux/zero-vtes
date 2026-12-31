@@ -1690,12 +1690,39 @@ impl Voters {
     }
 }
 
+/// Public reason why a referendum's terms cannot be met
+/// (`ReferendumDef::infeasible_reason`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferendumInfeasible {
+    CannotGainTitle,
+    SeatFilter(SeatFilter),
+    NotEnoughOtherMethuselahs(u8),
+    NotEnoughMethuselahs(u8),
+    NoUnchosenMethuselah,
+    NotEnoughEligibleMinions(u8),
+    NotEnoughAshCards(u8, CardFilter),
+    NoEligibleCardInPlay(CardFilter),
+    NoContestedCard,
+}
+
 impl ReferendumDef {
     /// Can terms be met (LSJ 20100129)? Seat pick
     /// must leave any following allocation feasible.
     pub fn feasible(&self, st: &GameState, seat: SeatId, actor: MinionId, mode: &ModeDef) -> bool {
+        self.infeasible_reason(st, seat, actor, mode).is_none()
+    }
+
+    /// First public reason why this referendum's terms cannot be met, or `None`
+    /// when feasible.
+    pub fn infeasible_reason(
+        &self,
+        st: &GameState,
+        seat: SeatId,
+        actor: MinionId,
+        mode: &ModeDef,
+    ) -> Option<ReferendumInfeasible> {
         if st.seats[seat.index()].ousted {
-            return false;
+            return Some(ReferendumInfeasible::NotEnoughMethuselahs(1));
         }
         // Title card on prohibited vampire is barred (LSJ 20100129); non-card
         // title gain is a legal no-op (rules-qa 17.4).
@@ -1711,7 +1738,7 @@ impl ReferendumDef {
         let may_gain = |m: MinionId| title.is_none_or(|t| st.may_gain_title(m, t));
         let recipient = self.effect.caller_recipient(st, actor);
         if matches!(self.effect, RefEffect::PutOnCaller { .. }) && !may_gain(recipient) {
-            return false;
+            return Some(ReferendumInfeasible::CannotGainTitle);
         }
         let on_chosen = matches!(self.effect, RefEffect::PutOnChosen { .. });
         // Includes sect/title met once for this play.
@@ -1728,19 +1755,29 @@ impl ReferendumDef {
             match self.terms[i] {
                 Term::ChooseSeat(filter) => {
                     let next = self.terms.get(i + 1).copied();
-                    let ok = living.iter().any(|&c| {
-                        seat_filter_holds(filter, st, seat, c)
-                            && match next {
-                                Some(Term::Allocate {
-                                    among, min_seats, ..
-                                }) => recipients(st, seat, among, Some(c)).len() as u8 >= min_seats,
-                                _ => true,
-                            }
-                    });
-                    if !ok {
-                        return false;
+                    let matching: Vec<SeatId> = living
+                        .iter()
+                        .copied()
+                        .filter(|&c| seat_filter_holds(filter, st, seat, c))
+                        .collect();
+                    if matching.is_empty() {
+                        return Some(ReferendumInfeasible::SeatFilter(filter));
                     }
-                    if matches!(next, Some(Term::Allocate { .. })) {
+                    if let Some(Term::Allocate {
+                        among, min_seats, ..
+                    }) = next
+                    {
+                        let ok = matching.iter().any(|&c| {
+                            recipients(st, seat, among, Some(c)).len() as u8 >= min_seats
+                        });
+                        if !ok {
+                            return Some(match among {
+                                Among::Others | Among::AnyNotChosen => {
+                                    ReferendumInfeasible::NotEnoughOtherMethuselahs(min_seats)
+                                }
+                                Among::Any => ReferendumInfeasible::NotEnoughMethuselahs(min_seats),
+                            });
+                        }
                         i += 1;
                     }
                 }
@@ -1748,12 +1785,17 @@ impl ReferendumDef {
                     among, min_seats, ..
                 } => {
                     if (recipients(st, seat, among, None).len() as u8) < min_seats {
-                        return false;
+                        return Some(match among {
+                            Among::Others | Among::AnyNotChosen => {
+                                ReferendumInfeasible::NotEnoughOtherMethuselahs(min_seats)
+                            }
+                            Among::Any => ReferendumInfeasible::NotEnoughMethuselahs(min_seats),
+                        });
                     }
                 }
                 Term::ChooseSeats { min, .. } => {
                     if (living.len() as u8) < min {
-                        return false;
+                        return Some(ReferendumInfeasible::NotEnoughMethuselahs(min));
                     }
                 }
                 Term::ChooseSeatsHalfOrMore => {}
@@ -1768,7 +1810,7 @@ impl ReferendumDef {
                         })
                     };
                     if living.iter().all(|&s| taken(s)) {
-                        return false;
+                        return Some(ReferendumInfeasible::NoUnchosenMethuselah);
                     }
                 }
                 Term::ChooseMinions { filter, .. } | Term::DistributeBlood { filter, .. } => {
@@ -1814,13 +1856,13 @@ impl ReferendumDef {
                         })
                         .count();
                     if (n as u8) < min {
-                        return false;
+                        return Some(ReferendumInfeasible::NotEnoughEligibleMinions(min));
                     }
                 }
                 Term::ChooseAshCards { of, n } => {
                     let ash = &st.seats[seat.index()].ash;
                     if ash.iter().filter(|&&c| of.matches(c)).count() < n as usize {
-                        return false;
+                        return Some(ReferendumInfeasible::NotEnoughAshCards(n, of));
                     }
                 }
                 // As many as qualify, up to X.
@@ -1832,19 +1874,19 @@ impl ReferendumDef {
                     if !(0..st.cards.len())
                         .any(|i| crate::referendum::chooseable_card(st, CardId(i as u32), filter))
                     {
-                        return false;
+                        return Some(ReferendumInfeasible::NoEligibleCardInPlay(filter));
                     }
                 }
                 Term::ChooseNumber { .. } => {}
                 Term::ChooseYielderPerContest => {
                     if st.contested_groups().is_empty() {
-                        return false;
+                        return Some(ReferendumInfeasible::NoContestedCard);
                     }
                 }
             }
             i += 1;
         }
-        true
+        None
     }
 }
 

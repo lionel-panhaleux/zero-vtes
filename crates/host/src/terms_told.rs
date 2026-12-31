@@ -64,6 +64,8 @@ pub(crate) fn told(e: &Engine, req: &DecisionRequest) -> Decision {
         votes: None,
         prompt: None,
         unplayable: Vec::new(),
+        unplayable_by_actor: Vec::new(),
+        unplayable_in_play: Vec::new(),
         view,
     };
     let mut known = zvtes_text::Names::new(crate::cards::cards());

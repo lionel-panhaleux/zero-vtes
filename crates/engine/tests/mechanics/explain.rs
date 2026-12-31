@@ -595,3 +595,312 @@ fn strike_breakdown_handles_second_swap_and_special_strike_terms() {
     );
     assert!(!gap_terms.is_empty());
 }
+
+#[test]
+fn unplayable_explains_referendum_terms_requirements_targets_actor_and_in_play_abilities() {
+    use zvtes::explain::UnplayableCond;
+    use zvtes::state::CardInPlay;
+
+    // 1. Camarilla's Iron Fist in a 2-player duel with a titled Camarilla
+    // vampire: fails allocation across >= 2 other Methuselahs.
+    let mut e_duel = Engine::bare(2);
+    let prince = e_duel.add_minion(SeatId(0), find_card("Marcus Vitel"), 10, false);
+    let _opp = e_duel.add_minion(SeatId(1), plain("Brujah", 0), 5, false);
+    let iron_fist = find_library("Camarilla's Iron Fist");
+    let parity = find_library("Parity Shift");
+    let reckless = find_library("Reckless Agitation");
+    let ventrue_hq = find_library("Ventrue Headquarters");
+    let cloak_of_blood = find_library("Cloak of Blood");
+    let ind_vamp = e_duel.add_minion(
+        SeatId(0),
+        fixture_vampire(
+            |c| c.sect == Some(zvtes::crypt::Sect::Independent) && c.capacity >= 5,
+            0,
+        ),
+        5,
+        false,
+    );
+    let _ = ind_vamp;
+    hand(
+        &mut e_duel,
+        0,
+        &[
+            "Camarilla's Iron Fist",
+            "Parity Shift",
+            "Reckless Agitation",
+            "Cloak of Blood",
+        ],
+    );
+    // Seat 0 and Seat 1 have equal pool (30 vs 30), so Parity Shift has no
+    // Methuselah with strictly more pool.
+    let req_duel = request(&mut e_duel);
+    assert_eq!(req_duel.window, WindowLabel::MinionPhase);
+
+    let d_fist = e_duel.explain_unplayable_card(&req_duel, iron_fist);
+    assert_eq!(d_fist.reason, UnplayableKind::ConditionNotMet);
+    assert_eq!(
+        d_fist.condition,
+        Some(UnplayableCond::NotEnoughOtherMethuselahs)
+    );
+    assert_eq!(d_fist.n, Some(2));
+
+    let d_reckless = e_duel.explain_unplayable_card(&req_duel, reckless);
+    assert_eq!(d_reckless.reason, UnplayableKind::ConditionNotMet);
+    assert_eq!(
+        d_reckless.condition,
+        Some(UnplayableCond::NotEnoughOtherMethuselahs)
+    );
+    assert_eq!(d_reckless.n, Some(2));
+
+    let d_parity = e_duel.explain_unplayable_card(&req_duel, parity);
+    assert_eq!(d_parity.reason, UnplayableKind::ConditionNotMet);
+    assert_eq!(
+        d_parity.condition,
+        Some(UnplayableCond::NoMethuselahMorePool)
+    );
+
+    // Cloak of Blood requires a vampire in torpor (`NoTargetInTorpor`).
+    let d_cloak = e_duel.explain_unplayable_card(&req_duel, cloak_of_blood);
+    assert_eq!(d_cloak.reason, UnplayableKind::NoTarget);
+    assert_eq!(d_cloak.condition, Some(UnplayableCond::NoTargetInTorpor));
+
+    // 2. Priority ordering: without a Camarilla/titled vampire, shallower
+    // trait requirements report BEFORE downstream referendum term failures.
+    let mut e_traits = Engine::bare(2);
+    let _untitled = e_traits.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    let _opp2 = e_traits.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    hand(&mut e_traits, 0, &["Camarilla's Iron Fist", "Parity Shift"]);
+    let req_traits = request(&mut e_traits);
+
+    let d_parity_notitle = e_traits.explain_unplayable_card(&req_traits, parity);
+    assert_eq!(d_parity_notitle.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(
+        d_parity_notitle.condition,
+        Some(UnplayableCond::RequiresTitle)
+    );
+    assert_eq!(d_parity_notitle.detail.as_deref(), Some("prince/justicar"));
+
+    let d_fist_notitle = e_traits.explain_unplayable_card(&req_traits, iron_fist);
+    assert_eq!(d_fist_notitle.reason, UnplayableKind::MissingRequirement);
+    assert!(matches!(
+        d_fist_notitle.condition,
+        Some(UnplayableCond::RequiresSect | UnplayableCond::RequiresTitle)
+    ));
+
+    // Sabbat titled vampire in a 2p duel fails sect (`camarilla`) before duel
+    // allocation terms.
+    let mut e_sabbat = Engine::bare(2);
+    let _archbishop = e_sabbat.add_minion(
+        SeatId(0),
+        find_card("Ambrosio Luis Monçada, Plenipotentiary"),
+        10,
+        false,
+    );
+    let _opp3 = e_sabbat.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    hand(&mut e_sabbat, 0, &["Camarilla's Iron Fist"]);
+    let req_sabbat = request(&mut e_sabbat);
+    let d_fist_sabbat = e_sabbat.explain_unplayable_card(&req_sabbat, iron_fist);
+    assert_eq!(d_fist_sabbat.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(d_fist_sabbat.condition, Some(UnplayableCond::RequiresSect));
+    assert_eq!(d_fist_sabbat.detail.as_deref(), Some("camarilla"));
+
+    // 3. Staged-minion mismatch: seat 0 controls both a Prince and an untitled
+    // vampire, and seat 1 has strictly more pool so Parity Shift IS legal for
+    // the Prince — `explain_unplayable_for_actor` explains why the untitled
+    // vampire cannot play it.
+    let mut e_staged = Engine::bare(2);
+    let _prince_ok = e_staged.add_minion(SeatId(0), find_card("Marcus Vitel"), 10, false);
+    let untitled_m = e_staged.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    let _opp4 = e_staged.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e_staged.state.seats[0].pool = 20;
+    e_staged.state.seats[1].pool = 30;
+    hand(&mut e_staged, 0, &["Parity Shift"]);
+    let req_staged = request(&mut e_staged);
+    let d_actor = e_staged
+        .explain_unplayable_for_actor(&req_staged, parity, untitled_m)
+        .expect("actor-specific diagnostic for untitled vampire");
+    assert_eq!(d_actor.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(d_actor.condition, Some(UnplayableCond::RequiresTitle));
+    assert_eq!(d_actor.detail.as_deref(), Some("prince/justicar"));
+
+    // 4. Clan requirement on a Master card (`Ventrue Headquarters`, snake_case
+    // clan detail per protocol.md §12) and `NoEquippableInHand`
+    // (`Concealed Weapon` in combat with no equipment in hand).
+    let mut e_master = Engine::bare(2);
+    let brujah = e_master.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    let _opp5 = e_master.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    hand(&mut e_master, 0, &["Ventrue Headquarters", "Blood Doll"]);
+    let m_req = until(&mut e_master, SeatId(0), WindowLabel::MasterPhase);
+    let d_hq = e_master.explain_unplayable_card(&m_req, ventrue_hq);
+    assert_eq!(d_hq.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(d_hq.condition, Some(UnplayableCond::RequiresClan));
+    assert_eq!(d_hq.detail.as_deref(), Some("ventrue"));
+
+    // 5. In-play active ability unavailability: locked location timed in the
+    // current phase (`Dreams of the Sphinx` in MasterPhase), locked
+    // `Barrens, The` with empty hand reports `CardLocked` ahead of downstream
+    // `NotEnoughDiscardCards`, and `Vessel` (Unlock-only) stays quiet.
+    let dreams_card = find_library("Dreams of the Sphinx");
+    let dreams_id = zvtes::state::CardId(e_master.state.cards.len() as u32);
+    let mut dreams = CardInPlay::new(dreams_card, SeatId(0), None, 0);
+    dreams.locked = true;
+    e_master.state.cards.push(dreams);
+    let d_dreams = e_master
+        .explain_in_play_card(&m_req, dreams_id)
+        .expect("locked Dreams of the Sphinx in MasterPhase");
+    assert_eq!(d_dreams.reason, UnplayableKind::Barred);
+    assert_eq!(d_dreams.condition, Some(UnplayableCond::CardLocked));
+    let barrens_card = find_library("Barrens, The");
+    let barrens_id = zvtes::state::CardId(e_master.state.cards.len() as u32);
+    let mut barrens = CardInPlay::new(barrens_card, SeatId(0), None, 0);
+    barrens.locked = true;
+    e_master.state.cards.push(barrens);
+    e_master.state.seats[0].hand.clear();
+    let d_barrens = e_master
+        .explain_in_play_card(&m_req, barrens_id)
+        .expect("locked Barrens with empty hand");
+    assert_eq!(d_barrens.reason, UnplayableKind::Barred);
+    assert_eq!(d_barrens.condition, Some(UnplayableCond::CardLocked));
+    let vessel_card = find_library("Vessel");
+    let vessel_id = zvtes::state::CardId(e_master.state.cards.len() as u32);
+    e_master
+        .state
+        .cards
+        .push(CardInPlay::new(vessel_card, SeatId(0), Some(brujah), 0));
+    assert_eq!(e_master.explain_in_play_card(&m_req, vessel_id), None);
+
+    // 6. Sweep of audited requirement, term, target, actor-filter, and combat
+    // placement checks: `NoEquippableInHand` (`Concealed Weapon`), silent
+    // non-combatant equipment, `actor_candidates` mismatch, capacity, and
+    // `NoTargetCardInPlay` (`Arson`).
+    let mut e_cb = Engine::bare(2);
+    let fighter = e_cb.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e_cb.state.minions[fighter.index()]
+        .gained_levels
+        .push("ani");
+    let bystander = e_cb.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let blocker = e_cb.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    let sniper_card = find_library("Sniper Rifle");
+    let sniper_id = zvtes::state::CardId(e_cb.state.cards.len() as u32);
+    e_cb.state
+        .cards
+        .push(CardInPlay::new(sniper_card, SeatId(0), Some(bystander), 0));
+    let concealed = find_library("Concealed Weapon");
+    hand(&mut e_cb, 0, &["Concealed Weapon", "Carrion Crows"]);
+    pick(&mut e_cb, bleed(fighter));
+    pick_when(&mut e_cb, block(blocker));
+    let strike_req = until(&mut e_cb, SeatId(0), WindowLabel::CombatBeforeRange);
+    let d_cw = e_cb.explain_unplayable_card(&strike_req, concealed);
+    assert_eq!(d_cw.reason, UnplayableKind::ConditionNotMet);
+    assert_eq!(d_cw.condition, Some(UnplayableCond::NoEquippableInHand));
+    // Bystander's Sniper Rifle is not in this combat -> quiet (`None`).
+    assert_eq!(e_cb.explain_in_play_card(&strike_req, sniper_id), None);
+
+    let mut e_sweep = Engine::bare(2);
+    let young = e_sweep.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let locked_v = e_sweep.add_minion(SeatId(0), plain("Ventrue", 0), 6, false);
+    e_sweep.state.minions[locked_v.index()].locked = true;
+    let torpid_v = e_sweep.add_minion(SeatId(0), plain("Ventrue", 1), 6, true);
+    let _opp6 = e_sweep.add_minion(SeatId(1), plain("Ventrue", 2), 5, false);
+    let arson = find_library("Arson");
+    let govern = find_library("Govern the Unaligned");
+    hand(
+        &mut e_sweep,
+        0,
+        &["Cloak of Blood", "Arson", "Govern the Unaligned"],
+    );
+    let sweep_req = request(&mut e_sweep);
+    let d_cap = e_sweep.explain_unplayable_card(&sweep_req, cloak_of_blood);
+    assert_eq!(d_cap.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(
+        d_cap.condition,
+        Some(UnplayableCond::RequiresCapacityAtLeast)
+    );
+    assert_eq!(d_cap.n, Some(6));
+    let d_arson = e_sweep.explain_unplayable_card(&sweep_req, arson);
+    assert_eq!(d_arson.reason, UnplayableKind::NoTarget);
+    assert_eq!(d_arson.condition, Some(UnplayableCond::NoTargetCardInPlay));
+    assert_eq!(d_arson.detail.as_deref(), Some("location"));
+    // Locked and torpid minions filtered out of `actor_candidates` report
+    // `RequiresUnlocked` and `RequiresReady` respectively.
+    let d_locked = e_sweep
+        .explain_unplayable_for_actor(&sweep_req, govern, locked_v)
+        .expect("locked vampire actor mismatch");
+    assert_eq!(d_locked.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(d_locked.condition, Some(UnplayableCond::RequiresUnlocked));
+    let d_torpid = e_sweep
+        .explain_unplayable_for_actor(&sweep_req, govern, torpid_v)
+        .expect("torpid vampire actor mismatch");
+    assert_eq!(d_torpid.reason, UnplayableKind::MissingRequirement);
+    assert_eq!(d_torpid.condition, Some(UnplayableCond::RequiresReady));
+
+    // 7. `ability_windows_for` covers `UnlockPhaseOwn` (`Vessel` after being
+    // used once this phase -> `AlreadyUsedPhase`) and `MasterPhase`
+    // `SpendMasterPhaseAction` (`Powerbase: Berlin`) at `mpa_left == 0`.
+    let mut e_win = Engine::bare(2);
+    let ready_host = e_win.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    let other_host = e_win.add_minion(SeatId(0), plain("Brujah", 1), 5, false);
+    let _opp7 = e_win.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    let vessel_id2 = zvtes::state::CardId(e_win.state.cards.len() as u32);
+    e_win
+        .state
+        .cards
+        .push(CardInPlay::new(vessel_card, SeatId(0), Some(ready_host), 0));
+    // Keep UnlockAbilities open via a second Vessel on `other_host`.
+    e_win
+        .state
+        .cards
+        .push(CardInPlay::new(vessel_card, SeatId(0), Some(other_host), 0));
+    let _unlock_open = until(&mut e_win, SeatId(0), WindowLabel::UnlockAbilities);
+    pick(
+        &mut e_win,
+        Choice::UseAbility {
+            source: zvtes::cards::AbilitySource::Card(vessel_id2),
+            ability: 0,
+            actor: None,
+            target: zvtes::cards::Target::None,
+        },
+    );
+    let unlock_after = until(&mut e_win, SeatId(0), WindowLabel::UnlockAbilities);
+    let d_vessel_unlock = e_win
+        .explain_in_play_card(&unlock_after, vessel_id2)
+        .expect("used Vessel in UnlockAbilities");
+    assert_eq!(d_vessel_unlock.reason, UnplayableKind::AlreadyPlayedTurn);
+    assert_eq!(
+        d_vessel_unlock.condition,
+        Some(UnplayableCond::AlreadyUsedPhase)
+    );
+
+    let pb_berlin = find_library("Powerbase: Berlin");
+    let pb_id = zvtes::state::CardId(e_win.state.cards.len() as u32);
+    e_win
+        .state
+        .cards
+        .push(CardInPlay::new(pb_berlin, SeatId(0), None, 0));
+    // Keep MasterPhase open at mpa_left == 0 via an AnyImpulse ability.
+    e_win
+        .state
+        .cards
+        .push(CardInPlay::new(dreams_card, SeatId(0), None, 0));
+    hand(&mut e_win, 0, &["Blood Doll"]);
+    let master_req = until(&mut e_win, SeatId(0), WindowLabel::MasterPhase);
+    assert_eq!(e_win.state.mpa_left(SeatId(0)), 1);
+    let _ = master_req;
+    pick(
+        &mut e_win,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: None,
+            target: zvtes::cards::Target::Minion(ready_host),
+        },
+    );
+    let post_mpa_req = until(&mut e_win, SeatId(0), WindowLabel::MasterPhase);
+    assert_eq!(e_win.state.mpa_left(SeatId(0)), 0);
+    let d_pb = e_win
+        .explain_in_play_card(&post_mpa_req, pb_id)
+        .expect("Powerbase: Berlin at mpa_left == 0");
+    assert_eq!(d_pb.reason, UnplayableKind::NoMasterPhaseAction);
+
+    let _ = (prince, young, req_duel);
+}

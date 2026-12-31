@@ -1798,6 +1798,8 @@ impl Game {
             votes: self.session.votes(req),
             prompt: None,
             unplayable: describe::unplayable(e, req, shown),
+            unplayable_by_actor: describe::unplayable_by_actor(e, req, shown, names),
+            unplayable_in_play: describe::unplayable_in_play(e, req, shown, names),
             view,
         }
     }

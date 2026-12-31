@@ -3,6 +3,31 @@
 
 use super::*;
 
+/// Structured rejection reason shared by `ability_gate_check` and
+/// `explain::explain_in_play_*`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AbilityReject {
+    NotYourSeat,
+    WrongWindow,
+    AlreadyUsedPhase,
+    AlreadyUsedLimit(Option<Limit>),
+    InsufficientBlood,
+    InsufficientPool,
+    AllyCannotPayBlood,
+    Barred,
+    StolenThisRound,
+    EquipmentUnusable,
+    WeaponUnusable,
+    AlreadyPoliticalThisTurn,
+    AlreadyPlayedTurn,
+    UniqueInPlay,
+    Referendum(cards::ReferendumInfeasible),
+    Terms(Terms),
+    NoMatchingAshCard,
+    Requirement(Requirement),
+    ConditionNotMet,
+}
+
 impl Engine {
     pub(super) fn unlock_paid(&self, id: CardId) -> bool {
         let src = AbilitySource::Card(id);
@@ -179,29 +204,16 @@ impl Engine {
                         if gate(None).is_none() {
                             continue;
                         }
-                        for target in self.ability_targets(seat, source, ability, c.host) {
-                            if let (true, Target::Minion(t)) = (
-                                ability.target.is_some_and(|sp| {
-                                    sp.filter
-                                        .contains(&Requirement::TargetCapacityBelowCounters)
-                                }),
-                                target,
-                            ) {
-                                let cap = st.capacity_by(t, seat).unwrap_or(u8::MAX);
-                                if cap >= c.counters {
-                                    continue;
-                                }
-                            }
-                            if let (true, Target::Minion(t)) = (
-                                ability.target.is_some_and(|sp| {
-                                    sp.filter.contains(&Requirement::TargetBloodAtMostCounters)
-                                }),
-                                target,
-                            ) {
-                                if st.minions[t.index()].blood > c.counters {
-                                    continue;
-                                }
-                            }
+                        let action_view =
+                            self.action.as_ref().map(crate::actions::ActionView::live);
+                        for target in self.ability_valid_targets(
+                            seat,
+                            source,
+                            ability,
+                            c.host,
+                            None,
+                            action_view,
+                        ) {
                             out.push(use_card(id, ai, None, target));
                         }
                     }
@@ -334,12 +346,16 @@ impl Engine {
                             continue;
                         }
                         let declares = declared_kind(ability);
-                        for target in self.ability_targets(seat, source, ability, Some(host)) {
-                            if declares.is_some()
-                                && !self.may_direct_ability(seat, host, target, ability)
-                            {
-                                continue;
-                            }
+                        let action_view =
+                            self.action.as_ref().map(crate::actions::ActionView::live);
+                        for target in self.ability_valid_targets(
+                            seat,
+                            source,
+                            ability,
+                            Some(host),
+                            None,
+                            action_view,
+                        ) {
                             out.push(use_card(id, ai, declares.map(|_| host), target));
                         }
                     }
@@ -430,6 +446,19 @@ impl Engine {
         user: Option<MinionId>,
         action: Option<crate::actions::ActionView<'_>>,
     ) -> Option<AbilityUser> {
+        self.ability_gate_check(seat, window, source, ai, user, action)
+            .ok()
+    }
+
+    pub(crate) fn ability_gate_check(
+        &self,
+        seat: SeatId,
+        window: Window,
+        source: AbilitySource,
+        ai: u8,
+        user: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> Result<AbilityUser, AbilityReject> {
         let st = &self.state;
         let ability = self.ability_mode(source, ai);
         let u = self.ability_user(source, ai, seat, user);
@@ -438,12 +467,12 @@ impl Engine {
             AbilitySource::Vampire(_) => None,
         };
         if u.seat != seat {
-            return None;
+            return Err(AbilityReject::NotYourSeat);
         }
         if u.host.is_some_and(|h| st.minions[h.index()].hostage > 0)
             && ability.effects.contains(&Effect::HostLeavesTorpor)
         {
-            return None;
+            return Err(AbilityReject::Barred);
         }
         // "Steal this card": never from oneself (spec §6.3).
         if card.is_some_and(|c| st.card_controller(c) == seat)
@@ -451,7 +480,7 @@ impl Engine {
                 .effects
                 .contains(&Effect::DeclareAction(ActionKind::StealCard))
         {
-            return None;
+            return Err(AbilityReject::NotYourSeat);
         }
         // Equipment stolen this round is unusable until the next
         // (rulebook "Steal Equipment"; LSJ 19980206).
@@ -460,7 +489,7 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|cb| cb.stolen_this_round.contains(&c))
         }) {
-            return None;
+            return Err(AbilityReject::StolenThisRound);
         }
         if ability.requires.contains(&Requirement::OthersMinionPhase)
             && !self.in_others_minion_phase(seat)
@@ -469,7 +498,7 @@ impl Engine {
             || ability.requires.contains(&Requirement::InMasterPhase)
                 && self.phase() != crate::game::Phase::Master
         {
-            return None;
+            return Err(AbilityReject::WrongWindow);
         }
         // Phase abilities are once per phase per copy (rules-qa 6.6),
         // except those spending master phase actions.
@@ -482,7 +511,7 @@ impl Engine {
                 .phase_uses
                 .contains(&phase_key(source, ai, ability.limit))
         {
-            return None;
+            return Err(AbilityReject::AlreadyUsedPhase);
         }
         // Per-copy limits count attempted uses (LSJ 20091224); gun
         // prevention allowance stays usable while points remain
@@ -498,7 +527,7 @@ impl Engine {
                     .any(|&(c, n)| Some(c) == card && n > 0)
             });
         if self.limit_spent(ability.limit, source, ai, u.actor, u.seat) && !allowance {
-            return None;
+            return Err(AbilityReject::AlreadyUsedLimit(ability.limit));
         }
         if let Some(m) = u
             .actor
@@ -507,7 +536,7 @@ impl Engine {
         {
             let tax = st.press_tax(m);
             if tax > 0 && st.minions[m.index()].blood < tax {
-                return None;
+                return Err(AbilityReject::InsufficientBlood);
             }
         }
         // Fortitude prevention in play is barred under anti-Fortitude
@@ -525,7 +554,7 @@ impl Engine {
                     .side_of_minion(m)
                     .is_some_and(|i| cb.sides[i].no_fortitude_prevention)
             {
-                return None;
+                return Err(AbilityReject::Barred);
             }
         }
         if let (AbilitySource::Card(id), Some(cb), Some(m)) =
@@ -539,7 +568,7 @@ impl Engine {
                     .side_of_minion(m)
                     .is_some_and(|i| cb.sides[i].no_equipment_prevention)
             {
-                return None;
+                return Err(AbilityReject::Barred);
             }
         }
         if let (Some(cb), Some(m)) = (self.combat.as_ref(), u.actor.or(u.host)) {
@@ -556,14 +585,14 @@ impl Engine {
                     _ => &[],
                 };
                 if !crate::combat::requires_any(tags, only) {
-                    return None;
+                    return Err(AbilityReject::Barred);
                 }
             }
         }
         if let (AbilitySource::Card(id), Some(m)) = (source, u.actor.or(u.host)) {
             let toll = self.intercept_toll(st.cards[id.index()].card, ai);
             if toll > 0 && st.minions[m.index()].blood < toll {
-                return None;
+                return Err(AbilityReject::InsufficientBlood);
             }
         }
         // An ally never pays a blood cost (advanced rules 5.5.1).
@@ -579,11 +608,11 @@ impl Engine {
                 )
             })
         {
-            return None;
+            return Err(AbilityReject::AllyCannotPayBlood);
         }
         if let Some(terms) = ability.terms {
             if !self.ability_terms_feasible(seat, card, u, terms) {
-                return None;
+                return Err(AbilityReject::Terms(terms));
             }
         }
         if ability
@@ -591,14 +620,14 @@ impl Engine {
             .contains(&Effect::HeldVampireBecomesGargoyle)
             && !matches!(source, AbilitySource::Card(c) if st.cards[c.index()].held_vampire.is_some())
         {
-            return None;
+            return Err(AbilityReject::ConditionNotMet);
         }
         if ability.effects.contains(&Effect::FledglingFromNamedMaster) {
             let z = &st.seats[seat.index()];
             if crate::state::master_disciplines(&z.hand).is_empty()
                 && crate::state::master_disciplines(&z.ash).is_empty()
             {
-                return None;
+                return Err(AbilityReject::ConditionNotMet);
             }
         }
         if ability.effects.contains(&Effect::EquipFromAnyAsh)
@@ -606,7 +635,7 @@ impl Engine {
                 .actor
                 .is_some_and(|m| !self.ash_equipment_for(m).is_empty())
         {
-            return None;
+            return Err(AbilityReject::NoMatchingAshCard);
         }
         if let Some(of) = ability.effects.iter().find_map(|e| match e {
             Effect::EmployFromOwnAsh(of) => Some(*of),
@@ -617,7 +646,7 @@ impl Engine {
                     .ash_retainers(seat, m, of, action_blood(ability.effects))
                     .is_empty()
             }) {
-                return None;
+                return Err(AbilityReject::NoMatchingAshCard);
             }
         }
         if ability
@@ -628,14 +657,14 @@ impl Engine {
                 .or(u.host)
                 .is_some_and(|m| st.cannot_recruit_or_employ(m))
         {
-            return None;
+            return Err(AbilityReject::Barred);
         }
         if let (true, Some(id)) = (
             ability.effects.contains(&Effect::PayPoolPerOtherEvent),
             card,
         ) {
             if st.seats[seat.index()].pool < st.other_events(id) as i32 {
-                return None;
+                return Err(AbilityReject::InsufficientPool);
             }
         }
         if let (Some(id), Some(host)) = (card, u.host) {
@@ -655,22 +684,22 @@ impl Engine {
                 && (bearer_use || opposing_steal)
                 && st.equipment_unusable(host)
             {
-                return None;
+                return Err(AbilityReject::EquipmentUnusable);
             }
             if self.combat.as_ref().is_some_and(|cb| cb.round == 1)
                 && action.is_some_and(|a| a.idle_weapon == Some(id))
             {
-                return None;
+                return Err(AbilityReject::WeaponUnusable);
             }
             if st.ranged_barred(host, c.card) {
-                return None;
+                return Err(AbilityReject::Barred);
             }
             let weapon = cards::is_weapon(c.card)
                 || LIBRARY[c.card as usize]
                     .labels
                     .contains(&crate::library::Label::Gun);
             if st.weapon_unusable(id) || weapon && action.is_some_and(|a| a.no_weapons) {
-                return None;
+                return Err(AbilityReject::WeaponUnusable);
             }
         }
         if let Some((cb, i)) = self
@@ -680,7 +709,7 @@ impl Engine {
             .and_then(|(cb, m)| cb.side_of_minion(m).map(|i| (cb, i)))
         {
             if !cb.allows_from(st, ability, i, card) {
-                return None;
+                return Err(AbilityReject::ConditionNotMet);
             }
             let moves = ability.effects.iter().any(|e| {
                 matches!(
@@ -692,7 +721,7 @@ impl Engine {
                 )
             });
             if moves && st.hobbled(cb.sides[i].minion).is_some() {
-                return None;
+                return Err(AbilityReject::Barred);
             }
         }
         // Granted actions follow standard turn/copy limits (spec §3.5.2).
@@ -700,22 +729,41 @@ impl Engine {
             let action = source.action_id(st, ai);
             let out_of_turn = window == Window::OthersMinionPhaseEnd;
             if !self.may_take_granted(seat, m, kind, action, out_of_turn) {
-                return None;
+                let v = &st.minions[m.index()];
+                return Err(
+                    if self.action.is_some()
+                        || !(st.active == seat || out_of_turn || self.cog_minion(seat) == Some(m))
+                    {
+                        AbilityReject::WrongWindow
+                    } else if !v.ready() {
+                        AbilityReject::Requirement(Requirement::ActorReady)
+                    } else if v.locked {
+                        AbilityReject::Requirement(Requirement::ActorUnlocked)
+                    } else if v.recruited {
+                        AbilityReject::Requirement(Requirement::EnteredBeforeThisTurn)
+                    } else if kind == ActionKind::Bleed && !st.may_bleed_now(m) {
+                        AbilityReject::Barred
+                    } else {
+                        AbilityReject::AlreadyPlayedTurn
+                    },
+                );
             }
             // Applies bleed-barred check against prey (PIB 20130711).
             if kind == ActionKind::Bleed
                 && ability.target.is_none_or(|t| t.kind != TargetKind::Seat)
                 && st.bleed_barred(m, st.prey(seat))
             {
-                return None;
+                return Err(AbilityReject::Barred);
             }
             // One political action per minion per turn (rulebook
             // "Political Action"); excludes canceled actions.
-            if kind == ActionKind::Political
-                && (st.minions[m.index()].political_this_turn
-                    || st.seats[seat.index()].forbidden_political.contains(&action))
-            {
-                return None;
+            if kind == ActionKind::Political {
+                if st.minions[m.index()].political_this_turn {
+                    return Err(AbilityReject::AlreadyPoliticalThisTurn);
+                }
+                if st.seats[seat.index()].forbidden_political.contains(&action) {
+                    return Err(AbilityReject::Barred);
+                }
             }
             // Gehenna-immune vampires cannot take Gehenna-card actions
             // (LSJ 20100121).
@@ -725,20 +773,20 @@ impl Engine {
                     .contains(&Label::Gehenna)
             }) && st.gehenna_immune(m)
             {
-                return None;
+                return Err(AbilityReject::Barred);
             }
-            if ability.effects.iter().any(|e| match e {
-                Effect::CallReferendum(r) => !r.feasible(st, seat, m, ability),
-                _ => false,
+            if let Some(reason) = ability.effects.iter().find_map(|e| match e {
+                Effect::CallReferendum(r) => r.infeasible_reason(st, seat, m, ability),
+                _ => None,
             }) {
-                return None;
+                return Err(AbilityReject::Referendum(reason));
             }
         }
         // Pool must cover unlock tolls before taking an unlock ability (D3).
         if self.unlock_toll_at(ability.effects, u.actor, Target::None, u.host, &[], action)
             > st.seats[seat.index()].pool
         {
-            return None;
+            return Err(AbilityReject::InsufficientPool);
         }
         // Cannot voluntarily self-contest a unique card when taking it
         // (rulebook "Contested Cards"; ANK 20220116; spec §6.3).
@@ -749,17 +797,20 @@ impl Engine {
                 _ => false,
             });
             if takes && st.controls_unique_copy(seat, st.cards[id.index()].card) {
-                return None;
+                return Err(AbilityReject::UniqueInPlay);
             }
         }
-        ability
+        if let Some(&r) = ability
             .requires
             .iter()
-            .all(|&r| self.ability_holds(r, seat, source, ability.actor, u, action))
-            .then_some(u)
+            .find(|&&r| !self.ability_holds(r, seat, source, ability.actor, u, action))
+        {
+            return Err(AbilityReject::Requirement(r));
+        }
+        Ok(u)
     }
 
-    fn ability_holds(
+    pub(crate) fn ability_holds(
         &self,
         r: Requirement,
         seat: SeatId,
@@ -1155,24 +1206,6 @@ impl Engine {
         self.ability_targets_by_at(seat, source, ability, host, None, action)
     }
 
-    fn ability_targets_by(
-        &self,
-        seat: SeatId,
-        source: AbilitySource,
-        ability: &cards::ModeDef,
-        host: Option<MinionId>,
-        actor: Option<MinionId>,
-    ) -> Vec<Target> {
-        self.ability_targets_by_at(
-            seat,
-            source,
-            ability,
-            host,
-            actor,
-            self.action.as_ref().map(crate::actions::ActionView::live),
-        )
-    }
-
     fn ability_targets_by_at(
         &self,
         seat: SeatId,
@@ -1298,19 +1331,10 @@ impl Engine {
             {
                 continue;
             }
-            // Exclude self so OtherThanActor cannot fizzle (rules-qa 17.4).
-            let other = ability
-                .target
-                .is_some_and(|sp| sp.filter.contains(&Requirement::OtherThanActor));
-            for target in self.ability_targets_by(seat, source, ability, host, Some(m)) {
-                if other && target == Target::Minion(m) {
-                    continue;
-                }
-                if declared_kind(ability).is_some()
-                    && !self.may_direct_ability(seat, m, target, ability)
-                {
-                    continue;
-                }
+            let action_view = self.action.as_ref().map(crate::actions::ActionView::live);
+            for target in
+                self.ability_valid_targets(seat, source, ability, host, Some(m), action_view)
+            {
                 out.push(Choice::UseAbility {
                     source,
                     ability: ai as u8,
@@ -1529,6 +1553,59 @@ impl Engine {
             }
         }
         walk(&self.flow, seat)
+    }
+
+    /// Shared post-gate target list for an ability (applying counter-cap
+    /// filters, `OtherThanActor`, and `may_direct_ability`), used by
+    /// `ability_options`, `candidate_uses`, and `explain`.
+    pub(crate) fn ability_valid_targets(
+        &self,
+        seat: SeatId,
+        source: AbilitySource,
+        ability: &cards::ModeDef,
+        host: Option<MinionId>,
+        user: Option<MinionId>,
+        action: Option<crate::actions::ActionView<'_>>,
+    ) -> Vec<Target> {
+        let st = &self.state;
+        let other = user.is_some()
+            && ability
+                .target
+                .is_some_and(|sp| sp.filter.contains(&Requirement::OtherThanActor));
+        let cap_below_counters = ability.target.is_some_and(|sp| {
+            sp.filter
+                .contains(&Requirement::TargetCapacityBelowCounters)
+        });
+        let blood_at_most_counters = ability
+            .target
+            .is_some_and(|sp| sp.filter.contains(&Requirement::TargetBloodAtMostCounters));
+        let counters = match source {
+            AbilitySource::Card(id) => Some(st.cards[id.index()].counters),
+            AbilitySource::Vampire(_) => None,
+        };
+        let dir_actor = declared_kind(ability).and_then(|_| user.or(host));
+        self.ability_targets_by_at(seat, source, ability, host, user, action)
+            .into_iter()
+            .filter(|&target| {
+                if other && user.is_some_and(|m| target == Target::Minion(m)) {
+                    return false;
+                }
+                if let (Some(cnt), Target::Minion(t)) = (counters, target) {
+                    if cap_below_counters && st.capacity_by(t, seat).unwrap_or(u8::MAX) >= cnt {
+                        return false;
+                    }
+                    if blood_at_most_counters && st.minions[t.index()].blood > cnt {
+                        return false;
+                    }
+                }
+                if let Some(m) = dir_actor {
+                    if !self.may_direct_ability(seat, m, target, ability) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .collect()
     }
 
     /// Granted action legality (spec §3.8.1; spec §3.5.2; rules-qa 49.6);

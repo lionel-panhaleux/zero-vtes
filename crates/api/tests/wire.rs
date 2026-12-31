@@ -188,6 +188,8 @@ fn a_decision_reads_flat() {
             votes: None,
             prompt: None,
             unplayable: vec![],
+            unplayable_by_actor: vec![],
+            unplayable_in_play: vec![],
             view: view(),
         }),
     };
@@ -508,6 +510,8 @@ fn card_as_played_play_view_round_trips() {
             votes: None,
             prompt: None,
             unplayable: vec![],
+            unplayable_by_actor: vec![],
+            unplayable_in_play: vec![],
             view: view(),
         }),
     };

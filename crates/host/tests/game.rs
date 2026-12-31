@@ -2803,3 +2803,111 @@ fn seat_view_exposes_turns_taken_including_after_oust() {
     assert!(view.seats[1].ousted);
     assert_eq!(view.seats[2].turns_taken, 0);
 }
+
+/// Protocol 3.21.0: `Decision.unplayable` carries structured
+/// `condition`/`n`/`detail`, `unplayable_by_actor` explains staged-minion
+/// mismatches without duplicating legal actor options, and
+/// `unplayable_in_play` explains own blocked active abilities timed in the
+/// current window.
+#[test]
+fn clarity_structured_unplayable_actor_and_in_play_wire_projection() {
+    use zvtes::ids::SeatId;
+    use zvtes::library::LIBRARY;
+    use zvtes::state::CardInPlay;
+    use zvtes_api::ids::{UnplayableCondition as Uc, UnplayableReason as Ur};
+
+    let find_lib = |name: &str| LIBRARY.iter().position(|c| c.name == name).expect(name) as u16;
+    let find_crypt = |name: &str| {
+        zvtes::crypt::CRYPT
+            .iter()
+            .position(|c| c.name == name)
+            .expect(name) as u16
+    };
+
+    let mut e = zvtes::game::Engine::bare(2);
+    let prince = e.add_minion(SeatId(0), find_crypt("Marcus Vitel"), 10, false);
+    let plain_m = e.add_minion(
+        SeatId(0),
+        zvtes::crypt::CRYPT
+            .iter()
+            .position(|c| c.title == zvtes::crypt::Title::None && c.capacity == 5)
+            .unwrap() as u16,
+        5,
+        false,
+    );
+    let opp = e.add_minion(
+        SeatId(1),
+        zvtes::crypt::CRYPT
+            .iter()
+            .position(|c| c.title == zvtes::crypt::Title::None && c.capacity == 5)
+            .unwrap() as u16,
+        5,
+        false,
+    );
+    e.state.minions[prince.index()].copy = zvtes::copies::Untracked(zvtes::copies::CopyId(1));
+    e.state.minions[plain_m.index()].copy = zvtes::copies::Untracked(zvtes::copies::CopyId(2));
+    e.state.minions[opp.index()].copy = zvtes::copies::Untracked(zvtes::copies::CopyId(3));
+    e.state.seats[0].pool = 20;
+    e.state.seats[1].pool = 30;
+    let iron_fist = find_lib("Camarilla's Iron Fist");
+    let parity = find_lib("Parity Shift");
+    e.state.seats[0].hand = vec![iron_fist, parity].into();
+
+    // Add a locked card in play with an active ability (`Barrens, The`).
+    let barrens = find_lib("Barrens, The");
+    let mut c = CardInPlay::new(barrens, SeatId(0), None, 0);
+    c.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(4));
+    c.locked = true;
+    e.state.cards.push(c);
+
+    let req = match e.run() {
+        zvtes::game::Step::Decision(r) => r,
+        zvtes::game::Step::Over(_) => panic!("expected MinionPhase decision"),
+    };
+    let shown: Vec<usize> = (0..req.options.len()).collect();
+    let mut viewer = zvtes_host::view::Viewer::new(Some(SeatId(0)));
+    let decks = zvtes_host::numbering::Decks::dealt(&e);
+    let seat_names = vec!["A".into(), "B".into()];
+    let view = viewer.view(&e, &decks, &seat_names);
+
+    let unplayable = zvtes_host::describe::unplayable(&e, &req, &shown);
+    let fist_entry = unplayable
+        .iter()
+        .find(|u| u.id == LIBRARY[iron_fist as usize].id)
+        .expect("Camarilla's Iron Fist in unplayable");
+    assert_eq!(fist_entry.reason, Ur::ConditionNotMet);
+    assert_eq!(fist_entry.condition, Some(Uc::NotEnoughOtherMethuselahs));
+    assert_eq!(fist_entry.n, Some(2));
+    assert!(
+        !unplayable
+            .iter()
+            .any(|u| u.id == LIBRARY[parity as usize].id),
+        "Parity Shift is legal for Marcus Vitel so must not be globally unplayable"
+    );
+
+    let by_actor = zvtes_host::describe::unplayable_by_actor(&e, &req, &shown, &viewer.numbering);
+    let plain_copy = view.seats[0].ready[1].card.copy.expect("plain minion copy");
+    let actor_entry = by_actor
+        .iter()
+        .find(|u| u.minion == plain_copy && u.id == LIBRARY[parity as usize].id)
+        .expect("staged-minion mismatch for Parity Shift on untitled vampire");
+    assert_eq!(actor_entry.reason, Ur::MissingRequirement);
+    assert_eq!(actor_entry.condition, Some(Uc::RequiresTitle));
+    assert_eq!(actor_entry.detail.as_deref(), Some("prince/justicar"));
+
+    // Locked Barrens has an untimed AnyImpulse ability, so it appears in
+    // `unplayable_in_play` with `CardLocked`.
+    let in_play = zvtes_host::describe::unplayable_in_play(&e, &req, &shown, &viewer.numbering);
+    let barrens_copy = view.seats[0]
+        .in_play
+        .iter()
+        .find(|ip| ip.card.id == Some(LIBRARY[barrens as usize].id))
+        .and_then(|ip| ip.card.copy)
+        .expect("Barrens copy");
+    let barrens_entry = in_play
+        .iter()
+        .find(|u| u.copy == barrens_copy)
+        .expect("locked Barrens in unplayable_in_play");
+    assert_eq!(barrens_entry.reason, Ur::Barred);
+    assert_eq!(barrens_entry.condition, Some(Uc::CardLocked));
+}

@@ -19,6 +19,7 @@ import type {
   StatSourceKind,
   StrikeKind,
   Trait,
+  UnplayableCondition,
   UnplayableReason,
   Window,
   Zone,
@@ -65,7 +66,9 @@ import {
   STRIKE_KIND_KEYS,
   TITLE_ID_KEYS,
   TRAIT_KEYS,
+  UNPLAYABLE_CONDITION_KEYS,
   UNPLAYABLE_REASON_KEYS,
+  UNPLAYABLE_SUBTYPE_KEYS,
   ZONE_KEYS,
   createLocaleStore,
   detectBrowserLocale,
@@ -487,6 +490,8 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
     const _markerKind: Readonly<Record<MarkerKind, MessageKey>> = MARKER_KIND_KEYS
     const _endReason: Readonly<Record<EndReason['type'], MessageKey>> = END_REASON_KEYS
     const _unplayableReason: Readonly<Record<UnplayableReason, MessageKey>> = UNPLAYABLE_REASON_KEYS
+    const _unplayableCondition: Readonly<Record<UnplayableCondition, MessageKey>> =
+      UNPLAYABLE_CONDITION_KEYS
     const _expectedWindow: Readonly<Record<ExpectedWindow, MessageKey>> = EXPECTED_WINDOW_KEYS
     const _statSourceKind: Readonly<Record<StatSourceKind, MessageKey>> = STAT_SOURCE_KIND_KEYS
     const _activeEffectScope: Readonly<Record<ActiveEffectScope, MessageKey>> =
@@ -514,6 +519,8 @@ describe('@krcg/zvtes-client protocol enum coverage', () => {
       _markerKind,
       _endReason,
       _unplayableReason,
+      _unplayableCondition,
+      UNPLAYABLE_SUBTYPE_KEYS,
       _expectedWindow,
       _statSourceKind,
       _activeEffectScope,

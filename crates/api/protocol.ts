@@ -1,6 +1,6 @@
-/* zvtes protocol 3.20.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.21.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.20.0'
+export const PROTOCOL_VERSION = '3.21.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -771,6 +771,17 @@ export type Decision = {
      * in this decision (`docs/protocol.md` §8).
      */
     unplayable?: UnplayableCard[]
+    /**
+     * Per-actor reasons why a hand card offered for another minion cannot be
+     * played by a specific staged candidate minion (`docs/protocol.md` §8).
+     */
+    unplayable_by_actor?: UnplayableActorCard[]
+    /**
+     * Public/viewer-known reasons why an own in-play card or minion with an
+     * active ability in this window cannot use it right now
+     * (`docs/protocol.md` §8).
+     */
+    unplayable_in_play?: UnplayableInPlay[]
     view: TableView
     votes?: VoteTotals | null
     window: Window
@@ -2843,16 +2854,172 @@ export type Trait =
     | 'unknown'
 
 /**
+ * Public reason why a hand card offered for another minion cannot be played
+ * by `minion` in this decision (`Decision::unplayable_by_actor`).
+ */
+export type UnplayableActorCard = {
+    condition?: UnplayableCondition | null
+    detail?: string | null
+    id: number
+    minion: number
+    n?: number | null
+    reason: UnplayableReason
+    source?: number | null
+}
+
+/**
  * Public reason why a card currently in the deciding seat's hand cannot be
  * played in this decision.
  */
 export type UnplayableCard = {
-    /** Discipline or requirement tag when relevant (e.g. `dom`, `OBL`). */
+    /**
+     * Specific condition, requirement, term, or target failure refining
+     * `reason`.
+     */
+    condition?: UnplayableCondition | null
+    /**
+     * Structured tag when relevant (Discipline `dom`/`OBL`, sect, titles,
+     * clan, path, or card/target subtype).
+     */
     detail?: string | null
     expected?: ExpectedWindow | null
     id: number
+    /**
+     * Numeric parameter when relevant (minimum Methuselahs, capacity, blood,
+     * counters, Gehenna count, etc.).
+     */
+    n?: number | null
     reason: UnplayableReason
-    /** Public source card causing a restriction (`reason == barred`). */
+    /**
+     * Public source card causing a restriction (`reason == barred`, or an
+     * already-present copy/host restriction).
+     */
+    source?: number | null
+}
+
+/**
+ * Specific public condition, requirement, term, or target failure
+ * refining [`UnplayableReason`] (`docs/protocol.md` §8).
+ */
+export type UnplayableCondition = 
+    | 'not_enough_other_methuselahs'
+    | 'not_enough_methuselahs'
+    | 'no_methuselah_more_pool'
+    | 'no_methuselah_with_edge'
+    | 'no_methuselah_without_high_cap'
+    | 'no_methuselah_with_recent_vp'
+    | 'no_unchosen_methuselah'
+    | 'not_enough_eligible_minions'
+    | 'not_enough_ash_cards'
+    | 'no_eligible_card_in_play'
+    | 'no_contested_card'
+    | 'cannot_gain_title'
+    | 'no_equippable_in_hand'
+    | 'no_employable_in_hand'
+    | 'need_two_targets'
+    | 'need_paired_clan_targets'
+    | 'no_eligible_uncontrolled'
+    | 'need_two_uncontrolled'
+    | 'no_eligible_ash_referendum'
+    | 'no_younger_clan_vampire'
+    | 'no_valid_destination'
+    | 'no_eligible_vampire_of_clan'
+    | 'not_enough_discard_cards'
+    | 'no_matching_ash_card'
+    | 'no_discipline_to_gain'
+    | 'no_unlocked_holding'
+    | 'requires_sect'
+    | 'requires_title'
+    | 'requires_clan'
+    | 'requires_not_clan'
+    | 'requires_path'
+    | 'requires_vampire'
+    | 'requires_imbued'
+    | 'requires_ally'
+    | 'requires_black_hand'
+    | 'requires_infernal'
+    | 'requires_red_list'
+    | 'requires_capacity_at_least'
+    | 'requires_capacity_at_most'
+    | 'requires_unlocked'
+    | 'requires_locked'
+    | 'requires_ready'
+    | 'requires_in_torpor'
+    | 'requires_edge'
+    | 'requires_no_edge'
+    | 'requires_not_own_turn'
+    | 'requires_own_turn'
+    | 'requires_control_sect'
+    | 'requires_control_title'
+    | 'requires_control_clan'
+    | 'already_has_copy'
+    | 'requires_counters'
+    | 'requires_no_counters'
+    | 'requires_library_cards'
+    | 'requires_crypt_cards'
+    | 'requires_gehenna_in_play'
+    | 'requires_no_gehenna_in_play'
+    | 'requires_hand_cards'
+    | 'requires_bleed_action'
+    | 'requires_not_bleed_action'
+    | 'requires_political_action'
+    | 'requires_hunt_action'
+    | 'requires_directed_action'
+    | 'requires_directed_at_you'
+    | 'requires_undirected_action'
+    | 'requires_action_by_vampire'
+    | 'requires_action_by_younger'
+    | 'requires_no_block_attempt'
+    | 'requires_blocks_declined'
+    | 'requires_no_votes_cast'
+    | 'requires_first_round'
+    | 'requires_not_first_round'
+    | 'requires_opponent_vampire'
+    | 'requires_opponent_ally'
+    | 'requires_opponent_younger'
+    | 'requires_damage_pending'
+    | 'requires_no_aim_yet'
+    | 'requires_can_attempt_block'
+    | 'requires_no_optional_action_yet'
+    | 'requires_played_card_match'
+    | 'already_political_this_turn'
+    | 'already_used_action'
+    | 'already_used_combat'
+    | 'already_used_phase'
+    | 'card_locked'
+    | 'card_contested'
+    | 'host_locked'
+    | 'host_not_ready'
+    | 'host_below_cap'
+    | 'ally_cannot_pay_blood'
+    | 'entered_this_turn'
+    | 'stolen_this_round'
+    | 'weapon_unusable'
+    | 'equipment_unusable'
+    | 'no_target_methuselah'
+    | 'no_target_vampire'
+    | 'no_target_ally'
+    | 'no_target_minion'
+    | 'no_target_in_torpor'
+    | 'no_target_younger'
+    | 'no_target_own_minion'
+    | 'no_target_opposing_minion'
+    | 'no_target_card_in_play'
+    | 'no_target_uncontrolled'
+    | 'no_target_unlocked'
+    | 'no_target_locked'
+    | 'unknown'
+
+/**
+ * Public reason why an own in-play card or minion with an active ability in
+ * this window cannot use it right now (`Decision::unplayable_in_play`).
+ */
+export type UnplayableInPlay = {
+    condition?: UnplayableCondition | null
+    copy: number
+    detail?: string | null
+    n?: number | null
+    reason: UnplayableReason
     source?: number | null
 }
 

@@ -12,15 +12,38 @@ pub(crate) enum GateReject {
     UniqueInPlay,
     AlreadyPlayedGame,
     AlreadyPlayedTurn,
+    AlreadyPoliticalThisTurn,
+    AlreadyUsedAction,
+    AlreadyUsedCombat,
     LimitedBleedUsed,
     Barred(Option<u16>),
     MissingDiscipline,
-    MissingRequirement,
+    RequiresVampire,
+    AllyCannotPayBlood,
     InsufficientPool,
     InsufficientBlood,
     InsufficientConvictions,
     NoPreventableDamage,
+    Referendum(cards::ReferendumInfeasible),
+    Term(TermReject),
+    CanAttemptBlock,
     ConditionNotMet,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TermReject {
+    NoEquippableInHand,
+    NoEmployableInHand(Option<cards::CardFilter>),
+    NoNamedReferendum,
+    NoYoungerClanVampire,
+    NeedTwoTargets,
+    NeedPairedClanTargets,
+    NoEligibleUncontrolled,
+    NeedTwoUncontrolled,
+    NoEligibleAshReferendum,
+    NotEnoughEligibleMinions(u8),
+    NoEligibleVampireOfClan(&'static str),
+    NoValidDestination,
 }
 
 fn bearer_bar_source(st: &GameState, m: MinionId, modifier: cards::Modifier) -> Option<u16> {
@@ -196,6 +219,63 @@ impl Engine {
             }
             _ => (Vec::new(), false),
         }
+    }
+
+    /// Open `ability_options` windows for `(window, seat)`, matching every
+    /// `ability_options` call site across phases, actions, combat, and waits.
+    pub(crate) fn ability_windows_for(&self, window: WindowLabel, seat: SeatId) -> Vec<Window> {
+        let st = &self.state;
+        let (mut open, any_impulse) = self.play_windows_for(window, seat);
+        if any_impulse {
+            open.push(Window::AnyImpulse);
+        }
+        let mut push_unique = |w: Window| {
+            if !open.contains(&w) {
+                open.push(w);
+            }
+        };
+        match window {
+            WindowLabel::UnlockAbilities => {
+                if seat == st.active {
+                    push_unique(Window::UnlockPhaseOwn);
+                }
+            }
+            WindowLabel::MasterPhase => {
+                push_unique(Window::MasterPhase);
+            }
+            WindowLabel::InfluenceTransfers => {
+                push_unique(Window::Transfers);
+            }
+            WindowLabel::DiscardPhase => {
+                push_unique(Window::DiscardPhase);
+                push_unique(Window::DiscardPhaseAction);
+            }
+            WindowLabel::PhaseImpulse => {
+                if let Flow::PhaseRotation {
+                    resume,
+                    closing: true,
+                    ..
+                } = &self.flow
+                {
+                    match **resume {
+                        Flow::Discard => push_unique(Window::OthersDiscardPhase),
+                        Flow::Influence { .. } => push_unique(Window::OthersInfluencePhase),
+                        Flow::MinionPhase => push_unique(Window::OthersMinionPhaseEnd),
+                        _ => {}
+                    }
+                }
+            }
+            WindowLabel::ActionBlock => {
+                if self.action.as_ref().is_some_and(|a| a.seat != seat) {
+                    push_unique(Window::ReactionDuringAction);
+                }
+            }
+            WindowLabel::CombatStrike => {
+                push_unique(Window::CombatStrikeDeclaration);
+            }
+            _ => {}
+        }
+        open
     }
 
     /// Master phase actions for the active seat's master phase (rulebook
@@ -1124,7 +1204,7 @@ impl Engine {
                 crate::decision::ActionKind::Political,
             )) {
                 if st.minions[m.index()].political_this_turn {
-                    return Err(GateReject::AlreadyPlayedTurn);
+                    return Err(GateReject::AlreadyPoliticalThisTurn);
                 }
                 if st.seats[seat.index()]
                     .forbidden_political
@@ -1352,7 +1432,7 @@ impl Engine {
                 .equippable_from_hand(seat, m, filter, blood_share)
                 .is_empty()
             {
-                return Err(GateReject::ConditionNotMet);
+                return Err(GateReject::Term(TermReject::NoEquippableInHand));
             }
         }
         if let (Some(terms), Some(m)) = (mode.terms, actor) {
@@ -1367,13 +1447,13 @@ impl Engine {
                     .employable_from_hand_via(seat, m, label, ignore, card)
                     .is_empty()
                 {
-                    return Err(GateReject::ConditionNotMet);
+                    return Err(GateReject::Term(TermReject::NoEmployableInHand(label)));
                 }
             }
         }
         if let (Some(Terms::NamedReferendum), Some(m)) = (mode.terms, actor) {
             if self.named_referendums(seat, m, (card, mi as u8)).is_empty() {
-                return Err(GateReject::ConditionNotMet);
+                return Err(GateReject::Term(TermReject::NoNamedReferendum));
             }
         }
         // Requires a clan with a younger vampire (RTR 20081119).
@@ -1382,22 +1462,22 @@ impl Engine {
                 .into_iter()
                 .all(|k| st.younger_of_clan(k, m, seat).is_empty())
             {
-                return Err(GateReject::ConditionNotMet);
+                return Err(GateReject::Term(TermReject::NoYoungerClanVampire));
             }
         }
         if let (Some(Terms::XBloodIn { min, max }), Some(m)) = (mode.terms, actor) {
             let ctx = PlayCtx::new(seat, card, mi as u8, Some(m), Target::None, 0);
             if self.x_blood_in(&ctx, min, max).is_empty() {
-                return Err(GateReject::ConditionNotMet);
+                return Err(GateReject::InsufficientBlood);
             }
         }
         // A political action card cannot be played if its terms cannot be met
         // (LSJ 20100129).
-        if mode.effects.iter().any(|e| match (e, actor) {
-            (Effect::CallReferendum(r), Some(m)) => !r.feasible(st, seat, m, mode),
-            _ => false,
+        if let Some(reason) = mode.effects.iter().find_map(|e| match (e, actor) {
+            (Effect::CallReferendum(r), Some(m)) => r.infeasible_reason(st, seat, m, mode),
+            _ => None,
         }) {
-            return Err(GateReject::ConditionNotMet);
+            return Err(GateReject::Referendum(reason));
         }
         Ok(())
     }
@@ -1579,25 +1659,37 @@ impl Engine {
         target: Target,
         targets: &[Target],
     ) -> bool {
+        self.play_target_terms_reject(seat, actor, mode, target, targets)
+            .is_none()
+    }
+
+    pub(crate) fn play_target_terms_reject(
+        &self,
+        seat: SeatId,
+        actor: Option<MinionId>,
+        mode: &cards::ModeDef,
+        target: Target,
+        targets: &[Target],
+    ) -> Option<TermReject> {
         let st = &self.state;
         let second_needed = match mode.terms {
             Some(Terms::SecondTarget { paired }) => Some(paired),
             _ => None,
         };
         if second_needed.is_some() && targets.len() <= 1 {
-            return false;
+            return Some(TermReject::NeedTwoTargets);
         }
         if let (Some(true), Target::Minion(m)) = (second_needed, target) {
             if !targets.iter().any(|&u| match u {
                 Target::Minion(q) => q != m && st.same_clan_and_controller(m, q),
                 _ => false,
             }) {
-                return false;
+                return Some(TermReject::NeedPairedClanTargets);
             }
         }
         if let (Some(Terms::OwnUncontrolled(f)), Target::Minion(m)) = (mode.terms, target) {
             if cards::uncontrolled_picks(st, seat, m, f).is_empty() {
-                return false;
+                return Some(TermReject::NoEligibleUncontrolled);
             }
         }
         if let (Some(Terms::UncontrolledSourceAny), Target::Uncontrolled(_)) = (mode.terms, target)
@@ -1609,24 +1701,24 @@ impl Engine {
                 .map(|x| x.uncontrolled.len())
                 .sum();
             if slots < 2 {
-                return false;
+                return Some(TermReject::NeedTwoUncontrolled);
             }
         }
         if let (Some(Terms::OthersAshReferendum), Some(a)) = (mode.terms, actor) {
             let none = (0..st.seats.len() as u8)
                 .all(|o| self.others_ash_referendums(seat, a, SeatId(o)).is_empty());
             if none {
-                return false;
+                return Some(TermReject::NoEligibleAshReferendum);
             }
         }
         if let (Some(Terms::MinionPicks { filter, min, .. }), Some(a)) = (mode.terms, actor) {
             if self.minion_pick_candidates(seat, a, filter, &[]).len() < min as usize {
-                return false;
+                return Some(TermReject::NotEnoughEligibleMinions(min));
             }
         }
         if let Some(Terms::AnyVampireOfClan(clan)) = mode.terms {
             if self.clan_vampires_to_choose(seat, clan).next().is_none() {
-                return false;
+                return Some(TermReject::NoEligibleVampireOfClan(clan));
             }
         }
         if let (Some(Terms::CardDestination(h)), Target::Card(c)) = (mode.terms, target) {
@@ -1635,7 +1727,7 @@ impl Engine {
                 self.card_destination_ok(seat, c, h, m)
                     && actor.is_none_or(|a| st.may_direct_at(a, m))
             }) {
-                return false;
+                return Some(TermReject::NoValidDestination);
             }
         }
         if let (
@@ -1651,10 +1743,10 @@ impl Engine {
                 .equippable_from_hand(seat, m, filter, blood_share)
                 .is_empty()
             {
-                return false;
+                return Some(TermReject::NoEquippableInHand);
             }
         }
-        true
+        None
     }
 
     pub(crate) fn play_target_affordable(
@@ -2017,7 +2109,7 @@ impl Engine {
             || mode.requires.contains(&Requirement::CanAttemptBlockAnyone)
                 && !actor.is_some_and(|m| self.can_attempt_block_anyone(seat, m))
         {
-            return Err(GateReject::ConditionNotMet);
+            return Err(GateReject::CanAttemptBlock);
         }
         Ok(())
     }
@@ -2096,7 +2188,42 @@ impl Engine {
             && once_per_action(card)
             && action.is_some_and(|a| hit(&a.played));
         if limited || once {
-            return Err(GateReject::AlreadyPlayedTurn);
+            return Err(if once {
+                GateReject::AlreadyUsedAction
+            } else {
+                match mode.limit {
+                    Some(
+                        Limit::PerRound
+                        | Limit::PerRoundCard
+                        | Limit::NotAfterLastRound
+                        | Limit::PerCombat
+                        | Limit::PerCombatCard
+                        | Limit::OnePerCombat
+                        | Limit::PerCombatThisMode
+                        | Limit::TwicePerCombat
+                        | Limit::PerExchange,
+                    ) => GateReject::AlreadyUsedCombat,
+                    Some(
+                        Limit::PerAction
+                        | Limit::PerActionCard
+                        | Limit::OnePerAction
+                        | Limit::OnePerActionThisMode,
+                    ) => GateReject::AlreadyUsedAction,
+                    Some(Limit::PerGame) => GateReject::AlreadyPlayedGame,
+                    Some(
+                        Limit::PerTurn
+                        | Limit::PerTurnCard
+                        | Limit::BetweenUnlockPhases
+                        | Limit::PerPhaseEach
+                        | Limit::PerPhaseEachTarget
+                        | Limit::PerReferendum
+                        | Limit::PerReferendumCard
+                        | Limit::PerReferendumEachUser
+                        | Limit::PerReferendumEachSeat,
+                    )
+                    | None => GateReject::AlreadyPlayedTurn,
+                }
+            });
         }
         let opponent = combat.and_then(|c| c.side_of_minion(m).map(|i| c.sides[1 - i].minion));
         let barred = st.printed_mod(
@@ -2127,12 +2254,14 @@ impl Engine {
         if st.minions[m.index()].is_ally() && as_vampire.is_none() {
             let toll = self.strike_card_toll(m, card, mi as u8, cards::Target::None)
                 + self.intercept_toll(card, mi as u8);
-            if blood.saturating_sub(toll) > 0
-                || lib
-                    .types
-                    .contains(&crate::library::CardType::PoliticalAction)
+            if blood.saturating_sub(toll) > 0 {
+                return Err(GateReject::AllyCannotPayBlood);
+            }
+            if lib
+                .types
+                .contains(&crate::library::CardType::PoliticalAction)
             {
-                return Err(GateReject::MissingRequirement);
+                return Err(GateReject::RequiresVampire);
             }
         }
         // Unlock toll must be payable from pool (D3).

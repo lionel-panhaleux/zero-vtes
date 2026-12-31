@@ -47,9 +47,10 @@ pub use vocab::{
     recipients, seat_filter_holds, AbilitySource, Actor, AimHit, AllyBar, Ammo, Among, AsVampire,
     AshPick, Bearer, BlockRider, BornClan, CardFilter, CirclePick, CostSource, CryptBands,
     DamagePress, FirstRoundBar, Holder, Holding, Lasting, LibraryOf, Limit, MetKey, Moves, On,
-    Penalized, PerMinion, Points, Recipient, RefEffect, ReferendumDef, RetainerWhen, RpsStakes,
-    SeatFilter, Stat, StoreFrom, StrikeKind, Target, TargetKind, TargetSpec, Term, Terms,
-    TitleClass, Titled, VampireBar, VoteGrant, Voters, Window, CITY_TITLES,
+    Penalized, PerMinion, Points, Recipient, RefEffect, ReferendumDef, ReferendumInfeasible,
+    RetainerWhen, RpsStakes, SeatFilter, Stat, StoreFrom, StrikeKind, Target, TargetKind,
+    TargetSpec, Term, Terms, TitleClass, Titled, VampireBar, VoteGrant, Voters, Window,
+    CITY_TITLES,
 };
 
 use crate::ids::{MinionId, SeatId};
