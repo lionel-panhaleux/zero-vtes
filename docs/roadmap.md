@@ -51,11 +51,13 @@ rules/UI fixes and `p24` bot upgrades). Beyond that, **post-v1 priorities**
      non-precon V5 bot decks so the bot plays beyond stock precons.
    - **No 3-player tables**: 3p is not an official VTES format; 3 humans simply
      add a bot to play a proper 4-player table.
-3. **Interactive Replay, Branching, Turning Points & Tactical Spots**:
+3. **Interactive Replay, Post-Game Stats, Branching & Tactical Spots**:
    - Post-game timeline scrubber (`All` omniscient vs. `A`–`E` perspective,
      `Entry::Checkpoint` and `imputed` markers) on the real 2-lane tabletop,
      paired with live **what-if branching** from any decision (unrecorded so
-     training harvest stays clean; exact deal or reshuffle; selectable seat).
+     training harvest stays clean; exact deal or reshuffle; selectable seat),
+     and a **post-game stats summary** computed from the game record (per-seat
+     pool gained/burned, bleed damage matrix, vote damage, and oust breakdown).
    - **Turning Points (`train.assess` inspector)**: mark top Critic value
      swings on the scrubber alongside Policy softmax vs. chosen move and
      VP-share readouts, plus shareable turning-point tactical puzzle links.
