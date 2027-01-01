@@ -132,7 +132,10 @@ Friction: reading — <round/rules-qa item missed by grading>
 ```
 
 Use `Friction: none` when none occurred. Reference user-reported GitHub issues
-as `Reported in #N.` (never closing keywords).
+as `Reported in #N.` (never closing keywords). When the shipped line carried
+`Feedback: <id>`, keep that ID in the commit message and report — do **not**
+run `mise run feedback-reply` yet; post the reply only *after* the fix is
+deployed live (`docs/operations.md`).
 
 ### Friction kinds
 

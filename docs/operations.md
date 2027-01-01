@@ -217,6 +217,11 @@ Pushes, tags, and deploys happen on the owner's word:
   ```sh
   mise run deploy-web
   ```
+- **Post-deploy player feedback replies**: after `deploy-server` or
+  `deploy-web` succeeds, check `mise run feedback` for open feedback IDs whose
+  fixes just went live and reply via `mise run feedback-reply <id> <reply>`.
+  Never reply to a fix-tracked report before its deploy is live; refused or
+  non-code reports are replied to immediately at `/intake` instead.
 
 ## Watch list
 

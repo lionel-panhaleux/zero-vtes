@@ -92,10 +92,12 @@ created dates. The line's own text identifies it and git history knows its age.
 ## 5. Shape the line
 
 One physical line, however long. Open with the bold ask (`- **<ask>**: …`),
-carry a **Done when** clause, and record the **doc-impact durably** (`Docs:
+carry a **Done when** clause, record the **doc-impact durably** (`Docs:
 <pages | none>` on the line, or in `board/<slug>.md` when bulky elaboration —
 scope, hazards, measured evidence — needs a temporary file that dies with the
-line). Never use `#N` for anything other than a GitHub issue.
+line), and include `Feedback: <id>` when the ask originates from an open
+`/admin/feedback` report so post-deploy knows which reporter to answer. Never
+use `#N` for anything other than a GitHub issue.
 
 ## 6. Propose, then act
 
@@ -107,8 +109,14 @@ verbatim. Once accepted, write `BOARD.md`.
 
 - **Conversation** — the owner, or a genuinely separable discovery mid-task.
 - **Player reports & GitHub** — `/admin/feedback` records (`mise run feedback`,
-  showing feedback IDs and reply/triage state; reply to anonymous reporters via
-  `mise run feedback-reply <id> <reply>`) and GitHub issues on `zero-vtes`.
+  showing feedback IDs and reply/triage state) and GitHub issues on
+  `zero-vtes`. Reply timing for `/admin/feedback` (`mise run feedback-reply
+  <id> <reply>`):
+  - **Refused / discarded / non-code feedback**: reply immediately and directly
+    once triaged.
+  - **Accepted fix (added to `BOARD.md`)**: do **not** reply at intake — carry
+    `Feedback: <id>` on the board line and wait until *after* the fix deploys
+    live (`docs/operations.md`) before posting the reply.
 - **Harvest & sweeps** — recurring bot weaknesses or invariant failures.
 - **`/upkeep`** and **`/watch-check`** — docs lint findings, retrospective
   amendments, and fired watch triggers.
