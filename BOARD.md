@@ -25,3 +25,5 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
+- **Expose `directed_seats` on `ActionView` and `ActionRef` (Elysium feedback)**: Add `directed_seats` (always serialized as a list of seats in deterministic order, `[]` for undirected actions, defaulting to empty on deserialize) to both `ActionView` and `ActionRef`, backed by the engine's live directed-seat calculation (snapshotted on engine action notes so event refs stay accurate even if targets later leave play, updated via `ActionState` whenever an action is redirected, and audited against hidden-card leaks such as deferred cards or face-down uncontrolled targets); bump the protocol minor version to `3.22.0` and keep client/text fixtures in sync. Done when schemas and TypeScript bindings are regenerated, `schema_compat.py --check`, `mise run test`, `mise run lint-check`, and web typechecks/tests pass, and host boundary tests verify undirected, single-directed, multi-seat directed, and redirected actions (including event-to-view reducer sync). Docs: `docs/protocol.md`, `CHANGELOG.md`.
+
