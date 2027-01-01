@@ -213,7 +213,7 @@
     }
 
     if (ev.key === 'Backspace' && !ev.repeat) {
-      if (controller.decision?.undo) {
+      if (controller.canUndo) {
         ev.preventDefault()
         controller.undo()
       }

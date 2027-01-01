@@ -401,6 +401,7 @@ export class GameController {
     }
     this.setView(msg.view)
     indexTableViewCopies(this.copyDirectory, msg.view)
+    this.over = null
     this.errorBanner = null
 
     if (this.pendingTransfers && this.pendingTransfers.remaining > 0 && this.session) {
@@ -468,6 +469,9 @@ export class GameController {
       if (frame.kind === 'events') {
         const viewBefore = this.view
         this.lastEvents = frame.msg.events
+        if (frame.msg.events.some((ev) => ev.kind === 'undone')) {
+          this.over = null
+        }
         if (frame.msg.view) {
           const prevRound = this.view?.combat?.round ?? null
           const nextRound = frame.msg.view.combat?.round ?? null
@@ -720,6 +724,9 @@ export class GameController {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
         this.lastEvents = frame.msg.events
+        if (frame.msg.events.some((ev) => ev.kind === 'undone')) {
+          this.over = null
+        }
         if (frame.msg.view) {
           const prevRound = this.view?.combat?.round ?? null
           const nextRound = frame.msg.view.combat?.round ?? null
@@ -814,9 +821,13 @@ export class GameController {
         this.pendingTransfers = null
         this.pendingRiderBurnPool = null
         this.flushPacing()
-        // Restore pending decision recovered by ZvtesSession so recoverable errors never soft-lock.
+        // Restore pending decision or over state recovered by ZvtesSession
+        // so recoverable errors never soft-lock.
         if (session.decision) {
           this.decision = session.decision
+        }
+        if (session.over) {
+          this.over = session.over
         }
         if (session.view) {
           this.setView(session.view)
@@ -992,17 +1003,35 @@ export class GameController {
     if (p) this.submitOption(p)
   }
 
+  get canUndoOver(): boolean {
+    if (!this.over?.undo || this.over.decision == null) return false
+    if (this.fixtureMode) return true
+    return (
+      this.session != null &&
+      (this.connectionState === 'open' || this.connectionState === 'reconnecting')
+    )
+  }
+
+  get canUndo(): boolean {
+    return Boolean(this.decision?.undo) || this.canUndoOver
+  }
+
   undo(): void {
     this.pendingTransfers = null
     this.pendingRiderBurnPool = null
     this.flushPacing()
-    if (!this.decision?.undo || this.fixtureMode || !this.session) return
-    const decisionNo = this.decision.decision
+    const decisionNo = this.decision?.undo
+      ? this.decision.decision
+      : this.canUndoOver
+        ? (this.over?.decision ?? null)
+        : null
+    if (decisionNo == null || this.fixtureMode || !this.session) return
     this.stage = {}
     this.hovered = null
     this.influenceSlot = null
     this.anchorRect = null
     this.decision = null
+    this.over = null
     this.actionCards = []
     this.combatPressState = 'none'
     this.session.undo(decisionNo)

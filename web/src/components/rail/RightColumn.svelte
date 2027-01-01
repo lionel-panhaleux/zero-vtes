@@ -142,7 +142,7 @@
         )
       : null,
   )
-  let canUndo = $derived(Boolean(controller.decision?.undo))
+  let canUndo = $derived(controller.canUndo)
   let canPass = $derived(Boolean(inter.passOption))
   let hasUncastVotes = $derived(
     Boolean(

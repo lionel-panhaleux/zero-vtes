@@ -8,12 +8,14 @@
     selfSeat: number
     onReturnFrontDoor: () => void
     onReport: () => void
+    onUndo?: () => void
     onResume?: () => void
   }
 
-  let { over, selfSeat, onReturnFrontDoor, onReport, onResume }: Props = $props()
+  let { over, selfSeat, onReturnFrontDoor, onReport, onUndo, onResume }: Props = $props()
 
   let isPaused = $derived(over.reason.type === 'idle_timeout' && onResume != null)
+  let canUndo = $derived(Boolean(!isPaused && over.undo && over.decision != null && onUndo != null))
 
   let selfTurns = $derived(
     over.view.seats.find((s) => s.seat === selfSeat)?.turns_taken ?? null,
@@ -69,6 +71,11 @@
         <button type="button" class="ghost" onclick={onReturnFrontDoor}>{t('gameover.newTable')}</button>
         <button type="button" class="primary" onclick={onResume}>{t('gameover.resumeTable')}</button>
       {:else}
+        {#if canUndo}
+          <button type="button" class="ghost" title={t('footer.undoTitle')} onclick={onUndo}>
+            {t('gameover.undo')}
+          </button>
+        {/if}
         <button type="button" class="primary" onclick={onReturnFrontDoor}>{t('gameover.newTable')}</button>
       {/if}
     </div>
@@ -87,7 +94,8 @@
   }
 
   .gameover-card {
-    width: 360px;
+    min-width: 360px;
+    max-width: min(440px, calc(100% - 32px));
     background: var(--bg-rail);
     border: 1px solid var(--border-strong);
     border-radius: 4px;
@@ -159,6 +167,7 @@
 
   .go-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
   }

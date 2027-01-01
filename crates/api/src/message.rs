@@ -396,6 +396,13 @@ pub struct Over {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub winner: Option<Seat>,
     pub reason: EndReason,
+    /// `Command::Undo` would take back the seat's previous decision from this
+    /// game-over state (solo games ended naturally while live in memory).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undo: bool,
+    /// Decision reference to send with `Command::Undo` when `undo` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<DecisionNo>,
     pub view: TableView,
 }
 

@@ -45,7 +45,7 @@ pub use view::{ActiveEffectView, StatPart, TableView};
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "3.22.0";
+pub const PROTOCOL_VERSION: &str = "3.23.0";
 
 /// Major URL path prefix derived from [`PROTOCOL_VERSION`] (e.g. `"/v3"`).
 pub fn protocol_prefix() -> String {

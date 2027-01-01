@@ -404,6 +404,7 @@ export const en = {
   'gameover.reasonTurn': '{reason} · Turn {turn}',
   'gameover.reasonTurns': '{reason} · Your turns: {yourTurns} (table turn {turn})',
   'gameover.reportIssue': 'Report Issue',
+  'gameover.undo': 'Undo',
   'gameover.newTable': 'New Table',
   'gameover.resumeTable': 'Resume Table',
   'endReason.last_standing': 'Last Methuselah standing',

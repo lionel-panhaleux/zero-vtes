@@ -1277,7 +1277,7 @@ impl Game {
                 .is_some_and(|p| p.seat == seat && p.decision == decision)
         };
         let live_at = rest.iter().rposition(|o| match &o.message {
-            Message::Over(_) => true,
+            Message::Over(_) => self.over.is_some(),
             Message::Decision(d) => pending(d.decision),
             _ => false,
         });
@@ -1446,6 +1446,31 @@ impl Game {
             return;
         }
         if self.over.is_some() {
+            if let Command::Undo { decision } = c {
+                if !self.viewers.get(&seat).is_some_and(|v| v.joined) {
+                    push(msgs, Message::Error(Error::NotJoined));
+                    return;
+                }
+                if !self.can_undo_over(seat) {
+                    push(msgs, Message::Error(Error::Over));
+                    return;
+                }
+                let expected = self.session.decision();
+                if decision != expected {
+                    push(msgs, Message::Error(Error::Stale { expected }));
+                    return;
+                }
+                match self.session.undo_solo(zvtes::ids::SeatId(seat)) {
+                    Ok(_) => {
+                        self.over = None;
+                        self.record.ended = None;
+                        self.record.result = None;
+                        self.finish_undo(seat, msgs, on_delivery);
+                    }
+                    Err(e) => push(msgs, Message::Error(refused(e, 0))),
+                }
+                return;
+            }
             push(msgs, Message::Error(Error::Over));
             return;
         }
@@ -1563,58 +1588,65 @@ impl Game {
                     return;
                 }
                 match self.session.undo() {
-                    Ok(_) => {
-                        let to = self.session.decision();
-                        let reset = |vs: &mut ViewerState| {
-                            vs.backlog.clear();
-                            vs.pending_told.clear();
-                            vs.scene_cut = None;
-                            vs.asked.clear();
-                            vs.last_view = None;
-                            let _ = vs.numberings.split_off(&(to + 1));
-                            if let Some((n, names)) = vs.numberings.get(&to) {
-                                vs.viewer.numbering.restore(n);
-                                vs.viewer.names = names.clone();
-                            }
-                        };
-                        for vs in self.viewers.values_mut() {
-                            if vs.joined {
-                                reset(vs);
-                            }
-                        }
-                        if self.spectator.joined {
-                            reset(&mut self.spectator);
-                        }
-                        self.record.entries.push(Entry::Undo {
-                            seat,
-                            at: self.at(),
-                            to,
-                        });
-                        for (&s, vs) in &self.viewers {
-                            if vs.joined {
-                                msgs.entry(Recipient::Seat(s))
-                                    .or_default()
-                                    .push(Message::Events {
-                                        events: vec![undone(seat, to)],
-                                        view: None,
-                                    });
-                            }
-                        }
-                        if self.spectator.joined {
-                            msgs.entry(Recipient::Spectator)
-                                .or_default()
-                                .push(Message::Events {
-                                    events: vec![undone(seat, to)],
-                                    view: None,
-                                });
-                        }
-                        self.flush_delivery(None, msgs, on_delivery);
-                        self.advance(msgs, on_delivery);
-                    }
+                    Ok(_) => self.finish_undo(seat, msgs, on_delivery),
                     Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
             }
         }
+    }
+
+    fn finish_undo(
+        &mut self,
+        seat: Seat,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+        on_delivery: &mut dyn FnMut(Delivery),
+    ) {
+        let to = self.session.decision();
+        let reset = |vs: &mut ViewerState| {
+            vs.backlog.clear();
+            vs.pending_told.clear();
+            vs.scene_cut = None;
+            vs.asked.clear();
+            vs.last_view = None;
+            let _ = vs.numberings.split_off(&(to + 1));
+            if let Some((n, names)) = vs.numberings.get(&to) {
+                vs.viewer.numbering.restore(n);
+                vs.viewer.names = names.clone();
+            }
+        };
+        for vs in self.viewers.values_mut() {
+            if vs.joined {
+                reset(vs);
+            }
+        }
+        if self.spectator.joined {
+            reset(&mut self.spectator);
+        }
+        self.record.entries.push(Entry::Undo {
+            seat,
+            at: self.at(),
+            to,
+        });
+        for (&s, vs) in &self.viewers {
+            if vs.joined {
+                msgs.entry(Recipient::Seat(s))
+                    .or_default()
+                    .push(Message::Events {
+                        events: vec![undone(seat, to)],
+                        view: None,
+                    });
+            }
+        }
+        if self.spectator.joined {
+            msgs.entry(Recipient::Spectator)
+                .or_default()
+                .push(Message::Events {
+                    events: vec![undone(seat, to)],
+                    view: None,
+                });
+        }
+        self.flush_delivery(None, msgs, on_delivery);
+        self.advance(msgs, on_delivery);
     }
 
     fn feedback(&mut self, seat: Seat, text: &str) -> Message {
@@ -2386,6 +2418,16 @@ impl Game {
             .unwrap_or_else(|| empty_view(Some(human)))
     }
 
+    fn can_undo_over(&self, seat: Seat) -> bool {
+        let Some((_, _, reason)) = self.over else {
+            return false;
+        };
+        matches!(
+            reason,
+            EndReason::HumansOusted | EndReason::LastStanding | EndReason::TimeLimit
+        ) && self.session.can_undo_solo(zvtes::ids::SeatId(seat))
+    }
+
     fn over_for(&self, r: Recipient) -> Over {
         let (vp_halves, winner, reason) = self.over.clone().expect("game is over");
         let last = match r {
@@ -2399,10 +2441,17 @@ impl Game {
         let mut view = last.unwrap_or_else(|| empty_view(viewer_seat));
         view.phase = Phase::Over;
         view.transfers = None;
+        let undo = match r {
+            Recipient::Seat(s) => self.can_undo_over(s),
+            Recipient::Spectator => false,
+        };
+        let decision = undo.then(|| self.session.decision());
         Over {
             vp_halves,
             winner,
             reason,
+            undo,
+            decision,
             view,
         }
     }
@@ -7868,6 +7917,648 @@ mod tests {
                 &ev.kind,
                 EventKind::ActionEnds { action, .. } if action.directed_seats == vec![2]
             )));
+        }
+    }
+
+    #[test]
+    fn solo_undo_after_natural_game_over_and_replay() {
+        let decks = crate::deck::catalog_ref();
+        let join_cmd = || In {
+            id: None,
+            command: Command::Join {
+                token: None,
+                after: None,
+            },
+        };
+        let make_solo = |time_limit: u32, seat_count: usize| {
+            let spec = GameSpec {
+                seed: Some(zvtes_api::format_seed(42)),
+                time_limit: Some(time_limit),
+                spectator_delay: None,
+                client: None,
+                bot_pool: None,
+                seats: (0..seat_count)
+                    .map(|i| SeatSpec {
+                        name: format!("s{i}"),
+                        deck: decks[(i * 5) % decks.len()].1.clone(),
+                        player: if i == 0 {
+                            Player::Human {
+                                settings: Settings::default(),
+                            }
+                        } else {
+                            Player::Bot {
+                                profile: "wall".into(),
+                            }
+                        },
+                    })
+                    .collect(),
+            };
+            Game::new(
+                "solo-over-undo".into(),
+                spec,
+                &NoBots,
+                Box::new(SystemClock),
+            )
+            .unwrap()
+        };
+
+        // 1. TimeLimit: Over exposes undo + decision to solo seat (not
+        //    spectator), refuses stale decision, undoes once (double-send
+        //    returns Stale), replayed(after=0) points through before the new
+        //    live decision, and Game::resume + Replay::new read Entry::Undo.
+        {
+            let mut g = make_solo(2, 4);
+            let _ = g.spectator_join(None);
+            let mut outs = g.handle(0, join_cmd());
+            let mut last_human_dec = None;
+            let mut over_msg = None;
+            for _ in 0..400 {
+                if let Some(o) = outs.iter().rev().find_map(|x| match &x.message {
+                    Message::Over(o) => Some(o.clone()),
+                    _ => None,
+                }) {
+                    over_msg = Some(o);
+                    break;
+                }
+                let d = outs
+                    .iter()
+                    .rev()
+                    .find_map(|x| match &x.message {
+                        Message::Decision(d) => Some(d.clone()),
+                        _ => None,
+                    })
+                    .expect("decision before over");
+                last_human_dec = Some(d.decision);
+                let opt = d.options[0].index;
+                let card = named(&d);
+                outs = g.handle(
+                    0,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: opt,
+                            card,
+                        },
+                    },
+                );
+            }
+            let over = over_msg.expect("time_limit over");
+            let last_dec = last_human_dec.expect("at least one human decision");
+            assert_eq!(over.reason, EndReason::TimeLimit);
+            assert!(over.undo, "solo natural end must allow undo");
+            let over_dec = over.decision.expect("over decision reference");
+            assert_eq!(over_dec, over.view.decision);
+            assert!(g.is_over());
+            assert!(g.record().ended.is_some());
+            assert!(g.record().result.is_some());
+
+            // Spectator Over never exposes undo or decision.
+            let spec_outs = g.spectator_join(None);
+            let spec_over = spec_outs
+                .iter()
+                .find_map(|o| match &o.message {
+                    Message::Over(ov) => Some(ov),
+                    _ => None,
+                })
+                .expect("spectator over");
+            assert!(!spec_over.undo);
+            assert_eq!(spec_over.decision, None);
+
+            // Wrong decision reference returns Stale and keeps game over.
+            let stale = g.handle(
+                0,
+                In {
+                    id: Some(1),
+                    command: Command::Undo {
+                        decision: over_dec + 1,
+                    },
+                },
+            );
+            assert!(matches!(
+                stale.first().map(|o| &o.message),
+                Some(Message::Error(Error::Stale { expected })) if *expected == over_dec
+            ));
+            assert!(g.is_over());
+
+            // Valid undo from Over reopens the game and restores last_dec.
+            let undone_outs = g.handle(
+                0,
+                In {
+                    id: Some(2),
+                    command: Command::Undo { decision: over_dec },
+                },
+            );
+            assert!(!g.is_over());
+            assert!(g.record().ended.is_none());
+            assert!(g.record().result.is_none());
+            assert!(undone_outs.iter().any(|o| matches!(
+                &o.message,
+                Message::Events { events, .. }
+                    if events.iter().any(|e| matches!(
+                        e.kind,
+                        EventKind::Undone { seat: 0, to } if to == last_dec
+                    ))
+            )));
+            let restored = undone_outs
+                .iter()
+                .rev()
+                .find_map(|o| match &o.message {
+                    Message::Decision(d) => Some(d.clone()),
+                    _ => None,
+                })
+                .expect("restored decision after over-undo");
+            assert_eq!(restored.decision, last_dec);
+
+            // Duplicate undo with over_dec returns Stale (undoes once).
+            let dup = g.handle(
+                0,
+                In {
+                    id: Some(3),
+                    command: Command::Undo { decision: over_dec },
+                },
+            );
+            assert!(matches!(
+                dup.first().map(|o| &o.message),
+                Some(Message::Error(Error::Stale { expected })) if *expected == last_dec
+            ));
+
+            // Full replay (`after: 0`) treats the undone Over as history.
+            let replay_outs = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: Some(0),
+                    },
+                },
+            );
+            let through = match &replay_outs[0].message {
+                Message::Replay { through } => *through,
+                other => panic!("expected Replay header, got {other:?}"),
+            };
+            let live_dec_seq = replay_outs
+                .iter()
+                .rev()
+                .find_map(|o| match &o.message {
+                    Message::Decision(d) if d.decision == last_dec => Some(o.seq),
+                    _ => None,
+                })
+                .expect("live restored decision in replay");
+            assert_eq!(through + 1, live_dec_seq);
+
+            // Game::resume replays past temporary TimeLimit via Entry::Undo.
+            let resumed = Game::resume(
+                "solo-over-undo-resumed".into(),
+                g.record(),
+                &NoBots,
+                Box::new(SystemClock),
+            )
+            .expect("resume past post-over undo");
+            assert!(!resumed.is_over());
+            assert_eq!(resumed.session.decision(), last_dec);
+
+            // Continue playing to completion and verify offline Replay::new.
+            let mut cur = restored;
+            for _ in 0..200 {
+                let opt = cur.options[0].index;
+                let card = named(&cur);
+                let step = g.handle(
+                    0,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: cur.decision,
+                            option: opt,
+                            card,
+                        },
+                    },
+                );
+                if step.iter().any(|o| matches!(o.message, Message::Over(_))) {
+                    break;
+                }
+                cur = step
+                    .iter()
+                    .rev()
+                    .find_map(|o| match &o.message {
+                        Message::Decision(d) => Some(d.clone()),
+                        _ => None,
+                    })
+                    .expect("next decision");
+            }
+            assert!(g.is_over());
+            let r = crate::replay::Replay::new(g.record()).expect("offline replay");
+            let (_, n, _) = r.read_counting(usize::MAX);
+            assert_eq!(n, r.decisions.len());
+        }
+
+        // 2. HumansOusted by misclick: transferring last 1 pool ousts solo
+        //    seat, then undo restores the influence decision with 1 pool so
+        //    the seat can pass and keep playing.
+        {
+            let mut g = make_solo(40, 4);
+            let mut outs = g.handle(0, join_cmd());
+            let mut inf_dec = None;
+            for _ in 0..400 {
+                let d = outs
+                    .iter()
+                    .rev()
+                    .find_map(|x| match &x.message {
+                        Message::Decision(d) => Some(d.clone()),
+                        _ => None,
+                    })
+                    .expect("decision");
+                if d.window == zvtes_api::ids::Window::InfluenceTransfers
+                    && d.options.iter().any(|o| o.key.kind == OptionKind::Transfer)
+                {
+                    inf_dec = Some(d);
+                    break;
+                }
+                let pass = d
+                    .options
+                    .iter()
+                    .find(|o| o.key.kind == OptionKind::Pass)
+                    .map(|o| o.index)
+                    .unwrap_or(d.options[0].index);
+                outs = g.handle(
+                    0,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: pass,
+                            card: None,
+                        },
+                    },
+                );
+            }
+            let d = inf_dec.expect("influence phase with transfer");
+            g.session.engine_mut().state.seats[0].pool = 1;
+            let transfer_idx = d
+                .options
+                .iter()
+                .find(|o| o.key.kind == OptionKind::Transfer)
+                .unwrap()
+                .index;
+            let oust_outs = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: d.decision,
+                        option: transfer_idx,
+                        card: None,
+                    },
+                },
+            );
+            let over = oust_outs
+                .iter()
+                .find_map(|o| match &o.message {
+                    Message::Over(ov) => Some(ov.clone()),
+                    _ => None,
+                })
+                .expect("HumansOusted over");
+            assert_eq!(over.reason, EndReason::HumansOusted);
+            assert!(over.undo);
+            let over_dec = over.decision.expect("over decision");
+
+            let back = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Undo { decision: over_dec },
+                },
+            );
+            assert!(!g.is_over());
+            let restored = back
+                .iter()
+                .rev()
+                .find_map(|o| match &o.message {
+                    Message::Decision(dec) => Some(dec.clone()),
+                    _ => None,
+                })
+                .expect("restored influence decision");
+            assert_eq!(restored.decision, d.decision);
+            assert_eq!(restored.view.seats[0].pool, 1);
+            assert!(!restored.view.seats[0].ousted);
+            // Pass instead of self-ousting and verify game continues cleanly.
+            let pass_idx = restored
+                .options
+                .iter()
+                .find(|o| o.key.kind == OptionKind::Pass)
+                .unwrap()
+                .index;
+            let after_pass = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: restored.decision,
+                        option: pass_idx,
+                        card: None,
+                    },
+                },
+            );
+            assert!(!g.is_over());
+            assert!(after_pass
+                .iter()
+                .any(|o| matches!(o.message, Message::Decision(_))));
+        }
+
+        // 3. LastStanding: solo human bleeds the final opponent to 0 pool,
+        //    then undoes back to before the ousting bleed.
+        {
+            let mut g = make_solo(40, 4);
+            let mut outs = g.handle(0, join_cmd());
+            let mut bleed_dec = None;
+            for _ in 0..800 {
+                let Some(d) = outs.iter().rev().find_map(|x| match &x.message {
+                    Message::Decision(d) => Some(d.clone()),
+                    _ => None,
+                }) else {
+                    break;
+                };
+                if d.options.iter().any(|o| {
+                    o.key.kind == OptionKind::TakeAction
+                        && o.key.action == Some(zvtes_api::ids::ActionKind::Bleed)
+                }) {
+                    bleed_dec = Some(d);
+                    break;
+                }
+                let opt = d
+                    .options
+                    .iter()
+                    .find(|o| matches!(o.key.kind, OptionKind::InfluenceOut | OptionKind::Transfer))
+                    .or_else(|| d.options.iter().find(|o| o.key.kind == OptionKind::Pass))
+                    .unwrap_or(&d.options[0])
+                    .index;
+                outs = g.handle(
+                    0,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: opt,
+                            card: named(&d),
+                        },
+                    },
+                );
+            }
+            let d2 = bleed_dec.expect("minion phase with bleed option");
+            for s in 2..4 {
+                g.session.engine_mut().state.seats[s].ousted = true;
+                g.session.engine_mut().state.seats[s].pool = 0;
+            }
+            g.session.engine_mut().state.seats[1].pool = 1;
+            for m in &mut g.session.engine_mut().state.minions {
+                if m.owner == zvtes::ids::SeatId(1) {
+                    m.locked = true;
+                }
+            }
+            g.session.engine_mut().state.seats[1].hand.clear();
+            let bleed_opt = d2
+                .options
+                .iter()
+                .find(|o| {
+                    o.key.kind == OptionKind::TakeAction
+                        && o.key.action == Some(zvtes_api::ids::ActionKind::Bleed)
+                })
+                .unwrap()
+                .index;
+            let mut step = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: d2.decision,
+                        option: bleed_opt,
+                        card: None,
+                    },
+                },
+            );
+            let mut over = None;
+            let mut last_dec = d2.decision;
+            for _ in 0..30 {
+                if let Some(ov) = step.iter().find_map(|o| match &o.message {
+                    Message::Over(ov) => Some(ov.clone()),
+                    _ => None,
+                }) {
+                    over = Some(ov);
+                    break;
+                }
+                let d = step
+                    .iter()
+                    .rev()
+                    .find_map(|o| match &o.message {
+                        Message::Decision(d) => Some(d.clone()),
+                        _ => None,
+                    })
+                    .expect("decision during bleed");
+                last_dec = d.decision;
+                let pass = d
+                    .options
+                    .iter()
+                    .find(|o| o.key.kind == OptionKind::Pass)
+                    .unwrap_or(&d.options[0])
+                    .index;
+                step = g.handle(
+                    0,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: pass,
+                            card: None,
+                        },
+                    },
+                );
+            }
+            let over = over.expect("LastStanding over");
+            assert_eq!(over.reason, EndReason::LastStanding);
+            assert!(over.undo);
+            let over_dec = over.decision.expect("LastStanding over decision");
+            let back = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Undo { decision: over_dec },
+                },
+            );
+            assert!(!g.is_over());
+            assert!(back
+                .iter()
+                .any(|o| matches!(&o.message, Message::Decision(dec) if dec.decision == last_dec)));
+        }
+
+        // 4. Abandoned and IdleTimeout omit undo and refuse Command::Undo.
+        {
+            let mut g = make_solo(40, 4);
+            let outs = g.handle(0, join_cmd());
+            let d = outs
+                .iter()
+                .rev()
+                .find_map(|x| match &x.message {
+                    Message::Decision(d) => Some(d.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            let _ = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: d.decision,
+                        option: d.options[0].index,
+                        card: named(&d),
+                    },
+                },
+            );
+            let left = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Leave,
+                },
+            );
+            let over = left
+                .iter()
+                .find_map(|o| match &o.message {
+                    Message::Over(ov) => Some(ov),
+                    _ => None,
+                })
+                .expect("Abandoned over");
+            assert!(matches!(over.reason, EndReason::Abandoned { seat: 0 }));
+            assert!(!over.undo);
+            assert_eq!(over.decision, None);
+            let refused = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Undo {
+                        decision: over.view.decision,
+                    },
+                },
+            );
+            assert!(matches!(
+                refused.first().map(|o| &o.message),
+                Some(Message::Error(Error::Over))
+            ));
+
+            let mut g_idle = make_solo(40, 4);
+            let outs = g_idle.handle(0, join_cmd());
+            let d = outs
+                .iter()
+                .rev()
+                .find_map(|x| match &x.message {
+                    Message::Decision(d) => Some(d.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            let _ = g_idle.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: d.decision,
+                        option: d.options[0].index,
+                        card: named(&d),
+                    },
+                },
+            );
+            let idle_del = g_idle.abandon();
+            let idle_over = idle_del
+                .get(&Recipient::Seat(0))
+                .and_then(|v| {
+                    v.iter().find_map(|o| match &o.message {
+                        Message::Over(ov) => Some(ov),
+                        _ => None,
+                    })
+                })
+                .expect("IdleTimeout over");
+            assert_eq!(idle_over.reason, EndReason::IdleTimeout);
+            assert!(!idle_over.undo);
+            assert_eq!(idle_over.decision, None);
+        }
+
+        // 5. Multi-human natural end keeps undo: false and refuses Undo.
+        {
+            let spec = GameSpec {
+                seed: Some(zvtes_api::format_seed(42)),
+                time_limit: Some(2),
+                spectator_delay: None,
+                client: None,
+                bot_pool: None,
+                seats: (0..4)
+                    .map(|i| SeatSpec {
+                        name: format!("s{i}"),
+                        deck: decks[(i * 5) % decks.len()].1.clone(),
+                        player: if i < 2 {
+                            Player::Human {
+                                settings: Settings::default(),
+                            }
+                        } else {
+                            Player::Bot {
+                                profile: "wall".into(),
+                            }
+                        },
+                    })
+                    .collect(),
+            };
+            let mut g = Game::new(
+                "multi-over-no-undo".into(),
+                spec,
+                &NoBots,
+                Box::new(SystemClock),
+            )
+            .unwrap();
+            let mut del = g.handle_all(0, join_cmd());
+            let del1 = g.handle_all(1, join_cmd());
+            for (r, v) in del1 {
+                del.entry(r).or_default().extend(v);
+            }
+            let mut over_seat0 = None;
+            for _ in 0..400 {
+                if let Some(ov) = del.get(&Recipient::Seat(0)).and_then(|v| {
+                    v.iter().find_map(|o| match &o.message {
+                        Message::Over(ov) => Some(ov.clone()),
+                        _ => None,
+                    })
+                }) {
+                    over_seat0 = Some(ov);
+                    break;
+                }
+                let d = g.pending.clone().expect("pending decision");
+                let seat = d.seat;
+                del = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: d.options[0].index,
+                            card: named(&d),
+                        },
+                    },
+                );
+            }
+            let over = over_seat0.expect("multi-human over");
+            assert_eq!(over.reason, EndReason::TimeLimit);
+            assert!(!over.undo);
+            assert_eq!(over.decision, None);
+            let refused = g.handle(
+                0,
+                In {
+                    id: None,
+                    command: Command::Undo {
+                        decision: over.view.decision,
+                    },
+                },
+            );
+            assert!(matches!(
+                refused.first().map(|o| &o.message),
+                Some(Message::Error(Error::Over))
+            ));
         }
     }
 }

@@ -7,6 +7,17 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.23.0
+
+Additive solo undo after natural game-over (no field or id removed):
+
+- Add optional `undo` (`#[serde(default, skip_serializing_if = "Not::not")]`,
+  `boolean`) and `decision` (`Option<DecisionNo>`) to `Message::Over`
+  (`Out[over]`), allowing a solo interactive seat to send `Command::Undo` after
+  `humans_ousted`, `last_standing`, or `time_limit` while the table remains
+  live in memory (reusing the existing solo snapshot and `Entry::Undo` replay
+  path; multi-human games and spectators unchanged).
+
 ## 3.22.0
 
 Additive directed-seat lists on actions (no field or id removed):

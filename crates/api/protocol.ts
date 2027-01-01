@@ -1,6 +1,6 @@
-/* zvtes protocol 3.22.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.23.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.22.0'
+export const PROTOCOL_VERSION = '3.23.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -47,10 +47,10 @@ type InVoteAll = {
 }
 
 /**
- * Take back the seat's last decision, from the pending `decision`
- * (whose `undo` says it can), with whatever the bots decided or was
- * revealed since (docs/protocol.md, `undo`). Named so a command sent
- * twice undoes once.
+ * Take back the seat's last decision, from the pending `decision` or a
+ * solo game-over `over` (whose `undo` says it can), with whatever the
+ * bots decided or was revealed since (docs/protocol.md, `undo`). Named
+ * so a command sent twice undoes once.
  */
 type InUndo = {
     decision: number
@@ -2114,7 +2114,14 @@ export type OptionView = {
 }
 
 export type Over = {
+    /** Decision reference to send with `Command::Undo` when `undo` is true. */
+    decision?: number | null
     reason: EndReason
+    /**
+     * `Command::Undo` would take back the seat's previous decision from this
+     * game-over state (solo games ended naturally while live in memory).
+     */
+    undo?: boolean
     view: TableView
     /** Per seat, in halves of a victory point. */
     vp_halves: number[]

@@ -5,6 +5,7 @@ import type {
   DecisionMessage,
   EventsMessage,
   JoinedMessage,
+  OverMessage,
   TableView,
   Window,
   ZvtesSession,
@@ -13,6 +14,7 @@ import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import MinionStack from '../src/components/cards/MinionStack.svelte'
 import RightColumn from '../src/components/rail/RightColumn.svelte'
+import GameOverOverlay from '../src/components/tabletop/GameOverOverlay.svelte'
 import HandDock from '../src/components/tabletop/HandDock.svelte'
 import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
@@ -11728,5 +11730,196 @@ describe('own-permanent pure-burn muting', () => {
     }
     const mixedRest = computeInteraction(mixedDec, view, {})
     expect(getCardRim(ownAnif.card.copy, mixedRest, view, mixedDec)).toBe('usable')
+  })
+})
+
+describe('solo undo after game-over', () => {
+  it('shows the Undo button on GameOverOverlay across all locales only when undoable and live', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const overView: TableView = { ...structuredClone(fx.view), phase: 'over' }
+    const undoableOver: OverMessage = {
+      type: 'over',
+      seq: 50,
+      vp_halves: [0, 2, 0, 0, 0],
+      winner: null,
+      reason: { type: 'humans_ousted' },
+      undo: true,
+      decision: 42,
+      view: overView,
+    }
+
+    const expectedUndoLabel: Record<'en' | 'fr' | 'es' | 'pt-BR' | 'it', string> = {
+      en: 'Undo',
+      fr: 'Annuler',
+      es: 'Deshacer',
+      'pt-BR': 'Desfazer',
+      it: 'Annulla',
+    }
+
+    try {
+      for (const loc of ['en', 'fr', 'es', 'pt-BR', 'it'] as const) {
+        setLocale(loc, { persist: false })
+        const html = render(GameOverOverlay, {
+          props: {
+            over: undoableOver,
+            selfSeat: 2,
+            onReturnFrontDoor() {},
+            onReport() {},
+            onUndo() {},
+          },
+        }).body
+        expect(html).toContain(expectedUndoLabel[loc])
+      }
+
+      setLocale('en', { persist: false })
+      // Hidden when undo is false/omitted (multi-human, abandoned, etc.).
+      const noUndoHtml = render(GameOverOverlay, {
+        props: {
+          over: { ...undoableOver, undo: false, decision: undefined },
+          selfSeat: 2,
+          onReturnFrontDoor() {},
+          onReport() {},
+          onUndo() {},
+        },
+      }).body
+      expect(noUndoHtml).not.toContain('>Undo<')
+
+      // Hidden when onUndo is not provided (e.g. closed socket).
+      const noHandlerHtml = render(GameOverOverlay, {
+        props: {
+          over: undoableOver,
+          selfSeat: 2,
+          onReturnFrontDoor() {},
+          onReport() {},
+        },
+      }).body
+      expect(noHandlerHtml).not.toContain('>Undo<')
+
+      // Hidden when table is paused (`idle_timeout` + `onResume`).
+      const pausedHtml = render(GameOverOverlay, {
+        props: {
+          over: { ...undoableOver, reason: { type: 'idle_timeout' } },
+          selfSeat: 2,
+          onReturnFrontDoor() {},
+          onReport() {},
+          onUndo() {},
+          onResume() {},
+        },
+      }).body
+      expect(pausedHtml).toContain('Resume Table')
+      expect(pausedHtml).not.toContain('>Undo<')
+    } finally {
+      setLocale('en', { persist: false })
+    }
+  })
+
+  it('tracks canUndoOver, sends undo(over.decision), clears over, and restores on recoverable error', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const overView: TableView = { ...structuredClone(fx.view), phase: 'over' }
+    const undoCalls: number[] = []
+    const listeners = new Map<string, Set<(payload: unknown) => void>>()
+    const stubSession = {
+      state: 'open' as 'open' | 'closed',
+      decision: null as DecisionMessage | null,
+      over: null as OverMessage | null,
+      view: fx.view as TableView | null,
+      on(event: string, fn: (payload: unknown) => void) {
+        let set = listeners.get(event)
+        if (!set) {
+          set = new Set()
+          listeners.set(event, set)
+        }
+        set.add(fn)
+        return () => set?.delete(fn)
+      },
+      emit(event: string, payload: unknown) {
+        for (const fn of listeners.get(event) ?? []) fn(payload)
+      },
+      undo(decision: number) {
+        undoCalls.push(decision)
+        return 1
+      },
+      close() {},
+    }
+
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.attachSession(stubSession as unknown as ZvtesSession)
+    const joined: JoinedMessage = {
+      type: 'joined',
+      seq: 1,
+      protocol: '3.23.0',
+      engine: 'test',
+      game: 'g1',
+      seat: 2,
+      seats: [],
+      spectator: false,
+      settings: { prompt_mode: 'smart', views: 'steps', text: true },
+      view: fx.view,
+    }
+    stubSession.emit('joined', joined)
+
+    const overMsg: OverMessage = {
+      type: 'over',
+      seq: 10,
+      vp_halves: [0, 2, 0, 0, 0],
+      winner: null,
+      reason: { type: 'humans_ousted' },
+      undo: true,
+      decision: 42,
+      view: overView,
+    }
+    stubSession.over = overMsg
+    stubSession.emit('over', overMsg)
+
+    expect(ctrl.over).toEqual(overMsg)
+    expect(ctrl.canUndoOver).toBe(true)
+    expect(ctrl.canUndo).toBe(true)
+
+    // Both Tabletop (overlay) and RightColumn (footer) enable Undo while live.
+    const tabletopHtml = render(Tabletop, {
+      props: { view: overView, controller: ctrl, onReturnFrontDoor() {} },
+    }).body
+    expect(tabletopHtml).toContain('gameover-card')
+    expect(tabletopHtml).toContain('Undo')
+    const railHtml = render(RightColumn, {
+      props: { view: overView, controller: ctrl, onLeave() {} },
+    }).body
+    expect(railHtml).toMatch(/class="undo-btn[^"]*"[^>]*>/)
+    expect(railHtml).not.toMatch(/class="undo-btn[^"]*"[^>]*disabled/)
+
+    // Clicking Undo sends `session.undo(42)` and clears `ctrl.over`.
+    ctrl.undo()
+    expect(undoCalls).toEqual([42])
+    expect(ctrl.over).toBeNull()
+
+    // On recoverable error, `protocol_error` restores `over`.
+    stubSession.over = overMsg
+    stubSession.emit('protocol_error', {
+      type: 'error',
+      seq: 11,
+      error: 'over',
+      reply_to: 1,
+    })
+    expect(ctrl.over).toEqual(overMsg)
+
+    // Receiving an `undone` event clears `over` even if not cleared locally.
+    stubSession.over = null
+    stubSession.emit('events', {
+      type: 'events',
+      seq: 12,
+      events: [{ kind: 'undone', seat: 2, to: 40 }],
+    } satisfies EventsMessage)
+    expect(ctrl.over).toBeNull()
+
+    // Once closed, `canUndoOver` becomes false and the overlay hides Undo.
+    stubSession.over = overMsg
+    stubSession.emit('over', overMsg)
+    expect(ctrl.canUndoOver).toBe(true)
+    stubSession.state = 'closed'
+    stubSession.emit('close', {})
+    expect(ctrl.canUndoOver).toBe(false)
+    expect(ctrl.canUndo).toBe(false)
+
+    ctrl.disconnect()
   })
 })

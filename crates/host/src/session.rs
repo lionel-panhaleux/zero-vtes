@@ -848,6 +848,21 @@ impl Session {
         k
     }
 
+    /// Decisions to roll back in a solo game for `seat` (`None` if not solo,
+    /// not an interactive seat, or its previous snapshot expired).
+    fn solo_undo_depth(&self, seat: SeatId) -> Option<usize> {
+        if !self.solo || self.agents[seat.index()].is_some() {
+            return None;
+        }
+        let k = 1 + self
+            .history
+            .iter()
+            .rev()
+            .position(|(s, taken)| *s == seat && matches!(taken, Taken::Human(_)))?;
+        let at = self.history.len() - k;
+        self.snapshots.iter().any(|s| s.at == at).then_some(k)
+    }
+
     /// Decisions to roll back on undo (`None` if forbidden): stops at a
     /// bot, standing vote, or revealed card—except in `solo` games, which
     /// undo back to the seat's previous decision.
@@ -862,12 +877,7 @@ impl Session {
         // the bots', the passes and the orders since with it, while its
         // snapshot is kept (the bots answering again as they did).
         if self.solo {
-            let k =
-                1 + self.history.iter().rev().position(|(seat, taken)| {
-                    *seat == req.seat && matches!(taken, Taken::Human(_))
-                })?;
-            let at = self.history.len() - k;
-            return self.snapshots.iter().any(|s| s.at == at).then_some(k);
+            return self.solo_undo_depth(req.seat);
         }
         for (k, (seat, taken)) in self.history.iter().rev().enumerate() {
             if *seat != req.seat {
@@ -888,6 +898,12 @@ impl Session {
         None
     }
 
+    /// Whether `seat` can undo its previous decision in a solo game without
+    /// requiring a pending decision (used after a natural game-over).
+    pub fn can_undo_solo(&self, seat: SeatId) -> bool {
+        self.solo_undo_depth(seat).is_some()
+    }
+
     /// Reverts the seat's last decision (from snapshot or deal+replay,
     /// except in `solo` games once snapshots expire) and returns the
     /// number of engine decisions rolled back.
@@ -896,7 +912,21 @@ impl Session {
         let Some(k) = self.undo_depth() else {
             return Err(Refused::NoUndo);
         };
+        Ok(self.rollback(k))
+    }
+
+    /// Reverts `seat`'s last decision in a solo game after game-over (without
+    /// stepping the engine or requiring a pending decision).
+    pub fn undo_solo(&mut self, seat: SeatId) -> Result<usize, Refused> {
+        let Some(k) = self.solo_undo_depth(seat) else {
+            return Err(Refused::NoUndo);
+        };
+        Ok(self.rollback(k))
+    }
+
+    fn rollback(&mut self, k: usize) -> usize {
         self.asked = None;
+        self.ordered = None;
         let at = self.history.len() - k;
         let kept = self.snapshots.iter().position(|s| s.at == at);
         let mut engine = match kept {
@@ -939,7 +969,7 @@ impl Session {
         self.places = mark.ledger.census.iter().map(|&(c, _, p)| (c, p)).collect();
         self.mark = Some(mark);
         self.told.clear();
-        Ok(k)
+        k
     }
 
     fn wake_suppressed(&self, req: &DecisionRequest) -> bool {

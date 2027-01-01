@@ -974,4 +974,58 @@ describe('@krcg/zvtes-client integration', () => {
         ])
         assert.deepEqual(recV3, recAlias)
     })
+
+    it('supports solo undo after natural game-over and continues playing', async () => {
+        const { created, claim, session } = await client.createAndJoin(
+            soloSpec(decks, { time_limit: 2 }),
+        )
+        try {
+            let pending = await session.waitForDecision(5000)
+            let lastHumanDecision: number | null = null
+            while (pending) {
+                lastHumanDecision = pending.decision
+                session.answer(pending.decision, pending.options[0]!.index)
+                pending = await session.waitForDecision(10_000)
+            }
+            assert.ok(lastHumanDecision !== null)
+            assert.ok(session.over !== null)
+            assert.equal(session.over.reason.type, 'time_limit')
+            assert.equal(session.over.undo, true)
+            assert.equal(typeof session.over.decision, 'number')
+
+            // Undo without args uses `over.decision` and clears `over`.
+            const undonePromise = session.waitFor(
+                m =>
+                    m.type === 'events' &&
+                    m.events.some(e => e.kind === 'undone'),
+                5000,
+            )
+            session.undo()
+            assert.equal(session.over, null)
+            await undonePromise
+            const restored = await session.waitForDecision(5000)
+            assert.ok(restored !== null)
+            assert.equal(restored.decision, lastHumanDecision)
+
+            // Reopened game refuses `/record` again with 409.
+            await assert.rejects(
+                client.gameRecord(created.game, claim.token),
+                err => err instanceof HttpError && err.status === 409,
+            )
+
+            // Finish the reopened game and check `Entry::Undo` is recorded.
+            let next: DecisionMessage | null = restored
+            while (next) {
+                session.answer(next.decision, next.options[0]!.index)
+                next = await session.waitForDecision(10_000)
+            }
+            assert.ok(session.over !== null)
+        } finally {
+            session.close()
+        }
+
+        const record = await client.gameRecord(created.game, claim.token)
+        assert.ok(record.result !== null && record.result !== undefined)
+        assert.ok(record.entries.some(e => e.type === 'undo'))
+    })
 })

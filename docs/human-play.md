@@ -66,9 +66,13 @@ the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
   in solo games (`solo`), the session keeps the engine before each human
   decision, the bots with it so they answer again alike, 64 at most (an
   engine clone late in a game is 20–30 KB: 64 games of 64 about 120 MB,
-  under the service's 3 GB); past them, no undo. In multi-human games,
-  undo is limited to the seat's own previous decision when no other seat
-  acted and nothing hidden was revealed since.
+  under the service's 3 GB); past them, no undo. A solo seat can also undo
+  its last decision after a natural game-over (`humans_ousted`,
+  `last_standing`, or `time_limit`) while the table remains live in memory
+  (`Over.undo` / `Over.decision`, reopening the live game and clearing its
+  persisted end state in the store). In multi-human games, undo is limited
+  to the seat's own previous decision while live when no other seat acted
+  and nothing hidden was revealed since.
 - **Window Stops** (`Settings.stops`, protocol §8): per-window `stop` or
   `auto_pass` overrides take precedence over `prompt_mode` (mandatory
   windows without `Pass` always prompt); `auto_passed` events are private

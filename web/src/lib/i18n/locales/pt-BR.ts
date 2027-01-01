@@ -395,6 +395,7 @@ export const ptBR: Messages = {
   'gameover.reasonTurn': '{reason} · Turno {turn}',
   'gameover.reasonTurns': '{reason} · Seus turnos: {yourTurns} (turno {turn} da mesa)',
   'gameover.reportIssue': 'Relatar Problema',
+  'gameover.undo': 'Desfazer',
   'gameover.newTable': 'Nova Mesa',
   'gameover.resumeTable': 'Retomar Mesa',
   'endReason.last_standing': 'Último Matusalém sobrevivente',

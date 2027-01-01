@@ -406,6 +406,7 @@ export const fr: Messages = {
   'gameover.reasonTurn': '{reason} · Tour {turn}',
   'gameover.reasonTurns': '{reason} · Vos tours\u00a0: {yourTurns} (tour {turn} de table)',
   'gameover.reportIssue': 'Signaler un problème',
+  'gameover.undo': 'Annuler',
   'gameover.newTable': 'Nouvelle table',
   'gameover.resumeTable': 'Reprendre la table',
   'endReason.last_standing': 'Dernier Mathusalem en lice',

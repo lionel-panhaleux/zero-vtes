@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.22.0**. The types: the models of the [API
+Version **3.23.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -286,7 +286,7 @@ an `error`).
 | `answer` | `decision`, `option`, `card`? | take an option; a `name_card` option with `card`, the library card named (a KRCG id of `GET /cards`) |
 | `allocate` | `decision`, `amounts` | an allocation of points answered whole (one amount per `allocation.recipients`) |
 | `vote_all` | `decision`, `favor` | all the votes `votes` counts, one way; holds for the rest of the polling |
-| `undo` | `decision` | take back the seat's previous decision, from the pending `decision` (when `undo` is true); sent twice, undoes once. In a solo game (one interactive seat against bots), takes back up to 64 of its own decisions with every bot decision, vote order (`vote_all`'s) and pass since (the bots answer again as they did); in a multi-human game, only when no other seat or bot acted and nothing hidden was revealed or drawn since; the view as first sent at that decision, the numbers given since never given again (§3) |
+| `undo` | `decision` | take back the seat's previous decision, from the pending `decision` or a solo game-over `over` (when `undo` is true); sent twice, undoes once. In a solo game (one interactive seat against bots), takes back up to 64 of its own decisions with every bot decision, vote order (`vote_all`'s) and pass since (the bots answer again as they did), including after a natural end (`humans_ousted`, `last_standing`, `time_limit`) while the table is still live in memory; in a multi-human game, only while live and when no other seat or bot acted and nothing hidden was revealed or drawn since; the view as first sent at that decision, the numbers given since never given again (§3) |
 | `settings` | `prompt_mode`?, `views`?, `text`?, `stops`? | change some settings (§8); allowed at any time (even when not this seat's turn); if this seat has a pending decision, it is sent again |
 | `leave` | — | end the game, recorded as abandoned (refused with `not_your_turn` if this seat is already ousted while another interactive seat remains) |
 | `feedback` | `text` (1 to 4,000 characters, trimmed) | a problem or a remark, kept in the record at the pending decision (else the last one), also once the game is over; answered `noted` |
@@ -300,7 +300,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision, a scene end (`action_ends`, `combat_ends`, `referendum_ends`), or the end (§9); `view` after a step, after a scene end when further events follow, or after the run before a decision the host takes, when `views` is `steps` (§8) |
 | `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `play`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `unplayable`?, `unplayable_by_actor`?, `unplayable_in_play`?, `view`; `prompt` with `text` |
-| `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `view` |
+| `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `undo`? (true when a solo interactive seat may still `undo` from a natural end while live in memory), `decision`? (`DecisionNo` to send with `undo` when `undo` is true), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`); optional `receipt` (128-bit lowercase hex per-report token issued by the server for anonymous reply lookup via `POST /feedback/replies`, absent in offline hosts) |
 | `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
 | `replay` | `through`: sent first, unnumbered, to a seat joining `after` 0 (§2): the messages up to this `seq` are the game told again, the ones after it are live |

@@ -813,6 +813,7 @@
       onReport={() => {
         controller.feedbackOpen = true
       }}
+      onUndo={controller.canUndoOver ? () => controller.undo() : undefined}
       onResume={controller.fixtureMode ? undefined : () => void controller.resumeGame()}
     />
   {/if}

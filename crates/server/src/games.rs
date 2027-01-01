@@ -650,7 +650,7 @@ fn run(
 ) {
     let mut ended = false;
     // A resumed game its replay ended: stored ended at once.
-    flush(game, store, &mut flushed, &mut ended);
+    flush(game, store, registry, &mut flushed, &mut ended);
     registry.mark_over(over, game.is_over());
     loop {
         match jobs.recv_timeout(idle) {
@@ -729,7 +729,7 @@ fn run(
                         deliver(delivery, seats, spectator_tx);
                     });
                 }
-                flush(game, store, &mut flushed, &mut ended);
+                flush(game, store, registry, &mut flushed, &mut ended);
                 if let Some((seq, tok)) = minted {
                     game.attach_feedback_receipt(seat, seq, tok.clone());
                     if let Some(n) = game
@@ -757,17 +757,30 @@ fn run(
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => {
                 let delivery = game.abandon();
                 deliver(delivery, seats, spectator_tx);
-                flush(game, store, &mut flushed, &mut ended);
+                flush(game, store, registry, &mut flushed, &mut ended);
                 return;
             }
         }
-        flush(game, store, &mut flushed, &mut ended);
+        flush(game, store, registry, &mut flushed, &mut ended);
         registry.mark_over(over, game.is_over());
     }
 }
 
-fn flush(game: &Game, store: &UnboundedSender<Put>, flushed: &mut usize, ended: &mut bool) {
+fn flush(
+    game: &Game,
+    store: &UnboundedSender<Put>,
+    registry: &Games,
+    flushed: &mut usize,
+    ended: &mut bool,
+) {
     let r = game.record();
+    if !game.is_over() && *ended {
+        *ended = false;
+        let _ = store.send(Put::Reopen {
+            game: game.id().into(),
+            slot: registry.id_prefix().map(str::to_string),
+        });
+    }
     if r.entries.len() > *flushed {
         let _ = store.send(Put::Entries {
             game: game.id().into(),
@@ -2271,6 +2284,161 @@ mod tests {
         .await;
         assert_eq!((rb, eb, fb.len()), (1, 0, 0));
         assert!(restarted_b.get(&id).is_some());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Undoing a solo game after natural game-over reopens the live game and
+    /// clears its persisted end state in the store so `going()`, `live()`, and
+    /// restart `restore()` treat it as live again.
+    #[tokio::test]
+    async fn solo_undo_after_game_over_reopens_store_and_restores() {
+        let dir = std::env::temp_dir().join(format!("zvtes-over-undo-{}", random_hex::<6>()));
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let games = Games::default();
+
+        let mut short_spec = spec();
+        short_spec.time_limit = Some(2);
+        let created = start(
+            &games,
+            short_spec,
+            vec![None; 4],
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+        let id = created.game.clone();
+        let claim = created.seats[0].claim.clone();
+        let h = games.get(&id).unwrap();
+        let (seat, token) = h.claim(&id, &claim, &put).unwrap();
+        let conn = h.join_seat(&crate::store::hash(&token)).unwrap();
+        h.jobs
+            .send(Job::Join {
+                seat,
+                mine: conn.mine,
+                push: conn.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let mut push = conn.push_rx;
+
+        // Play to natural TimeLimit game-over.
+        let mut last_human_dec = None;
+        let over_msg = loop {
+            let mut batch = Vec::new();
+            while let Some(chunk) = push.recv().await {
+                let stop = chunk
+                    .iter()
+                    .any(|o| matches!(o.message, Message::Decision(_) | Message::Over(_)));
+                batch.extend(chunk);
+                if stop {
+                    break;
+                }
+            }
+            if let Some(ov) = batch.iter().rev().find_map(|o| match &o.message {
+                Message::Over(ov) => Some(ov.clone()),
+                _ => None,
+            }) {
+                break ov;
+            }
+            let d = pending(&batch).expect("decision").clone();
+            last_human_dec = Some(d.decision);
+            h.jobs
+                .send(Job::Command {
+                    seat,
+                    input: In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: d.options[0].index,
+                            card: None,
+                        },
+                    },
+                    reply: None,
+                })
+                .unwrap();
+        };
+
+        assert_eq!(over_msg.reason, EndReason::TimeLimit);
+        assert!(over_msg.undo);
+        let over_dec = over_msg.decision.expect("over decision");
+        let last_human_dec = last_human_dec.expect("at least one human decision");
+
+        let (ftx, frx) = oneshot::channel();
+        put.send(Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+
+        assert_eq!(games.live(), 0);
+        let ended_rec = store.record(&id, None).await.expect("ended record");
+        assert!(ended_rec.ended.is_some());
+        assert_eq!(
+            ended_rec.result.as_ref().map(|r| r.reason),
+            Some(EndReason::TimeLimit)
+        );
+        assert!(store.going().await.unwrap().is_empty());
+
+        // Undo from game-over while live in memory.
+        h.jobs
+            .send(Job::Command {
+                seat,
+                input: In {
+                    id: None,
+                    command: Command::Undo { decision: over_dec },
+                },
+                reply: None,
+            })
+            .unwrap();
+        let mut undo_batch = Vec::new();
+        while let Some(chunk) = push.recv().await {
+            let has_dec = chunk
+                .iter()
+                .any(|o| matches!(o.message, Message::Decision(_)));
+            undo_batch.extend(chunk);
+            if has_dec {
+                break;
+            }
+        }
+        let restored = pending(&undo_batch).expect("restored decision");
+        assert_eq!(restored.decision, last_human_dec);
+
+        let (ftx, frx) = oneshot::channel();
+        put.send(Put::Flush(ftx)).unwrap();
+        frx.await.unwrap();
+
+        // Store end state is cleared and the game is live/going again.
+        assert_eq!(games.live(), 1);
+        let reopened_rec = store.record(&id, None).await.expect("reopened record");
+        assert!(reopened_rec.ended.is_none());
+        assert!(reopened_rec.result.is_none());
+        assert!(reopened_rec
+            .entries
+            .iter()
+            .any(|e| matches!(e, Entry::Undo { to, .. } if *to == last_human_dec)));
+        assert_eq!(store.going().await.unwrap().len(), 1);
+
+        // Server restart `restore()` cleanly resumes the reopened game past the
+        // temporary game-over and Entry::Undo.
+        let restarted = Games::default();
+        let (resumed, ended, failed) = restore(
+            &restarted,
+            &store,
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await;
+        assert_eq!((resumed, ended, failed.len()), (1, 0, 0));
+        assert!(restarted.get(&id).is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

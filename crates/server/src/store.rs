@@ -46,8 +46,9 @@ pub enum Put {
     },
     /// The game ended: its record whole (result, end time).
     End { game: String, record: GameRecord },
-    /// A paused (`idle_timeout` / `server_restart`) game was lazily resumed:
-    /// clear its `ended` and `result` and record the owning slot.
+    /// A paused (`idle_timeout` / `server_restart`) game was lazily resumed, or
+    /// a live solo game was undone from game-over: clear its `ended` and
+    /// `result` and record the owning slot.
     Reopen { game: String, slot: Option<String> },
     /// Replies once every preceding write has been persisted.
     Flush(oneshot::Sender<()>),

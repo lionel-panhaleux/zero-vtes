@@ -395,6 +395,7 @@ export const es: Messages = {
   'gameover.reasonTurn': '{reason} · Turno {turn}',
   'gameover.reasonTurns': '{reason} · Tus turnos: {yourTurns} (turno {turn} de mesa)',
   'gameover.reportIssue': 'Informar de un problema',
+  'gameover.undo': 'Deshacer',
   'gameover.newTable': 'Nueva mesa',
   'gameover.resumeTable': 'Reanudar mesa',
   'endReason.last_standing': 'Último Matusalén en pie',

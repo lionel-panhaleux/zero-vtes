@@ -137,6 +137,7 @@ export class ZvtesSession implements AsyncIterable<Out> {
     private pendingCommands: PendingCommand[] = []
     private rateLimitWatermark = 0
     private readonly clearedDecisions = new Map<number, DecisionMessage>()
+    private readonly clearedOvers = new Map<number, OverMessage>()
     private readonly resentIds = new Set<number>()
     private rateLimitTimer: ReturnType<typeof setTimeout> | null = null
     private reconnectCancel: (() => void) | null = null
@@ -326,6 +327,13 @@ export class ZvtesSession implements AsyncIterable<Out> {
         ) {
             this.clearedDecisions.set(id, this._decision)
             this._decision = null
+        } else if (
+            command.type === 'undo' &&
+            this._over?.undo &&
+            this._over.decision === command.decision
+        ) {
+            this.clearedOvers.set(id, this._over)
+            this._over = null
         }
 
         if (
@@ -387,7 +395,10 @@ export class ZvtesSession implements AsyncIterable<Out> {
     }
 
     undo(decision?: number): number {
-        const target = decision ?? this._decision?.decision
+        const target =
+            decision ??
+            this._decision?.decision ??
+            (this._over?.undo ? (this._over.decision ?? undefined) : undefined)
         if (target === undefined) {
             throw new ZvtesError('No pending decision to undo')
         }
@@ -852,6 +863,7 @@ export class ZvtesSession implements AsyncIterable<Out> {
                 (msg.error === 'over' && msg.seq > 0)
             ) {
                 this.clearedDecisions.delete(msg.reply_to)
+                this.clearedOvers.delete(msg.reply_to)
                 if (this.reconnectCommand?.id === msg.reply_to) {
                     this.reconnectCommand = null
                 }
@@ -877,6 +889,18 @@ export class ZvtesSession implements AsyncIterable<Out> {
             ) {
                 this._decision = saved
             }
+            const savedOver = this.clearedOvers.get(msg.reply_to)
+            this.clearedOvers.delete(msg.reply_to)
+            if (
+                savedOver &&
+                this._over === null &&
+                this._decision === null &&
+                (RECOVERABLE_DECISION_ERRORS.has(msg.error) ||
+                    msg.error === 'over' ||
+                    msg.error === 'stale')
+            ) {
+                this._over = savedOver
+            }
             if (this.reconnectCommand?.id === msg.reply_to) {
                 this.reconnectCommand = null
             }
@@ -887,7 +911,9 @@ export class ZvtesSession implements AsyncIterable<Out> {
                 this._joined = msg
                 this._view = msg.view
                 this._decision = null
+                this._over = null
                 this.clearedDecisions.clear()
+                this.clearedOvers.clear()
                 this.emit('message', msg)
                 this.emit('joined', msg)
                 break
@@ -899,7 +925,9 @@ export class ZvtesSession implements AsyncIterable<Out> {
                 for (const ev of msg.events) {
                     if (ev.kind === 'undone') {
                         this._decision = null
+                        this._over = null
                         this.clearedDecisions.clear()
+                        this.clearedOvers.clear()
                         let maxUndoId = 0
                         for (const c of this.pendingCommands) {
                             if (c.type === 'undo' && c.id > maxUndoId) {
@@ -958,7 +986,9 @@ export class ZvtesSession implements AsyncIterable<Out> {
             case 'decision': {
                 this._view = msg.view
                 this._decision = msg
+                this._over = null
                 this.clearedDecisions.clear()
+                this.clearedOvers.clear()
                 let ackSettingsId = 0
                 let maxAckId = 0
                 for (const c of this.pendingCommands) {
@@ -1011,6 +1041,7 @@ export class ZvtesSession implements AsyncIterable<Out> {
                     c => c.type === 'feedback',
                 )
                 this.clearedDecisions.clear()
+                this.clearedOvers.clear()
                 this.emit('message', msg)
                 this.emit('over', msg)
                 break
@@ -1112,6 +1143,7 @@ export class ZvtesSession implements AsyncIterable<Out> {
         this.pendingCommands = []
         this.rateLimitWatermark = 0
         this.clearedDecisions.clear()
+        this.clearedOvers.clear()
         this.resentIds.clear()
         this.clearRateLimitTimer()
         if (this.reconnectCancel) {

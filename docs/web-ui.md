@@ -508,7 +508,9 @@ Predator on RIGHT**.
 - **Streamlined footer and dock HUD**:
   - Dedicated `Fullscreen` (`F`) button lives on the left edge of the Hand dock;
     the right-rail footer places `Turn · Phase` directly above the prominent
-    `Undo` (`Backspace`, switching to `Pause` / `Resume` `[P]` during pacing)
+    `Undo` (`Backspace`, switching to `Pause` / `Resume` `[P]` during pacing;
+    also surfaced on the game-over overlay whenever `Over.undo` and
+    `Over.decision` are present while the solo table remains live in memory)
     and steel-blue **`Pass [Space]`** primary CTA (labeled dynamically via
     `formatPassOption` — `End Turn` in optional `discard_phase` alongside a
     `Discard phase — click a card to discard, or end turn` Stage prompt while
