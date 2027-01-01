@@ -7,6 +7,15 @@ server runs.
 removes; `3.x` moved from alpha to beta after `3.13.0`, and `--check` enforces
 a major bump for any removed or renamed schema path (`docs/protocol.md` §14).
 
+## 3.22.0
+
+Additive directed-seat lists on actions (no field or id removed):
+
+- Add `directed_seats` (`#[serde(default)]`, `Seat[]`) to both `ActionView` and
+  `ActionRef`, listing all Methuselahs an action is directed at in seating
+  order (`[]` for undirected actions), snapshotted at event time on action
+  events and updated via `action_state` whenever an action is redirected.
+
 ## 3.21.0
 
 Additive structured unavailable-play diagnostics on `Decision` (no field or id

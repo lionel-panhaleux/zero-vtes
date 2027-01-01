@@ -186,6 +186,7 @@ impl Namer<'_> {
                     .map(|copy| zvtes_api::view::Target::Card { copy }),
                 (None, _) => None,
             },
+            directed_seats: a.directed_seats.iter().map(|s| s.0).collect(),
         }
     }
 

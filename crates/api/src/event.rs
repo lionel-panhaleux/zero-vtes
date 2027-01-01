@@ -474,6 +474,9 @@ pub struct ActionRef {
     /// (an uncontrolled vampire not named).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Target>,
+    /// Methuselahs this action is directed at (`[]` for undirected actions).
+    #[serde(default)]
+    pub directed_seats: Vec<Seat>,
 }
 
 /// What made a `pool`, `blood` or `counters` change: a cost paid or an effect, of a

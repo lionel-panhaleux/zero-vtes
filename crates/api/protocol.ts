@@ -1,6 +1,6 @@
-/* zvtes protocol 3.21.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.22.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.21.0'
+export const PROTOCOL_VERSION = '3.22.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -414,6 +414,8 @@ export type ActionOutcome = 'succeeds' | 'blocked' | 'fails' | 'fizzles' | 'oust
 export type ActionRef = {
     /** The action card, for a card action. */
     card?: Card | null
+    /** Methuselahs this action is directed at (`[]` for undirected actions). */
+    directed_seats?: number[]
     kind: ActionKind
     /** What grants the action: a card in play, or another vampire. */
     source?: Card | null
@@ -457,6 +459,8 @@ export type ActionView = {
      * table helps the attempt before the round ends.
      */
     declining?: boolean
+    /** Methuselahs this action is directed at (`[]` for undirected actions). */
+    directed_seats?: number[]
     intercept?: number | null
     /** Public source-attributed breakdown summing to `intercept`. */
     intercept_breakdown?: StatPart[]

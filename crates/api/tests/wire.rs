@@ -254,6 +254,7 @@ fn events_are_tagged_by_kind() {
                 card: None,
                 source: None,
                 target: Some(Target::Seat { seat: 2 }),
+                directed_seats: vec![2],
             },
             blocker: 12,
             joint_blocker: None,
@@ -264,7 +265,7 @@ fn events_are_tagged_by_kind() {
     assert_eq!(
         j,
         json!({"kind": "action_blocked", "seat": 1, "acting": 7,
-               "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}},
+               "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}, "directed_seats": [2]},
                "blocker": 12, "text": "Belinde's bleed is blocked by Jimmy"})
     );
     assert_eq!(serde_json::from_value::<Event>(j).unwrap(), e);
@@ -277,6 +278,7 @@ fn events_are_tagged_by_kind() {
                 card: None,
                 source: None,
                 target: Some(Target::Seat { seat: 2 }),
+                directed_seats: vec![2],
             },
             blocker: 12,
             joint_blocker: Some(13),
@@ -287,7 +289,7 @@ fn events_are_tagged_by_kind() {
     assert_eq!(
         j,
         json!({"kind": "action_blocked", "seat": 1, "acting": 7,
-               "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}},
+               "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}, "directed_seats": [2]},
                "blocker": 12, "joint_blocker": 13})
     );
     assert_eq!(serde_json::from_value::<Event>(j).unwrap(), e);
@@ -300,6 +302,7 @@ fn events_are_tagged_by_kind() {
                 card: None,
                 source: None,
                 target: Some(Target::Seat { seat: 2 }),
+                directed_seats: vec![2],
             },
             outcome: ActionOutcome::Blocked,
             blocker: Some(12),
@@ -309,10 +312,46 @@ fn events_are_tagged_by_kind() {
     let j = serde_json::to_value(&e).unwrap();
     assert_eq!(
         j,
-        json!({"kind": "action_ends", "seat": 1, "acting": 7, "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}},
+        json!({"kind": "action_ends", "seat": 1, "acting": 7, "action": {"kind": "bleed", "target": {"kind": "seat", "seat": 2}, "directed_seats": [2]},
                "outcome": "blocked", "blocker": 12})
     );
     assert_eq!(serde_json::from_value::<Event>(j).unwrap(), e);
+    // Undirected actions always serialize `"directed_seats": []`, and
+    // pre-3.22.0 JSON without `directed_seats` deserializes to `[]` (§9).
+    let undirected = Event {
+        kind: EventKind::ActionStarts {
+            seat: 1,
+            acting: Card {
+                copy: Some(7),
+                id: Some(200_001),
+                crypt: true,
+                nth: Some(1),
+                numbered: None,
+            },
+            minion: MinionKind::Vampire,
+            action: ActionRef {
+                kind: ActionKind::Hunt,
+                card: None,
+                source: None,
+                target: None,
+                directed_seats: Vec::new(),
+            },
+        },
+        text: None,
+    };
+    let uj = serde_json::to_value(&undirected).unwrap();
+    assert_eq!(
+        uj,
+        json!({"kind": "action_starts", "seat": 1,
+               "acting": {"copy": 7, "id": 200001, "crypt": true, "nth": 1},
+               "minion": "vampire",
+               "action": {"kind": "hunt", "directed_seats": []}})
+    );
+    assert_eq!(serde_json::from_value::<Event>(uj).unwrap(), undirected);
+    let legacy = json!({"kind": "action_starts", "seat": 1,
+                        "acting": {"copy": 7, "id": 200001, "crypt": true, "nth": 1},
+                        "minion": "vampire", "action": {"kind": "hunt"}});
+    assert_eq!(serde_json::from_value::<Event>(legacy).unwrap(), undirected);
     let e = Event {
         kind: EventKind::CombatEnds,
         text: Some("The combat ends".into()),

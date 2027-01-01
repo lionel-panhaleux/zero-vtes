@@ -338,6 +338,9 @@ pub struct ActionView {
     /// The Methuselah bled, for a bleed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bleed_target: Option<Seat>,
+    /// Methuselahs this action is directed at (`[]` for undirected actions).
+    #[serde(default)]
+    pub directed_seats: Vec<Seat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bleed: Option<u8>,
     pub stealth: i32,

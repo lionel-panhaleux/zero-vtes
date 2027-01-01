@@ -1328,6 +1328,7 @@ mod tests {
             source: None,
             target: None,
             bleed_target: Some(1),
+            directed_seats: vec![1],
             bleed: Some(1),
             stealth: 1,
             blocker: Some(7),

@@ -1703,7 +1703,7 @@ impl Engine {
             if mode.effects.contains(&Effect::LockSelf) {
                 self.lock_card(source.card());
             }
-            self.declare_action(m, *kind, None, None, Some(source));
+            self.declare_action(m, *kind, None, None, Some((source, ability, target)));
             // Granted action uses its own printed stealth (spec §3.8.2).
             let stealth = crate::actions::printed_stealth(mode.effects);
             // X counters chosen on declaration (D1; spec §3.1.1).
@@ -1732,11 +1732,6 @@ impl Engine {
                     });
             }
             let a = self.action.as_mut().expect("action");
-            a.ability = Some(ability);
-            a.target = target;
-            if let (ActionKind::Bleed, Target::Seat(t)) = (a.kind, target) {
-                a.bleed_target = Some(t);
-            }
             a.burned_source_host = burned_host;
             // Counter destination chosen on declaration (D1).
             if let Some(filter) = mode.effects.iter().find_map(|e| match e {
@@ -1778,16 +1773,6 @@ impl Engine {
             {
                 a.barred_blockers.push(t);
             }
-            // Directed target sets blocking seats and impulse order
-            // (spec §3.1.5).
-            if let Some(t) = a.directed_seat(&self.state) {
-                let seat = a.seat;
-                let order = self.action_order(seat, Some(t));
-                let a = self.action.as_mut().expect("action");
-                a.order = order.clone();
-                a.window = crate::window::OrderedWindow::new(order);
-            }
-            let a = self.action.as_mut().expect("action");
             // Added to kind default (0 for granted actions: spec §3.8.2).
             a.base_stealth += stealth;
             // Exchanged cards are named before as-announced (LSJ 20000222).

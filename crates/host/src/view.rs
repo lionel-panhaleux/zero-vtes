@@ -338,6 +338,7 @@ impl Build<'_> {
                         .target(a.torpor_target.map_or(a.target, T::Minion))
                         .or_else(|| active_card.and_then(|p| self.target(p.target))),
                     bleed_target: a.bleed_target.map(|s| s.0),
+                    directed_seats: a.directed_seats(&e.state).iter().map(|s| s.0).collect(),
                     bleed: (a.kind == Ak::Bleed).then(|| a.bleed_amount(&e.state)),
                     stealth: a.stealth(&e.state),
                     blocker: blocker.and_then(|m| self.known_minion(m)),
@@ -1987,7 +1988,7 @@ mod tests {
             }
             if req.window == WindowLabel::ActionBlock && req.seat == SeatId(1) {
                 let a = e.action().expect("active rescue action");
-                let fact = crate::narrate::ActionFact::of(a);
+                let fact = crate::narrate::ActionFact::of(a, a.directed_seats(&e.state));
                 assert_eq!(fact.target, CardTarget::Minion(torpid));
                 let told = vec![crate::narrate::Told {
                     fact: crate::narrate::Fact::ActionStarts(fact),

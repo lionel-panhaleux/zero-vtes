@@ -228,22 +228,26 @@ pub struct ActionFact {
     pub bleed_target: Option<SeatId>,
     /// Its target, else its card's.
     pub target: zvtes::cards::Target,
+    /// Methuselahs this action is directed at.
+    pub directed_seats: zvtes::ids::SeatSet,
 }
 
 impl ActionFact {
-    pub(crate) fn of(a: &ActionCtx) -> ActionFact {
+    pub(crate) fn of(a: &ActionCtx, directed_seats: zvtes::ids::SeatSet) -> ActionFact {
+        let public = a.public_card();
         ActionFact {
             seat: a.seat,
             acting: a.acting,
             kind: a.kind,
-            card: a.card.as_ref().map(|p| (p.card, *p.copy)),
+            card: public.map(|p| (p.card, *p.copy)),
             source: a.source.filter(|&s| s != AbilitySource::Vampire(a.acting)),
             bleed_target: a.bleed_target,
-            target: match (a.torpor_target, a.target, &a.card) {
+            target: match (a.torpor_target, a.target, public) {
                 (Some(m), _, _) => zvtes::cards::Target::Minion(m),
                 (None, zvtes::cards::Target::None, Some(p)) => p.target,
                 (None, t, _) => t,
             },
+            directed_seats,
         }
     }
 }
@@ -357,7 +361,9 @@ impl Mark {
         Mark {
             ledger: e.table(),
             faces: faces(e),
-            action: e.action().map(ActionFact::of),
+            action: e
+                .action()
+                .map(|a| ActionFact::of(a, a.directed_seats(&e.state))),
             // Only read declared strikes before `resolve_strikes` clears
             // `Side::strike` while leaving `chosen == true`.
             strikes: e

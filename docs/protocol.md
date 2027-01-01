@@ -19,7 +19,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.21.0**. The types: the models of the [API
+Version **3.22.0**. The types: the models of the [API
 reference](https://engine.krcg.org/v3/docs), also as
 [JSON Schema](https://engine.krcg.org/v3/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/v3/protocol.ts) (all also served
@@ -447,7 +447,9 @@ the previous one, never the engine's state.
   on a diablerie and its blood hunt; a diablerie in combat, Amaranth's
   or Liquefy [VIC]'s, holds them with `combat` still set, the combat
   resuming after), the `card` and its `mode` and `x`, `source`, `target`,
-  `bleed_target`, `bleed`, `stealth`, `blocker`, `intercept`,
+  `bleed_target`, `directed_seats` (all Methuselahs the action is directed at,
+  in seating order; `[]` for undirected actions, updated via `action_state`
+  when redirected), `bleed`, `stealth`, `blocker`, `intercept`,
   `joint_blocker` (Coterie Tactics: the second vampire of a joint block
   attempt, or of a joint block the one not picked as the blocker),
   `declined`, `declining` (the attempt under way is short of the stealth and its
@@ -879,11 +881,13 @@ Additionally:
 | `combat_ends` | — |
 | `active_effects` | `effects` (`ActiveEffectView[]`, §6's): public active table, seat, minion, action, and combat effects and restrictions, told when `active_effects` changed since the last view |
 
-`action`: `{kind, card?, source?, target?}` — the action's kind, its
-card, what grants it (a card in play, another vampire), what it is aimed
-at as it stands when told (`{"kind":"seat"}`: a Methuselah, a bleed's
-the one bled; `{"kind":"card"}`: the minion or card in play it
-targets; an uncontrolled vampire not named).
+`action`: `{kind, card?, source?, target?, directed_seats}` — the action's
+kind, its card, what grants it (a card in play, another vampire), what it is
+aimed at as it stands when told (`{"kind":"seat"}`: a Methuselah, a bleed's
+the one bled; `{"kind":"card"}`: the minion or card in play it targets; an
+uncontrolled vampire not named), and `directed_seats` (all Methuselahs the
+action is directed at when told, in seating order; `[]` for undirected
+actions).
 
 `cause`: `{kind, card?, rule?}` — what made a `pool`, `blood` or
 `counters` change

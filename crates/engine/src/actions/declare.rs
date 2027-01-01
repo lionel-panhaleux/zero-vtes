@@ -23,8 +23,12 @@ impl Engine {
         kind: ActionKind,
         torpor_target: Option<MinionId>,
         card: Option<PlayCtx>,
-        source: Option<cards::AbilitySource>,
+        granted: Option<(cards::AbilitySource, u8, Target)>,
     ) {
+        let (source, ability, granted_target) = match granted {
+            Some((s, ab, t)) => (Some(s), Some(ab), t),
+            None => (None, None, Target::None),
+        };
         for v in &mut self.state.minions {
             v.blood_lost_action.0 = 0;
         }
@@ -78,8 +82,8 @@ impl Engine {
         let own_target = torpor_target.map(|t| self.state.minions[t.index()].owner == seat);
         let (base_stealth, bleed_target, directed_seat) = match kind {
             ActionKind::Bleed => {
-                let t = match card.map(|p| p.target) {
-                    Some(Target::Seat(t)) => t,
+                let t = match card.map(|p| p.target).unwrap_or(granted_target) {
+                    Target::Seat(t) => t,
                     _ => self.state.prey(seat),
                 };
                 let printed = card.map_or(0, |p| {
@@ -152,7 +156,8 @@ impl Engine {
                 let controller = self.state.card_controller(source.expect("source").card());
                 (0, None, (controller != seat).then_some(controller))
             }
-            // Printed stealth and directed seat are set by `use_ability`.
+            // Printed stealth is added by `use_ability`; order is updated
+            // from `directed_seat` below once `ActionCtx` is built.
             ActionKind::Ability => (0, None, None),
             ActionKind::Rescue | ActionKind::Diablerie | ActionKind::BurnImbued => {
                 let t = torpor_target.expect("torpor target");
@@ -193,9 +198,10 @@ impl Engine {
             kind,
             card,
             source,
+            ability,
             target: match (kind, card) {
                 (ActionKind::Card, Some(p)) => p.target,
-                _ => Target::None,
+                _ => granted_target,
             },
             torpor_target,
             bleed_target,
@@ -322,6 +328,19 @@ impl Engine {
             },
             ..Default::default()
         });
+        if kind == ActionKind::Ability {
+            if let Some(t) = self
+                .action
+                .as_ref()
+                .expect("action")
+                .directed_seat(&self.state)
+            {
+                let order = self.action_order(seat, Some(t));
+                let a = self.action.as_mut().expect("action");
+                a.order = order.clone();
+                a.window = OrderedWindow::new(order);
+            }
+        }
         self.note_action(false);
         // Lock and announcement costs follow `note_action(false)` so their
         // events stay between `action_starts` and `action_ends`.
@@ -593,9 +612,11 @@ impl Engine {
             .as_ref()
             .is_some_and(|a| self.state.seats[a.seat.index()].ousted);
         if let (Some(_), Some(a)) = (self.notes.as_ref(), self.action.as_ref()) {
+            let directed_seats = a.directed_seats(&self.state);
             let action = Box::new(a.clone());
             self.push_note(crate::notes::Note::Action(ActionNote {
                 action,
+                directed_seats,
                 ended,
                 ousted,
             }));

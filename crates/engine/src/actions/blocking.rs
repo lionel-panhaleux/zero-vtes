@@ -2310,9 +2310,11 @@ impl Engine {
 
     fn note_action_blocked(&mut self, blocker: MinionId, joint_blocker: Option<MinionId>) {
         if let (Some(_), Some(a)) = (self.notes.as_ref(), self.action.as_ref()) {
+            let directed_seats = a.directed_seats(&self.state);
             let action = Box::new(a.clone());
             self.push_note(crate::notes::Note::ActionBlocked {
                 action,
+                directed_seats,
                 blocker,
                 joint_blocker,
             });

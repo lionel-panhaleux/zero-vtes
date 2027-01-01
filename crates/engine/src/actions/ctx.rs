@@ -222,6 +222,7 @@ pub struct Conditional {
 #[derive(Clone, Debug)]
 pub struct ActionNote {
     pub action: Box<ActionCtx>,
+    pub directed_seats: crate::ids::SeatSet,
     /// True if resolved (`outcome` set) or cut short (`None`).
     pub ended: bool,
     pub ousted: bool,
@@ -1430,9 +1431,13 @@ impl ActionCtx {
 
     pub fn target_minion(&self) -> Option<MinionId> {
         match (self.kind, self.target) {
-            (ActionKind::Rescue | ActionKind::Diablerie | ActionKind::RedListHunt, _) => {
-                self.torpor_target
-            }
+            (
+                ActionKind::Rescue
+                | ActionKind::Diablerie
+                | ActionKind::RedListHunt
+                | ActionKind::BurnImbued,
+                _,
+            ) => self.torpor_target,
             (_, Target::Minion(m)) => Some(m),
             _ => None,
         }
@@ -1675,7 +1680,10 @@ impl ActionCtx {
         }
         match self.kind {
             ActionKind::Bleed => self.bleed_target,
-            ActionKind::Rescue | ActionKind::Diablerie | ActionKind::RedListHunt => {
+            ActionKind::Rescue
+            | ActionKind::Diablerie
+            | ActionKind::RedListHunt
+            | ActionKind::BurnImbued => {
                 let t = self.torpor_target.expect("torpor target");
                 let owner = st.minions[t.index()].owner;
                 (owner != self.seat).then_some(owner)
@@ -1684,15 +1692,17 @@ impl ActionCtx {
                 let controller = st.card_controller(self.source.expect("source").card());
                 (controller != self.seat).then_some(controller)
             }
-            ActionKind::Employ | ActionKind::Equip
-                if self.kind == ActionKind::Employ || equip_at_target(self.card_effects()) =>
-            {
-                match self.card.map(|p| p.target) {
-                    Some(Target::Minion(m)) => {
-                        let controller = st.minions[m.index()].owner;
-                        (controller != self.seat).then_some(controller)
+            ActionKind::Employ | ActionKind::Equip => {
+                if self.kind == ActionKind::Employ || equip_at_target(self.card_effects()) {
+                    match self.card.map(|p| p.target) {
+                        Some(Target::Minion(m)) => {
+                            let controller = st.minions[m.index()].owner;
+                            (controller != self.seat).then_some(controller)
+                        }
+                        _ => None,
                     }
-                    _ => None,
+                } else {
+                    None
                 }
             }
             ActionKind::Ability
@@ -1720,7 +1730,14 @@ impl ActionCtx {
                 }
                 Target::None | Target::Uncontrolled(_) => None,
             },
-            _ => None,
+            ActionKind::Hunt
+            | ActionKind::LeaveTorpor
+            | ActionKind::Recruit
+            | ActionKind::Political
+            | ActionKind::EquipFrom
+            | ActionKind::EquipFound
+            | ActionKind::BecomeAnarch
+            | ActionKind::Power => None,
         }
     }
 

@@ -8,7 +8,7 @@ use crate::combat::CombatNote;
 use crate::copies::{census, CopyId, Place};
 use crate::crypt::Title;
 use crate::game::{Engine, Look, Phase, PlayNote, Reveal};
-use crate::ids::{MinionId, SeatId};
+use crate::ids::{MinionId, SeatId, SeatSet};
 use crate::referendum::RefKind;
 use crate::state::CardId;
 
@@ -18,6 +18,7 @@ pub enum Note {
     /// Current action was successfully blocked, before blocker lock and combat.
     ActionBlocked {
         action: Box<ActionCtx>,
+        directed_seats: SeatSet,
         blocker: MinionId,
         joint_blocker: Option<MinionId>,
     },

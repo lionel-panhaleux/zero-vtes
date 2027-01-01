@@ -434,7 +434,7 @@ impl Session {
                     continue;
                 }
                 Note::Action(a) => {
-                    let action = ActionFact::of(&a.action);
+                    let action = ActionFact::of(&a.action, a.directed_seats);
                     open = (!a.ended).then_some(action);
                     let attempt = table.and_then(|l| l.attempting);
                     if let Some(m) = attempt.filter(|_| a.ended) {
@@ -463,10 +463,11 @@ impl Session {
                 }
                 Note::ActionBlocked {
                     action,
+                    directed_seats,
                     blocker,
                     joint_blocker,
                 } => Fact::ActionBlocked {
-                    action: ActionFact::of(action),
+                    action: ActionFact::of(action, *directed_seats),
                     blocker: *blocker,
                     joint_blocker: *joint_blocker,
                 },

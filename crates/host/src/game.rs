@@ -7358,4 +7358,516 @@ mod tests {
             "yielded-contest card re-entry narrated: {events:?}"
         );
     }
+
+    /// `ActionView.directed_seats` and `ActionRef.directed_seats` cover
+    /// undirected, multi-seat, and redirected actions (protocol §6, §9).
+    #[test]
+    fn directed_seats_exposed_for_undirected_multi_seat_and_redirected_actions() {
+        use zvtes::copies::CopyId;
+        use zvtes::decision::{ActionKind as EngActionKind, WindowLabel};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::find_library;
+        let plain4 = plain_vampire(4);
+        let krassimir = zvtes::crypt::CRYPT
+            .iter()
+            .position(|c| c.name == "Krassimir")
+            .expect("Krassimir in CRYPT") as u16;
+        let filler = find_library("Blood Doll");
+        let deflection = find_library("Deflection");
+        let vaticination = find_library("Vaticination");
+
+        let setup = |hunt_actor: bool, with_vaticination: bool, with_deflection: bool| {
+            let mut e = Engine::bare(4);
+            e.notes = Some(Vec::new());
+            let mut next_copy = 10u16;
+            for s in 0..4u8 {
+                let card = if s == 0 && with_vaticination {
+                    krassimir
+                } else {
+                    plain4
+                };
+                let blood = if s == 0 && hunt_actor {
+                    2
+                } else if s == 0 && with_vaticination {
+                    7
+                } else {
+                    4
+                };
+                let m = e.add_minion(SeatId(s), card, blood, false);
+                e.state.minions[m.index()].copy = zvtes::copies::Untracked(CopyId(next_copy));
+                next_copy += 1;
+                if s == 1 && with_deflection {
+                    e.state.minions[m.index()].gained_levels.push("dom");
+                }
+                for _ in 0..4 {
+                    e.state.seats[s as usize]
+                        .library
+                        .put(filler, CopyId(next_copy));
+                    next_copy += 1;
+                }
+                e.state.seats[s as usize]
+                    .hand
+                    .put(filler, CopyId(next_copy));
+                next_copy += 1;
+            }
+            if with_vaticination {
+                e.state.seats[0].hand.put(vaticination, CopyId(next_copy));
+                next_copy += 1;
+            }
+            if with_deflection {
+                e.state.seats[1].hand.put(deflection, CopyId(next_copy));
+                next_copy += 1;
+            }
+            let _ = next_copy;
+            custom_text_game(
+                "directed-seats",
+                &["Ann", "Ben", "Cal", "Dan"],
+                zvtes_api::spec::Views::Decisions,
+                e,
+            )
+        };
+
+        // 1. Undirected action (Hunt): empty `directed_seats` everywhere,
+        // serialized explicitly as `"directed_seats": []`.
+        {
+            let mut g = setup(true, false, false);
+            let mut events = Vec::new();
+            let mut saw_view = false;
+            let mut acted = false;
+            for _ in 0..25 {
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                if req.window == WindowLabel::ActionBlock && !saw_view {
+                    let v = g.view();
+                    let act = v.action.as_ref().expect("hunt ActionView");
+                    assert_eq!(act.kind, zvtes_api::ids::ActionKind::Hunt);
+                    assert_eq!(act.directed_seats, Vec::<u8>::new());
+                    let json = serde_json::to_value(act).unwrap();
+                    assert_eq!(json["directed_seats"], serde_json::json!([]));
+                    saw_view = true;
+                }
+                let pick = (req.window == WindowLabel::MinionPhase && seat == 0 && !acted)
+                    .then(|| {
+                        req.options.iter().position(|o| {
+                            matches!(
+                                *o,
+                                Choice::TakeAction {
+                                    action: EngActionKind::Hunt,
+                                    ..
+                                }
+                            )
+                        })
+                    })
+                    .flatten()
+                    .inspect(|_| acted = true)
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+                if acted
+                    && events
+                        .iter()
+                        .any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                {
+                    break;
+                }
+            }
+            assert!(saw_view, "observed undirected Hunt ActionView");
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionStarts { action, .. }
+                    if action.kind == zvtes_api::ids::ActionKind::Hunt
+                        && action.directed_seats.is_empty()
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionEnds { action, .. }
+                    if action.kind == zvtes_api::ids::ActionKind::Hunt
+                        && action.directed_seats.is_empty()
+            )));
+        }
+
+        // 2. Multi-seat directed action (Vaticination): directed at all 3
+        // other seats [1, 2, 3] in seating order.
+        {
+            let mut g = setup(false, true, false);
+            let mut events = Vec::new();
+            let mut saw_view = false;
+            let mut acted = false;
+            for _ in 0..30 {
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                if req.window == WindowLabel::ActionBlock && !saw_view {
+                    let v = g.view();
+                    let act = v.action.as_ref().expect("Vaticination ActionView");
+                    assert_eq!(act.directed_seats, vec![1, 2, 3]);
+                    saw_view = true;
+                }
+                let pick = (req.window == WindowLabel::MinionPhase && seat == 0 && !acted)
+                    .then(|| {
+                        let hand = &g.session.engine().state.seats[0].hand;
+                        req.options.iter().position(|o| {
+                            matches!(*o, Choice::Play { card, .. } if hand[card as usize] == vaticination)
+                        })
+                    })
+                    .flatten()
+                    .inspect(|_| acted = true)
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+                if acted
+                    && events
+                        .iter()
+                        .any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                {
+                    break;
+                }
+            }
+            assert!(saw_view, "observed Vaticination ActionView");
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionStarts { action, .. } if action.directed_seats == vec![1, 2, 3]
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionEnds { action, .. } if action.directed_seats == vec![1, 2, 3]
+            )));
+        }
+
+        // 3. Redirected bleed (Deflection 1 -> 2) then blocked by seat 2:
+        // ActionStarts has [1], ActionState updates to [2], ActionBlocked and
+        // ActionEnds carry [2].
+        {
+            let mut g = setup(false, false, true);
+            let mut events = Vec::new();
+            let mut acted = false;
+            let mut deflected = false;
+            let mut blocked = false;
+            let mut saw_pre_redirect = false;
+            let mut saw_post_redirect = false;
+            for _ in 0..50 {
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                if req.window == WindowLabel::ActionBlock {
+                    let act = g.view().action.expect("bleed ActionView");
+                    if !deflected && seat == 1 {
+                        assert_eq!(act.directed_seats, vec![1]);
+                        saw_pre_redirect = true;
+                    } else if deflected && seat == 2 {
+                        assert_eq!(act.directed_seats, vec![2]);
+                        saw_post_redirect = true;
+                    }
+                }
+                let pick = if req.window == WindowLabel::MinionPhase && seat == 0 && !acted {
+                    req.options
+                        .iter()
+                        .position(|o| {
+                            matches!(
+                                *o,
+                                Choice::TakeAction {
+                                    action: EngActionKind::Bleed,
+                                    ..
+                                }
+                            )
+                        })
+                        .inspect(|_| acted = true)
+                } else if seat == 1 && !deflected {
+                    let hand = &g.session.engine().state.seats[1].hand;
+                    req.options
+                        .iter()
+                        .position(|o| {
+                            matches!(
+                                *o,
+                                Choice::Play {
+                                    card,
+                                    target: zvtes::cards::Target::Seat(SeatId(2)),
+                                    ..
+                                } if hand[card as usize] == deflection
+                            )
+                        })
+                        .inspect(|_| deflected = true)
+                } else if req.window == WindowLabel::ActionBlock
+                    && seat == 2
+                    && deflected
+                    && !blocked
+                {
+                    req.options
+                        .iter()
+                        .position(|o| matches!(*o, Choice::DeclareBlock { .. }))
+                        .inspect(|_| blocked = true)
+                } else {
+                    None
+                };
+                let pick = pick
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+                if acted
+                    && events
+                        .iter()
+                        .any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                {
+                    break;
+                }
+            }
+            assert!(saw_pre_redirect, "observed pre-redirect directed_seats [1]");
+            assert!(deflected, "seat 1 played Deflection to seat 2");
+            assert!(
+                saw_post_redirect,
+                "observed post-redirect directed_seats [2]"
+            );
+            assert!(blocked, "seat 2 blocked the redirected bleed");
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionStarts { action, .. } if action.directed_seats == vec![1]
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionState { action } if action.directed_seats == vec![2]
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionBlocked { action, .. } if action.directed_seats == vec![2]
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionEnds { action, .. } if action.directed_seats == vec![2]
+            )));
+        }
+
+        // 4. Directed granted ActionKind::Ability (Apolonia Czarnecki
+        // targeting seat 2's younger vampire): ActionStarts, ActionView, and
+        // ActionEnds all carry directed_seats [2] and target.
+        {
+            let apolonia = zvtes::crypt::CRYPT
+                .iter()
+                .position(|c| c.name == "Apolonia Czarnecki")
+                .expect("Apolonia Czarnecki in CRYPT") as u16;
+            let mut e = Engine::bare(4);
+            e.notes = Some(Vec::new());
+            let mut target_m = None;
+            for s in 0..4u8 {
+                let (card, blood) = if s == 0 { (apolonia, 7) } else { (plain4, 4) };
+                let m = e.add_minion(SeatId(s), card, blood, false);
+                e.state.minions[m.index()].copy =
+                    zvtes::copies::Untracked(CopyId(10 + u16::from(s)));
+                if s == 2 {
+                    target_m = Some(m);
+                }
+                for k in 0..4u16 {
+                    e.state.seats[s as usize]
+                        .library
+                        .put(filler, CopyId(100 + u16::from(s) * 10 + k));
+                }
+                e.state.seats[s as usize]
+                    .hand
+                    .put(filler, CopyId(200 + u16::from(s)));
+            }
+            let target_m = target_m.unwrap();
+            let mut g = custom_text_game(
+                "directed-granted-ability",
+                &["Ann", "Ben", "Cal", "Dan"],
+                zvtes_api::spec::Views::Decisions,
+                e,
+            );
+            let mut events = Vec::new();
+            let mut saw_view = false;
+            let mut acted = false;
+            for _ in 0..30 {
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                if req.window == WindowLabel::ActionBlock && seat == 2 && !saw_view {
+                    let act = g.view().action.expect("ability ActionView");
+                    assert_eq!(act.directed_seats, vec![2]);
+                    assert!(act.target.is_some());
+                    saw_view = true;
+                }
+                let pick = (req.window == WindowLabel::MinionPhase && seat == 0 && !acted)
+                    .then(|| {
+                        req.options.iter().position(|o| {
+                            matches!(
+                                *o,
+                                Choice::UseAbility {
+                                    target: zvtes::cards::Target::Minion(t),
+                                    ..
+                                } if t == target_m
+                            )
+                        })
+                    })
+                    .flatten()
+                    .inspect(|_| acted = true)
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+                if acted
+                    && events
+                        .iter()
+                        .any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                {
+                    break;
+                }
+            }
+            assert!(saw_view, "seat 2 offered block on directed granted ability");
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionStarts { action, .. }
+                    if action.directed_seats == vec![2] && action.target.is_some()
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionEnds { action, .. } if action.directed_seats == vec![2]
+            )));
+        }
+
+        // 5. Cross-table BurnImbued (seat 0 burning seat 2's incapacitated
+        // imbued): directed at [2] in ActionStarts, ActionView, and ActionEnds.
+        {
+            let imbued = zvtes::crypt::CRYPT
+                .iter()
+                .position(|c| c.imbued)
+                .expect("imbued in CRYPT") as u16;
+            let mut e = Engine::bare(4);
+            e.notes = Some(Vec::new());
+            for s in 0..4u8 {
+                let m = e.add_minion(SeatId(s), plain4, 4, false);
+                e.state.minions[m.index()].copy =
+                    zvtes::copies::Untracked(CopyId(10 + u16::from(s)));
+                for k in 0..4u16 {
+                    e.state.seats[s as usize]
+                        .library
+                        .put(filler, CopyId(100 + u16::from(s) * 10 + k));
+                }
+                e.state.seats[s as usize]
+                    .hand
+                    .put(filler, CopyId(200 + u16::from(s)));
+            }
+            let victim = e.add_minion(SeatId(2), imbued, 0, false);
+            e.state.minions[victim.index()].copy = zvtes::copies::Untracked(CopyId(30));
+            e.state.minions[victim.index()].incapacitated = true;
+            let mut g = custom_text_game(
+                "directed-burn-imbued",
+                &["Ann", "Ben", "Cal", "Dan"],
+                zvtes_api::spec::Views::Decisions,
+                e,
+            );
+            let mut events = Vec::new();
+            let mut saw_view = false;
+            let mut acted = false;
+            for _ in 0..30 {
+                let Some(req) = g.session.request().cloned() else {
+                    break;
+                };
+                let dec = g.session.decision();
+                let seat = req.seat.0;
+                if req.window == WindowLabel::ActionBlock && seat == 2 && !saw_view {
+                    let act = g.view().action.expect("BurnImbued ActionView");
+                    assert_eq!(act.directed_seats, vec![2]);
+                    assert!(act.target.is_some());
+                    saw_view = true;
+                }
+                let pick = (req.window == WindowLabel::MinionPhase && seat == 0 && !acted)
+                    .then(|| {
+                        req.options.iter().position(|o| {
+                            matches!(
+                                *o,
+                                Choice::TakeAction {
+                                    action: EngActionKind::BurnImbued,
+                                    target: Some(t),
+                                    ..
+                                } if t == victim
+                            )
+                        })
+                    })
+                    .flatten()
+                    .inspect(|_| acted = true)
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let d = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: pick as u32,
+                            card: None,
+                        },
+                    },
+                );
+                events.extend(seat0_events(&d));
+                if acted
+                    && events
+                        .iter()
+                        .any(|ev| matches!(ev.kind, EventKind::ActionEnds { .. }))
+                {
+                    break;
+                }
+            }
+            assert!(saw_view, "seat 2 offered block on cross-table BurnImbued");
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionStarts { action, .. }
+                    if action.directed_seats == vec![2] && action.target.is_some()
+            )));
+            assert!(events.iter().any(|ev| matches!(
+                &ev.kind,
+                EventKind::ActionEnds { action, .. } if action.directed_seats == vec![2]
+            )));
+        }
+    }
 }

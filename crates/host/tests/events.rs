@@ -757,17 +757,56 @@ impl Stream {
             }
             _ => {}
         }
-        // A bleed told with the Methuselah it bleeds (docs/protocol.md §9).
-        if let EventKind::ActionStarts { action, .. }
-        | EventKind::ActionBlocked { action, .. }
-        | EventKind::ActionEnds { action, .. } = &e.kind
+        // Bleed targets and directed_seats: ascending, unique, never including
+        // the acting seat (docs/protocol.md §9).
+        if let EventKind::ActionStarts { seat, action, .. }
+        | EventKind::ActionBlocked { seat, action, .. }
+        | EventKind::ActionEnds { seat, action, .. } = &e.kind
         {
+            assert!(
+                action.directed_seats.windows(2).all(|w| w[0] < w[1]),
+                "seed {seed}: directed_seats not strictly ascending: {e:?}"
+            );
+            assert!(
+                !action.directed_seats.contains(seat),
+                "seed {seed}: action directed at acting seat {seat}: {e:?}"
+            );
+            match action.kind {
+                zvtes_api::ids::ActionKind::Bleed => {
+                    let Some(zvtes_api::view::Target::Seat { seat: target }) = action.target else {
+                        panic!("seed {seed}: a bleed told without its target: {e:?}");
+                    };
+                    assert_eq!(
+                        action.directed_seats,
+                        vec![target],
+                        "seed {seed}: bleed directed_seats disagrees with target: {e:?}"
+                    );
+                    self.bleeds += 1;
+                }
+                zvtes_api::ids::ActionKind::Hunt | zvtes_api::ids::ActionKind::Political => {
+                    assert!(
+                        action.directed_seats.is_empty(),
+                        "seed {seed}: undirected action has non-empty directed_seats: {e:?}"
+                    );
+                }
+                _ => {}
+            }
+        }
+        if let EventKind::ActionState { action } = &e.kind {
+            assert!(
+                action.directed_seats.windows(2).all(|w| w[0] < w[1]),
+                "seed {seed}: ActionView.directed_seats not strictly ascending: {e:?}"
+            );
+            assert!(
+                !action.directed_seats.contains(&action.seat),
+                "seed {seed}: ActionView directed at acting seat: {e:?}"
+            );
             if action.kind == zvtes_api::ids::ActionKind::Bleed {
-                assert!(
-                    matches!(action.target, Some(zvtes_api::view::Target::Seat { .. })),
-                    "seed {seed}: a bleed told without its target: {e:?}"
+                assert_eq!(
+                    action.directed_seats,
+                    action.bleed_target.into_iter().collect::<Vec<_>>(),
+                    "seed {seed}: ActionView bleed directed_seats disagrees with bleed_target: {e:?}"
                 );
-                self.bleeds += 1;
             }
         }
         let copy = |c: u32| assert_ne!(c, u32::MAX, "seed {seed}: an unnumbered minion: {e:?}");
