@@ -138,6 +138,18 @@ export function splitMinionRows<T>(minions: readonly T[], rows: 1 | 2): T[][] {
   return [minions.slice(0, split), minions.slice(split)]
 }
 
+export function partitionVisibleAttachments<T>(
+  cards: readonly T[],
+  maxVisible: number,
+): { visible: T[]; hidden: T[] } {
+  const cap = Math.max(0, maxVisible)
+  const hiddenCount = Math.max(0, cards.length - cap)
+  return {
+    visible: cards.slice(hiddenCount),
+    hidden: cards.slice(0, hiddenCount),
+  }
+}
+
 function selfOutTrayWidth(seat: SeatView, cardW: number): number {
   const unc = seat.uncontrolled.length
   const torp = seat.torpor.length

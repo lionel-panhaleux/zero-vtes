@@ -25,5 +25,3 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
-- **Show newest attachments in the visible minion shingle**: Flip minion attachment overflow in `zvtes-web` (both ready stacks and out-of-play torpor strips) so the most recently attached cards occupy the visible shingle slots and the oldest cards collapse into the `+N` overflow badge, preventing newly equipped weapons or retainers on a crowded minion from immediately disappearing behind older passive attachments like *Villein*. Done when attaching a 4th+ card to a minion keeps the newly attached card visible on the stack with older ones in `+N`, covered by web unit tests and `mise run test` / `mise run lint-check`. Docs: docs/web-ui.md. Feedback: b-0701280e674406e5:898.
-

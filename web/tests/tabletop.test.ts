@@ -70,6 +70,7 @@ import {
   getCardRim,
   getCombatDirectChoices,
   getHandCardRim,
+  getHiddenAttachmentRim,
   getHoverActionHint,
   getInfluenceSlotActions,
   getMandatoryPromptCue,
@@ -111,12 +112,14 @@ import {
   updateCombatPressState,
 } from '../src/lib/game/interaction'
 import {
+  buildOutStripStyle,
   computeBoardLayout,
   computeLoupeZoomWidth,
   computeRailWidth,
   groupPermanents,
   HAND_DOCK_TOP_PAD,
   LOUPE_ZOOM_MAX_WIDTH,
+  partitionVisibleAttachments,
   RAIL_MAX_WIDTH,
   RAIL_MIN_WIDTH,
   splitMinionRows,
@@ -5651,7 +5654,9 @@ describe('playtest defects and right-column order', () => {
       },
     }).body
     expect(oppHtml).toContain('Attachments on Inyanga')
-    expect(oppHtml).toContain(cardDisplayName(FAME))
+    expect(oppHtml).toContain(cardDisplayName(HEART))
+    expect(oppHtml).toContain(cardDisplayName(VESSEL))
+    expect(oppHtml).not.toContain(cardDisplayName(FAME))
     expect(oppHtml).toContain('+1')
 
     const selfHtml = render(SeatArea, {
@@ -11920,6 +11925,256 @@ describe('solo undo after game-over', () => {
     expect(ctrl.canUndoOver).toBe(false)
     expect(ctrl.canUndo).toBe(false)
 
+    ctrl.disconnect()
+  })
+})
+
+describe('minion attachment shingle overflow', () => {
+  it('keeps the newest minion attachments visible in MinionStack and SeatArea out-of-play strips while collapsing older ones into +N', () => {
+    expect(partitionVisibleAttachments([], 3)).toEqual({ visible: [], hidden: [] })
+    expect(partitionVisibleAttachments(['a', 'b', 'c'], 3)).toEqual({
+      visible: ['a', 'b', 'c'],
+      hidden: [],
+    })
+    expect(partitionVisibleAttachments(['a', 'b', 'c', 'd'], 3)).toEqual({
+      visible: ['b', 'c', 'd'],
+      hidden: ['a'],
+    })
+    expect(partitionVisibleAttachments(['a', 'b', 'c', 'd', 'e'], 2)).toEqual({
+      visible: ['d', 'e'],
+      hidden: ['a', 'b', 'c'],
+    })
+    expect(partitionVisibleAttachments(['a', 'b', 'c'], 1)).toEqual({
+      visible: ['c'],
+      hidden: ['a', 'b'],
+    })
+    expect(partitionVisibleAttachments(['a', 'b'], 0)).toEqual({
+      visible: [],
+      hidden: ['a', 'b'],
+    })
+
+    const fx = buildFivePlayerChaosFixture()
+    const baseMinion = fx.view.seats[2]!.ready[0]!
+    const villein = { card: { id: CARD_IDS.villein, copy: 9601 }, controller: 2, locked: false, counters: 0 }
+    const bloodDoll = { card: { id: CARD_IDS.bloodDoll, copy: 9602 }, controller: 2, locked: false, counters: 0 }
+    const vessel = { card: { id: CARD_IDS.vessel, copy: 9603 }, controller: 2, locked: false, counters: 1 }
+    const magnum = { card: { id: CARD_IDS.magnum, copy: 9604 }, controller: 2, locked: false, counters: 0 }
+    const ravenSpy = { card: { id: CARD_IDS.ravenSpy, copy: 9605 }, controller: 2, locked: false, counters: 1 }
+
+    const renderStack = (
+      cards: typeof baseMinion.cards,
+      rimForCopy: (copy: number | null | undefined) => 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' | 'target' = () => 'none',
+    ) =>
+      render(MinionStack, {
+        props: {
+          minion: { ...baseMinion, cards },
+          cardWidth: 100,
+          rim: 'none' as const,
+          rimForCopy,
+          isActing: false,
+          isBlocker: false,
+          inCombat: false,
+          onMinionClick: () => {},
+          onAttachmentClick: () => {},
+          onMoreAttachmentsClick: () => {},
+          onHoverMinion: () => {},
+          onHoverAttachment: () => {},
+        },
+      }).body
+
+    // 3 attachments: all visible, no overflow badge.
+    const html3 = renderStack([villein, bloodDoll, vessel])
+    expect(html3).toContain(cardDisplayName(CARD_IDS.villein))
+    expect(html3).toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(html3).toContain(cardDisplayName(CARD_IDS.vessel))
+    expect(html3).not.toContain('att-overflow-badge')
+
+    // 4th attachment (.44 Magnum): newest 3 stay visible, oldest in +1.
+    const html4 = renderStack([villein, bloodDoll, vessel, magnum])
+    expect(html4).not.toContain(cardDisplayName(CARD_IDS.villein))
+    expect(html4).toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(html4).toContain(cardDisplayName(CARD_IDS.vessel))
+    expect(html4).toContain(cardDisplayName(CARD_IDS.magnum))
+    expect(html4).toContain('att-overflow-badge')
+    expect(html4).toContain('+1')
+    const bloodDollIdx = html4.indexOf(cardDisplayName(CARD_IDS.bloodDoll))
+    const vesselIdx = html4.indexOf(cardDisplayName(CARD_IDS.vessel))
+    const magnumIdx = html4.indexOf(cardDisplayName(CARD_IDS.magnum))
+    expect(bloodDollIdx).toBeGreaterThan(-1)
+    expect(vesselIdx).toBeGreaterThan(bloodDollIdx)
+    expect(magnumIdx).toBeGreaterThan(vesselIdx)
+    expect(html4).toMatch(
+      new RegExp(`style="left: 20px; top: 0px; z-index: 1;"[\\s\\S]*?#${CARD_IDS.bloodDoll}`),
+    )
+    expect(html4).toMatch(
+      new RegExp(`style="left: 20px; top: 14px; z-index: 2;"[\\s\\S]*?#${CARD_IDS.vessel}`),
+    )
+    expect(html4).toMatch(
+      new RegExp(`style="left: 20px; top: 28px; z-index: 3;"[\\s\\S]*?#${CARD_IDS.magnum}`),
+    )
+
+    // 5th attachment (Raven Spy): oldest 2 in +2, newest 3 visible.
+    const html5 = renderStack(
+      [villein, bloodDoll, vessel, magnum, ravenSpy],
+      (c) => (c === ravenSpy.card.copy ? 'usable' : 'none'),
+    )
+    expect(html5).not.toContain(cardDisplayName(CARD_IDS.villein))
+    expect(html5).not.toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(html5).toContain(cardDisplayName(CARD_IDS.vessel))
+    expect(html5).toContain(cardDisplayName(CARD_IDS.magnum))
+    expect(html5).toContain(cardDisplayName(CARD_IDS.ravenSpy))
+    expect(html5).toContain('+2')
+    expect(html5).not.toMatch(/att-overflow-badge[^"]*\brim-usable\b/)
+
+    // Hidden oldest attachment with an active rim highlights the +N badge.
+    const htmlHiddenRim = renderStack(
+      [villein, bloodDoll, vessel, magnum, ravenSpy],
+      (c) => (c === villein.card.copy ? 'target' : c === bloodDoll.card.copy ? 'candidate' : 'none'),
+    )
+    expect(getHiddenAttachmentRim([villein, bloodDoll], (c) => (c === villein.card.copy ? 'target' : 'candidate'))).toBe('candidate')
+    expect(htmlHiddenRim).toMatch(/att-overflow-badge[^"]*\brim-candidate\b/)
+
+    // ZonePopover still exposes every attachment, including collapsed ones.
+    const view = structuredClone(fx.view)
+    const selfSeat = view.seats[2]!
+    selfSeat.ready[0]!.cards = [villein, bloodDoll, vessel, magnum, ravenSpy]
+    const ctrl = new GameController('http://127.0.0.1:0', null)
+    ctrl.loadFixture({ view, decision: null, log: [] })
+    ctrl.openPopover(2, 'attachments', selfSeat.ready[0]!.card.copy!)
+    const popHtml = render(ZonePopover, {
+      props: { popover: ctrl.popover!, view, controller: ctrl },
+    }).body
+    expect(popHtml).toContain(cardDisplayName(CARD_IDS.villein))
+    expect(popHtml).toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(popHtml).toContain(cardDisplayName(CARD_IDS.ravenSpy))
+
+    // Self torpor (via MinionStack) keeps newest 3 visible and oldest in +1.
+    selfSeat.torpor = [
+      {
+        ...selfSeat.torpor[0]!,
+        cards: [villein, bloodDoll, vessel, magnum],
+      },
+    ]
+    const selfTorporHtml = render(SeatArea, {
+      props: {
+        seat: selfSeat,
+        lane: 'bottom',
+        isSelf: true,
+        isActive: true,
+        cardWidth: 92,
+        seatLayout: {
+          seat: selfSeat.seat,
+          flexWeight: 1,
+          minWidth: 0,
+          shinglePermanents: false,
+          permanentStacks: [],
+          minionRows: 1,
+        },
+        controller: ctrl,
+      },
+    }).body
+    const torporSection = selfTorporHtml.slice(selfTorporHtml.indexOf('self-out-tray'))
+    expect(torporSection).not.toContain(cardDisplayName(CARD_IDS.villein))
+    expect(torporSection).toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(torporSection).toContain(cardDisplayName(CARD_IDS.vessel))
+    expect(torporSection).toContain(cardDisplayName(CARD_IDS.magnum))
+    expect(torporSection).toContain('+1')
+
+    // Opponent torpor/incap: newest 2 in normal, newest 1 in tight,
+    // surfacing hidden oldest-attachment rims on `.out-att-more`.
+    const oppSeat = view.seats[1]!
+    const oppTorpAtts = [
+      { card: { id: CARD_IDS.villein, copy: 9701 }, controller: 1, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.heart, copy: 9702 }, controller: 1, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.magnum, copy: 9703 }, controller: 1, locked: false, counters: 0 },
+    ]
+    const oppIncAtts = [
+      { card: { id: CARD_IDS.bloodDoll, copy: 9704 }, controller: 1, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.vessel, copy: 9705 }, controller: 1, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.ravenSpy, copy: 9706 }, controller: 1, locked: false, counters: 1 },
+    ]
+    oppSeat.torpor = [{ ...oppSeat.ready[0]!, card: { ...oppSeat.ready[0]!.card, copy: 9710 }, cards: oppTorpAtts }]
+    oppSeat.incapacitated = [{ ...oppSeat.ready[1]!, card: { ...oppSeat.ready[1]!.card, copy: 9711 }, cards: oppIncAtts }]
+
+    const rimDec: Decision = {
+      decision: 777,
+      seat: 2,
+      undo: true,
+      window: 'minion_phase',
+      view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'use_ability', card: oppTorpAtts[0]!.card, ability: 0 },
+        { index: 2, kind: 'use_ability', card: oppIncAtts[0]!.card, ability: 0 },
+      ],
+    }
+    ctrl.loadFixture({ view, decision: rimDec, log: [] })
+
+    const oppNormalHtml = render(SeatArea, {
+      props: {
+        seat: oppSeat,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        cardWidth: 72,
+        seatLayout: {
+          seat: oppSeat.seat,
+          flexWeight: 1,
+          minWidth: 0,
+          shinglePermanents: false,
+          permanentStacks: [],
+          minionRows: 1,
+          outStrip: buildOutStripStyle('normal', 72),
+        },
+        controller: ctrl,
+      },
+    }).body
+    expect(oppNormalHtml).not.toContain(cardDisplayName(CARD_IDS.villein))
+    expect(oppNormalHtml).toContain(cardDisplayName(CARD_IDS.heart))
+    expect(oppNormalHtml).toContain(cardDisplayName(CARD_IDS.magnum))
+    expect(oppNormalHtml).not.toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(oppNormalHtml).toContain(cardDisplayName(CARD_IDS.vessel))
+    expect(oppNormalHtml).toContain(cardDisplayName(CARD_IDS.ravenSpy))
+    expect(oppNormalHtml.match(/out-att-more[^"]*\brim-usable\b/g)).toHaveLength(2)
+
+    const oppTightHtml = render(SeatArea, {
+      props: {
+        seat: oppSeat,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        cardWidth: 72,
+        seatLayout: {
+          seat: oppSeat.seat,
+          flexWeight: 1,
+          minWidth: 0,
+          shinglePermanents: false,
+          permanentStacks: [],
+          minionRows: 1,
+          outStrip: buildOutStripStyle('tight', 72),
+        },
+        controller: ctrl,
+      },
+    }).body
+    expect(oppTightHtml).not.toContain(cardDisplayName(CARD_IDS.villein))
+    expect(oppTightHtml).not.toContain(cardDisplayName(CARD_IDS.heart))
+    expect(oppTightHtml).toContain(cardDisplayName(CARD_IDS.magnum))
+    expect(oppTightHtml).not.toContain(cardDisplayName(CARD_IDS.bloodDoll))
+    expect(oppTightHtml).not.toContain(cardDisplayName(CARD_IDS.vessel))
+    expect(oppTightHtml).toContain(cardDisplayName(CARD_IDS.ravenSpy))
+    expect(oppTightHtml.match(/>\+2</g)).toHaveLength(2)
+
+    const stackCss = readFileSync(
+      new URL('../src/components/cards/MinionStack.svelte', import.meta.url).pathname,
+      'utf8',
+    )
+    const overflowBadgeRule = stackCss.match(/\.att-overflow-badge\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(overflowBadgeRule).not.toContain('box-shadow:')
+    const appCss = readFileSync(
+      new URL('../src/styles/app.css', import.meta.url).pathname,
+      'utf8',
+    )
+    expect(appCss).toMatch(/\.rim-target\s*\{[^}]*box-shadow:/s)
     ctrl.disconnect()
   })
 })

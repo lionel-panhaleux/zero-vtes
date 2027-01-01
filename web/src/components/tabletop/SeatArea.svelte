@@ -2,6 +2,7 @@
   import type { InPlayView, MinionView, SeatView } from '@krcg/zvtes-client'
   import {
     getCardRim,
+    getHiddenAttachmentRim,
     isAsPlayedTargetSeat,
     isAsPlayedTargetSlot,
     slotKey,
@@ -10,6 +11,7 @@
   import {
     buildOutStripStyle,
     oppOutCardWidth,
+    partitionVisibleAttachments,
     selfOutCardWidth,
     splitMinionRows,
     type SeatLayout,
@@ -343,8 +345,10 @@
             <div class="out-group out-torpor" title={t('seatArea.torporTitle')}>
               <span class="out-tag tag-torpor">{t('seatArea.trpTag')}</span>
               {#each seat.torpor as m (`trp-${m.card.copy}`)}
-                {@const visibleAtts = m.cards.slice(0, maxOutAtts)}
-                {@const extraAtts = m.cards.slice(maxOutAtts)}
+                {@const attPartition = partitionVisibleAttachments(m.cards, maxOutAtts)}
+                {@const visibleAtts = attPartition.visible}
+                {@const extraAtts = attPartition.hidden}
+                {@const extraRim = getHiddenAttachmentRim(extraAtts, rimForCopy)}
                 {@const mName = localizedMinionName(m)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <div class="perm-slot-wrap">
@@ -424,6 +428,11 @@
                         <button
                           type="button"
                           class="out-att-more"
+                          class:rim-usable={extraRim === 'usable'}
+                          class:rim-low-impact={extraRim === 'low-impact'}
+                          class:rim-staged={extraRim === 'staged'}
+                          class:rim-candidate={extraRim === 'candidate'}
+                          class:rim-target={extraRim === 'target'}
                           title={t('card.inspectAttachments', { count: m.cards.length, name: mName })}
                           onclick={(e) => {
                             e.stopPropagation()
@@ -444,8 +453,10 @@
             <div class="out-group out-incap" title={t('seatArea.incapacitatedTitle')}>
               <span class="out-tag tag-torpor">{t('seatArea.incTag')}</span>
               {#each seat.incapacitated ?? [] as m (`inc-${m.card.copy}`)}
-                {@const visibleAtts = m.cards.slice(0, maxOutAtts)}
-                {@const extraAtts = m.cards.slice(maxOutAtts)}
+                {@const attPartition = partitionVisibleAttachments(m.cards, maxOutAtts)}
+                {@const visibleAtts = attPartition.visible}
+                {@const extraAtts = attPartition.hidden}
+                {@const extraRim = getHiddenAttachmentRim(extraAtts, rimForCopy)}
                 {@const mName = localizedMinionName(m)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <div class="perm-slot-wrap">
@@ -517,6 +528,11 @@
                         <button
                           type="button"
                           class="out-att-more"
+                          class:rim-usable={extraRim === 'usable'}
+                          class:rim-low-impact={extraRim === 'low-impact'}
+                          class:rim-staged={extraRim === 'staged'}
+                          class:rim-candidate={extraRim === 'candidate'}
+                          class:rim-target={extraRim === 'target'}
                           title={t('card.inspectAttachments', { count: m.cards.length, name: mName })}
                           onclick={(e) => {
                             e.stopPropagation()

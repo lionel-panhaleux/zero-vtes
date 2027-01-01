@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { InPlayView, MinionView } from '@krcg/zvtes-client'
-  import type { CardRim } from '../../lib/game/interaction'
-  import { ATTACHMENT_STEP_PX, MAX_VISIBLE_ATTACHMENTS } from '../../lib/game/layout'
+  import { getHiddenAttachmentRim, type CardRim } from '../../lib/game/interaction'
+  import {
+    ATTACHMENT_STEP_PX,
+    MAX_VISIBLE_ATTACHMENTS,
+    partitionVisibleAttachments,
+  } from '../../lib/game/layout'
   import { localizedCardName, localizedMinionName, t, tp } from '../../lib/i18n'
   import Card from './Card.svelte'
   import CardSlot from './CardSlot.svelte'
@@ -49,31 +53,15 @@
   let lastHoveredKey = $state<string | null>(null)
 
   let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
-  let visibleAtts = $derived(minion.cards.slice(0, MAX_VISIBLE_ATTACHMENTS))
-  let hiddenAtts = $derived(minion.cards.slice(MAX_VISIBLE_ATTACHMENTS))
+  let attPartition = $derived(partitionVisibleAttachments(minion.cards, MAX_VISIBLE_ATTACHMENTS))
+  let visibleAtts = $derived(attPartition.visible)
+  let hiddenAtts = $derived(attPartition.hidden)
   let attCount = $derived(visibleAtts.length)
   let attOffsetY = $derived(attCount * ATTACHMENT_STEP_PX)
   let totalHeight = $derived(cardHeight + attOffsetY)
   let cardLeftPx = $derived(Math.round((cardHeight - cardWidth) / 2))
 
-  let hiddenRim = $derived.by(
-    (): 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' | 'target' => {
-      let best: 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' | 'target' = 'none'
-      for (const att of hiddenAtts) {
-        const r = rimForCopy(att.card.copy)
-        if (r === 'staged') return 'staged'
-        if (r === 'candidate') best = 'candidate'
-        else if (r === 'usable' && (best === 'none' || best === 'low-impact' || best === 'target')) {
-          best = 'usable'
-        } else if (r === 'target' && (best === 'none' || best === 'low-impact')) {
-          best = 'target'
-        } else if (r === 'low-impact' && best === 'none') {
-          best = 'low-impact'
-        }
-      }
-      return best
-    },
-  )
+  let hiddenRim = $derived(getHiddenAttachmentRim(hiddenAtts, rimForCopy))
 
   function handlePointerMove(ev: PointerEvent): void {
     if (!stackEl) return
@@ -363,7 +351,8 @@
     font-weight: 800;
     font-size: 11px;
     line-height: 1.25;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    /* Keep box-shadow unset so global .rim-* glows apply. */
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
   }
 
   .att-overflow-badge:hover {

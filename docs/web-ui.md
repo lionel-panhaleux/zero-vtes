@@ -207,12 +207,13 @@ Predator on RIGHT**.
      permanents).
   2. **Opponent out-strip compaction and fan overlap** (`normal` → `compact` →
      `tight`, overlapping uncontrolled, torpor, incapacitated, and torpor
-     attachment cards with hover z-raise and collapsing attachments to 1 card +
-     `+N` popover in `tight` mode on both 2-seat and 3-seat lanes) plus tight
-     ousted-seat strip reservation (omitting empty `H`/`L`/`C` chips while
-     keeping clickable `A#`/`R#`), with a lane-budget cap so an opponent's
-     out-of-play strip never overflows the lane width or cliff-drops in-play
-     cards.
+     attachment cards with hover z-raise and keeping the newest attachments
+     visible — up to 2 cards, or 1 in `tight` mode — while collapsing older
+     cards into a rim-aware `+N` popover on both 2-seat and 3-seat lanes) plus
+     tight ousted-seat strip reservation (omitting empty `H`/`L`/`C` chips
+     while keeping clickable `A#`/`R#`), with a lane-budget cap so an
+     opponent's out-of-play strip never overflows the lane width or cliff-drops
+     in-play cards.
   3. **Two-row minion wrapping** for seats with many ready minions (splitting
      into balanced rows while keeping fixed square lock slots).
   4. **Elastic horizontal growth** at less-crowded neighbors' expense.
@@ -298,19 +299,24 @@ Predator on RIGHT**.
   button in `StagePanel` alongside `Draw no more` in addition to keeping the
   Library pile clickable.
 - **Real shingled minion attachments and smart title-strip z-order**:
-  cards attached to a ready minion render as real shingled `Card` layers behind
-  the minion (up to 3 visible cards plus a `+N` overflow badge opening the
-  attachments popover, which renders each attachment's live `LOCKED`,
-  counters, vandal, contested, and stored badges). Hovering any exposed title
-  strip raises that card to the front (keeping raised attachments clickable
-  across their upper half until moving down into the minion's lower band), and
-  clicking a host minion with no own actions in the current window falls back
-  to its usable attached abilities (such as locking a retainer for intercept).
-  Locked attachments tilt out from the stack, desaturate, and display a
-  high-contrast `LOCKED` badge on their exposed title strip so locked retainers
-  and equipment read at a glance, and live counter badges on tucked attachments
-  sit inside the exposed top strip (clear of the `LOCKED` badge when both are
-  present) so counters stay readable without hover.
+  cards attached to a ready minion (and Self's torpor/incapacitated minions)
+  render as real shingled `Card` layers behind the minion, keeping the newest
+  up to 3 attached cards visible in chronological back-to-front order (most
+  recently attached directly behind the minion) while collapsing older
+  attachments into a rim-aware `+N` overflow badge opening the attachments
+  popover (which renders each attachment's live `LOCKED`, counters, vandal,
+  contested, and stored badges). Opponent torpor and incapacitated strips
+  likewise keep the newest attachments visible (up to 2, or 1 in `tight` mode)
+  with older cards collapsed into a rim-aware `+N` badge. Hovering any exposed
+  title strip raises that card to the front (keeping raised attachments
+  clickable across their upper half until moving down into the minion's lower
+  band), and clicking a host minion with no own actions in the current window
+  falls back to its usable attached abilities (such as locking a retainer for
+  intercept). Locked attachments tilt out from the stack, desaturate, and
+  display a high-contrast `LOCKED` badge on their exposed title strip so locked
+  retainers and equipment read at a glance, and live counter badges on tucked
+  attachments sit inside the exposed top strip (clear of the `LOCKED` badge
+  when both are present) so counters stay readable without hover.
 - **Readable Uncontrolled / Torpor regions and direct Influence controls**:
   Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
   (overlapping the empty half of Self's bottom badge strip at `~72%` of board

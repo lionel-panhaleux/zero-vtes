@@ -109,6 +109,13 @@ button.danger:hover:not(:disabled) {
     0 0 26px rgba(242, 185, 80, 0.34);
 }
 
+.rim-target {
+  box-shadow:
+    0 0 0 2.5px #f08a4b,
+    0 0 14px rgba(240, 138, 75, 0.78),
+    0 0 24px rgba(240, 138, 75, 0.32);
+}
+
 /* Custom subtle scrollbars for right-rail log and popovers only (never player areas) */
 ::-webkit-scrollbar {
   width: 6px;

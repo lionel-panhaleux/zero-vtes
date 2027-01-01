@@ -1123,6 +1123,26 @@ export function getCardRim(
   return 'none'
 }
 
+export function getHiddenAttachmentRim(
+  hiddenAtts: readonly InPlayView[],
+  rimForCopy: (copy: number | null | undefined) => CardRim,
+): Exclude<CardRim, 'block'> {
+  let best: Exclude<CardRim, 'block'> = 'none'
+  for (const att of hiddenAtts) {
+    const r = rimForCopy(att.card.copy)
+    if (r === 'staged') return 'staged'
+    if (r === 'candidate') best = 'candidate'
+    else if (r === 'usable' && (best === 'none' || best === 'low-impact' || best === 'target')) {
+      best = 'usable'
+    } else if (r === 'target' && (best === 'none' || best === 'low-impact')) {
+      best = 'target'
+    } else if (r === 'low-impact' && best === 'none') {
+      best = 'low-impact'
+    }
+  }
+  return best
+}
+
 export function handCardKey(card: Card, idx: number): string {
   return card.copy != null ? `c-${card.copy}` : `h-${card.id ?? 'x'}-${idx}`
 }
