@@ -8,7 +8,8 @@ __pycache__/
 data/server-records/
 data/sweeps/
 /.worktrees/
-/.claude/
+/.claude/settings.local.json
+/.claude/worktrees/
 node_modules/
 /sdk/ts/dist
 /sdk/card/dist
