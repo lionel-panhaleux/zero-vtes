@@ -6,9 +6,9 @@
   worktrees under `.worktrees/<name>` for pinned training runs (`pN`),
   clean `main` sweeps/harvests, or explicit parallel transitions. Shared-tree
   and shared-machine hazards: [`hazards.md`](hazards.md).
-- **`frankfurt`**: an OVH VPS, 6 vCPU / 12 GB, shared with Archon beta and the
-  forum (Discourse); pyinfra-deployed systemd units behind nginx and certbot,
-  sops secrets, Alloy to Loki and Prometheus, Postgres 17 with nightly restic
+- **`frankfurt`**: an OVH VPS, 6 vCPU / 12 GB, shared with Archon beta and
+  Primogen; pyinfra-deployed systemd units behind nginx and certbot, sops
+  secrets, Alloy to Loki and Prometheus, Postgres 17 with nightly restic
   backups to Scaleway, UFW 22/80/443 only. Keeps served weights and run
   checkpoints by hash in `/opt/zvtes/weights`, backed up daily by
   `zvtes-weights-backup.timer` (restic repo `zvtes_weights`). Serves:

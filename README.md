@@ -10,8 +10,6 @@ all 51 sets).
 Play solo against the AI right in your browser at
 **[zero.krcg.org](https://zero.krcg.org)** using any deck from the full VTES
 card pool (preconstructed decks, external deckbuilder links, or custom lists).
-A fork of Succubus Club connected to the same engine is also live at
-[sc-bot.krcg.org](https://sc-bot.krcg.org).
 
 ## How it works
 

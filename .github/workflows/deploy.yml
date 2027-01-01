@@ -1,0 +1,74 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "What to deploy to frankfurt"
+        type: choice
+        default: both
+        options:
+          - both
+          - server
+          - web
+      tag:
+        description: "Release tag for zvtes-server (default: latest release)"
+        required: false
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Configure SSH deploy key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+
+      - name: Deploy zvtes-server (engine.krcg.org)
+        if: inputs.target == 'both' || inputs.target == 'server'
+        working-directory: deploy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ZVTES_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: uv run --group deploy pyinfra inventory.py deploy.py -y
+
+      - name: Smoke-test engine.krcg.org
+        if: inputs.target == 'both' || inputs.target == 'server'
+        run: node crates/server/tests/client.mjs https://engine.krcg.org
+
+      - name: Build zvtes-web
+        if: inputs.target == 'both' || inputs.target == 'web'
+        run: |
+          npm ci --prefix sdk/ts && npm run build --prefix sdk/ts
+          npm ci --prefix sdk/card && npm run build --prefix sdk/card
+          npm ci --prefix web && npm run build --prefix web
+
+      - name: Deploy zvtes-web (zero.krcg.org)
+        if: inputs.target == 'both' || inputs.target == 'web'
+        working-directory: deploy
+        run: uv run --group deploy pyinfra inventory.py web.py -y
+
+      - name: Drop deploy key
+        if: always()
+        run: rm -f ~/.ssh/deploy
