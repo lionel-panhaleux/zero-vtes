@@ -2,9 +2,9 @@
 idiomatic_version_file_enable_tools = ["python"]
 
 [tools]
-rust = { version = "stable", components = "rustfmt,clippy" }
+rust = { version = "1.101", components = "rustfmt,clippy" }
 node = "24"
-uv = "latest"
+uv = "0.14"
 
 [tasks.test]
 description = "Run fast test suite (ZVTEST_QUICK=1 Rust + server, parallel pytest, JS/web tests & checks, and parallel lint/gates)"
